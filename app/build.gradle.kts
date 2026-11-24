@@ -1,0 +1,74 @@
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
+    id("org.jetbrains.kotlin.plugin.serialization")
+}
+
+android {
+    namespace = "dev.porthub"
+    compileSdk = 36
+
+    defaultConfig {
+        applicationId = "dev.porthub"
+        minSdk = 26
+        targetSdk = 36
+        versionCode = 1
+        versionName = "0.1.0"
+        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("debug")
+        }
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
+    buildFeatures { compose = true }
+    packaging {
+        // Extract native libs on install: libhactool.so is an executable the .nsp/.xci converter runs.
+        jniLibs { useLegacyPackaging = true }
+        resources {
+            excludes += listOf(
+                "META-INF/{AL2.0,LGPL2.1}",
+                "META-INF/INDEX.LIST",
+                "META-INF/DEPENDENCIES",
+                "META-INF/versions/9/OSGI-INF/MANIFEST.MF",
+                "META-INF/io.netty.versions.properties",
+                "**/*.proto",
+            )
+        }
+    }
+}
+
+dependencies {
+    testImplementation("junit:junit:4.13.2")
+    // Steam (login, PICS, depot downloads)
+    implementation("in.dragonbra:javasteam:1.8.0")
+    implementation("in.dragonbra:javasteam-depotdownloader:1.8.0")
+    // JavaSteam declares these as runtime-only or expects the app to supply them
+    implementation("com.google.protobuf:protobuf-java:4.31.1")
+    implementation("org.bouncycastle:bcprov-jdk18on:1.80")
+    implementation("org.tukaani:xz:1.10")
+    implementation("com.github.luben:zstd-jni:1.5.7-4@aar")
+    implementation("com.squareup.okhttp3:okhttp:5.3.2")
+
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
+
+    implementation(platform("androidx.compose:compose-bom:2025.11.01"))
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material:material-icons-extended")
+    implementation("androidx.activity:activity-compose:1.11.0")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.4")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.4")
+    implementation("androidx.documentfile:documentfile:1.1.0")
+    implementation("com.google.zxing:core:3.5.3")
+    implementation("io.coil-kt:coil-compose:2.7.0")
+}

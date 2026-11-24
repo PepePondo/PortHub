@@ -1,0 +1,314 @@
+package dev.porthub
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import dev.porthub.ports.ApkSource
+import dev.porthub.ports.CatalogPort
+import dev.porthub.ports.DataSpec
+import dev.porthub.ports.Recipe
+import dev.porthub.store.LibraryGame
+import dev.porthub.store.Store
+import dev.porthub.steam.rootMessage
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+
+/** Asks the UI to show the system folder picker; [result] gets the chosen tree, or null. */
+class TreeRequest(val initialUri: Uri?, val title: String, val result: CompletableDeferred<Uri?>)
+
+/**
+ * The steps of setting up a port. Each step can run on its own (the per-step buttons) or as part
+ * of [setUp], which chains them and only pauses where Android needs the user (install
+ * confirmation, folder picker).
+ */
+class Actions(private val ctx: Context) {
+    private val s get() = PortHubApp.services
+
+    private val _treeRequest = MutableStateFlow<TreeRequest?>(null)
+    val treeRequest: StateFlow<TreeRequest?> = _treeRequest
+
+    fun downloadKey(game: LibraryGame) = "dl:${game.key}"
+    fun apkKey(recipe: Recipe) = "apk:${recipe.id}"
+    fun dataKey(recipe: Recipe) = "data:${recipe.id}"
+    fun setupKey(recipe: Recipe) = "setup:${recipe.id}"
+    fun isoKey(recipe: Recipe) = "iso:${recipe.id}"
+
+    /**
+     * Converts the user's own .nsp/.xci (plus an optional update) into exefs/romfs folders in [dest] with
+     * hactool and their imported keys, then adds that folder as [game]'s backup. Same job key as ISO
+     * extraction, so step 1 shows its progress. Result: the folder's path, or null on failure.
+     */
+    fun convertSwitch(recipe: Recipe, game: LibraryGame, base: java.io.File, update: java.io.File?, dest: java.io.File): CompletableDeferred<String?> {
+        val done = CompletableDeferred<String?>()
+        val key = isoKey(recipe)
+        if (s.jobs.isRunning(key)) return done.apply { complete(null) }
+        val label = "Converting ${base.name}"
+        s.jobs.set(key, JobState(label))
+        WorkService.start(ctx, label)
+        s.appScope.launch {
+            try {
+                track(key, label) { k ->
+                    val msg = s.switchConvert.convert(base, update, dest) { m -> s.jobs.update(k) { it.copy(progress = null, message = m) } }
+                    s.backups.addGameFolderPath(dest.path)
+                    if (recipe.backup == null) s.backups.assign(dest.path, game.name, game.meta["system"].orEmpty())
+                    "$msg. Your .nsp/.xci is unchanged."
+                }
+                done.complete(dest.path)
+            } catch (_: Throwable) {
+                done.complete(null)
+            } finally {
+                WorkService.stopIfIdle(ctx)
+            }
+        }
+        return done
+    }
+
+    /**
+     * Extracts an Xbox / Xbox 360 disc image into [dest] for ports that want the disc's files as a folder,
+     * then adds that folder as [game]'s backup. Runs in the app scope (survives leaving the screen); the
+     * result is the folder's path, or null if it failed (the error is on the job).
+     */
+    fun extractIso(recipe: Recipe, game: LibraryGame, iso: java.io.File, dest: java.io.File): CompletableDeferred<String?> {
+        val done = CompletableDeferred<String?>()
+        val key = isoKey(recipe)
+        if (s.jobs.isRunning(key)) return done.apply { complete(null) }
+        val label = "Extracting ${iso.name}"
+        s.jobs.set(key, JobState(label))
+        WorkService.start(ctx, label)
+        s.appScope.launch {
+            try {
+                track(key, label) { k ->
+                    val n = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        dev.porthub.backup.Xiso.extract(iso, dest) { p, m -> s.jobs.update(k) { it.copy(progress = p, message = m) } }
+                    }
+                    s.backups.addGameFolderPath(dest.path)
+                    s.backups.assign(dest.path, game.name, game.meta["system"].orEmpty())
+                    "Extracted $n files to ${dest.path}. Your ISO is unchanged."
+                }
+                done.complete(dest.path)
+            } catch (_: Throwable) {
+                done.complete(null)
+            } finally {
+                WorkService.stopIfIdle(ctx)
+            }
+        }
+        return done
+    }
+
+    fun branchFor(recipe: Recipe, game: LibraryGame) = s.recipes.chooseBranch(recipe, game.branches)
+
+    // ------------------------------------------------------------------ one-tap
+
+    /** Download → install (if needed) → copy → launch. */
+    fun setUp(game: LibraryGame, recipe: Recipe) {
+        val key = setupKey(recipe)
+        launchJob(key, "Setting up ${recipe.name}") {
+            if (recipe.needsGameFiles) {
+                val step1 = if (game.store == Store.BACKUP) "importing your backup" else "downloading from ${game.store.label}"
+                s.jobs.update(key) { it.copy(message = "Step 1 of 3: $step1") }
+                track(downloadKey(game), "Downloading ${game.name}") { doDownload(game, recipe, it) }
+            }
+            if (!s.installer.isInstalled(s.installer.knownPackage(recipe))) {
+                s.jobs.update(key) { it.copy(message = "Step 2 of 3: installing the port") }
+                track(apkKey(recipe), "Installing ${recipe.name}") { doInstall(recipe, it) }
+            }
+            if (recipe.needsGameFiles) {
+                s.jobs.update(key) { it.copy(message = "Step 3 of 3: copying game files") }
+                track(dataKey(recipe), "Copying game files") { doPlace(game, recipe, it) }
+            }
+            launchPort(recipe)
+            "Ready" + when (recipe.data.mode) {
+                "stage" -> " — pick Internal storage/${recipe.data.target} in the port"
+                "source" -> " — pick ${game.meta["path"]} when the port asks for your game"
+                else -> ""
+            }
+        }
+    }
+
+    fun launchPort(recipe: Recipe): Boolean {
+        val pkg = s.installer.knownPackage(recipe) ?: return false
+        val intent = s.installer.launchIntent(pkg)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) ?: return false
+        ctx.startActivity(intent)
+        return true
+    }
+
+    // ------------------------------------------------------------- single steps
+
+    fun downloadGame(game: LibraryGame, recipe: Recipe) =
+        launchJob(downloadKey(game), "Downloading ${game.name}") { doDownload(game, recipe, it) }
+
+    fun installApk(recipe: Recipe) =
+        launchJob(apkKey(recipe), "Installing ${recipe.name}") { doInstall(recipe, it) }
+
+    fun placeData(game: LibraryGame, recipe: Recipe) =
+        launchJob(dataKey(recipe), "Copying game files") { doPlace(game, recipe, it) }
+
+    private val _fileRequest = MutableStateFlow<CompletableDeferred<Uri?>?>(null)
+    val fileRequest: StateFlow<CompletableDeferred<Uri?>?> = _fileRequest
+
+    /** Shows the system file picker and waits for the user's choice. */
+    suspend fun pickFile(): Uri? {
+        val request = CompletableDeferred<Uri?>()
+        _fileRequest.value = request
+        return request.await()
+    }
+
+    fun completeFileRequest(uri: Uri?) {
+        _fileRequest.value?.complete(uri)
+        _fileRequest.value = null
+    }
+
+    /** Shows the system folder picker and waits for the user's choice. */
+    suspend fun pickFolder(title: String, initial: Uri? = null): Uri? {
+        val request = TreeRequest(initial, title, CompletableDeferred())
+        _treeRequest.value = request
+        return request.result.await()
+    }
+
+    /** Called by the UI when the folder picker returns. */
+    fun completeTreeRequest(uri: Uri?) {
+        _treeRequest.value?.result?.complete(uri)
+        _treeRequest.value = null
+    }
+
+    // ------------------------------------------------------------------- bodies
+
+    private suspend fun doDownload(game: LibraryGame, recipe: Recipe, key: String): String {
+        val dir = s.files.dir(game)
+        val progress: (Float, String) -> Unit = { p, msg -> s.jobs.update(key) { it.copy(progress = p, message = msg) } }
+        s.files.markStarted(game)
+        return when (game.store) {
+            Store.STEAM -> {
+                val branch = branchFor(recipe, game)
+                s.steamDownloads.download(game.steamAppId!!, dir, recipe.steam.os, branch, recipe.steam.osArch, progress)
+                s.files.markDone(game, branch)
+                "Downloaded and verified (branch: $branch)"
+            }
+            Store.GOG -> { s.gog.download(game, dir, progress); s.files.markDone(game); "Downloaded and verified from GOG" }
+            Store.EPIC -> { s.epic.download(game, dir, progress); s.files.markDone(game); "Downloaded and verified from Epic" }
+            Store.BACKUP -> { val msg = s.backups.import(game, recipe, dir, progress); s.files.markDone(game); msg }
+        }
+    }
+
+    private suspend fun doInstall(recipe: Recipe, key: String): String {
+        val apk = s.installer.resolve(recipe.apk)
+        s.jobs.update(key) { it.copy(message = "Downloading ${apk.fileName} ${apk.version}") }
+        val file = s.installer.download(apk) { p -> s.jobs.update(key) { it.copy(progress = p) } }
+        s.jobs.update(key) { it.copy(progress = null, message = "Confirm the install in Android's dialog…") }
+        val pkg = s.installer.install(file)
+        s.installer.rememberPackage(recipe.id, pkg)
+        file.delete()
+        return "Installed $pkg"
+    }
+
+    private suspend fun doPlace(game: LibraryGame, recipe: Recipe, key: String): String {
+        if (recipe.data.mode == "source") {
+            // Big console dumps (Switch) are used where they are; the port's own importer reads them.
+            return "Nothing to copy: pick ${game.meta["path"]} when ${recipe.name} asks for your game"
+        }
+        val plan = s.placer.plan(s.files.dir(game), recipe.data)
+        check(plan.files.isNotEmpty()) { "No files matched ${recipe.data.include}. Is the download complete?" }
+
+        if (recipe.data.mode == "saf") {
+            s.jobs.update(key) { it.copy(progress = null, message = "Choose 'Use this folder' in the picker…") }
+            val request = TreeRequest(
+                initialUri = recipe.data.safHint?.let(Uri::parse),
+                title = recipe.name,
+                result = CompletableDeferred(),
+            )
+            _treeRequest.value = request
+            val tree = request.result.await() ?: error("No folder chosen")
+            runCatching {
+                ctx.contentResolver.takePersistableUriPermission(
+                    tree, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                )
+            }
+            s.placer.copyToTree(plan, tree) { p, f -> s.jobs.update(key) { it.copy(progress = p, message = f) } }
+            return warn(plan.missing) + "Copied ${plan.files.size} files"
+        }
+
+        val dest = s.placer.copyToShared(plan, recipe.data) { p, f ->
+            s.jobs.update(key) { it.copy(progress = p, message = f) }
+        }
+        val extras = s.installer.resolveExtras(recipe.apk)
+        for (extra in extras) {
+            s.jobs.update(key) { it.copy(progress = null, message = "Downloading ${extra.fileName}") }
+            s.installer.download(extra, destDir = dest) { p -> s.jobs.update(key) { it.copy(progress = p) } }
+        }
+        val extraNote = if (extras.isEmpty()) "" else " plus ${extras.joinToString { it.fileName }}"
+        return warn(plan.missing) + "Copied ${plan.files.size} files$extraNote to ${dest.path}"
+    }
+
+    private fun warn(missing: List<String>) =
+        if (missing.isEmpty()) "" else "Warning: expected ${missing.joinToString()} but didn't find it. "
+
+    // ------------------------------------------------------------------ plumbing
+
+    /** Runs [block] as a tracked job in the app scope (survives leaving the screen). */
+    private fun launchJob(key: String, label: String, block: suspend (String) -> String) {
+        if (s.jobs.isRunning(key)) return
+        s.jobs.set(key, JobState(label))
+        WorkService.start(ctx, label)
+        s.appScope.launch {
+            try {
+                track(key, label, block)
+            } catch (_: Throwable) {
+                // already recorded on the job by track()
+            } finally {
+                WorkService.stopIfIdle(ctx)
+            }
+        }
+    }
+
+    /** Runs [block] inline, recording progress/result/error on [key]. Rethrows so chains stop. */
+    private suspend fun track(key: String, label: String, block: suspend (String) -> String) {
+        if (s.jobs.state.value[key]?.running != true) s.jobs.set(key, JobState(label))
+        try {
+            val msg = block(key)
+            s.jobs.set(key, JobState(label, 1f, msg, running = false))
+        } catch (t: Throwable) {
+            s.jobs.set(key, JobState(label, null, "", running = false, error = t.rootMessage()))
+            throw t
+        }
+    }
+
+    companion object {
+        /**
+         * A best-effort recipe for a catalog port we have no hand-written recipe for:
+         * install its APK and stage the full game folder for the port's own importer.
+         */
+        fun genericRecipe(port: CatalogPort, game: LibraryGame): Recipe? {
+            // The catalog's own APK link, or else the latest release of the port's GitHub repo.
+            val apk = port.apkUrl?.let { ApkSource(directUrl = it) }
+                // "newest": many ports only publish pre-releases, which GitHub's "latest" skips.
+                ?: port.githubRepo?.let { ApkSource(repo = it, tag = "newest") }
+                ?: return null
+            val folder = game.name.replace(Regex("[^A-Za-z0-9 ._-]"), "").trim().ifEmpty { "Game${game.id}" }
+            val backup = game.store == Store.BACKUP
+            // Switch dumps and disc images (often many GB) are used where they are.
+            val inPlace = backup && (game.meta["kind"]?.startsWith("switch") == true || game.meta["kind"] == "dir" ||
+                (game.meta["kind"] != "n64" && dev.porthub.store.Systems.isDisc(game.meta["system"])))
+            return Recipe(
+                id = "catalog-${port.id}",
+                catalogId = port.id,
+                name = port.title,
+                game = game.name,
+                steamAppIds = listOfNotNull(game.steamAppId),
+                apk = apk,
+                data = if (inPlace) DataSpec(mode = "source") else DataSpec(mode = "stage", target = "PortHub/$folder"),
+                notes = when {
+                    inPlace -> "No PortHub recipe yet. This installs the port; your dump stays " +
+                        (game.meta["path"]?.let { "at $it. " } ?: "where it is. ") +
+                        "Pick it when the port asks for your game files."
+                    backup -> "No PortHub recipe yet. This installs the port and copies your dump to " +
+                        "Internal storage/PortHub/$folder (N64 ROMs converted to .z64). Pick it when the port asks."
+                    else -> "No PortHub recipe yet. This downloads the Windows version, installs the APK listed on " +
+                        "OpenPortsGames and copies the whole game folder to Internal storage/PortHub/$folder. " +
+                        "Check the port's README for where it expects the files."
+                },
+            )
+        }
+    }
+}

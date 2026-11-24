@@ -1,0 +1,134 @@
+package dev.porthub.ports
+
+import android.content.Context
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+/**
+ * How to turn an owned Steam game into a working Android port:
+ * which depots to fetch, which APK to install, and where the port expects the data.
+ */
+@Serializable
+data class Recipe(
+    val id: String,
+    val catalogId: String? = null,
+    val name: String,
+    /** The original game's title, used to match GOG/Epic copies (which have no Steam app id). */
+    val game: String? = null,
+    /** Other store titles for the same game (GOG/Epic names often add a subtitle or edition). */
+    val aliases: List<String> = emptyList(),
+    /** Cover art URL, for games without store art (console ports). */
+    val cover: String? = null,
+    val steamAppIds: List<Int> = emptyList(),
+    val steam: SteamSpec = SteamSpec(),
+    val apk: ApkSource,
+    val data: DataSpec,
+    val notes: String = "",
+    /** Set for ports that run from the user's own console backup instead of a store download. */
+    val backup: BackupSpec? = null,
+    /** Not yet confirmed to work with the Steam release; shown as a warning badge. */
+    val experimental: Boolean = false,
+) {
+    /** "none" recipes are launchers that fetch the game from Steam themselves. */
+    val needsGameFiles: Boolean get() = data.mode != "none"
+}
+
+/**
+ * What a console port's README asks for (assets/console_inputs.json).
+ * [pick]: "file", "folder", "either", "manual" (copy files where the port says), "pc" (prepared on a
+ * computer first), "none" (needs no game files) or "gone" (the port's GitHub repo no longer exists).
+ */
+@Serializable
+data class PortInput(
+    val pick: String,
+    val needs: String = "",
+    /** The port wants an Xbox / Xbox 360 disc's files as a folder: PortHub can extract them from your ISO. */
+    val iso: Boolean = false,
+    /** Where the port reads the extracted disc from, relative to internal storage (else next to the ISO). */
+    val extractTo: String? = null,
+) {
+    val picksFile get() = pick == "file" || pick == "either"
+    val picksFolder get() = pick == "folder" || pick == "either"
+    /** Nothing for PortHub to pick: setup only installs the port. */
+    val noPick get() = !picksFile && !picksFolder
+}
+
+/** Which backups a console port accepts, and what it wants the file called. */
+@Serializable
+data class BackupSpec(
+    /** "n64", "switch", … */
+    val system: String,
+    /** N64 header game ids (2 chars at 0x3C, e.g. "SM"); any region matches, the hash says if it's supported. */
+    val n64Ids: List<String> = emptyList(),
+    /** SHA-1 of dumps the port lists as supported (big-endian .z64 order for N64). */
+    val sha1: List<String> = emptyList(),
+    /** Switch program ids (16 hex digits). */
+    val titleIds: List<String> = emptyList(),
+    /** File name the port looks for, if it cares (e.g. "pd.ntsc-final.z64"). */
+    val fileName: String? = null,
+)
+
+@Serializable
+data class SteamSpec(
+    val os: String = "windows",
+    /** First branch that exists on the app is used; falls back to "public". */
+    val branches: List<String> = listOf("public"),
+    val osArch: String? = "64",
+)
+
+@Serializable
+data class ApkSource(
+    /** GitHub "owner/repo". */
+    val repo: String? = null,
+    /** "latest", or a tag such as "continuous". */
+    val tag: String = "latest",
+    val assetPattern: String = """\.apk$""",
+    /** Used when the APK isn't on GitHub releases (e.g. a catalog download URL). */
+    val directUrl: String? = null,
+    val packageName: String? = null,
+    /** Other release assets (regexes) the port needs next to the game files, e.g. a patch file. */
+    val extraAssets: List<String> = emptyList(),
+)
+
+@Serializable
+data class DataSpec(
+    /**
+     * shared: copy into a fixed folder in shared storage the port reads directly.
+     * stage:  copy into a shared folder, then the user picks it inside the port's importer.
+     * saf:    the user picks a folder (often the port's own DocumentsProvider) and we copy into it.
+     * none:   nothing to copy; the port downloads or imports the game itself.
+     */
+    val mode: String,
+    val target: String? = null,
+    val include: List<String> = listOf("**"),
+    val requiredFiles: List<String> = emptyList(),
+    val safHint: String? = null,
+)
+
+@Serializable
+private data class RecipeFile(val version: Int, val recipes: List<Recipe>)
+
+val PortJson = Json { ignoreUnknownKeys = true; isLenient = true; coerceInputValues = true }
+
+class RecipeRepository(context: Context) {
+    val all: List<Recipe> = context.assets.open("recipes.json").use { s ->
+        PortJson.decodeFromString(RecipeFile.serializer(), s.readBytes().decodeToString()).recipes
+    }
+
+    fun forApp(appId: Int): List<Recipe> = all.filter { appId in it.steamAppIds }
+
+    /** Steam games match by app id; GOG/Epic games by title against [Recipe.game]. */
+    fun forGame(g: dev.porthub.store.LibraryGame): List<Recipe> = all.filter { r ->
+        val appId = g.steamAppId
+        if (g.store == dev.porthub.store.Store.BACKUP) {
+            // The scanner already matched the dump by hash / header id / title id.
+            r.id in g.meta["recipes"].orEmpty().split(',')
+        } else if (r.backup != null) false
+        else if (appId != null) appId in r.steamAppIds
+        // Launcher-only recipes fetch the game from Steam themselves, so they only fit Steam copies.
+        else r.needsGameFiles && (listOfNotNull(r.game) + r.aliases).any { Catalog.sameGame(g.name, it) }
+    }
+
+    fun chooseBranch(recipe: Recipe, available: List<String>): String =
+        recipe.steam.branches.firstOrNull { it in available } ?: "public"
+}

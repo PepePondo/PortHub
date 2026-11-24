@@ -1,0 +1,188 @@
+# PortHub
+
+An Android app that signs in to Steam, GOG and/or Epic Games, lists the games you own, matches them against the
+[OpenPortsGames](https://openportsgames.com) catalog of native Android ports, and sets a port up for you:
+
+1. **Download game files** (Windows builds): Steam via JavaSteam's DepotDownloader, GOG via the Galaxy
+   content-system v2 (modelled on Heroic's gogdl), Epic via its chunked manifests (modelled on Legendary).
+   Every file is checksum-verified, and files that already verify are skipped.
+2. **Install the port APK** from its GitHub release (or the catalog's download link).
+3. **Put the files where the port expects them** (a fixed shared-storage folder, a staging folder for the
+   port's own importer, or a folder you pick through the system file picker).
+4. **Launch** the port.
+
+The **Set up** button runs all four steps in a row. It asks for any missing permission first and continues
+after you grant it. It only stops for Android's install confirmation and, for ports with their own storage,
+a folder picker that opens directly on the port's folder. Each step can also be run on its own.
+
+## Console ports from your own backups
+
+PortHub also sets up ports of console games (N64, Switch and others) from **dumps you made of games you own**.
+The library's **Consoles** tab lists every console game with an Android port: the hand-written recipes below plus
+every console port in the OpenPortsGames catalog (GameCube, Wii, Wii U, Xbox, Xbox 360, PlayStation 1/2/4, PSP, SNES,
+NES, Game Boy/Color/Advance, DS, 3DS, Mega Drive, 32X, Sega CD, Saturn, Dreamcast, arcade). A filter next to the tab
+narrows it to one console. `assets/extra_ports.json` adds about 130 Android ports found on GitHub that the catalog
+doesn't list yet (about 100 console recompilations plus PC ports such as Oblivion, BioShock and Frostpunk, which
+match Steam/GOG games by title); once the catalog lists a repo, its entry replaces ours. Catalog ports use the generic setup (install the APK, place your dump); the file you pick on a
+game's page is taken to be that game, since the catalog has no checksums. Disc images and folders stay where they are.
+
+What each port wants as game files was read from its README and is in `assets/console_inputs.json` (by GitHub repo):
+`file` (a ROM, disc image, or .nsp/.xci plus keys), `folder` (for example extracted Switch exefs/romfs, or a disc's
+folder with default.xex), `either`, `manual` (the port reads a fixed folder of its own; the step says which), `pc`
+(prepared on a computer first; the step links the guide), `none` (needs no game files) or `gone` (the repo was
+deleted, so install is disabled). Step 1 on a game's page follows it: **Pick file**, **Pick folder**, or **Open
+guide**, with the README's requirements (version, region, keys) as its text. Many Switch recompilations only take
+extracted exefs/romfs folders and never open .nsp/.xci files. Ports not in the file get both pickers on Switch and
+a "check the README" note. Ports marked `iso` (Xbox 360 ports that want the disc as a folder with default.xex)
+also get **Extract from ISO**: `backup/Xiso.kt` reads the disc's XDVDFS file system (trimmed XISO, XGD1/2/3 offsets,
+as extract-xiso does; no keys or decryption) and copies the files next to the ISO, or into the folder the port
+reads (`extractTo`). It checks free space first and skips files already extracted, so it can resume. Tests:
+`./gradlew testDebugUnitTest`.
+
+**Switch .nsp/.xci conversion (optional, needs your own keys).** In Accounts > Switch keys you can import the
+prod.keys dumped from your own Switch (kept in PortHub's private storage, deletable; PortHub ships and downloads no
+keys). Switch ports that only take extracted folders then offer **Convert .nsp/.xci** in step 1: pick the game,
+optionally its title update, and PortHub runs the bundled hactool (`backup/SwitchConvert.kt`) to write exefs/ and
+romfs/ next to the dump (the update applied over the base), then hands that folder to the port. Title keys come from
+the dump's own ticket. Not supported: compressed NCAs (some newer games) and .nsz/.xcz (decompress first).
+hactool (github.com/SciresM/hactool, ISC) is built for arm64-v8a and x86_64 by `tools/build-hactool.sh <hactool
+checkout>` with the Android NDK, as `app/src/main/jniLibs/<abi>/libhactool.so` (extracted on install so it can run).
+Set up asks for the file or folder first, or for ports that read files themselves just
+installs the port. You can also add whole folders of backups in Accounts, which are rescanned on refresh; games
+found there appear in your library like store games. Each backup is identified like this:
+
+- **N64 ROMs** (`.z64`, `.v64`, `.n64`): by the header's game id, then the SHA-1 is checked against the dumps the
+  port lists as supported. Importing converts any byte order to big-endian `.z64`, which these ports require.
+- **Switch dumps**: extracted `exefs`/`romfs` folders (title id read from `exefs/main.npdm`) or `.nsp`/`.xci`
+  files (title id from the file name). These are used where they are, never copied, since they're often many GB.
+- **Other ROMs** (`.sfc`, `.gba`, `.nes`, …): matched to catalog ports by their cleaned-up file name.
+
+Backups appear in the library with a "Backup" badge, and **Set up** works as for store games: import, install the
+port, copy the ROM to `Internal storage/PortHub/<game>`, launch. Catalog ports without a recipe install from the
+catalog's APK link or the port's GitHub releases.
+
+PortHub never downloads games and never handles console keys or decryption. Ports that want `prod.keys` ask for
+your own keys themselves.
+
+## Build
+
+Requires the Android SDK (platform 36) and JDK 17+ (Android Studio's bundled JBR works).
+
+```
+./gradlew assembleDebug        # -> app/build/outputs/apk/debug/app-debug.apk
+```
+
+## Layout
+
+| Path | What it does |
+| --- | --- |
+| `store/Store.kt` | Store-neutral `LibraryGame`, per-game download folders, progress meter |
+| `gog/GogClient.kt` | GOG OAuth (store's own page in a WebView), owned games, content-system v2 downloader |
+| `epic/EpicClient.kt`, `epic/EpicManifest.kt` | Epic OAuth (+ paste-code fallback), library, binary/JSON manifest parser, chunk downloader |
+| `backup/Backups.kt` | Backup folders, ROM/Switch dump identification, N64 byte-order conversion and import |
+| `ui/AccountsScreen.kt` | Sign in/out per store; GOG/Epic login screens |
+| `steam/SteamManager.kt` | Connection, QR / password + Steam Guard sign-in, refresh-token resume, owned-games list via PICS |
+| `steam/SteamDownloads.kt` | Depot downloads into `Android/data/dev.porthub/files/steam/<appid>` |
+| `ports/Catalog.kt` | Fetches and caches `https://openportsgames.com/api/ports.json`, matches by game title |
+| `ports/Recipe.kt` + `assets/recipes.json` | Hand-written setup recipes, keyed by Steam app id |
+| `ports/ApkInstaller.kt` | GitHub release lookup, APK download, `PackageInstaller` session |
+| `ports/DataPlacer.kt` | Glob-filtered copy to shared storage or a SAF tree |
+| `ui/` | Compose screens: login, library, game detail |
+
+## Recipes
+
+`app/src/main/assets/recipes.json` ships 58 recipes: 40 for store games (below) and 18 console ports that run from
+your own backup: Super Mario 64 (Ghostship), Ocarina of Time (Ship of Harkinian), Majora's Mask (2 Ship 2
+Harkinian, Zelda64 Recompiled), Mario Kart 64 (SpaghettiKart), Star Fox 64 (Starship), Paper Mario (Paperboat),
+Banjo-Kazooie, Banjo-Tooie (Tooie Recompiled), GoldenEye 007 (Project Midas), Perfect Dark, Conker's Bad Fur Day,
+Donkey Kong 64, Mystical Ninja Goemon, and on Switch Link's Awakening (LASRecomp), Monster Hunter Generations
+Ultimate, Metroid Prime Remastered and Animal Crossing: New Horizons. All console recipes are marked experimental
+until tested with real dumps.
+
+The second batch of store recipes covers ports that the OpenPortsGames catalog doesn't list for Android. They come
+from the FanGamesDB and DroidPorts lists, and each one was checked to have an Android APK on GitHub. Their data
+layouts come from each port's README. None of them has been tested on a device yet.
+
+Store-game recipes:
+
+| Game (Steam app) | Port | Data handling |
+| --- | --- | --- |
+| Half-Life (70) | Xash3D FWGS | `xash/valve` |
+| Celeste (504230) | CelesteAndroid | staged, FNA beta branch |
+| Stardew Valley (413150) | Cinderbox | `StardewValley/desktop/GameFiles` |
+| Cave Story+ (200900) | doukutsu-rs | picker into the port's documents provider |
+| Caesar III (517790) | Julius | staged |
+| Morrowind GOTY (22320) | OpenMW Android | staged `Data Files` |
+| Serious Sam TFE / TSE (41050 / 41060) | Serious-Sam-Android | `SeriousSamTFE` / `SeriousSamTSE` |
+| GTA III (12100) | RE3 Android Evolved | `re3GTA` (experimental) |
+| Unreal Gold (13250) | Unreal-Android | `Unreal` (experimental: v226 vs v200) |
+| Unreal Tournament GOTY (13240) | UT99-Android | staged (experimental: v436 vs v400) |
+| FTL (212680) | Pocket Wormhole | staged `ftl.dat` |
+| Starbound (211820) | OpenStarbound Mobile | staged `packed.pak` |
+| Hollow Knight (367520) | HK: DualSouls | staged folder + release `.xdelta` patch (experimental) |
+| System Shock EE (410710) | System Shock Android | staged `res/` (experimental) |
+| RimWorld, Valheim, Project Zomboid, Slay the Spire 2 | RimDroid, ValDroid, Zomdroid, StS2 Launcher | `none`: the launcher downloads from Steam itself |
+| Songs of Syx (1162750), Final Fantasy VII (39140), Skyrim (72850) | SyxDroid, FF7Recomp, Androidborn | `none`: the launcher downloads from Steam itself |
+| Fallout / Fallout 2 (38400 / 38410) | Fallout CE / Fallout 2 CE | staged `master.dat`, `critter.dat`, `data` (Fallout tested) |
+| Deus Ex GOTY (6910) | OpenDE | staged (experimental) |
+| Devil May Cry 3 SE (6550) | DMC3 Recomp | staged, needs the supported `dmc3se.exe` (experimental) |
+| RollerCoaster Tycoon 2 (285330) | OpenRCT2 | staged (experimental) |
+| Heroes of Might and Magic III (GOG) | VCMI | staged (experimental) |
+| Kingdoms of Amalur: Re-Reckoning (1041720) | Open Amalur | staged (experimental) |
+| OMSI 2 (252530) | openOMSI | `openOMSI/OMSI 2` (experimental) |
+| S.T.A.L.K.E.R. trilogy (4500 / 20510 / 41700) | OpenXRay Android | staged (development preview) |
+| Spore (17390) | spore-re | `Spore` (experimental, needs Galactic Adventures) |
+| Prototype (10150) | proto-re | `Prototype` (experimental) |
+| Red Alert 2 (2229850) | RA2 Engine | staged (experimental) |
+| Blood II (299050) | OpenBlood2 | staged (experimental) |
+| Torchlight (41500) | Torchlight Rekindled | staged `Pak.zip` + `music` (experimental) |
+| DOOM 3 / Quake 4 (9050 / 2210) | idTech4A++ | staged `base` / `q4base` (experimental) |
+| Resident Evil (GOG) | Resident Evil 1996 Android | staged (experimental) |
+| Sid Meier's SimGolf (GOG) | OpenSGolf | staged (experimental) |
+
+"Staged" means the files are copied to `Internal storage/PortHub/<game>` and you pick that folder in the
+port's own importer.
+Games with a catalog match but no recipe get a generic fallback: install the listed APK and copy the whole
+game folder to `Internal storage/PortHub/<game>`.
+
+Recipe fields:
+
+- `steam.os` / `steam.branches`: which depots to fetch. The first branch that exists on the app wins.
+- `apk.repo` + `apk.tag` + `apk.assetPattern`: the GitHub release asset to install. `tag` can be `latest` (GitHub's
+  latest full release), `newest` (the newest release with a matching asset, pre-releases included) or a fixed tag.
+- `aliases`: other store titles for the game, for GOG/Epic names that add a subtitle.
+- `data.mode`:
+  - `shared`: copy to `Internal storage/<target>`.
+  - `stage`: copy there, then pick the folder in the port's importer.
+  - `saf`: the user picks the destination folder.
+- `data.include`: globs (`**`, `*`) relative to the depot root.
+- `data.requiredFiles`: files whose absence produces a warning, for example the wrong Steam branch.
+- `data.mode: "none"`: no Steam download or copy, for launchers that fetch the game themselves.
+- `apk.extraAssets`: regexes for other release files to download next to the game data (e.g. a patch).
+- `experimental`: shows a warning that the recipe isn't confirmed with the Steam release.
+- `backup`: for console ports. `system`, `n64Ids` (header game ids), `sha1` (supported dumps), `titleIds`
+  (Switch), `fileName` (name the port expects). Use `data.mode: "source"` for dumps the port reads in place.
+
+Steam games match recipes by app id. GOG and Epic games match by title against the recipe's `game`
+field (edition suffixes like "GOTY" are ignored). Launcher-only recipes (`data.mode: "none"`) only match
+Steam copies, because those launchers download from Steam themselves.
+
+## Notes
+
+- Steam often answers repeat app-info requests with only a sha and no data, so the library keeps a
+  per-app index (`steam_app_index.json`) and only replaces entries when Steam sends real data.
+- Tested on a Retroid Pocket 5: Steam (Half-Life, Celeste, Fallout) and GOG (Serious Sam TFE). Epic is untested.
+- Android won't install apps with less than about 1 GB free, and may clear app caches mid-install when space is low.
+  PortHub now says so instead of showing a stack trace, and checks free space before copying game files.
+- GOG/Epic: encrypted Epic chunks and GOG generation-1 (pre-Galaxy) builds aren't supported yet.
+- Only refresh tokens are stored. GOG and Epic passwords are typed into the stores' own pages, never into
+  PortHub.
+
+- Only the Steam refresh token is stored, in app-private storage. The QR sign-in never handles your password.
+- Needs "Install unknown apps" and "All files access" permissions. The app links to both settings.
+- Catalog data © OpenPortsGames contributors, CC BY 4.0.
+- Console cover art: N64 box art from libretro-thumbnails, Switch banners from the Nintendo eShop CDN (URLs
+  found via titledb). Set per recipe in the `cover` field.
+  Catalog console games use `assets/console_covers.json` (same sources, matched by title); games without a
+  match show their name on the console's colour.
+- Images are fetched with a PortHub user agent, because Wikimedia (most catalog covers) rejects OkHttp's default.

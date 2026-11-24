@@ -1,0 +1,608 @@
+package dev.porthub.ui
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import android.widget.Toast
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.CompletableDeferred
+import androidx.compose.material3.AlertDialog
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
+import dev.porthub.Actions
+import dev.porthub.JobState
+import dev.porthub.PortHubApp
+import dev.porthub.ports.CatalogPort
+import dev.porthub.ports.DataSpec
+import dev.porthub.ports.Recipe
+import dev.porthub.store.LibraryGame
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (String) -> Unit) {
+    val s = PortHubApp.services
+    val library by s.library.collectAsStateWithLifecycle()
+    val catalogPorts by s.catalog.ports.collectAsStateWithLifecycle()
+    val game = library.firstOrNull { it.key == gameKey } ?: run { Text("Game not found in your library."); return }
+
+    val recipes = remember(game, catalogPorts) {
+        val handWritten = s.recipes.forGame(game)
+        val covered = handWritten.mapNotNull { it.catalogId }.toSet()
+        val generic = s.catalog.matchesFor(game.name)
+            .filter { it.id !in covered }
+            .mapNotNull { Actions.genericRecipe(it, game) }
+        handWritten + generic
+    }
+    val listed = remember(game, catalogPorts) { s.catalog.matchesFor(game.name) }
+
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    // One-tap setup waiting on a Settings screen: "<recipe id>|<settings action>".
+    var pendingSetup by rememberSaveable { mutableStateOf<String?>(null) }
+    // Converting an .nsp/.xci: asks whether to apply a title update too (answered by the dialog below).
+    var updatePrompt by remember { mutableStateOf<CompletableDeferred<Boolean>?>(null) }
+    /**
+     * Step 1 for a console port with no backup yet: pick the file, check it's this game, then open the
+     * backup's own page and import it (or run the whole setup when [setUp] is set).
+     */
+    fun pickBackup(r: Recipe, setUp: Boolean, folder: Boolean = false, fromIso: Boolean = false, convert: Boolean = false) {
+        scope.launch {
+            if (convert && !s.switchConvert.hasKeys()) {
+                Toast.makeText(ctx, "Import the prod.keys from your own Switch in Accounts first.", Toast.LENGTH_LONG).show()
+                return@launch
+            }
+            if ((folder || fromIso || convert) && !s.placer.hasAllFilesAccess()) {
+                Toast.makeText(ctx, "PortHub needs All files access to read game folders. Turn it on, then try again.", Toast.LENGTH_LONG).show()
+                ctx.startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${ctx.packageName}")))
+                return@launch
+            }
+            fun localFile(uri: android.net.Uri) = dev.porthub.backup.Backups.documentToPath(uri)?.let { java.io.File(it) }?.takeIf { it.isFile }
+            val path = if (convert) {
+                // Switch ports that want exefs/romfs folders: convert the user's .nsp/.xci with their own keys.
+                val base = s.actions.pickFile()?.let { localFile(it) ?: run {
+                    Toast.makeText(ctx, "Pick a file on internal storage or an SD card.", Toast.LENGTH_LONG).show(); null
+                } } ?: return@launch
+                val wantUpdate = CompletableDeferred<Boolean>().also { updatePrompt = it }.await()
+                val update = if (wantUpdate) s.actions.pickFile()?.let { localFile(it) } else null
+                val dest = java.io.File(base.parentFile, base.nameWithoutExtension + " (extracted)")
+                actions.convertSwitch(r, game, base, update, dest).await() ?: return@launch
+            } else if (fromIso) {
+                // Xbox / Xbox 360 ports that want the disc as a folder: extract the ISO next to it (or where the port reads).
+                val uri = s.actions.pickFile() ?: return@launch
+                val iso = dev.porthub.backup.Backups.documentToPath(uri)?.let { java.io.File(it) }?.takeIf { it.isFile } ?: run {
+                    Toast.makeText(ctx, "Pick an ISO on internal storage or an SD card.", Toast.LENGTH_LONG).show()
+                    return@launch
+                }
+                if (!dev.porthub.backup.Xiso.isXiso(iso)) {
+                    Toast.makeText(ctx, "${iso.name} isn't an Xbox or Xbox 360 disc image.", Toast.LENGTH_LONG).show()
+                    return@launch
+                }
+                val dest = s.backups.inputFor(r)?.extractTo
+                    ?.let { java.io.File(android.os.Environment.getExternalStorageDirectory(), it) }
+                    ?: java.io.File(iso.parentFile, iso.nameWithoutExtension)
+                actions.extractIso(r, game, iso, dest).await() ?: return@launch
+            } else if (folder) {
+                val tree = s.actions.pickFolder("Your ${game.name} folder") ?: return@launch
+                s.backups.addGameFolder(tree) ?: run {
+                    Toast.makeText(ctx, "Pick a folder on internal storage or an SD card.", Toast.LENGTH_LONG).show()
+                    return@launch
+                }
+            } else {
+                val uri = s.actions.pickFile() ?: return@launch
+                runCatching { s.backups.addFile(uri) }.getOrElse {
+                    Toast.makeText(ctx, "Couldn't read that file: ${it.message}", Toast.LENGTH_LONG).show()
+                    return@launch
+                }
+            }
+            var real = s.backups.gameForPath(path)
+            // Catalog ports have no hashes to check against: the page the file was picked on decides the game.
+            val generic = r.catalogId != null && r.backup == null
+            if (generic && real != null && real.meta["recipes"].isNullOrEmpty()) {
+                s.backups.assign(path, game.name, game.meta["system"].orEmpty())
+                real = s.backups.gameForPath(path)
+            }
+            val port = if (generic) s.catalog.ports.value.firstOrNull { it.id == r.catalogId } else null
+            val target = real?.let { g -> port?.let { Actions.genericRecipe(it, g) } ?: r }
+            when {
+                real == null -> {
+                    s.backups.removeFile(path)
+                    Toast.makeText(ctx, "PortHub doesn't recognise that ${if (folder || fromIso) "folder" else "file"} as a game backup.", Toast.LENGTH_LONG).show()
+                }
+                !generic && r.id !in real.meta["recipes"].orEmpty().split(',') -> Toast.makeText(
+                    ctx, "That file looks like ${real.name}, not ${game.name}. It's been added under Consoles.", Toast.LENGTH_LONG,
+                ).show()
+                else -> {
+                    onOpen(real.key)
+                    val t = target ?: r
+                    if (setUp && missingPermissionIntent(ctx, t) == null) actions.setUp(real, t)
+                    else actions.downloadGame(real, t)
+                }
+            }
+        }
+    }
+
+    val startSetup: (Recipe) -> Unit = { r ->
+        val missing = missingPermissionIntent(ctx, r)
+        if (missing != null) {
+            pendingSetup = "${r.id}|${missing.action}"
+            ctx.startActivity(missing)
+        } else if (game.isPlaceholder) {
+            pendingSetup = null
+            val input = s.backups.inputFor(r)
+            // Ports that read their files themselves (or need a computer first): setup just installs the port.
+            if (input?.noPick == true) actions.setUp(game, r.copy(data = DataSpec(mode = "none")))
+            else pickBackup(r, setUp = true, folder = input?.pick == "folder")
+        } else {
+            pendingSetup = null
+            actions.setUp(game, r)
+        }
+    }
+
+    // Bumped on resume so permission and "installed" checks refresh after visiting Settings or the installer.
+    var tick by remember { mutableIntStateOf(0) }
+    LifecycleResumeEffect(Unit) {
+        tick++
+        pendingSetup?.let { pending ->
+            val (id, action) = pending.split('|', limit = 2)
+            val r = recipes.firstOrNull { it.id == id }
+            val stillMissing = r?.let { missingPermissionIntent(ctx, it) }
+            when {
+                r == null -> pendingSetup = null
+                stillMissing?.action == action -> pendingSetup = null // not granted; don't nag
+                else -> startSetup(r) // granted: continue (or ask for the next permission)
+            }
+        }
+        onPauseOrDispose {}
+    }
+
+    updatePrompt?.let { prompt ->
+        val answer = { yes: Boolean -> prompt.complete(yes); updatePrompt = null }
+        AlertDialog(
+            onDismissRequest = { answer(false) },
+            title = { Text("Apply an update?") },
+            text = {
+                Text(
+                    "If the port needs a specific game version (its step 1 says which), pick that title update's .nsp " +
+                        "next. Its files are applied over the base game's."
+                )
+            },
+            confirmButton = { TextButton(onClick = { answer(true) }) { Text("Pick update") } },
+            dismissButton = { TextButton(onClick = { answer(false) }) { Text("No update") } },
+        )
+    }
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(game.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+            )
+        },
+    ) { pad ->
+        Column(
+            Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Cover(game, Modifier.fillMaxWidth().aspectRatio(460f / 215f))
+            key(tick) { PermissionsCard() }
+            if (game.store == dev.porthub.store.Store.BACKUP && !game.isPlaceholder) BackupCard(game, hasRecipe = recipes.any { it.backup != null })
+
+            if (recipes.isEmpty()) {
+                Text("No installable Android port found for this game yet.")
+            }
+            recipes.forEach { r ->
+                key(tick) {
+                    RecipeCard(
+                        game, r, actions, onSetUp = { startSetup(r) },
+                        onPickBackup = { pickBackup(r, setUp = false) },
+                        onPickFolder = { pickBackup(r, setUp = false, folder = true) },
+                        onExtractIso = { pickBackup(r, setUp = false, fromIso = true) },
+                        onConvert = { pickBackup(r, setUp = false, convert = true) },
+                    )
+                }
+            }
+
+            if (listed.isNotEmpty()) {
+                Text("Listed on OpenPortsGames", style = MaterialTheme.typography.titleMedium)
+                listed.forEach { CatalogRow(it) }
+                Text(
+                    "Port data from openportsgames.com (CC BY 4.0).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            if (s.files.dir(game).exists()) {
+                HorizontalDivider()
+                TextButton(onClick = { s.files.delete(game); tick++ }) {
+                    Text(
+                        if (game.store == dev.porthub.store.Store.BACKUP) "Delete PortHub's copy of this backup (your original stays)"
+                        else "Delete downloaded ${game.store.label} files for this game"
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** What PortHub found out about a backup: system, file, and whether it's a dump the port lists. */
+@Composable
+private fun BackupCard(game: LibraryGame, hasRecipe: Boolean) {
+    val m = game.meta
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Your backup · ${dev.porthub.store.Systems.label(m["system"])}", fontWeight = FontWeight.Bold)
+            Text(m["path"].orEmpty(), style = MaterialTheme.typography.bodySmall)
+            m["titleId"]?.takeIf { it.isNotEmpty() }?.let { Text("Title id $it", style = MaterialTheme.typography.bodySmall) }
+            m["sha1"]?.takeIf { it.isNotEmpty() }?.let { Text("SHA-1 $it", style = MaterialTheme.typography.bodySmall) }
+            when {
+                m["verified"] == "true" -> Text("Matches a dump the port lists as supported.", color = MaterialTheme.colorScheme.primary)
+                hasRecipe && m["kind"] == "n64" -> Text(
+                    "Recognised, but not a dump the port lists as supported (different region or revision). It may still work.",
+                    color = MaterialTheme.colorScheme.tertiary,
+                )
+                !hasRecipe -> Text(
+                    "Matched by title only. Check the port's README for which version and format it needs.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+/** The Settings screen setup needs next for [recipe], or null when nothing is missing. */
+private fun missingPermissionIntent(ctx: Context, recipe: Recipe): Intent? {
+    val s = PortHubApp.services
+    val pkgUri = Uri.parse("package:${ctx.packageName}")
+    if (!s.installer.isInstalled(s.installer.knownPackage(recipe)) && !s.installer.canInstall()) {
+        return Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, pkgUri)
+    }
+    val writesShared = recipe.needsGameFiles && recipe.data.mode != "saf"
+    if (writesShared && !s.placer.hasAllFilesAccess()) {
+        return Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, pkgUri)
+    }
+    return null
+}
+
+@Composable
+private fun key(k: Any, content: @Composable () -> Unit) = androidx.compose.runtime.key(k) { content() }
+
+@Composable
+private fun PermissionsCard() {
+    val ctx = LocalContext.current
+    val s = PortHubApp.services
+    val files = s.placer.hasAllFilesAccess()
+    val install = s.installer.canInstall()
+    if (files && install) return
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Permissions needed", fontWeight = FontWeight.Bold)
+            if (!install) {
+                Text("Allow PortHub to install apps, so it can install port APKs.")
+                OutlinedButton(onClick = {
+                    ctx.startActivity(
+                        Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${ctx.packageName}"))
+                    )
+                }) { Text("Allow app installs") }
+            }
+            if (!files) {
+                Text("Allow 'All files access', so PortHub can put game files where ports look for them.")
+                OutlinedButton(onClick = {
+                    ctx.startActivity(
+                        Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${ctx.packageName}"))
+                    )
+                }) { Text("Allow file access") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecipeCard(
+    game: LibraryGame,
+    recipe: Recipe,
+    actions: Actions,
+    onSetUp: () -> Unit,
+    onPickBackup: () -> Unit,
+    onPickFolder: () -> Unit,
+    onExtractIso: () -> Unit,
+    onConvert: () -> Unit,
+) {
+    val ctx = LocalContext.current
+    val s = PortHubApp.services
+    val isBackup = game.store == dev.porthub.store.Store.BACKUP
+    val input = if (isBackup) s.backups.inputFor(recipe) else null
+    val gone = input?.pick == "gone"
+    val repoUrl = (recipe.apk.repo ?: recipe.catalogId?.let { id -> s.catalog.ports.value.firstOrNull { it.id == id }?.githubRepo })
+        ?.let { "https://github.com/$it" }
+    val jobs by s.jobs.state.collectAsStateWithLifecycle()
+    val dlJob = jobs[actions.downloadKey(game)]
+    val apkJob = jobs[actions.apkKey(recipe)]
+    val dataJob = jobs[actions.dataKey(recipe)]
+    val setupJob = jobs[actions.setupKey(recipe)]
+    val isoJob = jobs[actions.isoKey(recipe)]
+
+    val downloaded = s.files.isDownloaded(game) && dlJob?.running != true
+    val pkg = s.installer.knownPackage(recipe)
+    val installed = s.installer.isInstalled(pkg)
+    val placed = dataJob?.let { !it.running && it.error == null } == true
+    val branch = actions.branchFor(recipe, game)
+
+    Card {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(recipe.name, style = MaterialTheme.typography.titleMedium)
+            if (recipe.experimental) {
+                Text(
+                    if (game.store == dev.porthub.store.Store.BACKUP) "Experimental: PortHub hasn't tested this port yet."
+                    else "Experimental: not yet confirmed to work with the Steam release.",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.tertiary,
+                )
+            }
+            if (gone) {
+                Text(
+                    "This port's GitHub page has been taken down, so PortHub can't install it.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            // The generic "pick it when the port asks" note doesn't fit ports that read files themselves.
+            val genericNote = recipe.catalogId != null && recipe.backup == null && input != null
+            if (recipe.notes.isNotBlank() && !(genericNote && (game.isPlaceholder || input?.noPick == true))) {
+                Text(recipe.notes, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            // What the port asks for, from its README (on placeholders it's step 1's text instead).
+            if (input != null && input.needs.isNotBlank() && !game.isPlaceholder && recipe.backup == null) {
+                Text("Wants: ${input.needs}", style = MaterialTheme.typography.bodySmall)
+                val kind = game.meta["kind"].orEmpty()
+                val isFolder = kind == "dir" || kind == "switch-dir"
+                val mismatch = when {
+                    isFolder && !input.picksFolder && input.picksFile -> "This port wants a file, but your backup is a folder."
+                    !isFolder && !input.picksFile && input.picksFolder -> "This port wants the extracted folders, not a single file like yours."
+                    else -> null
+                }
+                mismatch?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary) }
+            }
+
+            val busy = setupJob?.running == true
+            Button(
+                onClick = onSetUp,
+                enabled = !gone && !busy && listOf(dlJob, apkJob, dataJob).none { it?.running == true },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    when {
+                        busy -> "Setting up…"
+                        installed && (placed || !recipe.needsGameFiles) -> "Set up again"
+                        else -> "Set up"
+                    }
+                )
+            }
+            if (setupJob != null) {
+                val line = setupJob.error?.let { "Setup stopped: $it" } ?: setupJob.message
+                if (line.isNotBlank()) Text(
+                    line,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (setupJob.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary,
+                )
+            }
+            Text(
+                "Or run the steps one at a time:",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            val noFiles = input?.pick == "none"
+            if (game.isPlaceholder && !gone && !noFiles) {
+                val system = game.meta["system"]
+                val openGuide = { repoUrl?.let { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it))) }; Unit }
+                when {
+                    // The port reads its files from a place of its own, or they're prepared on a computer.
+                    input != null && input.noPick -> Step(
+                        done = false,
+                        title = if (input.pick == "pc") "1. Prepare your game files on a computer" else "1. Put your game files in place",
+                        detail = input.needs.removePrefix("Prepared on a computer: ").replaceFirstChar { it.uppercase() },
+                        job = isoJob,
+                        button = if (input.iso) "Extract from ISO" else "Open guide",
+                        enabled = input.iso || repoUrl != null,
+                        onClick = if (input.iso) onExtractIso else openGuide,
+                        altButton = if (input.iso && repoUrl != null) "Open guide" else null,
+                        onAlt = openGuide,
+                    )
+                    else -> {
+                        // Unchecked ports: Switch ones differ (file + keys, or extracted folders), so offer both.
+                        val file = input?.picksFile ?: true
+                        val folder = input?.picksFolder ?: (system == "switch")
+                        // Switch ports that only take folders: offer converting an .nsp/.xci with the user's keys.
+                        val convertible = system == "switch" && input?.pick == "folder" && s.switchConvert.available()
+                        Step(
+                            done = false,
+                            title = when {
+                                file && folder -> "1. Pick your game file or folder"
+                                folder -> "1. Pick your game folder"
+                                else -> "1. Pick your game file"
+                            },
+                            detail = (input?.needs?.takeIf { it.isNotBlank() }?.let { needs ->
+                                if (convertible) needs + (if (s.switchConvert.hasKeys()) " Have an .nsp/.xci? Convert it below."
+                                else " Have an .nsp/.xci? Import your Switch's prod.keys in Accounts to convert it here.") else needs
+                            }) ?: when (system) {
+                                "n64" -> "Your own dump of the cartridge (.z64, .v64 or .n64)"
+                                "switch" -> "Your own dump. Switch ports differ: some take an .nsp/.xci plus your console's keys, " +
+                                    "others only the extracted exefs and romfs folders. Check the port's README"
+                                else -> "Your own ${dev.porthub.store.Systems.label(system)} dump. Check the port's README for the format it wants"
+                            },
+                            button = if (file) "Pick file" else "Pick folder",
+                            onClick = if (file) onPickBackup else onPickFolder,
+                            job = isoJob,
+                            altButton = when {
+                                input?.iso == true -> "Extract from ISO"
+                                convertible -> "Convert .nsp/.xci"
+                                file && folder -> "Pick folder"
+                                else -> null
+                            },
+                            onAlt = when {
+                                input?.iso == true -> onExtractIso
+                                convertible -> onConvert
+                                else -> onPickFolder
+                            },
+                        )
+                    }
+                }
+            } else if (recipe.needsGameFiles && !game.isPlaceholder) Step(
+                done = downloaded,
+                title = when {
+                    isBackup && s.backups.usedInPlace(game) -> "1. Check your backup"
+                    isBackup -> "1. Import your backup"
+                    else -> "1. Download game files"
+                },
+                detail = if (isBackup) {
+                    "From ${game.meta["path"]}" + if (game.meta["kind"] == "n64") " (saved as .z64)" else ""
+                } else if (game.store == dev.porthub.store.Store.STEAM) {
+                    "${recipe.steam.os.replaceFirstChar { it.uppercase() }} depots, branch '$branch'" +
+                        (s.files.downloadedBranch(game)?.let { if (it != branch) " (have '$it')" else "" } ?: "")
+                } else "Windows files from ${game.store.label}",
+                job = dlJob,
+                button = when {
+                    isBackup && s.backups.usedInPlace(game) -> "Check"
+                    isBackup -> if (downloaded) "Import again" else "Import"
+                    else -> if (downloaded) "Update / verify" else "Download"
+                },
+                onClick = { actions.downloadGame(game, recipe) },
+            )
+            Step(
+                done = installed,
+                title = if (recipe.needsGameFiles && !noFiles) "2. Install the port" else "Install the port",
+                detail = if (installed) "Installed: $pkg" else recipe.apk.repo?.let { "From github.com/$it" } ?: "From the catalog's download link",
+                job = apkJob,
+                button = if (installed) "Reinstall / update" else "Install",
+                enabled = !gone && s.installer.canInstall(),
+                onClick = { actions.installApk(recipe) },
+            )
+            if (recipe.needsGameFiles && recipe.data.mode != "source" && !(game.isPlaceholder && input?.noPick == true)) Step(
+                done = placed,
+                title = "3. Put the game files in place",
+                detail = "To ${s.placer.destinationLabel(recipe.data)}",
+                job = dataJob,
+                button = "Copy files",
+                enabled = downloaded && (recipe.data.mode == "saf" || s.placer.hasAllFilesAccess()),
+                onClick = { actions.placeData(game, recipe) },
+            )
+            Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                Button(
+                    enabled = installed,
+                    onClick = { actions.launchPort(recipe) },
+                ) { Text("Launch") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Step(
+    done: Boolean,
+    title: String,
+    detail: String,
+    job: JobState?,
+    button: String,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+    altButton: String? = null,
+    onAlt: () -> Unit = {},
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(
+                if (done) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                contentDescription = null,
+                tint = if (done) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+            Column(Modifier.weight(1f)) {
+                Text(title, fontWeight = FontWeight.SemiBold)
+                Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            OutlinedButton(onClick = onClick, enabled = enabled && job?.running != true) { Text(button) }
+        }
+        if (altButton != null) Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+            TextButton(onClick = onAlt, enabled = enabled && job?.running != true) { Text(altButton) }
+        }
+        if (job != null) {
+            if (job.running) {
+                val p = job.progress
+                if (p == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+                else LinearProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth())
+            }
+            val line = job.error?.let { "Error: $it" } ?: job.message
+            if (line.isNotBlank()) {
+                Text(
+                    line, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (job.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CatalogRow(port: CatalogPort) {
+    val ctx = LocalContext.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(port.title)
+            Text(
+                listOfNotNull(port.status, port.sources.firstOrNull()?.removePrefix("https://")).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        TextButton(onClick = {
+            ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://openportsgames.com/en/ports/${port.id}/")))
+        }) { Text("Details") }
+    }
+}
