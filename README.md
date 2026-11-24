@@ -91,7 +91,7 @@ Requires the Android SDK (platform 36) and JDK 17+ (Android Studio's bundled JBR
 
 ## Recipes
 
-`app/src/main/assets/recipes.json` ships 58 recipes: 40 for store games (below) and 18 console ports that run from
+`app/src/main/assets/recipes.json` ships 111 recipes: 93 for store games (below) and 18 console ports that run from
 your own backup: Super Mario 64 (Ghostship), Ocarina of Time (Ship of Harkinian), Majora's Mask (2 Ship 2
 Harkinian, Zelda64 Recompiled), Mario Kart 64 (SpaghettiKart), Star Fox 64 (Starship), Paper Mario (Paperboat),
 Banjo-Kazooie, Banjo-Tooie (Tooie Recompiled), GoldenEye 007 (Project Midas), Perfect Dark, Conker's Bad Fur Day,
@@ -140,6 +140,34 @@ Store-game recipes:
 | Resident Evil (GOG) | Resident Evil 1996 Android | staged (experimental) |
 | Sid Meier's SimGolf (GOG) | OpenSGolf | staged (experimental) |
 
+The third batch (November 2026) covers every port that matched a game in the developer's Steam library without a
+recipe, from each port's README and its latest release:
+
+| Game (Steam app) | Port | Data handling |
+| --- | --- | --- |
+| Counter-Strike / Team Fortress Classic (10 / 20) | CS16Client / TF15-Client | `xash` (`valve` + `cstrike` / `tfc`), needs Xash3D FWGS |
+| Garry's Mod (4000) | GDroid | `srceng` (`garrysmod`, `sourceengine`, `platform`) |
+| GTA: Vice City (12110) | reVC Android Evolved | `reVC` |
+| Selaco (1592280) | GZSelaco | `Selaco/Selaco.ipk3` |
+| Plants vs. Zombies GOTY (3590) | PvZ Portable | staged `main.pak` + `properties`, moved into `Android/data` by hand |
+| Prince of Persia SoT / WW / T2T (13600 / 13500 / 13530) | Cleverdee's recomps | staged (experimental) |
+| Oblivion (22330), Skyrim (72850) | Oblivion_Android, Skyrim_Android | staged (experimental, need DirectX DLLs) |
+| DOOM + DOOM II (2280), DOOM 3 BFG (208200) | Classic Core | staged WADs / `base` (experimental) |
+| Alabaster Dawn, Mount & Blade: Warband, Oxygen Not Included, R.E.P.O., Slay the Spire, Fallout: New Vegas (OpenNevada), Jedi Knight DF2, X-COM | various | staged (experimental) |
+| Morrowind (22320), Serious Sam TSE (41060), Celeste (504230, Linux depots) | OpenMW Android (Sisah2), aarcangeli's port, Rotating Art Launcher | second ports for these games |
+| Barony, Call of Duty, Endless Sky, Spelunky, Buckshot Roulette, Project Zomboid (2 forks), Slay the Spire 2 | various | `none`: the data is prepared elsewhere, or the APK is the game |
+| BioShock Classic, Noita, Prison Architect, NFS Most Wanted 2005 | GOG-only (or non-Steam) builds | the Steam copy gets an "unavailable" entry explaining why |
+
+Ports with no installable APK (Broforce, POSTAL 2, tboi-recomp, GZDoom, OpenLara, RSDKv5, PvZ Fusion, Dark Forces VR,
+OpenMW desktop), or ones built on a PC (Impulse-FONV, RunnerRecompiled, PvZ DLC Edition) or needing another release
+(Glassline, Vulkan-GTA-V) get an `unavailable` recipe: the game page explains why and links the port instead of
+offering a setup that can't work.
+
+Store games never get the generic fallback for a catalog port made from a console release only (Switch, Xbox 360,
+GameCube…): those need the user's console copy, so the game page lists them with a pointer to the Consoles tab.
+A port that has any hand-written recipe is never offered generically either, so a recipe's `steamAppIds` also
+stops wrong title matches (Steam's "DOOM" is the 2016 game, "Tomb Raider" the 2013 one).
+
 "Staged" means the files are copied to `Internal storage/PortHub/<game>` and you pick that folder in the
 port's own importer.
 Games with a catalog match but no recipe get a generic fallback: install the listed APK and copy the whole
@@ -160,12 +188,13 @@ Recipe fields:
 - `data.mode: "none"`: no Steam download or copy, for launchers that fetch the game themselves.
 - `apk.extraAssets`: regexes for other release files to download next to the game data (e.g. a patch).
 - `experimental`: shows a warning that the recipe isn't confirmed with the Steam release.
+- `unavailable`: why PortHub can't set the port up. The game page shows it with a link to the port; no setup steps.
 - `backup`: for console ports. `system`, `n64Ids` (header game ids), `sha1` (supported dumps), `titleIds`
   (Switch), `fileName` (name the port expects). Use `data.mode: "source"` for dumps the port reads in place.
 
 Steam games match recipes by app id. GOG and Epic games match by title against the recipe's `game`
-field (edition suffixes like "GOTY" are ignored). Launcher-only recipes (`data.mode: "none"`) only match
-Steam copies, because those launchers download from Steam themselves.
+field (edition suffixes like "GOTY" are ignored). Launcher-only recipes (`data.mode: "none"`) with Steam app ids only
+match Steam copies, because those launchers download from Steam themselves.
 
 ## Notes
 

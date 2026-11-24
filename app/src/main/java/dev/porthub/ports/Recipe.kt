@@ -28,6 +28,11 @@ data class Recipe(
     val backup: BackupSpec? = null,
     /** Not yet confirmed to work with the Steam release; shown as a warning badge. */
     val experimental: Boolean = false,
+    /**
+     * Why PortHub can't set this port up (no installable APK, or it needs a different release of the game).
+     * Shown instead of the setup steps; a hand-written entry also keeps the generic recipe from being offered.
+     */
+    val unavailable: String? = null,
 ) {
     /** "none" recipes are launchers that fetch the game from Steam themselves. */
     val needsGameFiles: Boolean get() = data.mode != "none"
@@ -125,8 +130,9 @@ class RecipeRepository(context: Context) {
             r.id in g.meta["recipes"].orEmpty().split(',')
         } else if (r.backup != null) false
         else if (appId != null) appId in r.steamAppIds
-        // Launcher-only recipes fetch the game from Steam themselves, so they only fit Steam copies.
-        else r.needsGameFiles && (listOfNotNull(r.game) + r.aliases).any { Catalog.sameGame(g.name, it) }
+        // Launcher-only recipes with Steam app ids fetch the game from Steam themselves, so they only fit Steam
+        // copies; one without (a launcher that signs in to GOG, say) matches GOG/Epic copies by title.
+        else (r.needsGameFiles || r.steamAppIds.isEmpty()) && (listOfNotNull(r.game) + r.aliases).any { Catalog.sameGame(g.name, it) }
     }
 
     fun chooseBranch(recipe: Recipe, available: List<String>): String =

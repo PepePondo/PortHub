@@ -88,7 +88,7 @@ fun LibraryScreen(onOpen: (String) -> Unit, onAccounts: () -> Unit) {
     var systemMenu by remember { mutableStateOf(false) }
 
     val rows = remember(library, catalogPorts) {
-        library.map { g -> LibRow(g, s.recipes.forGame(g).size, s.catalog.matchesFor(g.name).size) }
+        library.map { g -> LibRow(g, s.recipes.forGame(g).count { it.unavailable == null }, s.catalog.matchesFor(g.name).size) }
     }
     val stores = remember(library) { library.map { it.store }.distinct().sorted() }
     val systems = remember(library) {

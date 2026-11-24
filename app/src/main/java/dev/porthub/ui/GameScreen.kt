@@ -72,11 +72,17 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
 
     val recipes = remember(game, catalogPorts) {
         val handWritten = s.recipes.forGame(game)
-        val covered = handWritten.mapNotNull { it.catalogId }.toSet()
+        // A port with any hand-written recipe is never offered generically: if none of its recipes fit this
+        // game (another Steam app id, say), the title match was wrong.
+        val covered = s.recipes.all.mapNotNull { it.catalogId }.toSet()
         val generic = s.catalog.matchesFor(game.name)
-            .filter { it.id !in covered }
+            .filter { it.id !in covered && !(isStoreGame(game) && consoleOnly(it)) }
             .mapNotNull { Actions.genericRecipe(it, game) }
         handWritten + generic
+    }
+    // Ports of a console release that share this store game's name: they need your console copy instead.
+    val consolePorts = remember(game, catalogPorts) {
+        if (!isStoreGame(game)) emptyList() else s.catalog.matchesFor(game.name).filter { consoleOnly(it) }
     }
     val listed = remember(game, catalogPorts) { s.catalog.matchesFor(game.name) }
 
@@ -233,6 +239,15 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
 
             if (recipes.isEmpty()) {
                 Text("No installable Android port found for this game yet.")
+            }
+            if (consolePorts.isNotEmpty()) {
+                val systems = consolePorts.flatMap { it.originalSystems }.distinct().joinToString(" / ")
+                Text(
+                    "Also ported from the $systems version: ${consolePorts.joinToString { it.title }}. " +
+                        "Those need your own console copy, not these PC files; add it in the Consoles tab.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             recipes.forEach { r ->
                 key(tick) {
@@ -406,6 +421,15 @@ private fun RecipeCard(
                     else -> null
                 }
                 mismatch?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary) }
+            }
+
+            recipe.unavailable?.let { why ->
+                Text(why, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                if (repoUrl != null) OutlinedButton(
+                    onClick = { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(repoUrl))) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Open the port's page") }
+                return@Column
             }
 
             val busy = setupJob?.running == true
@@ -606,3 +630,9 @@ private fun CatalogRow(port: CatalogPort) {
         }) { Text("Details") }
     }
 }
+
+private fun isStoreGame(g: LibraryGame) = g.store != dev.porthub.store.Store.BACKUP
+
+/** The port was made from a console release only (Switch, Xbox 360, …), so PC store files don't fit it. */
+private fun consoleOnly(p: CatalogPort) =
+    p.originalSystems.isNotEmpty() && p.originalSystems.all { dev.porthub.store.Systems.forCatalog(it) != null }
