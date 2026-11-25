@@ -1,5 +1,6 @@
 package dev.porthub
 
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -11,6 +12,8 @@ data class JobState(
     val message: String = "",
     val running: Boolean = true,
     val error: String? = null,
+    /** Shows a Cancel button while running (see [Jobs.attach]). */
+    val cancellable: Boolean = false,
 )
 
 class Jobs {
@@ -23,4 +26,16 @@ class Jobs {
     fun clear(key: String) = _state.update { it - key }
     fun isRunning(key: String) = _state.value[key]?.running == true
     fun anyRunning() = _state.value.values.any { it.running }
+
+    private val handles = java.util.concurrent.ConcurrentHashMap<String, Job>()
+
+    /** Lets [cancel] stop [job]; the handle is dropped when it finishes. */
+    fun attach(key: String, job: Job) {
+        handles[key] = job
+        job.invokeOnCompletion { handles.remove(key, job) }
+    }
+
+    fun cancel(key: String) {
+        handles[key]?.cancel()
+    }
 }

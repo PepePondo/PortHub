@@ -45,9 +45,9 @@ class Actions(private val ctx: Context) {
         val key = isoKey(recipe)
         if (s.jobs.isRunning(key)) return done.apply { complete(null) }
         val label = "Converting ${base.name}"
-        s.jobs.set(key, JobState(label))
+        s.jobs.set(key, JobState(label, cancellable = true))
         WorkService.start(ctx, label)
-        s.appScope.launch {
+        val job = s.appScope.launch {
             try {
                 track(key, label) { k ->
                     val msg = s.switchConvert.convert(base, update, dest) { m -> s.jobs.update(k) { it.copy(progress = null, message = m) } }
@@ -56,12 +56,16 @@ class Actions(private val ctx: Context) {
                     "$msg. Your .nsp/.xci is unchanged."
                 }
                 done.complete(dest.path)
-            } catch (_: Throwable) {
+            } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) {
+                    s.jobs.set(key, JobState(label, null, "Cancelled. Nothing was added; your .nsp/.xci is unchanged.", running = false))
+                }
                 done.complete(null)
             } finally {
                 WorkService.stopIfIdle(ctx)
             }
         }
+        s.jobs.attach(key, job)
         return done
     }
 

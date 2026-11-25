@@ -203,8 +203,8 @@ named tag) and checks that `assetPattern` and each `extraAssets` pattern still m
 `unavailable` or using a `directUrl` are skipped. Run it locally with
 `GITHUB_TOKEN=$(gh auth token) python3 tools/check_recipes.py`.
 
-The `Recipe check` workflow runs it every Monday, by hand from the Actions tab, and on pushes that change
-recipes.json. If a recipe fails, it opens an issue labelled `recipe-check` (or comments on the open one)
+The `Recipe check` workflow is **paused**: it's disabled on GitHub and has no schedule, so it only runs when
+started by hand (after `gh workflow enable recipe-check.yml`). If a recipe fails, it opens an issue labelled `recipe-check` (or comments on the open one)
 with a table of what broke, and closes the issue once everything passes again.
 
 ## Notes

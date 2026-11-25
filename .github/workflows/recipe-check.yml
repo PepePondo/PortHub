@@ -1,17 +1,16 @@
-# Weekly check that every recipe's APK can still be found in its port's GitHub releases.
+# Check that every recipe's APK can still be found in its port's GitHub releases.
 # On failure it opens an issue labelled "recipe-check" (or comments on the open one); when everything
-# passes again it closes that issue. Runs on a schedule, by hand, and when recipes.json or the script changes.
+# passes again it closes that issue.
+#
+# PAUSED: the workflow is disabled on GitHub and only runs when started by hand. To make it weekly again,
+# add back under "on:"
+#   schedule:
+#     - cron: "17 6 * * 1" # Mondays 06:17 UTC
+# and re-enable it with: gh workflow enable recipe-check.yml
 name: Recipe check
 
 on:
-  schedule:
-    - cron: "17 6 * * 1" # Mondays 06:17 UTC
   workflow_dispatch:
-  push:
-    paths:
-      - app/src/main/assets/recipes.json
-      - tools/check_recipes.py
-      - .github/workflows/recipe-check.yml
 
 permissions:
   contents: read

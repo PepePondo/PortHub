@@ -52,7 +52,7 @@ class Catalog(private val context: Context, private val http: OkHttpClient) {
     private val _ports = MutableStateFlow<List<CatalogPort>>(emptyList())
     val ports: StateFlow<List<CatalogPort>> = _ports
 
-    private var byGame: Map<String, List<CatalogPort>> = emptyMap()
+    private var index = CatalogIndex(emptyList())
 
     suspend fun load(forceRefresh: Boolean = false) = withContext(Dispatchers.IO) {
         if (cache.exists()) parse(cache.readText())
@@ -86,19 +86,13 @@ class Catalog(private val context: Context, private val http: OkHttpClient) {
         // Once the catalog lists a repo, its own entry wins.
         val android = all.filter { "android" in it.platforms } + extras.filter { it.githubRepo?.lowercase() !in listed }
         _ports.value = android
-        byGame = android.groupBy { normalize(it.game) }
+        index = CatalogIndex(android)
     }
 
     fun byId(id: String): CatalogPort? = _ports.value.firstOrNull { it.id == id }
 
     /** Android ports whose original game matches a Steam title. */
-    fun matchesFor(steamName: String): List<CatalogPort> {
-        val key = normalize(steamName)
-        byGame[key]?.let { return it }
-        // "Morrowind Game of the Year Edition" vs "Morrowind": allow a prefix match only when the
-        // leftover is an edition label, so "Forza Horizon 4" doesn't match "Forza Horizon".
-        return byGame.entries.filter { (k, _) -> sameKey(key, k) }.flatMap { it.value }
-    }
+    fun matchesFor(steamName: String): List<CatalogPort> = index.matchesFor(steamName)
 
     companion object {
         const val URL = "https://openportsgames.com/api/ports.json"
@@ -108,12 +102,15 @@ class Catalog(private val context: Context, private val http: OkHttpClient) {
             "gameofyear", "goty", "gold", "complete", "deluxe", "hd", "anniversary", "directorscut",
             "ultimate", "collectors", "special", "plus", "redux", "steam", "pc",
         )
-        private val ROMAN = mapOf("ii" to "2", "iii" to "3", "iv" to "4", "v" to "5", "vi" to "6")
+        /** Not "x": "Mega Man X" isn't "Mega Man 10". */
+        private val ROMAN = mapOf(
+            "ii" to "2", "iii" to "3", "iv" to "4", "v" to "5", "vi" to "6", "vii" to "7", "viii" to "8", "ix" to "9",
+        )
 
         /** True when two store titles name the same game ("Morrowind GOTY Edition" ~ "Morrowind"). */
         fun sameGame(a: String, b: String) = sameKey(normalize(a), normalize(b))
 
-        private fun sameKey(x: String, y: String): Boolean {
+        internal fun sameKey(x: String, y: String): Boolean {
             if (x == y) return x.isNotEmpty()
             val (long, short) = if (x.length >= y.length) x to y else y to x
             return short.length >= 4 && long.startsWith(short) && long.removePrefix(short) in EDITION_SUFFIXES
@@ -128,5 +125,18 @@ class Catalog(private val context: Context, private val http: OkHttpClient) {
                 .map { ROMAN[it] ?: it }
             return words.joinToString("")
         }
+    }
+}
+
+/** Looks up catalog ports by their original game's title (no Android dependencies, so it's unit-testable). */
+class CatalogIndex(ports: List<CatalogPort>) {
+    private val byGame = ports.groupBy { Catalog.normalize(it.game) }
+
+    fun matchesFor(storeName: String): List<CatalogPort> {
+        val key = Catalog.normalize(storeName)
+        byGame[key]?.let { return it }
+        // "Morrowind Game of the Year Edition" vs "Morrowind": allow a prefix match only when the
+        // leftover is an edition label, so "Forza Horizon 4" doesn't match "Forza Horizon".
+        return byGame.entries.filter { (k, _) -> Catalog.sameKey(key, k) }.flatMap { it.value }
     }
 }

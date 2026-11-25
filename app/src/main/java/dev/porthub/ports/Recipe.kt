@@ -115,9 +115,12 @@ private data class RecipeFile(val version: Int, val recipes: List<Recipe>)
 
 val PortJson = Json { ignoreUnknownKeys = true; isLenient = true; coerceInputValues = true }
 
-class RecipeRepository(context: Context) {
-    val all: List<Recipe> = context.assets.open("recipes.json").use { s ->
-        PortJson.decodeFromString(RecipeFile.serializer(), s.readBytes().decodeToString()).recipes
+class RecipeRepository(val all: List<Recipe>) {
+    constructor(context: Context) : this(context.assets.open("recipes.json").use { parse(it.readBytes().decodeToString()) })
+
+    companion object {
+        /** Reads a recipes.json file. */
+        fun parse(text: String): List<Recipe> = PortJson.decodeFromString(RecipeFile.serializer(), text).recipes
     }
 
     fun forApp(appId: Int): List<Recipe> = all.filter { appId in it.steamAppIds }

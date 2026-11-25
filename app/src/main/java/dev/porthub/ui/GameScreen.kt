@@ -59,6 +59,7 @@ import dev.porthub.JobState
 import dev.porthub.PortHubApp
 import dev.porthub.ports.CatalogPort
 import dev.porthub.ports.DataSpec
+import dev.porthub.ports.Offers
 import dev.porthub.ports.Recipe
 import dev.porthub.store.LibraryGame
 
@@ -70,20 +71,10 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
     val catalogPorts by s.catalog.ports.collectAsStateWithLifecycle()
     val game = library.firstOrNull { it.key == gameKey } ?: run { Text("Game not found in your library."); return }
 
-    val recipes = remember(game, catalogPorts) {
-        val handWritten = s.recipes.forGame(game)
-        // A port with any hand-written recipe is never offered generically: if none of its recipes fit this
-        // game (another Steam app id, say), the title match was wrong.
-        val covered = s.recipes.all.mapNotNull { it.catalogId }.toSet()
-        val generic = s.catalog.matchesFor(game.name)
-            .filter { it.id !in covered && !(isStoreGame(game) && consoleOnly(it)) }
-            .mapNotNull { Actions.genericRecipe(it, game) }
-        handWritten + generic
-    }
+    val offers = remember(game, catalogPorts) { Offers.forGame(game, s.recipes, s.catalog.matchesFor(game.name)) }
+    val recipes = remember(offers) { offers.recipes + offers.generic.mapNotNull { Actions.genericRecipe(it, game) } }
     // Ports of a console release that share this store game's name: they need your console copy instead.
-    val consolePorts = remember(game, catalogPorts) {
-        if (!isStoreGame(game)) emptyList() else s.catalog.matchesFor(game.name).filter { consoleOnly(it) }
-    }
+    val consolePorts = offers.consolePorts
     val listed = remember(game, catalogPorts) { s.catalog.matchesFor(game.name) }
 
     val ctx = LocalContext.current
@@ -471,6 +462,7 @@ private fun RecipeCard(
                         title = if (input.pick == "pc") "1. Prepare your game files on a computer" else "1. Put your game files in place",
                         detail = input.needs.removePrefix("Prepared on a computer: ").replaceFirstChar { it.uppercase() },
                         job = isoJob,
+                        onCancel = { s.jobs.cancel(actions.isoKey(recipe)) },
                         button = if (input.iso) "Extract from ISO" else "Open guide",
                         enabled = input.iso || repoUrl != null,
                         onClick = if (input.iso) onExtractIso else openGuide,
@@ -502,6 +494,7 @@ private fun RecipeCard(
                             button = if (file) "Pick file" else "Pick folder",
                             onClick = if (file) onPickBackup else onPickFolder,
                             job = isoJob,
+                            onCancel = { s.jobs.cancel(actions.isoKey(recipe)) },
                             altButton = when {
                                 input?.iso == true -> "Extract from ISO"
                                 convertible -> "Convert .nsp/.xci"
@@ -576,6 +569,7 @@ private fun Step(
     onClick: () -> Unit,
     altButton: String? = null,
     onAlt: () -> Unit = {},
+    onCancel: () -> Unit = {},
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -599,6 +593,9 @@ private fun Step(
                 val p = job.progress
                 if (p == null) LinearProgressIndicator(Modifier.fillMaxWidth())
                 else LinearProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth())
+                if (job.cancellable) Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                    TextButton(onClick = onCancel) { Text("Cancel") }
+                }
             }
             val line = job.error?.let { "Error: $it" } ?: job.message
             if (line.isNotBlank()) {
@@ -630,9 +627,3 @@ private fun CatalogRow(port: CatalogPort) {
         }) { Text("Details") }
     }
 }
-
-private fun isStoreGame(g: LibraryGame) = g.store != dev.porthub.store.Store.BACKUP
-
-/** The port was made from a console release only (Switch, Xbox 360, …), so PC store files don't fit it. */
-private fun consoleOnly(p: CatalogPort) =
-    p.originalSystems.isNotEmpty() && p.originalSystems.all { dev.porthub.store.Systems.forCatalog(it) != null }
