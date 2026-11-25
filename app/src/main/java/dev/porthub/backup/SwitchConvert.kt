@@ -57,11 +57,19 @@ class SwitchConvert(private val context: Context) {
             check(ext == "nsp" || ext == "xci") { "${f.name} isn't an .nsp or .xci" }
         }
         val parent = dest.absoluteFile.parentFile!!.apply { mkdirs() }
-        val needed = spaceNeeded(base.length(), update?.length() ?: 0)
-        check(parent.usableSpace > needed) {
-            "Not enough free storage: converting needs about ${needed / 1_048_576} MB, ${parent.usableSpace / 1_048_576} MB free"
-        }
-        val work = File(parent, ".porthub-convert-${base.nameWithoutExtension}")
+        // The unpacked containers are only temporary, so they go to PortHub's private storage when that has the
+        // room: with an SD card adopted as internal storage, shared storage moves to the card and the built-in
+        // drive's space is only reachable from app-private folders.
+        val privateRoot = File(context.noBackupFilesDir, "switch-convert").apply { mkdirs() }
+        val plan = planSpace(
+            inputs = base.length() + (update?.length() ?: 0),
+            sharedFree = parent.usableSpace,
+            privateFree = privateRoot.usableSpace,
+            sameVolume = sameVolume(parent, privateRoot),
+        )
+        if (plan is SpacePlan.TooSmall) error(plan.message.replace("{shared}", parent.path))
+        val workRoot = if ((plan as SpacePlan.Work).inPrivate) privateRoot else parent
+        val work = File(workRoot, ".porthub-convert-${base.nameWithoutExtension}")
         work.deleteRecursively()
         var finished = false
         try {
@@ -161,6 +169,15 @@ class SwitchConvert(private val context: Context) {
         return r.output to r.exit
     }
 
+    /** True when both folders are on the same storage volume (so their free space is shared). */
+    private fun sameVolume(a: File, b: File): Boolean = try {
+        val sm = context.getSystemService(android.os.storage.StorageManager::class.java)
+        sm.getUuidForPath(a) == sm.getUuidForPath(b)
+    } catch (_: Exception) {
+        // Unknown: assume shared, which only asks for more space than may be needed.
+        a.totalSpace == b.totalSpace
+    }
+
     private fun String.lastLines(n: Int) = lines().filter { it.isNotBlank() }.takeLast(n).joinToString(" ")
 
     private fun ByteArray.hex() = joinToString("") { "%02x".format(it) }
@@ -168,13 +185,42 @@ class SwitchConvert(private val context: Context) {
     companion object {
         const val IDLE_LIMIT_MS = 30L * 60 * 1000
 
-        /**
-         * Free space a conversion needs: the containers are unpacked first (about their size), then the game is
-         * written out (about the same again), plus 10% and 512 MB of headroom so storage isn't left full.
-         */
-        fun spaceNeeded(baseBytes: Long, updateBytes: Long): Long {
-            val inputs = baseBytes + updateBytes
-            return inputs * 2 + inputs / 10 + 512L * 1_048_576
+        private const val MB = 1_048_576L
+
+        /** Where the temporary unpacked containers go, or why there isn't room. */
+        sealed interface SpacePlan {
+            data class Work(val inPrivate: Boolean) : SpacePlan
+            /** [message] contains "{shared}", replaced with the output folder's path. */
+            data class TooSmall(val message: String) : SpacePlan
         }
+
+        /**
+         * A conversion first unpacks the .nsp/.xci (about [inputs] bytes, temporary), then writes the game's
+         * exefs + romfs next to the dump on shared storage (about [inputs] again), with some headroom on each.
+         */
+        fun planSpace(inputs: Long, sharedFree: Long, privateFree: Long, sameVolume: Boolean): SpacePlan {
+            val unpack = inputs + inputs / 20 + 256 * MB
+            val output = inputs + 512 * MB
+            if (sameVolume) {
+                return if (sharedFree >= unpack + output) SpacePlan.Work(inPrivate = true)
+                else SpacePlan.TooSmall(
+                    "Not enough free storage: converting needs about ${gb(unpack + output)} (a temporary copy plus the " +
+                        "extracted game), ${gb(sharedFree)} free. Free up about ${gb(unpack + output - sharedFree)}."
+                )
+            }
+            if (sharedFree >= output && privateFree >= unpack) return SpacePlan.Work(inPrivate = true)
+            if (sharedFree >= unpack + output) return SpacePlan.Work(inPrivate = false)
+            if (sharedFree < output) return SpacePlan.TooSmall(
+                "Not enough free space for the extracted game: it needs about ${gb(output)} on the storage that holds " +
+                    "{shared}, which has ${gb(sharedFree)} free. Free up about ${gb(output - sharedFree)} there" +
+                    (if (privateFree >= unpack) " (the temporary copy goes to internal storage, which has room)." else ".")
+            )
+            return SpacePlan.TooSmall(
+                "Not enough free storage for the temporary copy: it needs about ${gb(unpack)}, and internal storage has " +
+                    "${gb(privateFree)} free (shared storage has ${gb(sharedFree)}). Free up about ${gb(unpack - privateFree)} on internal storage."
+            )
+        }
+
+        private fun gb(bytes: Long) = "%.1f GB".format(java.util.Locale.ROOT, bytes / 1024.0 / 1024 / 1024)
     }
 }

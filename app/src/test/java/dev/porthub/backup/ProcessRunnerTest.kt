@@ -67,10 +67,30 @@ class ProcessRunnerTest {
         assertTrue(System.currentTimeMillis() - t0 < 20_000)
     }
 
-    @Test fun `conversion asks for twice the dump size plus headroom`() {
-        val gb = 1L shl 30
-        val mb = 1L shl 20
-        assertEquals(2 * 8 * gb + 8 * gb / 10 + 512 * mb, SwitchConvert.spaceNeeded(8 * gb, 0))
-        assertEquals(SwitchConvert.spaceNeeded(9 * gb, 0), SwitchConvert.spaceNeeded(8 * gb, gb))
+    private val gb = 1L shl 30
+    private val botw = 14_476_288_345L + 993_855_424L // base + update, as on the Retroid
+    private fun plan(sharedFree: Long, privateFree: Long, same: Boolean) =
+        SwitchConvert.planSpace(botw, sharedFree, privateFree, same)
+
+    @Test fun `with an adopted SD card the temporary copy goes to internal storage`() {
+        // Shared storage on the card has 20 GB free; the built-in drive has 61 GB.
+        assertEquals(SwitchConvert.Companion.SpacePlan.Work(inPrivate = true), plan(20 * gb, 61 * gb, same = false))
+    }
+
+    @Test fun `the extracted game still has to fit on shared storage`() {
+        // The Retroid as reported: 11 GB free on the card, 61 GB on the built-in drive.
+        val p = plan(11 * gb, 61 * gb, same = false)
+        assertTrue(p is SwitchConvert.Companion.SpacePlan.TooSmall)
+        val msg = (p as SwitchConvert.Companion.SpacePlan.TooSmall).message
+        assertTrue(msg, msg.contains("extracted game") && msg.contains("11.0 GB free") && msg.contains("internal storage, which has room"))
+    }
+
+    @Test fun `on one volume both copies have to fit`() {
+        assertEquals(SwitchConvert.Companion.SpacePlan.Work(inPrivate = true), plan(40 * gb, 40 * gb, same = true))
+        assertTrue(plan(25 * gb, 25 * gb, same = true) is SwitchConvert.Companion.SpacePlan.TooSmall)
+    }
+
+    @Test fun `with a full internal drive the temporary copy goes next to the dump`() {
+        assertEquals(SwitchConvert.Companion.SpacePlan.Work(inPrivate = false), plan(40 * gb, 2 * gb, same = false))
     }
 }
