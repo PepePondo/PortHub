@@ -196,6 +196,17 @@ Steam games match recipes by app id. GOG and Epic games match by title against t
 field (edition suffixes like "GOTY" are ignored). Launcher-only recipes (`data.mode: "none"`) with Steam app ids only
 match Steam copies, because those launchers download from Steam themselves.
 
+### Recipe check
+
+`tools/check_recipes.py` resolves every recipe's release the way the app does (`latest`, `newest`, or a
+named tag) and checks that `assetPattern` and each `extraAssets` pattern still match a file. Recipes marked
+`unavailable` or using a `directUrl` are skipped. Run it locally with
+`GITHUB_TOKEN=$(gh auth token) python3 tools/check_recipes.py`.
+
+The `Recipe check` workflow runs it every Monday, by hand from the Actions tab, and on pushes that change
+recipes.json. If a recipe fails, it opens an issue labelled `recipe-check` (or comments on the open one)
+with a table of what broke, and closes the issue once everything passes again.
+
 ## Notes
 
 - Steam often answers repeat app-info requests with only a sha and no data, so the library keeps a
