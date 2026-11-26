@@ -6,6 +6,8 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -60,6 +62,7 @@ import dev.porthub.PortHubApp
 import dev.porthub.ports.CatalogPort
 import dev.porthub.ports.DataSpec
 import dev.porthub.ports.Offers
+import dev.porthub.ports.PortCredit
 import dev.porthub.ports.Recipe
 import dev.porthub.store.LibraryGame
 
@@ -363,8 +366,9 @@ private fun RecipeCard(
     val isBackup = game.store == dev.porthub.store.Store.BACKUP
     val input = if (isBackup) s.backups.inputFor(recipe) else null
     val gone = input?.pick == "gone"
-    val repoUrl = (recipe.apk.repo ?: recipe.catalogId?.let { id -> s.catalog.ports.value.firstOrNull { it.id == id }?.githubRepo })
-        ?.let { "https://github.com/$it" }
+    val repo = recipe.apk.repo ?: recipe.catalogId?.let { id -> s.catalog.ports.value.firstOrNull { it.id == id }?.githubRepo }
+    val repoUrl = repo?.let { "https://github.com/$it" }
+    val credit = repo?.let { s.credits.forRepo(it) }
     val jobs by s.jobs.state.collectAsStateWithLifecycle()
     val dlJob = jobs[actions.downloadKey(game)]
     val apkJob = jobs[actions.apkKey(recipe)]
@@ -420,6 +424,7 @@ private fun RecipeCard(
                     onClick = { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(repoUrl))) },
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text("Open the port's page") }
+                credit?.let { CreditsSection(it) }
                 return@Column
             }
 
@@ -554,7 +559,37 @@ private fun RecipeCard(
                     onClick = { actions.launchPort(recipe) },
                 ) { Text("Launch") }
             }
+            credit?.let { CreditsSection(it) }
         }
+    }
+}
+
+/** Who made the port, its source, and the developer's own donation links (assets/credits.json). */
+@Composable
+private fun CreditsSection(credit: PortCredit) {
+    val ctx = LocalContext.current
+    val open = { url: String -> ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+    HorizontalDivider()
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) { CreditsLines(credit, open) }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CreditsLines(credit: PortCredit, open: (String) -> Unit) {
+    Text(
+        if (credit.porthubBuild) "Port by ${credit.author}. PortHub installs its own build of it, so it can skip the folder picker."
+        else "Port by ${credit.author}",
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    if (credit.donate.isNotEmpty()) Text(
+        "Enjoying it? Support the developer:",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        credit.donate.forEach { link -> OutlinedButton(onClick = { open(link.url) }) { Text(link.label) } }
+        TextButton(onClick = { open(credit.sourceUrl) }) { Text("Source code") }
     }
 }
 

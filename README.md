@@ -138,7 +138,7 @@ Store-game recipes:
 | Prototype (10150) | proto-re | `Prototype` (experimental) |
 | Red Alert 2 (2229850) | RA2 Engine | staged (experimental) |
 | Blood II (299050) | OpenBlood2 | `openblood2/Blood II`, found by the port (experimental) |
-| Torchlight (41500) | Torchlight Rekindled | staged `Pak.zip` + `music` (experimental) |
+| Torchlight (41500) | Torchlight Rekindled, PortHub build ([PepePondo/torchlight-rekindled](https://github.com/PepePondo/torchlight-rekindled)) | `PortHub/Torchlight` (`Pak.zip` + `music`), found by itself; no picker (experimental) |
 | DOOM 3 / Quake 4 (9050 / 2210) | idTech4A++ | `base` / `q4base` in `diii4a`, its default folder (experimental) |
 | Resident Evil (GOG) | Resident Evil 1996 Android | staged (experimental) |
 | Sid Meier's SimGolf (GOG) | OpenSGolf | staged (experimental) |
@@ -205,6 +205,29 @@ Recipe fields:
 Steam games match recipes by app id. GOG and Epic games match by title against the recipe's `game`
 field (edition suffixes like "GOTY" are ignored). Launcher-only recipes (`data.mode: "none"`) with Steam app ids only
 match Steam copies, because those launchers download from Steam themselves.
+
+### Credits and donation links
+
+Each port page ends with who made the port, a link to its source and, when the developer publishes them, their
+donation links. These come from `app/src/main/assets/credits.json`, keyed by lower-case GitHub `owner/repo`: the
+links in each repo's `FUNDING.yml` (or its owner's `.github` repo) and in its README. Only https links are kept, at
+most four per port. Refresh it with `python3 tools/update_credits.py` (needs the GitHub CLI) and review the diff;
+the app only shows what is in the bundled file.
+
+### PortHub forks
+
+A few ports only offer their own folder picker. For those, PortHub installs its own build from a fork under
+[PepePondo](https://github.com/PepePondo) whose only change is to use the folder PortHub copies the game to
+([Fallout 2 CE](https://github.com/PepePondo/fallout2-ce), [Torchlight Rekindled](https://github.com/PepePondo/torchlight-rekindled)).
+Each fork:
+
+- keeps its changes on a `porthub` branch (the default branch), and installs under its own package name, next to the original app;
+- merges the original project's changes every Monday (`.github/workflows/porthub.yml`), and opens an issue if they no longer merge;
+- publishes a signed release, which the recipe installs. All forks share one signing key, kept as the
+  `PORTHUB_KEYSTORE_BASE64` and `PORTHUB_KEYSTORE_PASSWORD` secrets; keep its backup safe, since builds signed with
+  another key can't update existing installs.
+
+`credits.json` marks each fork with `forkOf`, so its page credits the original developer and shows their links.
 
 ### Recipe check
 

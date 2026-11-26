@@ -1504,12 +1504,13 @@
         ]
       },
       "apk": {
-        "repo": "GreenSwampDweller/torchlight-rekindled",
+        "repo": "PepePondo/torchlight-rekindled",
         "tag": "latest",
-        "assetPattern": "\\.apk$"
+        "assetPattern": "^torchlight-porthub\\.apk$",
+        "packageName": "io.github.greenswampdweller.rekindled.porthub"
       },
       "data": {
-        "mode": "stage",
+        "mode": "shared",
         "target": "PortHub/Torchlight",
         "include": [
           "*.zip",
@@ -1518,7 +1519,7 @@
         "requiredFiles": []
       },
       "experimental": true,
-      "notes": "Copies Pak.zip and the music folder to Internal storage/PortHub/Torchlight. Choose that folder in the app. Android 12+, arm64."
+      "notes": "Installs PortHub's build of Torchlight Rekindled, which finds the game in Internal storage/PortHub/Torchlight by itself (Pak.zip and music). On first launch, allow All files access when asked. Installs next to the original app. Android 12+, arm64."
     },
     {
       "id": "idtech4a-doom3",

@@ -83,6 +83,7 @@ class Services(app: Application) {
 
     /** Every owned game across the signed-in stores. */
     val recipes = RecipeRepository(app)
+    val credits = dev.porthub.ports.CreditsRepository(app)
     val catalog = Catalog(app, http)
     val backups = Backups(app, recipes, catalog)
 
