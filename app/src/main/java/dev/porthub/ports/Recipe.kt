@@ -24,6 +24,11 @@ data class Recipe(
     val apk: ApkSource,
     val data: DataSpec,
     val notes: String = "",
+    /**
+     * What the player does inside the port to finish a semi-automatic setup, one short step each
+     * ("Tap 'Select game files'.", "Pick Internal storage/PortHub/Celeste."). Shown on the game page.
+     */
+    val portSteps: List<String> = emptyList(),
     /** Set for ports that run from the user's own console backup instead of a store download. */
     val backup: BackupSpec? = null,
     /** Not yet confirmed to work with the Steam release; shown as a warning badge. */
@@ -42,6 +47,21 @@ data class Recipe(
      * fork, or a port that searches a fixed folder), so nothing has to be picked inside the port.
      */
     val automatic: Boolean get() = data.mode == "shared" && unavailable == null
+
+    /** The steps to finish inside the port: [portSteps], or generic ones for a staged or picked folder. */
+    fun stepsInPort(): List<String> = portSteps.ifEmpty {
+        when (data.mode) {
+            "stage" -> listOf(
+                "Open the port with Launch below.",
+                "When it asks for your game files, pick Internal storage/${data.target}.",
+            )
+            "saf" -> listOf(
+                "When PortHub opens the folder picker, choose the port's folder and tap 'Use this folder'.",
+                "Then open the port with Launch below.",
+            )
+            else -> emptyList()
+        }
+    }
 }
 
 /**

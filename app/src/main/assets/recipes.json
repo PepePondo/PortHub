@@ -60,7 +60,12 @@
           "FNA.dll"
         ]
       },
-      "notes": "Needs the FNA build of Celeste (a Steam beta branch), not the default XNA build. After copying, open CelesteAndroid, tap 'Select game files' and pick Internal storage/PortHub/Celeste. arm64 only, Android 8+."
+      "notes": "Needs the FNA build of Celeste (a Steam beta branch), not the default XNA build. After copying, open CelesteAndroid, tap 'Select game files' and pick Internal storage/PortHub/Celeste. arm64 only, Android 8+.",
+      "portSteps": [
+        "Open CelesteAndroid with Launch below.",
+        "Tap 'Select game files'.",
+        "Pick Internal storage/PortHub/Celeste and tap 'Use this folder'."
+      ]
     },
     {
       "id": "stardew-cinderbox",
@@ -120,7 +125,11 @@
         ],
         "safHint": "content://io.github.doukutsu_rs.documents/document/%2Fdata%2Fuser%2F0%2Fio.github.doukutsu_rs%2Ffiles"
       },
-      "notes": "PortHub opens the system folder picker on doukutsu-rs's own game-data folder; tap 'Use this folder' and allow access. doukutsu-rs can also fetch the freeware version by itself, so this mainly adds the Cave Story+ content. The 2026 Steam remaster is not supported yet."
+      "notes": "PortHub opens the system folder picker on doukutsu-rs's own game-data folder; tap 'Use this folder' and allow access. doukutsu-rs can also fetch the freeware version by itself, so this mainly adds the Cave Story+ content. The 2026 Steam remaster is not supported yet.",
+      "portSteps": [
+        "When PortHub opens the folder picker on doukutsu-rs's game-data folder, tap 'Use this folder' and allow access.",
+        "Then open doukutsu-rs with Launch below."
+      ]
     },
     {
       "id": "julius-caesar3",
@@ -152,7 +161,11 @@
           "c3.eng"
         ]
       },
-      "notes": "On first launch Julius asks for the folder containing c3.eng. Pick Internal storage/PortHub/Caesar3. Saves are written into that folder."
+      "notes": "On first launch Julius asks for the folder containing c3.eng. Pick Internal storage/PortHub/Caesar3. Saves are written into that folder.",
+      "portSteps": [
+        "Open Julius with Launch below.",
+        "When it asks for the folder with c3.eng, pick Internal storage/PortHub/Caesar3."
+      ]
     },
     {
       "id": "openmw-morrowind",
@@ -185,7 +198,11 @@
           "Morrowind.bsa"
         ]
       },
-      "notes": "Copies 'Data Files' to Internal storage/PortHub/Morrowind. In OpenMW, tap 'Automatic' to find it, or pick the 'Data Files' folder manually. Tribunal and Bloodmoon from the GOTY edition are included. arm64 only."
+      "notes": "Copies 'Data Files' to Internal storage/PortHub/Morrowind. In OpenMW, tap 'Automatic' to find it, or pick the 'Data Files' folder manually. Tribunal and Bloodmoon from the GOTY edition are included. arm64 only.",
+      "portSteps": [
+        "Open OpenMW with Launch below.",
+        "Tap 'Automatic'. If it doesn't find the game, pick Internal storage/PortHub/Morrowind/Data Files."
+      ]
     },
     {
       "id": "serious-sam-tfe",
@@ -348,7 +365,12 @@
         ]
       },
       "notes": "Copies the game data to Internal storage/PortHub/UnrealTournament. In the port, tap 'Select UT99 folder' and pick it. The port targets v400 data and Steam ships GOTY v436, so some content may not load.",
-      "experimental": true
+      "experimental": true,
+      "portSteps": [
+        "Open UT99 with Launch below.",
+        "Tap 'Select UT99 folder'.",
+        "Pick Internal storage/PortHub/UnrealTournament."
+      ]
     },
     {
       "id": "ftl-pocket-wormhole",
@@ -411,7 +433,12 @@
           "packed.pak"
         ]
       },
-      "notes": "Only assets/packed.pak is needed. It's copied to Internal storage/PortHub/Starbound/assets. In the launcher, tap 'Pick packed.pak' and select it."
+      "notes": "Only assets/packed.pak is needed. It's copied to Internal storage/PortHub/Starbound/assets. In the launcher, tap 'Pick packed.pak' and select it.",
+      "portSteps": [
+        "Open OpenStarbound with Launch below.",
+        "Tap 'Pick packed.pak'.",
+        "Pick Internal storage/PortHub/Starbound/assets/packed.pak."
+      ]
     },
     {
       "id": "dualsouls-hollow-knight",
@@ -445,7 +472,13 @@
         ]
       },
       "notes": "Copies your Hollow Knight folder and the port's patch file (about 880 MB) to Internal storage/PortHub/HollowKnight. In the app, choose Import Game, pick that folder and the .xdelta patch, then Build game data (needs about 1 GB free). The port is pinned to game version 1.5.12620. Don't uninstall the port to update it, because that deletes the built data and your saves.",
-      "experimental": true
+      "experimental": true,
+      "portSteps": [
+        "Open DualSouls with Launch below.",
+        "Choose Import Game and pick Internal storage/PortHub/HollowKnight.",
+        "Pick the .xdelta patch in the same folder.",
+        "Tap Build game data (needs about 1 GB free)."
+      ]
     },
     {
       "id": "system-shock-ee",
@@ -575,7 +608,11 @@
         ]
       },
       "experimental": true,
-      "notes": "US or JP ROM. Copies it (as .z64) to Internal storage/PortHub/Super Mario 64; pick it when Ghostship asks, and it builds its asset file from it."
+      "notes": "US or JP ROM. Copies it (as .z64) to Internal storage/PortHub/Super Mario 64; pick it when Ghostship asks, and it builds its asset file from it.",
+      "portSteps": [
+        "Open Ghostship with Launch below.",
+        "When it asks for your ROM, pick the file in Internal storage/PortHub/Super Mario 64."
+      ]
     },
     {
       "id": "soh-oot",
@@ -620,7 +657,12 @@
         ]
       },
       "experimental": true,
-      "notes": "On first start, choose the SOH user-data folder, then pick your ROM in Internal storage/PortHub/Ocarina of Time when it asks to extract game data. Several N64 and GameCube versions are supported."
+      "notes": "On first start, choose the SOH user-data folder, then pick your ROM in Internal storage/PortHub/Ocarina of Time when it asks to extract game data. Several N64 and GameCube versions are supported.",
+      "portSteps": [
+        "Open Ship of Harkinian with Launch below.",
+        "Choose a folder for SoH's user data.",
+        "When it asks to extract game data, pick your ROM in Internal storage/PortHub/Ocarina of Time."
+      ]
     },
     {
       "id": "2s2h-mm",
@@ -649,7 +691,13 @@
         "fileName": "mm.z64"
       },
       "experimental": true,
-      "notes": "US ROM. Open the app once and allow file access, reopen it, answer Yes to generating an O2R and Yes to looking for a ROM, then pick Internal storage/PortHub/Majoras Mask/mm.z64."
+      "notes": "US ROM. Open the app once and allow file access, reopen it, answer Yes to generating an O2R and Yes to looking for a ROM, then pick Internal storage/PortHub/Majoras Mask/mm.z64.",
+      "portSteps": [
+        "Open 2 Ship 2 Harkinian with Launch below and allow file access.",
+        "Close and reopen it.",
+        "Answer Yes to generating an O2R, then Yes to looking for a ROM.",
+        "Pick Internal storage/PortHub/Majoras Mask/mm.z64."
+      ]
     },
     {
       "id": "zelda64recomp-mm",
@@ -676,7 +724,11 @@
         ]
       },
       "experimental": true,
-      "notes": "North American ROM. Pick it in Internal storage/PortHub/Majoras Mask when the app asks; no separate extraction step."
+      "notes": "North American ROM. Pick it in Internal storage/PortHub/Majoras Mask when the app asks; no separate extraction step.",
+      "portSteps": [
+        "Open Zelda64 Recompiled with Launch below.",
+        "When it asks for your ROM, pick the file in Internal storage/PortHub/Majoras Mask."
+      ]
     },
     {
       "id": "spaghettikart-mk64",
@@ -703,7 +755,11 @@
         ]
       },
       "experimental": true,
-      "notes": "US ROM only. Pick it in Internal storage/PortHub/Mario Kart 64 when SpaghettiKart asks."
+      "notes": "US ROM only. Pick it in Internal storage/PortHub/Mario Kart 64 when SpaghettiKart asks.",
+      "portSteps": [
+        "Open SpaghettiKart with Launch below.",
+        "When it asks for your ROM, pick the file in Internal storage/PortHub/Mario Kart 64."
+      ]
     },
     {
       "id": "starship-sf64",
@@ -731,7 +787,11 @@
         ]
       },
       "experimental": true,
-      "notes": "US 1.0 or 1.1 ROM. Pick it in Internal storage/PortHub/Star Fox 64 when Starship asks."
+      "notes": "US 1.0 or 1.1 ROM. Pick it in Internal storage/PortHub/Star Fox 64 when Starship asks.",
+      "portSteps": [
+        "Open Starship with Launch below.",
+        "When it asks for your ROM, pick the file in Internal storage/PortHub/Star Fox 64."
+      ]
     },
     {
       "id": "paperboat-pm",
@@ -758,7 +818,11 @@
         ]
       },
       "experimental": true,
-      "notes": "Paper Mario (USA) ROM. Pick it in Internal storage/PortHub/Paper Mario when Paperboat asks."
+      "notes": "Paper Mario (USA) ROM. Pick it in Internal storage/PortHub/Paper Mario when Paperboat asks.",
+      "portSteps": [
+        "Open Paperboat with Launch below.",
+        "When it asks for your ROM, pick the file in Internal storage/PortHub/Paper Mario."
+      ]
     },
     {
       "id": "banjorecomp-bk",
@@ -783,7 +847,11 @@
         "sha1": []
       },
       "experimental": true,
-      "notes": "Copies your ROM (as big-endian .z64) to Internal storage/PortHub/Banjo-Kazooie. Open the port and pick it there when it asks for your ROM."
+      "notes": "Copies your ROM (as big-endian .z64) to Internal storage/PortHub/Banjo-Kazooie. Open the port and pick it there when it asks for your ROM.",
+      "portSteps": [
+        "Open the port with Launch below.",
+        "When it asks for your ROM, pick the file in Internal storage/PortHub/Banjo-Kazooie."
+      ]
     },
     {
       "id": "perfectdark-pd",
@@ -809,7 +877,11 @@
         "fileName": "pd.ntsc-final.z64"
       },
       "experimental": true,
-      "notes": "Built for the NTSC (US) final ROM, which the engine looks for as pd.ntsc-final.z64. Copies it under that name to Internal storage/PortHub/Perfect Dark; pick it when the app asks."
+      "notes": "Built for the NTSC (US) final ROM, which the engine looks for as pd.ntsc-final.z64. Copies it under that name to Internal storage/PortHub/Perfect Dark; pick it when the app asks.",
+      "portSteps": [
+        "Open Perfect Dark with Launch below.",
+        "When it asks, pick Internal storage/PortHub/Perfect Dark/pd.ntsc-final.z64."
+      ]
     },
     {
       "id": "conker-recomp",
@@ -834,7 +906,11 @@
         "sha1": []
       },
       "experimental": true,
-      "notes": "Copies your ROM (as big-endian .z64) to Internal storage/PortHub/Conkers Bad Fur Day. Open the port and pick it there when it asks for your ROM."
+      "notes": "Copies your ROM (as big-endian .z64) to Internal storage/PortHub/Conkers Bad Fur Day. Open the port and pick it there when it asks for your ROM.",
+      "portSteps": [
+        "Open the port with Launch below.",
+        "When it asks for your ROM, pick the file in Internal storage/PortHub/Conkers Bad Fur Day."
+      ]
     },
     {
       "id": "dk64-recomp",
@@ -859,7 +935,11 @@
         "sha1": []
       },
       "experimental": true,
-      "notes": "Copies your ROM (as big-endian .z64) to Internal storage/PortHub/Donkey Kong 64. Open the port and pick it there when it asks for your ROM."
+      "notes": "Copies your ROM (as big-endian .z64) to Internal storage/PortHub/Donkey Kong 64. Open the port and pick it there when it asks for your ROM.",
+      "portSteps": [
+        "Open the port with Launch below.",
+        "When it asks for your ROM, pick the file in Internal storage/PortHub/Donkey Kong 64."
+      ]
     },
     {
       "id": "goemon64-recomp",
@@ -884,7 +964,11 @@
         "sha1": []
       },
       "experimental": true,
-      "notes": "Copies your ROM (as big-endian .z64) to Internal storage/PortHub/Mystical Ninja Starring Goemon. Open the port and pick it there when it asks for your ROM."
+      "notes": "Copies your ROM (as big-endian .z64) to Internal storage/PortHub/Mystical Ninja Starring Goemon. Open the port and pick it there when it asks for your ROM.",
+      "portSteps": [
+        "Open the port with Launch below.",
+        "When it asks for your ROM, pick the file in Internal storage/PortHub/Mystical Ninja Starring Goemon."
+      ]
     },
     {
       "id": "lasrecomp",
@@ -1047,7 +1131,12 @@
         ]
       },
       "experimental": true,
-      "notes": "In the launcher, choose dmc3se.exe and then the game folder (Internal storage/PortHub/Devil May Cry 3, which holds GDATA.AFS and native/). Only the supported exe version works."
+      "notes": "In the launcher, choose dmc3se.exe and then the game folder (Internal storage/PortHub/Devil May Cry 3, which holds GDATA.AFS and native/). Only the supported exe version works.",
+      "portSteps": [
+        "Open the DMC3 launcher with Launch below.",
+        "Choose dmc3se.exe in Internal storage/PortHub/Devil May Cry 3.",
+        "Then choose the game folder, Internal storage/PortHub/Devil May Cry 3."
+      ]
     },
     {
       "id": "fallout1-ce",
@@ -1181,7 +1270,12 @@
         "requiredFiles": []
       },
       "experimental": true,
-      "notes": "In the VCMI launcher, choose to import existing game data and pick Internal storage/PortHub/Heroes III (Data, Maps, Mp3). Needs the Complete / Shadow of Death files (the GOG edition), not the Steam HD Edition."
+      "notes": "In the VCMI launcher, choose to import existing game data and pick Internal storage/PortHub/Heroes III (Data, Maps, Mp3). Needs the Complete / Shadow of Death files (the GOG edition), not the Steam HD Edition.",
+      "portSteps": [
+        "Open VCMI with Launch below.",
+        "Choose to import existing game data.",
+        "Pick Internal storage/PortHub/Heroes III."
+      ]
     },
     {
       "id": "open-amalur",
@@ -1212,7 +1306,12 @@
         ]
       },
       "experimental": true,
-      "notes": "In Open Amalur choose 'Set up and play from internal storage' and select Internal storage/PortHub/Kingdoms of Amalur (the folder with koa.exe and data). Setup needs about 1.5 GB more free space."
+      "notes": "In Open Amalur choose 'Set up and play from internal storage' and select Internal storage/PortHub/Kingdoms of Amalur (the folder with koa.exe and data). Setup needs about 1.5 GB more free space.",
+      "portSteps": [
+        "Open Open Amalur with Launch below.",
+        "Choose 'Set up and play from internal storage'.",
+        "Select Internal storage/PortHub/Kingdoms of Amalur and allow All files access when asked."
+      ]
     },
     {
       "id": "openomsi",
@@ -1278,7 +1377,11 @@
         "requiredFiles": []
       },
       "experimental": true,
-      "notes": "Development preview: the full story isn't playable yet. In the launcher, pick Internal storage/PortHub/STALKER; it finds the archives by itself. Shadow of Chernobyl is the most tested, Clear Sky and Call of Pripyat are experimental."
+      "notes": "Development preview: the full story isn't playable yet. In the launcher, pick Internal storage/PortHub/STALKER; it finds the archives by itself. Shadow of Chernobyl is the most tested, Clear Sky and Call of Pripyat are experimental.",
+      "portSteps": [
+        "Open OpenXRay with Launch below.",
+        "Pick Internal storage/PortHub/STALKER; it finds the archives by itself."
+      ]
     },
     {
       "id": "syxdroid",
@@ -1601,7 +1704,12 @@
         "requiredFiles": []
       },
       "experimental": true,
-      "notes": "Needs the USA GOG release. In the Resident Evil Launcher tap 'Select game folder' and pick Internal storage/PortHub/Resident Evil."
+      "notes": "Needs the USA GOG release. In the Resident Evil Launcher tap 'Select game folder' and pick Internal storage/PortHub/Resident Evil.",
+      "portSteps": [
+        "Open the Resident Evil Launcher with Launch below.",
+        "Tap 'Select game folder'.",
+        "Pick Internal storage/PortHub/Resident Evil."
+      ]
     },
     {
       "id": "opensgolf",
@@ -1624,7 +1732,12 @@
         "requiredFiles": []
       },
       "experimental": true,
-      "notes": "In OpenSGolf choose 'Use my SimGolf files...' and pick Internal storage/PortHub/SimGolf (the folder with Data)."
+      "notes": "In OpenSGolf choose 'Use my SimGolf files...' and pick Internal storage/PortHub/SimGolf (the folder with Data).",
+      "portSteps": [
+        "Open OpenSGolf with Launch below.",
+        "Choose 'Use my SimGolf files...'.",
+        "Pick Internal storage/PortHub/SimGolf (the folder with Data)."
+      ]
     },
     {
       "id": "tooie-recomp",
@@ -1648,7 +1761,11 @@
         "sha1": []
       },
       "experimental": true,
-      "notes": "Needs the USA ROM. Copies it (as .z64) to Internal storage/PortHub/Banjo-Tooie; pick it in the app's file picker."
+      "notes": "Needs the USA ROM. Copies it (as .z64) to Internal storage/PortHub/Banjo-Tooie; pick it in the app's file picker.",
+      "portSteps": [
+        "Open Tooie Recompiled with Launch below.",
+        "When it asks for your ROM, pick the file in Internal storage/PortHub/Banjo-Tooie."
+      ]
     },
     {
       "id": "project-midas-ge",
@@ -1675,7 +1792,11 @@
         "fileName": "baserom.u.z64"
       },
       "experimental": true,
-      "notes": "Work in progress. Needs the USA cart; copies it as baserom.u.z64 to Internal storage/PortHub/GoldenEye 007. Pick it when the port asks for its data."
+      "notes": "Work in progress. Needs the USA cart; copies it as baserom.u.z64 to Internal storage/PortHub/GoldenEye 007. Pick it when the port asks for its data.",
+      "portSteps": [
+        "Open Project Midas with Launch below.",
+        "When it asks for its data, pick Internal storage/PortHub/GoldenEye 007/baserom.u.z64."
+      ]
     },
     {
       "id": "alabaster-dawn",
@@ -1956,7 +2077,11 @@
         "requiredFiles": []
       },
       "experimental": true,
-      "notes": "Copies the game's WAD files to Internal storage/PortHub/DOOM; pick them in the Classic Core launcher. The repository is archived, so this is its last release."
+      "notes": "Copies the game's WAD files to Internal storage/PortHub/DOOM; pick them in the Classic Core launcher. The repository is archived, so this is its last release.",
+      "portSteps": [
+        "Open Classic Core with Launch below.",
+        "Pick the WAD files in Internal storage/PortHub/DOOM."
+      ]
     },
     {
       "id": "classic-core-doom3-bfg",
@@ -1986,7 +2111,11 @@
         "requiredFiles": []
       },
       "experimental": true,
-      "notes": "Copies the base folder to Internal storage/PortHub/DOOM 3 BFG; pick it in the Classic Core launcher. Needs OpenGL ES 3.0; Adreno GPUs run it best."
+      "notes": "Copies the base folder to Internal storage/PortHub/DOOM 3 BFG; pick it in the Classic Core launcher. Needs OpenGL ES 3.0; Adreno GPUs run it best.",
+      "portSteps": [
+        "Open Classic Core with Launch below.",
+        "Pick the base folder in Internal storage/PortHub/DOOM 3 BFG."
+      ]
     },
     {
       "id": "gzdoom",
@@ -2064,7 +2193,11 @@
         "requiredFiles": []
       },
       "experimental": true,
-      "notes": "Early beta. Copies the Data folder to Internal storage/PortHub/Fallout New Vegas; pick it if the port asks. The port's page has no setup steps yet."
+      "notes": "Early beta. Copies the Data folder to Internal storage/PortHub/Fallout New Vegas; pick it if the port asks. The port's page has no setup steps yet.",
+      "portSteps": [
+        "Open OpenNevada with Launch below.",
+        "If it asks for the game, pick Internal storage/PortHub/Fallout New Vegas."
+      ]
     },
     {
       "id": "impulse-fonv",
@@ -2254,7 +2387,11 @@
         "requiredFiles": []
       },
       "experimental": true,
-      "notes": "Copies the game to Internal storage/PortHub/Mount and Blade Warband; pick that folder in the M&BTool launcher."
+      "notes": "Copies the game to Internal storage/PortHub/Mount and Blade Warband; pick that folder in the M&BTool launcher.",
+      "portSteps": [
+        "Open M&BTool with Launch below.",
+        "Pick Internal storage/PortHub/Mount and Blade Warband."
+      ]
     },
     {
       "id": "nfsmwpc-recompiled",
@@ -2354,7 +2491,11 @@
         "requiredFiles": []
       },
       "experimental": true,
-      "notes": "The port has no setup guide. PortHub copies the game to Internal storage/PortHub/Oxygen Not Included; pick it if the port asks."
+      "notes": "The port has no setup guide. PortHub copies the game to Internal storage/PortHub/Oxygen Not Included; pick it if the port asks.",
+      "portSteps": [
+        "Open the port with Launch below.",
+        "If it asks for the game, pick Internal storage/PortHub/Oxygen Not Included."
+      ]
     },
     {
       "id": "pvz-portable",
@@ -2386,7 +2527,11 @@
           "main.pak"
         ]
       },
-      "notes": "Copies main.pak and properties to Internal storage/PortHub/Plants vs Zombies. On first launch the port opens its import screen: pick that folder. Steam GOTY 1.2.0.1096 works."
+      "notes": "Copies main.pak and properties to Internal storage/PortHub/Plants vs Zombies. On first launch the port opens its import screen: pick that folder. Steam GOTY 1.2.0.1096 works.",
+      "portSteps": [
+        "Open PvZ Portable with Launch below; it opens its import screen.",
+        "Pick Internal storage/PortHub/Plants vs Zombies."
+      ]
     },
     {
       "id": "pvz-dlc-edition",
@@ -2490,7 +2635,11 @@
         ]
       },
       "experimental": true,
-      "notes": "Copies the game to Internal storage/PortHub/Prince of Persia SoT; pick that folder in the app, which copies it in. Tested with GOG's POP.EXE; a Steam exe may differ."
+      "notes": "Copies the game to Internal storage/PortHub/Prince of Persia SoT; pick that folder in the app, which copies it in. Tested with GOG's POP.EXE; a Steam exe may differ.",
+      "portSteps": [
+        "Open the app with Launch below.",
+        "Pick Internal storage/PortHub/Prince of Persia SoT; the app copies it in."
+      ]
     },
     {
       "id": "pop-ww-android",
@@ -2522,7 +2671,11 @@
         ]
       },
       "experimental": true,
-      "notes": "Copies the game to Internal storage/PortHub/Prince of Persia WW; pick that folder in the app, which copies it in. Tested with GOG's pop2.exe; a Steam exe may differ."
+      "notes": "Copies the game to Internal storage/PortHub/Prince of Persia WW; pick that folder in the app, which copies it in. Tested with GOG's pop2.exe; a Steam exe may differ.",
+      "portSteps": [
+        "Open the app with Launch below.",
+        "Pick Internal storage/PortHub/Prince of Persia WW; the app copies it in."
+      ]
     },
     {
       "id": "pop-t2t-android",
@@ -2554,7 +2707,11 @@
         ]
       },
       "experimental": true,
-      "notes": "Copies the game to Internal storage/PortHub/Prince of Persia T2T; pick that folder in the app if it asks."
+      "notes": "Copies the game to Internal storage/PortHub/Prince of Persia T2T; pick that folder in the app if it asks.",
+      "portSteps": [
+        "Open the app with Launch below.",
+        "If it asks, pick Internal storage/PortHub/Prince of Persia T2T."
+      ]
     },
     {
       "id": "pridroid-gog",
@@ -2627,7 +2784,12 @@
         "zipAs": "REPO_Data.zip"
       },
       "experimental": true,
-      "notes": "PortHub packs REPO_Data into Internal storage/PortHub/REPO/REPO_Data.zip, the ZIP the port imports. In the app, tap the import button and pick that file."
+      "notes": "PortHub packs REPO_Data into Internal storage/PortHub/REPO/REPO_Data.zip, the ZIP the port imports. In the app, tap the import button and pick that file.",
+      "portSteps": [
+        "Open R.E.P.O.E.V.R with Launch below.",
+        "Tap the import button.",
+        "Pick Internal storage/PortHub/REPO/REPO_Data.zip."
+      ]
     },
     {
       "id": "gzselaco",
@@ -2690,7 +2852,11 @@
         ]
       },
       "experimental": true,
-      "notes": "Copies desktop-1.0.jar (the game) to Internal storage/PortHub/Slay the Spire; pick it when the app asks for the game file."
+      "notes": "Copies desktop-1.0.jar (the game) to Internal storage/PortHub/Slay the Spire; pick it when the app asks for the game file.",
+      "portSteps": [
+        "Open SlayTheAmethyst with Launch below.",
+        "When it asks for the game file, pick Internal storage/PortHub/Slay the Spire/desktop-1.0.jar."
+      ]
     },
     {
       "id": "rsdkv5-sonic-mania",
@@ -2770,7 +2936,11 @@
         ]
       },
       "experimental": true,
-      "notes": "Copies the game (JK.EXE, Episode and Resource folders) to Internal storage/PortHub/Jedi Knight; pick it when OpenJKDF2 asks for the game folder."
+      "notes": "Copies the game (JK.EXE, Episode and Resource folders) to Internal storage/PortHub/Jedi Knight; pick it when OpenJKDF2 asks for the game folder.",
+      "portSteps": [
+        "Open OpenJKDF2 with Launch below.",
+        "When it asks for the game folder, pick Internal storage/PortHub/Jedi Knight."
+      ]
     },
     {
       "id": "force-engine-vr",
@@ -2853,7 +3023,11 @@
         ]
       },
       "experimental": true,
-      "notes": "Expect crashes: early port. Copies the 2006 game (patch 1.2.0.416) to Internal storage/PortHub/Oblivion; choose it in the app. It also needs d3dx9_27.dll (32-bit, DirectX June 2010) next to Oblivion.exe. Not for Oblivion Remastered."
+      "notes": "Expect crashes: early port. Copies the 2006 game (patch 1.2.0.416) to Internal storage/PortHub/Oblivion; choose it in the app. It also needs d3dx9_27.dll (32-bit, DirectX June 2010) next to Oblivion.exe. Not for Oblivion Remastered.",
+      "portSteps": [
+        "Open the app with Launch below.",
+        "Choose Internal storage/PortHub/Oblivion as the game folder."
+      ]
     },
     {
       "id": "skyrim-android-ttom",
@@ -2885,7 +3059,12 @@
         ]
       },
       "experimental": true,
-      "notes": "Early port of the 2011 game (TESV.exe 1.9.32.0.8, the final Steam patch), not Special Edition. Copies it to Internal storage/PortHub/Skyrim (Skyrim_Android); choose it with Choose Skyrim folder. It also needs d3dx9_42.dll and X3DAudio1_7.dll from the DirectX June 2010 redistributable."
+      "notes": "Early port of the 2011 game (TESV.exe 1.9.32.0.8, the final Steam patch), not Special Edition. Copies it to Internal storage/PortHub/Skyrim (Skyrim_Android); choose it with Choose Skyrim folder. It also needs d3dx9_42.dll and X3DAudio1_7.dll from the DirectX June 2010 redistributable.",
+      "portSteps": [
+        "Open the app with Launch below.",
+        "Tap 'Choose Skyrim folder'.",
+        "Pick Internal storage/PortHub/Skyrim (Skyrim_Android)."
+      ]
     },
     {
       "id": "openlara",
@@ -2998,7 +3177,11 @@
         ]
       },
       "experimental": true,
-      "notes": "Copies 'Data Files' to Internal storage/PortHub/Morrowind (the same folder as the other OpenMW recipe). Pick the 'Data Files' folder when OpenMW asks. arm64 only."
+      "notes": "Copies 'Data Files' to Internal storage/PortHub/Morrowind (the same folder as the other OpenMW recipe). Pick the 'Data Files' folder when OpenMW asks. arm64 only.",
+      "portSteps": [
+        "Open OpenMW with Launch below.",
+        "When it asks, pick Internal storage/PortHub/Morrowind/Data Files."
+      ]
     },
     {
       "id": "rotating-art-celeste",

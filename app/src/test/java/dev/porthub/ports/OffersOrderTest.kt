@@ -33,4 +33,18 @@ class OffersOrderTest {
         assertEquals(listOf("celeste-android"), alternatives.map { it.id })
         assertEquals(listOf(504233), primary.single().steam.depots)
     }
+
+    @Test fun everySemiAutomaticRecipeSaysWhatToDoInThePort() {
+        val recipes = RecipeRepository.parse(File("src/main/assets/recipes.json").readText())
+        val missing = recipes.filter { it.unavailable == null && it.data.mode in setOf("stage", "saf") && it.portSteps.isEmpty() }
+        assertTrue(missing.joinToString { it.id }, missing.isEmpty())
+        assertTrue(recipes.filter { it.automatic }.all { it.portSteps.isEmpty() })
+    }
+
+    @Test fun aStagedRecipeWithoutWrittenStepsGetsGenericOnes() {
+        val r = Recipe(id = "x", name = "x", apk = ApkSource(repo = "a/b"), data = DataSpec(mode = "stage", target = "PortHub/Game"))
+        assertEquals(2, r.stepsInPort().size)
+        assertTrue(r.stepsInPort()[1].contains("Internal storage/PortHub/Game"))
+        assertTrue(recipe("auto", "shared").stepsInPort().isEmpty())
+    }
 }

@@ -615,6 +615,22 @@ private fun RecipeCard(
                 enabled = downloaded && (recipe.data.mode == "saf" || s.placer.hasAllFilesAccess()),
                 onClick = { actions.placeData(game, recipe) },
             )
+            // Semi-automatic: what's left to do inside the port, spelled out.
+            val portSteps = if (recipe.automatic || (game.isPlaceholder && input?.noPick == true)) emptyList()
+                else recipe.stepsInPort()
+            if (portSteps.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Finish in the port", fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "This port needs a step of its own after PortHub's part:",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    portSteps.forEachIndexed { i, step ->
+                        Text("${i + 1}. $step", style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
             Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
                 Button(
                     enabled = installed,

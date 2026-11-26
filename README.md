@@ -221,6 +221,9 @@ Recipe fields:
   Recipes in `shared` mode count as automatic: a game page lists them first and folds its other installers under
   "Alternative installers".
 - `data.mode: "none"`: no Steam download or copy, for launchers that fetch the game themselves.
+- `portSteps`: for a semi-automatic recipe (`stage`, `saf`), the short steps left to do inside the port, with the
+  port's own button names and the exact folder ("Tap 'Select game files'.", "Pick Internal storage/PortHub/Celeste.").
+  The game page shows them under "Finish in the port"; recipes without them get generic steps.
 - `apk.extraAssets`: regexes for other release files to download next to the game data (e.g. a patch).
 - `experimental`: shows a warning that the recipe isn't confirmed with the Steam release.
 - `unavailable`: why PortHub can't set the port up. The game page shows it with a link to the port; no setup steps.

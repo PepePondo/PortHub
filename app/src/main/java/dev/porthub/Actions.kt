@@ -124,7 +124,7 @@ class Actions(private val ctx: Context) {
             }
             launchPort(recipe)
             "Ready" + when (recipe.data.mode) {
-                "stage" -> " — pick Internal storage/${recipe.data.target} in the port"
+                "stage" -> " — finish in the port: follow the steps under \"Finish in the port\""
                 "source" -> " — pick ${game.meta["path"]} when the port asks for your game"
                 else -> ""
             }
