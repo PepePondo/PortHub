@@ -99,11 +99,18 @@ Requires the Android SDK (platform 36) and JDK 17+ (Android Studio's bundled JBR
   no import screen, no extra launcher steps, wherever the port allows it.
 - **Install and prepare on the device.** PortHub downloads the game and the port's released APK and does any
   preparation on the phone itself (copy to the folder the port searches, `rootMarker`, `zipAs`, conversions).
-- **No builds or billable compute where avoidable.** Setting a game up should never depend on building
-  anything, on GitHub Actions or on other compute that could cost money or hit rate limits. In order of
-  preference: use the upstream release as it is, with PortHub doing the prep; ask the port's developer for a
-  small hook; do it on the device. A PortHub fork with its own CI build (see [PortHub forks](#porthub-forks)) is
-  the last resort, and its workflow runs only by hand.
+- **Nothing to build or compute at install time.** Setting a game up on the device must never depend on building
+  anything, on GitHub Actions or on other remote compute. A build that runs once, or by hand, ahead of time (a
+  PortHub fork's release, see [PortHub forks](#porthub-forks)) is fine, as long as the device then only downloads
+  the result and the build stays within GitHub's free allowance. In order of preference: use the upstream release
+  as it is, with PortHub doing the prep; ask the port's developer for a small hook; do it on the device; build a
+  fork's release by hand.
+- **GitHub's limits** ([Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions)):
+  standard GitHub-hosted runners are free in public repositories, which all PortHub forks are. In private
+  repositories a Free account includes $12 of compute a month (about 2,000 Linux or 1,200 Windows minutes at the
+  listed rates) and 500 MB of artifact storage; without a payment method on file, Actions stops once that is used
+  up. Git LFS downloads during a build (Rotating Art Launcher's fork pulls about 137 MB, cached afterwards) count
+  separately under GitHub's LFS allowance.
 
 `app/src/main/assets/recipes.json` ships 111 recipes: 93 for store games (below) and 18 console ports that run from
 your own backup: Super Mario 64 (Ghostship), Ocarina of Time (Ship of Harkinian), Majora's Mask (2 Ship 2

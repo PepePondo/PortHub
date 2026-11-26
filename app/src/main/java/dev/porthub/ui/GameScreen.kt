@@ -44,6 +44,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import android.widget.Toast
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CompletableDeferred
 import androidx.compose.material3.AlertDialog
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -81,6 +83,8 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
     // Fully automatic installers lead; the others fold away as alternatives.
     val (primaryRecipes, alternativeRecipes) = remember(recipes) { Offers.primaryAndAlternatives(recipes) }
     var showAlternatives by rememberSaveable(gameKey) { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
     // Ports of a console release that share this store game's name: they need your console copy instead.
     val consolePorts = offers.consolePorts
     val listed = remember(game, catalogPorts) { s.catalog.matchesFor(game.name) }
@@ -286,13 +290,44 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
             }
 
             if (s.files.dir(game).exists()) {
+                val allJobs by s.jobs.state.collectAsStateWithLifecycle()
+                // A download still writing into the folder: deleting under it would break both.
+                val busy = allJobs[actions.downloadKey(game)]?.running == true
+                val isBackup = game.store == dev.porthub.store.Store.BACKUP
                 HorizontalDivider()
-                TextButton(onClick = { s.files.delete(game); tick++ }) {
+                TextButton(enabled = !busy && !deleting, onClick = { confirmDelete = true }) {
                     Text(
-                        if (game.store == dev.porthub.store.Store.BACKUP) "Delete PortHub's copy of this backup (your original stays)"
-                        else "Delete downloaded ${game.store.label} files for this game"
+                        when {
+                            deleting -> "Deleting…"
+                            isBackup -> "Delete PortHub's copy of this backup (your original stays)"
+                            else -> "Delete downloaded ${game.store.label} files for this game"
+                        }
                     )
                 }
+                if (confirmDelete) AlertDialog(
+                    onDismissRequest = { confirmDelete = false },
+                    title = { Text(if (isBackup) "Delete PortHub's copy?" else "Delete the downloaded files?") },
+                    text = {
+                        Text(
+                            if (isBackup) "PortHub's copy of this backup is deleted for good. Your original backup and any ports stay."
+                            else "The ${game.store.label} files PortHub downloaded for ${game.name} are deleted for good; " +
+                                "downloading again fetches them anew. Installed ports and files already copied for them stay."
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            confirmDelete = false
+                            deleting = true
+                            // Gigabytes of files: never on the main thread, which Android would kill as unresponsive.
+                            scope.launch {
+                                withContext(Dispatchers.IO) { s.files.delete(game) }
+                                deleting = false
+                                tick++
+                            }
+                        }) { Text("Delete") }
+                    },
+                    dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+                )
             }
         }
     }
