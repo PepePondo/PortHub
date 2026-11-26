@@ -183,6 +183,11 @@ class RecipeRepository(val all: List<Recipe>) {
         else (r.needsGameFiles || r.steamAppIds.isEmpty()) && (listOfNotNull(r.game) + r.aliases).any { Catalog.sameGame(g.name, it) }
     }
 
+    /**
+     * The first of the recipe's branches the game has. When the game's branches aren't known (Steam named it only
+     * through its owned-games list), the recipe's preferred branch is tried as is.
+     */
     fun chooseBranch(recipe: Recipe, available: List<String>): String =
-        recipe.steam.branches.firstOrNull { it in available } ?: "public"
+        if (available.isEmpty()) recipe.steam.branches.firstOrNull() ?: "public"
+        else recipe.steam.branches.firstOrNull { it in available } ?: "public"
 }

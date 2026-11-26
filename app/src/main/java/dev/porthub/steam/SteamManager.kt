@@ -9,6 +9,13 @@ import `in`.dragonbra.javasteam.steam.handlers.steamapps.License
 import `in`.dragonbra.javasteam.steam.handlers.steamapps.PICSRequest
 import `in`.dragonbra.javasteam.steam.handlers.steamapps.SteamApps
 import `in`.dragonbra.javasteam.steam.handlers.steamapps.callback.LicenseListCallback
+import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesPlayerSteamclient.CPlayer_GetOwnedGames_Request
+import `in`.dragonbra.javasteam.protobufs.steamclient.Enums.EProtoAppType
+import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesFamilygroupsSteamclient.CFamilyGroups_GetFamilyGroupForUser_Request
+import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesFamilygroupsSteamclient.CFamilyGroups_GetSharedLibraryApps_Request
+import `in`.dragonbra.javasteam.rpc.service.FamilyGroups
+import `in`.dragonbra.javasteam.rpc.service.Player
+import `in`.dragonbra.javasteam.steam.handlers.steamunifiedmessages.SteamUnifiedMessages
 import `in`.dragonbra.javasteam.steam.handlers.steamuser.LogOnDetails
 import `in`.dragonbra.javasteam.steam.handlers.steamuser.SteamUser
 import `in`.dragonbra.javasteam.steam.handlers.steamuser.callback.LoggedOffCallback
@@ -108,6 +115,9 @@ class SteamManager(context: Context, private val scope: CoroutineScope) {
     private val callbacks = CallbackManager(client)
     private val user: SteamUser = client.getHandler(SteamUser::class.java)!!
     private val apps: SteamApps = client.getHandler(SteamApps::class.java)!!
+    private val unified: SteamUnifiedMessages by lazy { client.getHandler(SteamUnifiedMessages::class.java)!! }
+    private val player: Player by lazy { unified.createService(Player::class.java) }
+    private val family: FamilyGroups by lazy { unified.createService(FamilyGroups::class.java) }
 
     val authenticator = UiAuthenticator()
 
@@ -446,10 +456,67 @@ class SteamManager(context: Context, private val scope: CoroutineScope) {
         }
         appIndex = merged
         saveAppIndex()
-        val games = merged.values.mapNotNull { it.game }.distinctBy { it.appId }.sortedBy { it.name.lowercase() }
+        val indexed = merged.values.mapNotNull { it.game }
+        // On a device that has never seen these apps, Steam may still answer with only a sha (it sent them to the
+        // account recently, e.g. to another device), so the index can't name them. Steam's own owned-games list
+        // fills those in; they stay out of the index, so a later refresh still picks up their full app info.
+        val fallback = if (unknown == 0) emptyList() else {
+            val owned = runCatching { ownedGamesFallback() }
+                .onFailure { Log.w(TAG, "owned-games fallback failed: ${it.message}") }.getOrDefault(emptyList())
+            // Games shared through Steam Families are in the licenses too, but not in the owned-games list.
+            val shared = runCatching { familyGamesFallback() }
+                .onFailure { Log.w(TAG, "family-library fallback failed: ${it.message}") }.getOrDefault(emptyList())
+            (owned + shared).filter { it.appId in appIds && merged[it.appId] == null }.distinctBy { it.appId }
+        }
+        val games = (indexed + fallback).distinctBy { it.appId }.sortedBy { it.name.lowercase() }
         Log.i(TAG, "refresh: ${tokens.size} tokens, ${infos.get()} app infos, ${fresh.size} with data, " +
-            "$unknown never seen -> ${games.size} games")
+            "$unknown never seen (${fallback.size} named by the owned-games list) -> ${games.size} games")
         return games
+    }
+
+    /** Games in the user's Steam Family library (with names), or none if they aren't in a family. */
+    private suspend fun familyGamesFallback(): List<OwnedGame> {
+        val steamId = (client.steamID ?: return emptyList()).convertToUInt64()
+        val group = retrying("family group") {
+            val job = family.getFamilyGroupForUser(CFamilyGroups_GetFamilyGroupForUser_Request.newBuilder().setSteamid(steamId).build())
+            job.timeout = JOB_TIMEOUT_MS
+            val response = job.await()
+            if (response.result != EResult.OK) throw java.io.IOException("family group: ${response.result}")
+            response.body
+        }
+        if (group.isNotMemberOfAnyGroup || group.familyGroupid == 0L) return emptyList()
+        return retrying("family library") {
+            val request = CFamilyGroups_GetSharedLibraryApps_Request.newBuilder()
+                .setFamilyGroupid(group.familyGroupid)
+                .setSteamid(steamId)
+                .setIncludeOwn(true)
+                .setIncludeExcluded(false)
+                .setIncludeNonGames(false)
+                .build()
+            val job = family.getSharedLibraryApps(request)
+            job.timeout = JOB_TIMEOUT_MS
+            val response = job.await()
+            if (response.result != EResult.OK) throw java.io.IOException("family library: ${response.result}")
+            response.body.appsList.filter { it.appType == EProtoAppType.k_EAppTypeGame && it.name.isNotBlank() }
+                .map { OwnedGame(appId = it.appid, name = it.name, installDir = null, osList = null, branches = emptyList()) }
+        }
+    }
+
+    /** Owned games (with names) from Steam's Player service; no depot details, which downloads look up themselves. */
+    private suspend fun ownedGamesFallback(): List<OwnedGame> = retrying("owned games") {
+        val request = CPlayer_GetOwnedGames_Request.newBuilder()
+            .setSteamid((client.steamID ?: throw java.io.IOException("not signed in")).convertToUInt64())
+            .setIncludeAppinfo(true)
+            .setIncludePlayedFreeGames(true)
+            .setIncludeFreeSub(true)
+            .setSkipUnvettedApps(false)
+            .build()
+        val job = player.getOwnedGames(request)
+        job.timeout = JOB_TIMEOUT_MS
+        val response = job.await()
+        if (response.result != EResult.OK) throw java.io.IOException("owned games: ${response.result}")
+        response.body.gamesList.filter { it.name.isNotBlank() }
+            .map { OwnedGame(appId = it.appid, name = it.name, installDir = null, osList = null, branches = emptyList()) }
     }
 
     /** One PICS product-info request that must finish completely, with retries. */
