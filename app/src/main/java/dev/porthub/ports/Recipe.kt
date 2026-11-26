@@ -108,6 +108,14 @@ data class DataSpec(
     val include: List<String> = listOf("**"),
     val requiredFiles: List<String> = emptyList(),
     val safHint: String? = null,
+    /**
+     * A file or folder name that marks the game's root inside the download (e.g. "GEODATA"). The
+     * shallowest folder holding it becomes the root that [include] and [target] are relative to, so
+     * a store build with an extra wrapper folder still lands where the port looks.
+     */
+    val rootMarker: String? = null,
+    /** Pack the matched files into one ZIP of this name in [target] (for ports that import a ZIP). */
+    val zipAs: String? = null,
 )
 
 @Serializable

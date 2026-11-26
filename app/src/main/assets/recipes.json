@@ -999,8 +999,8 @@
         "assetPattern": "\\.apk$"
       },
       "data": {
-        "mode": "stage",
-        "target": "PortHub/Deus Ex",
+        "mode": "shared",
+        "target": "Deus Ex",
         "include": [
           "System/**",
           "Maps/**",
@@ -1011,7 +1011,7 @@
         "requiredFiles": []
       },
       "experimental": true,
-      "notes": "Copies the Game of the Year Edition to Internal storage/PortHub/Deus Ex. In OpenDE, choose 'Select an existing Deus Ex folder' and pick it. OpenDE can also download the game from Steam itself."
+      "notes": "Copies the Game of the Year Edition to Internal storage/Deus Ex, one of the folders OpenDE searches by itself. Allow its storage access when asked."
     },
     {
       "id": "dmc3-recomp",
@@ -1144,15 +1144,15 @@
         "assetPattern": "-android\\.apk$"
       },
       "data": {
-        "mode": "stage",
-        "target": "PortHub/RollerCoaster Tycoon 2",
+        "mode": "shared",
+        "target": "rct2",
         "include": [
           "**"
         ],
         "requiredFiles": []
       },
       "experimental": true,
-      "notes": "OpenRCT2 asks for your RollerCoaster Tycoon 2 files on first launch: pick Internal storage/PortHub/RollerCoaster Tycoon 2. Triple Thrill Pack from Steam or GOG."
+      "notes": "Copies RollerCoaster Tycoon 2 to Internal storage/rct2, the folder OpenRCT2 searches by itself. Allow its storage access when asked. Triple Thrill Pack from Steam or GOG."
     },
     {
       "id": "vcmi-homm3",
@@ -1479,15 +1479,15 @@
         "assetPattern": "-android-arm64\\.apk$"
       },
       "data": {
-        "mode": "stage",
-        "target": "PortHub/Blood II",
+        "mode": "shared",
+        "target": "openblood2/Blood II",
         "include": [
           "**"
         ],
         "requiredFiles": []
       },
       "experimental": true,
-      "notes": "The first launch opens the setup screen: choose Internal storage/PortHub/Blood II as your Blood II folder."
+      "notes": "Copies Blood II to Internal storage/openblood2/Blood II, which OpenBlood2 searches by itself. Allow its storage access when asked."
     },
     {
       "id": "torchlight-rekindled",
@@ -1538,15 +1538,15 @@
         "assetPattern": "_arm64\\.apk$"
       },
       "data": {
-        "mode": "stage",
-        "target": "PortHub/Doom 3",
+        "mode": "shared",
+        "target": "diii4a",
         "include": [
           "base/**"
         ],
         "requiredFiles": []
       },
       "experimental": true,
-      "notes": "Copies base/ to Internal storage/PortHub/Doom 3. In idTech4A++ set the game working folder to Internal storage/PortHub/Doom 3 and choose DOOM III."
+      "notes": "Copies base/ to Internal storage/diii4a, idTech4A++'s default game folder, so DOOM III starts without setup. Allow its storage access when asked."
     },
     {
       "id": "idtech4a-quake4",
@@ -1567,15 +1567,15 @@
         "assetPattern": "_arm64\\.apk$"
       },
       "data": {
-        "mode": "stage",
-        "target": "PortHub/Quake 4",
+        "mode": "shared",
+        "target": "diii4a",
         "include": [
           "q4base/**"
         ],
         "requiredFiles": []
       },
       "experimental": true,
-      "notes": "Copies q4base/ to Internal storage/PortHub/Quake 4. In idTech4A++ set the game working folder to Internal storage/PortHub/Quake 4 and choose Quake IV."
+      "notes": "Copies q4base/ to Internal storage/diii4a, idTech4A++'s default game folder. In idTech4A++ choose Quake IV as the game. Allow its storage access when asked."
     },
     {
       "id": "re1996-android",
@@ -2379,7 +2379,7 @@
           "main.pak"
         ]
       },
-      "notes": "Copies main.pak and properties to Internal storage/PortHub/Plants vs Zombies. Move both into Android/data/io.github.wszqkzqk.pvzportable/files with a file manager (Android doesn't let PortHub write there). Steam GOTY 1.2.0.1096 works."
+      "notes": "Copies main.pak and properties to Internal storage/PortHub/Plants vs Zombies. On first launch the port opens its import screen: pick that folder. Steam GOTY 1.2.0.1096 works."
     },
     {
       "id": "pvz-dlc-edition",
@@ -2616,10 +2616,11 @@
         ],
         "requiredFiles": [
           "REPO_Data/globalgamemanagers"
-        ]
+        ],
+        "zipAs": "REPO_Data.zip"
       },
       "experimental": true,
-      "notes": "Copies REPO_Data to Internal storage/PortHub/REPO. The port imports it as a ZIP: compress the REPO_Data folder with a file manager, then pick the ZIP in the app."
+      "notes": "PortHub packs REPO_Data into Internal storage/PortHub/REPO/REPO_Data.zip, the ZIP the port imports. In the app, tap the import button and pick that file."
     },
     {
       "id": "gzselaco",
@@ -2923,15 +2924,16 @@
         "assetPattern": "^OpenXcom-.*-arm64-v8a\\.apk$"
       },
       "data": {
-        "mode": "stage",
-        "target": "PortHub/XCOM",
+        "mode": "shared",
+        "target": "openxcom/UFO",
         "include": [
           "**"
         ],
-        "requiredFiles": []
+        "requiredFiles": [],
+        "rootMarker": "GEODATA"
       },
       "experimental": true,
-      "notes": "Copies the game to Internal storage/PortHub/XCOM; OpenXcom asks for the folder holding GEODATA, GEOGRAPH, MAPS and the rest on first start. This build is from 2017."
+      "notes": "Copies the game (the folder with GEODATA, GEOGRAPH, MAPS and the rest) to Internal storage/openxcom/UFO, OpenXcom's default data folder. Allow its storage access when asked. This build is from 2017."
     },
     {
       "id": "openmw-official",

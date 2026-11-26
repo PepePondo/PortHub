@@ -126,9 +126,9 @@ Store-game recipes:
 | RimWorld, Valheim, Project Zomboid, Slay the Spire 2 | RimDroid, ValDroid, Zomdroid, StS2 Launcher | `none`: the launcher downloads from Steam itself |
 | Songs of Syx (1162750), Final Fantasy VII (39140), Skyrim (72850) | SyxDroid, FF7Recomp, Androidborn | `none`: the launcher downloads from Steam itself |
 | Fallout / Fallout 2 (38400 / 38410) | Fallout CE / Fallout 2 CE | staged `master.dat`, `critter.dat`, `data` (Fallout tested) |
-| Deus Ex GOTY (6910) | OpenDE | staged (experimental) |
+| Deus Ex GOTY (6910) | OpenDE | `Deus Ex`, found by the port (experimental) |
 | Devil May Cry 3 SE (6550) | DMC3 Recomp | staged, needs the supported `dmc3se.exe` (experimental) |
-| RollerCoaster Tycoon 2 (285330) | OpenRCT2 | staged (experimental) |
+| RollerCoaster Tycoon 2 (285330) | OpenRCT2 | `rct2`, found by the port (experimental) |
 | Heroes of Might and Magic III (GOG) | VCMI | staged (experimental) |
 | Kingdoms of Amalur: Re-Reckoning (1041720) | Open Amalur | staged (experimental) |
 | OMSI 2 (252530) | openOMSI | `openOMSI/OMSI 2` (experimental) |
@@ -136,9 +136,9 @@ Store-game recipes:
 | Spore (17390) | spore-re | `Spore` (experimental, needs Galactic Adventures) |
 | Prototype (10150) | proto-re | `Prototype` (experimental) |
 | Red Alert 2 (2229850) | RA2 Engine | staged (experimental) |
-| Blood II (299050) | OpenBlood2 | staged (experimental) |
+| Blood II (299050) | OpenBlood2 | `openblood2/Blood II`, found by the port (experimental) |
 | Torchlight (41500) | Torchlight Rekindled | staged `Pak.zip` + `music` (experimental) |
-| DOOM 3 / Quake 4 (9050 / 2210) | idTech4A++ | staged `base` / `q4base` (experimental) |
+| DOOM 3 / Quake 4 (9050 / 2210) | idTech4A++ | `base` / `q4base` in `diii4a`, its default folder (experimental) |
 | Resident Evil (GOG) | Resident Evil 1996 Android | staged (experimental) |
 | Sid Meier's SimGolf (GOG) | OpenSGolf | staged (experimental) |
 
@@ -151,11 +151,13 @@ recipe, from each port's README and its latest release:
 | Garry's Mod (4000) | GDroid | `srceng` (`garrysmod`, `sourceengine`, `platform`) |
 | GTA: Vice City (12110) | reVC Android Evolved | `reVC` |
 | Selaco (1592280) | GZSelaco | `Selaco/Selaco.ipk3` |
-| Plants vs. Zombies GOTY (3590) | PvZ Portable | staged `main.pak` + `properties`, moved into `Android/data` by hand |
+| Plants vs. Zombies GOTY (3590) | PvZ Portable | staged `main.pak` + `properties`, picked in the port's import screen |
 | Prince of Persia SoT / WW / T2T (13600 / 13500 / 13530) | Cleverdee's recomps | staged (experimental) |
 | Oblivion (22330), Skyrim (72850) | Oblivion_Android, Skyrim_Android | staged (experimental, need DirectX DLLs) |
 | DOOM + DOOM II (2280), DOOM 3 BFG (208200) | Classic Core | staged WADs / `base` (experimental) |
-| Alabaster Dawn, Mount & Blade: Warband, Oxygen Not Included, R.E.P.O., Slay the Spire, Fallout: New Vegas (OpenNevada), Jedi Knight DF2, X-COM | various | staged (experimental) |
+| Alabaster Dawn, Mount & Blade: Warband, Oxygen Not Included, Slay the Spire, Fallout: New Vegas (OpenNevada), Jedi Knight DF2 | various | staged (experimental) |
+| R.E.P.O. | R.E.P.O.E.V.R | staged as `REPO_Data.zip`, made by PortHub (experimental) |
+| X-COM: UFO Defense (7760) | OpenXcom | `openxcom/UFO`, its default data folder (experimental) |
 | Morrowind (22320), Serious Sam TSE (41060), Celeste (504230, Linux depots) | OpenMW Android (Sisah2), aarcangeli's port, Rotating Art Launcher | second ports for these games |
 | Barony, Call of Duty, Endless Sky, Spelunky, Buckshot Roulette, Project Zomboid (2 forks), Slay the Spire 2 | various | `none`: the data is prepared elsewhere, or the APK is the game |
 | BioShock Classic, Noita, Prison Architect, NFS Most Wanted 2005 | GOG-only (or non-Steam) builds | the Steam copy gets an "unavailable" entry explaining why |
@@ -187,6 +189,11 @@ Recipe fields:
   - `saf`: the user picks the destination folder.
 - `data.include`: globs (`**`, `*`) relative to the depot root.
 - `data.requiredFiles`: files whose absence produces a warning, for example the wrong Steam branch.
+- `data.rootMarker`: a file or folder name (e.g. `GEODATA`); the shallowest folder holding it becomes the root that
+  `include` and `target` are relative to, for store builds that wrap the game in an extra folder.
+- `data.zipAs`: pack the matched files into one ZIP of that name in `target`, for ports that import a ZIP.
+- Prefer `shared` with the folder the port searches by itself (read from its source) over `stage`: then the port
+  finds the game without a picker.
 - `data.mode: "none"`: no Steam download or copy, for launchers that fetch the game themselves.
 - `apk.extraAssets`: regexes for other release files to download next to the game data (e.g. a patch).
 - `experimental`: shows a warning that the recipe isn't confirmed with the Steam release.

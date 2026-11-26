@@ -25,27 +25,22 @@ class DataPlacer(private val context: Context) {
     }
 
     /** Which files from [source] match the recipe's include globs, and which required files are absent. */
-    fun plan(source: File, spec: DataSpec): Plan {
-        val globs = spec.include.map(::globToRegex)
-        val files = source.walkTopDown()
-            .filter { it.isFile }
-            .map { it to it.relativeTo(source).invariantSeparatorsPath }
-            .filter { (_, rel) -> globs.any { it.matches(rel) } }
-            .filterNot { (_, rel) -> rel.startsWith(".DepotDownloader") || rel.startsWith("depotdownloader") }
-            .toList()
-        val names = files.map { it.second.lowercase() }
-        val missing = spec.requiredFiles.filter { req ->
-            val r = req.lowercase()
-            names.none { it == r || it.endsWith("/$r") }
-        }
-        return Plan(files, files.sumOf { it.first.length() }, missing)
-    }
+    fun plan(source: File, spec: DataSpec): Plan = planFiles(source, spec)
 
     /** Copy into a folder in shared storage ("shared" and "stage" modes). */
     suspend fun copyToShared(plan: Plan, spec: DataSpec, onProgress: (Float, String) -> Unit): File =
         withContext(Dispatchers.IO) {
             check(hasAllFilesAccess()) { "PortHub needs 'All files access' to write to shared storage" }
             val dest = File(sharedRoot(), requireNotNull(spec.target))
+            spec.zipAs?.let { name ->
+                val free = sharedRoot().usableSpace
+                check(plan.totalBytes < free) {
+                    "Not enough free storage: the ZIP needs up to ${plan.totalBytes shr 20} MB, ${free shr 20} MB free."
+                }
+                dest.mkdirs()
+                writeZip(plan, File(dest, name)) { done -> ensureActive(); onProgress(ratio(done, plan.totalBytes), name) }
+                return@withContext dest
+            }
             val needed = plan.files.sumOf { (file, rel) ->
                 val out = File(dest, rel)
                 if (out.exists() && out.length() == file.length()) 0L else file.length()
@@ -99,9 +94,56 @@ class DataPlacer(private val context: Context) {
         }
     }
 
-    private fun ratio(a: Long, b: Long) = if (b <= 0) 1f else (a.toFloat() / b).coerceIn(0f, 1f)
-
     companion object {
+        private fun ratio(a: Long, b: Long) = if (b <= 0) 1f else (a.toFloat() / b).coerceIn(0f, 1f)
+
+        /** See [plan]. With [DataSpec.rootMarker], paths are relative to the folder that holds the marker. */
+        fun planFiles(source: File, spec: DataSpec): Plan {
+            val root = spec.rootMarker?.let { findRoot(source, it) ?: return Plan(emptyList(), 0, listOf(it)) } ?: source
+            val globs = spec.include.map(::globToRegex)
+            val files = root.walkTopDown()
+                .filter { it.isFile }
+                .map { it to it.relativeTo(root).invariantSeparatorsPath }
+                .filter { (_, rel) -> globs.any { it.matches(rel) } }
+                .filterNot { (_, rel) -> rel.startsWith(".DepotDownloader") || rel.startsWith("depotdownloader") }
+                .toList()
+            val names = files.map { it.second.lowercase() }
+            val missing = spec.requiredFiles.filter { req ->
+                val r = req.lowercase()
+                names.none { it == r || it.endsWith("/$r") }
+            }
+            return Plan(files, files.sumOf { it.first.length() }, missing)
+        }
+
+        /** The shallowest folder under [source] (itself included) that holds [marker], ignoring case. */
+        fun findRoot(source: File, marker: String): File? {
+            var level = listOf(source)
+            while (level.isNotEmpty()) {
+                level.firstOrNull { dir -> dir.list()?.any { it.equals(marker, ignoreCase = true) } == true }?.let { return it }
+                level = level.flatMap { d -> d.listFiles()?.filter { it.isDirectory && !it.name.startsWith(".") }.orEmpty() }
+                    .sortedBy { it.name.lowercase() }
+            }
+            return null
+        }
+
+        /** Writes the plan's files into [out] (written to a .part file first, so a cancelled run leaves no broken ZIP). */
+        fun writeZip(plan: Plan, out: File, onProgress: (Long) -> Unit = {}) {
+            val tmp = File(out.parentFile, out.name + ".part")
+            var done = 0L
+            java.util.zip.ZipOutputStream(tmp.outputStream().buffered(1 shl 20)).use { zip ->
+                zip.setLevel(1)
+                for ((file, rel) in plan.files) {
+                    zip.putNextEntry(java.util.zip.ZipEntry(rel).apply { time = file.lastModified() })
+                    file.inputStream().use { it.copyTo(zip, 1 shl 20) }
+                    zip.closeEntry()
+                    done += file.length()
+                    onProgress(done)
+                }
+            }
+            out.delete()
+            check(tmp.renameTo(out)) { "Couldn't finish ${out.name}" }
+        }
+
         /** "**" = any path, "*" = any name segment. Case-insensitive, like Windows game files. */
         fun globToRegex(glob: String): Regex {
             val sb = StringBuilder()
