@@ -365,12 +365,13 @@
         ]
       },
       "apk": {
-        "repo": "adamkulik/pocket-wormhole",
-        "assetPattern": "^PocketWormhole-.*\\.apk$",
-        "packageName": "com.pocketwormhole.android"
+        "repo": "PepePondo/pocket-wormhole",
+        "tag": "latest",
+        "assetPattern": "^pocket-wormhole-porthub\\.apk$",
+        "packageName": "com.pocketwormhole.android.porthub"
       },
       "data": {
-        "mode": "stage",
+        "mode": "shared",
         "target": "PortHub/FTL",
         "include": [
           "ftl.dat"
@@ -379,7 +380,7 @@
           "ftl.dat"
         ]
       },
-      "notes": "Only ftl.dat (about 280 MB) is needed. It's copied to Internal storage/PortHub/FTL. On first launch, Pocket Wormhole asks you to pick ftl.dat. It keeps its own copy, so you can delete PortHub's afterwards."
+      "notes": "Copies ftl.dat to Internal storage/PortHub/FTL and installs PortHub's build of Pocket Wormhole, which reads it there in place: no file picker and no second 280 MB copy. On first launch, allow All files access when asked. Installs next to the original app."
     },
     {
       "id": "osbm-starbound",
@@ -461,19 +462,20 @@
         ]
       },
       "apk": {
-        "repo": "raposomiguel50/system-shock-android",
-        "assetPattern": "-arm64-v8a\\.apk$",
-        "packageName": "io.github.raposomiguel50.systemshock"
+        "repo": "PepePondo/system-shock-android",
+        "tag": "latest",
+        "assetPattern": "^system-shock-porthub-arm64-v8a\\.apk$",
+        "packageName": "io.github.raposomiguel50.systemshock.porthub"
       },
       "data": {
-        "mode": "stage",
+        "mode": "shared",
         "target": "PortHub/SystemShock",
         "include": [
           "res/data/**",
           "res/sound/**"
         ]
       },
-      "notes": "Copies the original DOS data (res/data and res/sound) from System Shock: Enhanced Edition to Internal storage/PortHub/SystemShock. In the app, tap 'Select res folder' and pick PortHub/SystemShock/res. Android 13+, arm64 only.",
+      "notes": "Copies the original DOS data (res/data and res/sound) from System Shock: Enhanced Edition to Internal storage/PortHub/SystemShock and installs PortHub's build of the port, which imports it from there by itself. On first launch, allow All files access when asked. Installs next to the original app. Android 13+, arm64.",
       "experimental": true
     },
     {
@@ -1064,12 +1066,13 @@
         ]
       },
       "apk": {
-        "repo": "alexbatalov/fallout1-ce",
+        "repo": "PepePondo/fallout1-ce",
         "tag": "latest",
-        "assetPattern": "^fallout-ce-android\\.apk$"
+        "assetPattern": "^fallout-ce-porthub\\.apk$",
+        "packageName": "com.alexbatalov.falloutce.porthub"
       },
       "data": {
-        "mode": "stage",
+        "mode": "shared",
         "target": "PortHub/Fallout",
         "include": [
           "master.dat",
@@ -1081,7 +1084,7 @@
           "critter.dat"
         ]
       },
-      "notes": "On first launch Fallout CE opens a folder picker: pick Internal storage/PortHub/Fallout (master.dat, critter.dat and data). It copies the files and starts after about 30 seconds."
+      "notes": "Installs PortHub's build of Fallout CE, which runs the game straight from Internal storage/PortHub/Fallout. On first launch, allow All files access when asked; saves are kept in that folder. It installs next to the original Fallout CE app rather than replacing it."
     },
     {
       "id": "fallout2-ce",
@@ -1440,12 +1443,13 @@
         ]
       },
       "apk": {
-        "repo": "omarelarab/ra2-engine",
+        "repo": "PepePondo/ra2-engine",
         "tag": "latest",
-        "assetPattern": "^RA2-Engine-.*\\.apk$"
+        "assetPattern": "^ra2-engine-porthub\\.apk$",
+        "packageName": "org.ra2.engine.porthub"
       },
       "data": {
-        "mode": "stage",
+        "mode": "shared",
         "target": "PortHub/Red Alert 2",
         "include": [
           "**"
@@ -1455,7 +1459,7 @@
         ]
       },
       "experimental": true,
-      "notes": "In RA2 Engine tap 'Import game files' and pick Internal storage/PortHub/Red Alert 2 (the folder with ra2.mix)."
+      "notes": "Copies the game to Internal storage/PortHub/Red Alert 2 and installs PortHub's build of RA2 Engine, which imports it from there by itself. On first launch, allow All files access when asked. Installs next to the original app."
     },
     {
       "id": "openblood2",

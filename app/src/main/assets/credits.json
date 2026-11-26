@@ -474,8 +474,20 @@
         }
       ]
     },
+    "pepepondo/fallout1-ce": {
+      "forkOf": "alexbatalov/fallout1-ce"
+    },
     "pepepondo/fallout2-ce": {
       "forkOf": "alexbatalov/fallout2-ce"
+    },
+    "pepepondo/pocket-wormhole": {
+      "forkOf": "adamkulik/pocket-wormhole"
+    },
+    "pepepondo/ra2-engine": {
+      "forkOf": "omarelarab/ra2-engine"
+    },
+    "pepepondo/system-shock-android": {
+      "forkOf": "raposomiguel50/system-shock-android"
     },
     "pepepondo/torchlight-rekindled": {
       "forkOf": "GreenSwampDweller/torchlight-rekindled"

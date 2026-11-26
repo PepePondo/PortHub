@@ -119,13 +119,13 @@ Store-game recipes:
 | GTA III (12100) | RE3 Android Evolved | `re3GTA` (experimental) |
 | Unreal Gold (13250) | Unreal-Android | `Unreal` (experimental: v226 vs v200) |
 | Unreal Tournament GOTY (13240) | UT99-Android | staged (experimental: v436 vs v400) |
-| FTL (212680) | Pocket Wormhole | staged `ftl.dat` |
+| FTL (212680) | Pocket Wormhole, PortHub build ([PepePondo/pocket-wormhole](https://github.com/PepePondo/pocket-wormhole)) | `PortHub/FTL/ftl.dat`, read in place; no picker |
 | Starbound (211820) | OpenStarbound Mobile | staged `packed.pak` |
 | Hollow Knight (367520) | HK: DualSouls | staged folder + release `.xdelta` patch (experimental) |
-| System Shock EE (410710) | System Shock Android | staged `res/` (experimental) |
+| System Shock EE (410710) | System Shock Android, PortHub build ([PepePondo/system-shock-android](https://github.com/PepePondo/system-shock-android)) | `PortHub/SystemShock/res`, imported by itself; no picker (experimental) |
 | RimWorld, Valheim, Project Zomboid, Slay the Spire 2 | RimDroid, ValDroid, Zomdroid, StS2 Launcher | `none`: the launcher downloads from Steam itself |
 | Songs of Syx (1162750), Final Fantasy VII (39140), Skyrim (72850) | SyxDroid, FF7Recomp, Androidborn | `none`: the launcher downloads from Steam itself |
-| Fallout (38400) | Fallout CE | staged `master.dat`, `critter.dat`, `data` (tested) |
+| Fallout (38400) | Fallout CE, PortHub build ([PepePondo/fallout1-ce](https://github.com/PepePondo/fallout1-ce)) | `PortHub/Fallout`, run in place; no picker |
 | Fallout 2 (38410) | Fallout 2 CE, PortHub build ([PepePondo/fallout2-ce](https://github.com/PepePondo/fallout2-ce)) | `PortHub/Fallout 2`, run in place; no picker |
 | Deus Ex GOTY (6910) | OpenDE | `Deus Ex`, found by the port (experimental) |
 | Devil May Cry 3 SE (6550) | DMC3 Recomp | staged, needs the supported `dmc3se.exe` (experimental) |
@@ -136,7 +136,7 @@ Store-game recipes:
 | S.T.A.L.K.E.R. trilogy (4500 / 20510 / 41700) | OpenXRay Android | staged (development preview) |
 | Spore (17390) | spore-re | `Spore` (experimental, needs Galactic Adventures) |
 | Prototype (10150) | proto-re | `Prototype` (experimental) |
-| Red Alert 2 (2229850) | RA2 Engine | staged (experimental) |
+| Red Alert 2 (2229850) | RA2 Engine, PortHub build ([PepePondo/ra2-engine](https://github.com/PepePondo/ra2-engine)) | `PortHub/Red Alert 2`, imported by itself; no picker (experimental) |
 | Blood II (299050) | OpenBlood2 | `openblood2/Blood II`, found by the port (experimental) |
 | Torchlight (41500) | Torchlight Rekindled, PortHub build ([PepePondo/torchlight-rekindled](https://github.com/PepePondo/torchlight-rekindled)) | `PortHub/Torchlight` (`Pak.zip` + `music`), found by itself; no picker (experimental) |
 | DOOM 3 / Quake 4 (9050 / 2210) | idTech4A++ | `base` / `q4base` in `diii4a`, its default folder (experimental) |
@@ -218,7 +218,9 @@ the app only shows what is in the bundled file.
 
 A few ports only offer their own folder picker. For those, PortHub installs its own build from a fork under
 [PepePondo](https://github.com/PepePondo) whose only change is to use the folder PortHub copies the game to
-([Fallout 2 CE](https://github.com/PepePondo/fallout2-ce), [Torchlight Rekindled](https://github.com/PepePondo/torchlight-rekindled)).
+([Fallout CE](https://github.com/PepePondo/fallout1-ce), [Fallout 2 CE](https://github.com/PepePondo/fallout2-ce),
+[Torchlight Rekindled](https://github.com/PepePondo/torchlight-rekindled), [System Shock](https://github.com/PepePondo/system-shock-android),
+[Pocket Wormhole](https://github.com/PepePondo/pocket-wormhole), [RA2 Engine](https://github.com/PepePondo/ra2-engine)).
 Each fork:
 
 - keeps its changes on a `porthub` branch (the default branch), and installs under its own package name, next to the original app;
@@ -226,6 +228,10 @@ Each fork:
 - publishes a signed release, which the recipe installs. All forks share one signing key, kept as the
   `PORTHUB_KEYSTORE_BASE64` and `PORTHUB_KEYSTORE_PASSWORD` secrets; keep its backup safe, since builds signed with
   another key can't update existing installs.
+
+Some ports can't be forked this way: their build compiles the game's own executable (Celeste, the Prince of Persia
+trilogy, Kingdoms of Amalur), or they only read the game through a folder-picker permission and have no file-path
+mode (Julius, Resident Evil 1996, Alabaster Dawn).
 
 `credits.json` marks each fork with `forkOf`, so its page credits the original developer and shows their links.
 
