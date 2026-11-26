@@ -40,6 +40,30 @@ its label by itself; `SetupLevelTest` pins the rules. 1-Click installers lead a 
   [details](https://docs.github.com/en/billing/concepts/product-billing/github-actions)). Preference: the upstream
   release as it is, then a small hook from the developer, then on-device prep, then a PortHub fork.
 
+## Making your port work with PortHub
+
+If you make an Android port and want it to be **1-Click** in PortHub (no fork needed), these are what matter most:
+
+1. **Publish an APK on GitHub Releases** with a stable asset name (e.g. `myport-arm64-v8a.apk`), a fixed package
+   name, and a rising `versionCode`, so updates install over the last one. arm64 is enough.
+2. **Find the game in a fixed folder by yourself.** On start, look in
+   `Internal storage/PortHub/<Game>` (or a documented folder of your own), ask once for All files access
+   (`MANAGE_EXTERNAL_STORAGE`) if you can't read it, and use the files from there. Keep your picker as a fallback.
+   This is the single change that makes a port 1-Click.
+3. **Take the store files as they are.** The Steam/GOG/Epic install layout is what PortHub has (Windows by default;
+   Linux depots also work). If you need only some files, say which (exact names, version, branch) in your README.
+   If you need a ZIP or a conversion, document it: PortHub can zip and extract on the device, but can't run a build.
+4. **Start the game straight away** once the files are found: no import screen, wizard or extra tap on later
+   launches. Pop-ups such as a permission or a one-time notice are fine.
+5. **Never require building with the game.** A port whose APK must be compiled from the player's game files can't
+   be set up from a phone.
+6. **Say what you need in your README** (files, version, region, folder) and add a `LICENSE` and a `FUNDING.yml`:
+   PortHub shows your credit and donation links on the port's page.
+
+Then open an issue or pull request here with a `recipes.json` entry (see [Recipes](#recipes)): `apk.repo` and
+`assetPattern`, `data.mode: "shared"`, the `target` folder you read and the `include`/`requiredFiles` globs. PortHub
+never hosts or shares game files; players always download their own copies.
+
 ## PortHub forks
 
 When a port only offers its own folder picker, PortHub installs its own build from a fork under
