@@ -93,6 +93,18 @@ Requires the Android SDK (platform 36) and JDK 17+ (Android Studio's bundled JBR
 
 ## Recipes
 
+### Goals for every port
+
+- **Launch straight into the game.** After setup, opening the port should start the game: no folder to pick,
+  no import screen, no extra launcher steps, wherever the port allows it.
+- **Install and prepare on the device.** PortHub downloads the game and the port's released APK and does any
+  preparation on the phone itself (copy to the folder the port searches, `rootMarker`, `zipAs`, conversions).
+- **No builds or billable compute where avoidable.** Setting a game up should never depend on building
+  anything, on GitHub Actions or on other compute that could cost money or hit rate limits. In order of
+  preference: use the upstream release as it is, with PortHub doing the prep; ask the port's developer for a
+  small hook; do it on the device. A PortHub fork with its own CI build (see [PortHub forks](#porthub-forks)) is
+  the last resort, and its workflow runs only by hand.
+
 `app/src/main/assets/recipes.json` ships 111 recipes: 93 for store games (below) and 18 console ports that run from
 your own backup: Super Mario 64 (Ghostship), Ocarina of Time (Ship of Harkinian), Majora's Mask (2 Ship 2
 Harkinian, Zelda64 Recompiled), Mario Kart 64 (SpaghettiKart), Star Fox 64 (Starship), Paper Mario (Paperboat),
