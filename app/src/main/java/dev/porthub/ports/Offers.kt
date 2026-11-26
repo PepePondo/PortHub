@@ -37,8 +37,12 @@ object Offers {
      * those lead and the others become "alternative installers"; otherwise all of them lead, in order.
      */
     fun primaryAndAlternatives(recipes: List<Recipe>): Pair<List<Recipe>, List<Recipe>> {
-        val automatic = recipes.filter { it.automatic }
-        return if (automatic.isEmpty()) recipes to emptyList() else automatic to recipes.filterNot { it.automatic }
+        // A recipe's own [Recipe.primary] wins; otherwise automatic installers lead when there are any.
+        val leads = { r: Recipe -> r.primary ?: r.automatic }
+        val lead = recipes.filter(leads)
+        if (lead.isEmpty()) return recipes to emptyList()
+        // Explicitly preferred installers first, then the automatic ones, each in recipe order.
+        return lead.sortedBy { if (it.primary == true) 0 else 1 } to recipes.filterNot(leads)
     }
 
     /** The port was made from a console release only (Switch, Xbox 360, …), so PC store files don't fit it. */

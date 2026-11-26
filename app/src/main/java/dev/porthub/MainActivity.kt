@@ -21,6 +21,9 @@ import dev.porthub.ui.AccountsScreen
 import dev.porthub.ui.GameScreen
 import dev.porthub.ui.StoreLoginScreen
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.unit.dp
 import dev.porthub.ui.LibraryScreen
 import dev.porthub.ui.LoginScreen
 import dev.porthub.ui.PortHubTheme
@@ -34,9 +37,54 @@ class MainActivity : ComponentActivity() {
 
         val services = PortHubApp.services
         val actions = services.actions
+        // Why PortHub closed last time (if it crashed or was killed): shown until copied or dismissed.
+        val crashReport = CrashReports.pending(this)
 
         setContent {
             PortHubTheme {
+                var pendingCrash by remember { mutableStateOf(crashReport) }
+                pendingCrash?.let { report ->
+                    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+                    androidx.compose.material3.AlertDialog(
+                        // Only the buttons close it: a stray tap outside mustn't lose the report.
+                        onDismissRequest = {},
+                        properties = androidx.compose.ui.window.DialogProperties(
+                            dismissOnBackPress = false, dismissOnClickOutside = false,
+                        ),
+                        title = { androidx.compose.material3.Text("PortHub closed unexpectedly last time") },
+                        text = {
+                            androidx.compose.foundation.layout.Column(
+                                androidx.compose.ui.Modifier.heightIn(max = 360.dp)
+                                    .verticalScroll(androidx.compose.foundation.rememberScrollState())
+                            ) {
+                                androidx.compose.material3.Text(
+                                    "Copy this report and send it so the cause can be found. It also stays on the accounts screen.",
+                                    style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                                )
+                                androidx.compose.material3.Text(
+                                    report,
+                                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                                )
+                            }
+                        },
+                        confirmButton = {
+                            androidx.compose.material3.TextButton(onClick = {
+                                clipboard.setText(androidx.compose.ui.text.AnnotatedString(report))
+                                CrashReports.dismiss(this@MainActivity)
+                                pendingCrash = null
+                            }) { androidx.compose.material3.Text("Copy report") }
+                        },
+                        dismissButton = {
+                            androidx.compose.material3.TextButton(onClick = {
+                                CrashReports.dismiss(this@MainActivity)
+                                pendingCrash = null
+                            }) {
+                                androidx.compose.material3.Text("Dismiss")
+                            }
+                        },
+                    )
+                }
                 val state by services.steam.state.collectAsStateWithLifecycle()
                 val anySignedIn by services.anySignedIn.collectAsStateWithLifecycle()
                 // "library" | "accounts" | "login:STEAM|GOG|EPIC" | "game:<store>:<id>"

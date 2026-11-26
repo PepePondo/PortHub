@@ -25,13 +25,22 @@ class OffersOrderTest {
         assertTrue(alternatives.isEmpty())
     }
 
-    @Test fun celesteLeadsWithTheRotatingArtLauncherBuild() {
+    @Test fun celesteLeadsWithCelesteAndroidAndKeepsRotatingArtAsAnAlternative() {
         val recipes = RecipeRepository.parse(File("src/main/assets/recipes.json").readText())
         val celeste = recipes.filter { 504230 in it.steamAppIds }
         val (primary, alternatives) = Offers.primaryAndAlternatives(celeste)
-        assertEquals(listOf("rotating-art-celeste"), primary.map { it.id })
-        assertEquals(listOf("celeste-android"), alternatives.map { it.id })
-        assertEquals(listOf(504233), primary.single().steam.depots)
+        assertEquals(listOf("celeste-android"), primary.map { it.id })
+        assertEquals(listOf("rotating-art-celeste"), alternatives.map { it.id })
+        assertEquals(listOf(504233), alternatives.single().steam.depots)
+    }
+
+    @Test fun anExplicitPrimaryLeadsBeforeAutomaticOnes() {
+        val preferred = recipe("preferred", "stage").copy(primary = true)
+        val (primary, alternatives) = Offers.primaryAndAlternatives(
+            listOf(recipe("auto", "shared"), preferred, recipe("other", "stage"), recipe("demoted", "shared").copy(primary = false))
+        )
+        assertEquals(listOf("preferred", "auto"), primary.map { it.id })
+        assertEquals(listOf("other", "demoted"), alternatives.map { it.id })
     }
 
     @Test fun everySemiAutomaticRecipeSaysWhatToDoInThePort() {

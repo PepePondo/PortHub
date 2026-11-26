@@ -100,9 +100,33 @@ fun AccountsScreen(onSignIn: (Store) -> Unit, onDone: (() -> Unit)?) {
             )
             BackupsCard()
             SwitchKeysCard()
+            LastCrashReportCard()
             if (onDone != null) {
                 Button(onClick = onDone, modifier = Modifier.align(Alignment.End)) { Text("Done") }
             }
+        }
+    }
+}
+
+/** The most recent "PortHub closed unexpectedly" report, so testers can copy it any time. */
+@Composable
+private fun LastCrashReportCard() {
+    val ctx = LocalContext.current
+    val report = remember { dev.porthub.CrashReports.last(ctx) } ?: return
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    var copied by remember { mutableStateOf(false) }
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Last crash report", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+            Text(
+                report.lineSequence().take(4).joinToString("\n"),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedButton(onClick = {
+                clipboard.setText(androidx.compose.ui.text.AnnotatedString(report))
+                copied = true
+            }) { Text(if (copied) "Copied" else "Copy report") }
         }
     }
 }

@@ -29,6 +29,11 @@ data class Recipe(
      * ("Tap 'Select game files'.", "Pick Internal storage/PortHub/Celeste."). Shown on the game page.
      */
     val portSteps: List<String> = emptyList(),
+    /**
+     * Overrides where the game page lists this installer: true leads even if semi-automatic (a better
+     * port overall), false goes under "Alternative installers" even if automatic. Null: [automatic] decides.
+     */
+    val primary: Boolean? = null,
     /** Set for ports that run from the user's own console backup instead of a store download. */
     val backup: BackupSpec? = null,
     /** Not yet confirmed to work with the Steam release; shown as a warning badge. */

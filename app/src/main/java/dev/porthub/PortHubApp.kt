@@ -34,6 +34,7 @@ class PortHubApp : Application(), coil.ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        CrashReports.install(this)
         installFullBouncyCastle()
         services = Services(this)
     }

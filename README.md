@@ -219,7 +219,8 @@ Recipe fields:
 - Prefer `shared` with the folder the port searches by itself (read from its source) over `stage`: then the port
   finds the game without a picker.
   Recipes in `shared` mode count as automatic: a game page lists them first and folds its other installers under
-  "Alternative installers".
+  "Alternative installers". A recipe's `primary` overrides that: `true` keeps a semi-automatic installer on top
+  (a better port overall, like CelesteAndroid), `false` folds an automatic one away.
 - `data.mode: "none"`: no Steam download or copy, for launchers that fetch the game themselves.
 - `portSteps`: for a semi-automatic recipe (`stage`, `saf`), the short steps left to do inside the port, with the
   port's own button names and the exact folder ("Tap 'Select game files'.", "Pick Internal storage/PortHub/Celeste.").

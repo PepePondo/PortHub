@@ -65,7 +65,8 @@
         "Open CelesteAndroid with Launch below.",
         "Tap 'Select game files'.",
         "Pick Internal storage/PortHub/Celeste and tap 'Use this folder'."
-      ]
+      ],
+      "primary": true
     },
     {
       "id": "stardew-cinderbox",
@@ -3219,7 +3220,8 @@
         "zipAs": "Celeste.zip"
       },
       "experimental": true,
-      "notes": "Needs the Linux build of Celeste 1.4.0.0: PortHub downloads the Linux depots and packs them as Internal storage/PortHub/Celeste (Linux)/Celeste.zip. PortHub's build of Rotating Art Launcher adds Celeste from that file by itself once it has All files access (no + / file picker); it unpacks into its own storage, so allow room for the game twice while it does. Installs next to the original app. arm64."
+      "notes": "Needs the Linux build of Celeste 1.4.0.0: PortHub downloads the Linux depots and packs them as Internal storage/PortHub/Celeste (Linux)/Celeste.zip. PortHub's build of Rotating Art Launcher adds Celeste from that file by itself once it has All files access (no + / file picker); it unpacks into its own storage, so allow room for the game twice while it does. Installs next to the original app. arm64.",
+      "primary": false
     },
     {
       "id": "serious-sam-tse-aarcangeli",
