@@ -195,14 +195,15 @@
           "Morrowind.ini"
         ],
         "requiredFiles": [
+          "Morrowind.ini",
           "Morrowind.esm",
           "Morrowind.bsa"
         ]
       },
-      "notes": "Copies 'Data Files' to Internal storage/PortHub/Morrowind. In OpenMW, tap 'Automatic' to find it, or pick the 'Data Files' folder manually. Tribunal and Bloodmoon from the GOTY edition are included. arm64 only.",
+      "notes": "Copies Morrowind.ini and 'Data Files' to Internal storage/PortHub/Morrowind. In OpenMW, tap 'Automatic' and it sets that folder up by itself. Tribunal and Bloodmoon from the GOTY edition are included. arm64 only.",
       "portSteps": [
-        "Open OpenMW with Launch below.",
-        "Tap 'Automatic'. If it doesn't find the game, pick Internal storage/PortHub/Morrowind/Data Files."
+        "Open OpenMW with Launch below and allow file access when it asks.",
+        "Tap 'Automatic': it finds Internal storage/PortHub/Morrowind by itself. If it doesn't, choose the game folder and pick Internal storage/PortHub/Morrowind (the folder with Morrowind.ini, not Data Files)."
       ]
     },
     {
@@ -2509,12 +2510,13 @@
         ]
       },
       "apk": {
-        "repo": "wszqkzqk/PvZ-Portable",
+        "repo": "PepePondo/PvZ-Portable",
         "tag": "latest",
-        "assetPattern": "^pvz-portable-android-arm64-v8a\\.apk$"
+        "assetPattern": "^pvz-portable-porthub-arm64-v8a\\.apk$",
+        "packageName": "io.github.wszqkzqk.pvzportable.porthub"
       },
       "data": {
-        "mode": "stage",
+        "mode": "shared",
         "target": "PortHub/Plants vs Zombies",
         "include": [
           "main.pak",
@@ -2524,11 +2526,7 @@
           "main.pak"
         ]
       },
-      "notes": "Copies main.pak and properties to Internal storage/PortHub/Plants vs Zombies. On first launch the port opens its import screen: pick that folder. Steam GOTY 1.2.0.1096 works.",
-      "portSteps": [
-        "Open PvZ Portable with Launch below; it opens its import screen.",
-        "Pick Internal storage/PortHub/Plants vs Zombies."
-      ]
+      "notes": "Copies main.pak and properties to Internal storage/PortHub/Plants vs Zombies and installs PortHub's build of PvZ Portable, which imports them from there by itself and starts the game. On first launch, allow All files access when asked. Installs next to the original app. Steam GOTY 1.2.0.1096 works. arm64."
     },
     {
       "id": "pvz-dlc-edition",
@@ -3257,15 +3255,34 @@
         2868840
       ],
       "apk": {
-        "repo": "ModinMobileSTS/Sts2MobileLauncher",
+        "repo": "PepePondo/Sts2MobileLauncher",
         "tag": "latest",
-        "assetPattern": "^sts2-re-.*-importer\\.apk$"
+        "assetPattern": "^sts2-mobile-porthub\\.apk$",
+        "packageName": "com.megacrit.sts2re.porthub"
+      },
+      "steam": {
+        "os": "windows",
+        "branches": [
+          "public"
+        ]
       },
       "data": {
-        "mode": "none"
+        "mode": "shared",
+        "target": "PortHub/Slay the Spire 2",
+        "include": [
+          "SlayTheSpire2.pck",
+          "release_info.json",
+          "data_sts2_windows_x86_64/**"
+        ],
+        "requiredFiles": [
+          "SlayTheSpire2.pck",
+          "release_info.json",
+          "data_sts2_windows_x86_64/sts2.dll"
+        ]
       },
+      "primary": true,
       "experimental": true,
-      "notes": "The launcher signs in to Steam and downloads Slay the Spire 2 itself (or imports a SlayTheSpire2.zip of the PC game), so PortHub only installs it. Supports mods."
+      "notes": "Copies the game (SlayTheSpire2.pck, release_info.json and its data folder, about 2.3 GB) to Internal storage/PortHub/Slay the Spire 2 and installs PortHub's build of StS2 Mobile, which imports it from there by itself (allow All files access when asked), skips the welcome setup and goes straight into the game. No second Steam sign-in. It also includes a fix that keeps the Early Access notice inside its panel. The import copies the game into the app, so allow room for it twice while it runs. Installs next to the original app. arm64."
     },
     {
       "id": "zomdroid-etonedemid",

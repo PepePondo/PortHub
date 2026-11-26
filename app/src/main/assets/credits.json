@@ -492,6 +492,12 @@
     "pepepondo/pocket-wormhole": {
       "forkOf": "adamkulik/pocket-wormhole"
     },
+    "pepepondo/pvz-portable": {
+      "forkOf": "wszqkzqk/PvZ-Portable"
+    },
+    "pepepondo/sts2mobilelauncher": {
+      "forkOf": "ModinMobileSTS/Sts2MobileLauncher"
+    },
     "pepepondo/ra2-engine": {
       "forkOf": "omarelarab/ra2-engine"
     },

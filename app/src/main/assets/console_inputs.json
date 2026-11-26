@@ -235,7 +235,7 @@
  },
  "codepdbh/nfsmw-android": {
   "pick": "manual",
-  "needs": "The PAL Spain edition, extracted: copy default.xex, NFS/ and Movies/ into Internal storage/nsfmw-androidevolved/ (or pick that folder in the app).",
+  "needs": "Your disc image (.iso) of the PAL Spain edition (Xbox 360); the port is built for that edition's executable.",
   "iso": true,
   "extractTo": "nsfmw-androidevolved"
  },
@@ -325,7 +325,9 @@
  },
  "deivid22srk/redahm-android": {
   "pick": "manual",
-  "needs": "The extracted US game (default.xex and KronosGame/) on device storage; the app finds it."
+  "needs": "Your Destroy All Humans! Path of the Furon (USA) disc image (.iso). About 6 GB.",
+  "iso": true,
+  "extractTo": "redahm/game"
  },
  "dfdx047/dragonblast": {
   "pick": "file",
@@ -650,7 +652,9 @@
  },
  "ranggacasper/black-android": {
   "pick": "manual",
-  "needs": "Copy the USA or Europe release (disc image or extracted files) into Internal storage/Black."
+  "needs": "Your Black disc image (.iso), USA or Europe.",
+  "iso": true,
+  "extractTo": "Black"
  },
  "bnunu/halo-ce-universal": {
   "pick": "file",
@@ -706,7 +710,9 @@
  },
  "ranggacasper/shaolinmonks-android": {
   "pick": "manual",
-  "needs": "Copy the disc image (.iso) or extracted files into Internal storage/ShaolinMonks."
+  "needs": "Your Shaolin Monks disc image (.iso), USA or Europe.",
+  "iso": true,
+  "extractTo": "ShaolinMonks"
  },
  "cowkillers/darkwatch-android": {
   "pick": "pc",
@@ -718,15 +724,21 @@
  },
  "unknuwprojects/thps4-android-releases": {
   "pick": "manual",
-  "needs": "Put your game data or ISO in the THPS4 folder on the phone."
+  "needs": "Your Tony Hawk's Pro Skater 4 disc image (.iso).",
+  "iso": true,
+  "extractTo": "THPS4"
  },
  "chizuui/carbon-android": {
   "pick": "manual",
-  "needs": "Copy the disc image (.iso) or default.xbe with its data into Internal storage/Carbon."
+  "needs": "Your Need for Speed: Carbon (Xbox) disc image (.iso).",
+  "iso": true,
+  "extractTo": "Carbon"
  },
  "ekosaputro14/genma-recomp-android": {
   "pick": "manual",
-  "needs": "Put the .iso/.xiso or the folder with default.xbe in Internal storage/GenmaOnimusha (or use the app's ISO importer)."
+  "needs": "Your Genma Onimusha disc image (.iso or .xiso).",
+  "iso": true,
+  "extractTo": "GenmaOnimusha"
  },
  "genissonemilio/futurama-android": {
   "pick": "file",
@@ -734,23 +746,33 @@
  },
  "potatorecomp/cgt-xberecomp": {
   "pick": "manual",
-  "needs": "Copy the USA disc image (.iso) or default.xbe with its data into Internal storage/CGT."
+  "needs": "Your USA disc image (.iso).",
+  "iso": true,
+  "extractTo": "CGT"
  },
  "potatorecomp/defjam-ffny-android": {
   "pick": "manual",
-  "needs": "Copy the USA disc image (.iso) or default.xbe with its data folders into Internal storage/DefJam."
+  "needs": "Your Def Jam: Fight for NY (USA) disc image (.iso).",
+  "iso": true,
+  "extractTo": "DefJam"
  },
  "contatg/def-jam-android-native-port": {
   "pick": "manual",
-  "needs": "The complete extracted disc contents (an ISO alone or default.xbe alone won't do), copied into the app's game folder."
+  "needs": "Your Def Jam: Fight for NY disc image (.iso); the port wants all of the disc's files, which extracting gives it.",
+  "iso": true,
+  "extractTo": "DefJamFFNY/game"
  },
  "potatorecomp/underground-2-android": {
   "pick": "manual",
-  "needs": "Copy the disc image (.iso) or default.xbe with its data into Internal storage/Underground2."
+  "needs": "Your Need for Speed: Underground 2 (USA) disc image (.iso).",
+  "iso": true,
+  "extractTo": "Underground2"
  },
  "ranggacasper/mostwanted-android": {
   "pick": "manual",
-  "needs": "Copy the disc image (.iso) or default.xbe with its data into Internal storage/MostWanted."
+  "needs": "Your Need for Speed: Most Wanted Black Edition (USA) disc image (.iso).",
+  "iso": true,
+  "extractTo": "MostWanted"
  },
  "bang-ijall/mostwanted-android": {
   "pick": "file",
@@ -762,7 +784,9 @@
  },
  "unknuwprojects/black-continue": {
   "pick": "manual",
-  "needs": "Copy the USA or Europe disc image (.iso) or default.xbe with its data folders to the folder the README names."
+  "needs": "Your Black disc image (.iso), USA or Europe.",
+  "iso": true,
+  "extractTo": "Black"
  },
  "almost-drowned-rat/orta-recompiled-android": {
   "pick": "file",
@@ -778,7 +802,9 @@
  },
  "datfooldive/dw5-android": {
   "pick": "manual",
-  "needs": "Copy the USA disc image (.iso) or default.xbe with its data into Internal storage/DW5."
+  "needs": "Your Dynasty Warriors 5 (USA) disc image (.iso).",
+  "iso": true,
+  "extractTo": "DW5"
  },
  "tmcleroy/soulcalibur2-recomp": {
   "pick": "either",

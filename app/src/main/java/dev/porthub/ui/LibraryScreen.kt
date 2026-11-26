@@ -58,6 +58,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import dev.porthub.PortHubApp
 import dev.porthub.ports.Offers
+import dev.porthub.ports.SetupLevel
 import dev.porthub.store.LibraryGame
 import dev.porthub.store.Store
 import dev.porthub.store.Systems
@@ -65,9 +66,9 @@ import dev.porthub.store.Systems
 /**
  * [ports]: installers PortHub can set up for this copy, as its game page offers them (hand-written recipes that
  * aren't "unavailable", plus catalog ports with an APK). A store game doesn't count ports of a console release,
- * which need the console copy. [recipes]: how many of them are hand-written. [automatic]: one sets it up all the way.
+ * which need the console copy. [recipes]: how many of them are hand-written. [level]: the best [SetupLevel] among them.
  */
-private data class LibRow(val game: LibraryGame, val ports: Int, val recipes: Int, val automatic: Boolean = false)
+private data class LibRow(val game: LibraryGame, val ports: Int, val recipes: Int, val level: SetupLevel? = null)
 
 /** Kept outside the screen so the tab, search and filter survive opening a game and coming back. */
 private object LibraryFilters {
@@ -98,7 +99,7 @@ fun LibraryScreen(onOpen: (String) -> Unit, onAccounts: () -> Unit) {
             val offers = Offers.forGame(g, s.recipes, s.catalog.matchesFor(g.name))
             val handWritten = offers.recipes.filter { it.unavailable == null }
             val installable = handWritten + offers.generic.mapNotNull { dev.porthub.Actions.genericRecipe(it, g) }
-            LibRow(g, installable.size, handWritten.size, automatic = installable.any { it.automatic })
+            LibRow(g, installable.size, handWritten.size, level = SetupLevel.best(installable.map { SetupLevel.of(it, s.backups.inputFor(it)) }))
         }
     }
     val stores = remember(library) { library.map { it.store }.distinct().sorted() }
@@ -113,7 +114,7 @@ fun LibraryScreen(onOpen: (String) -> Unit, onAccounts: () -> Unit) {
         .filter { storeFilter != Store.BACKUP || systemFilter == null || it.game.meta["system"] == systemFilter }
         .filter { !onlyPorts || it.ports > 0 }
         .filter { query.isBlank() || it.game.name.contains(query, ignoreCase = true) }
-        .sortedWith(compareByDescending<LibRow> { it.automatic }.thenByDescending { it.recipes }.thenByDescending { it.ports })
+        .sortedWith(compareBy<LibRow> { it.level?.ordinal ?: Int.MAX_VALUE }.thenByDescending { it.recipes }.thenByDescending { it.ports })
 
     Scaffold(
         topBar = {
@@ -222,18 +223,14 @@ private fun GameCard(r: LibRow, onClick: () -> Unit) {
         Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
             Text(r.game.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val info = listOfNotNull(
-                // "One-tap" only where PortHub really does it all; otherwise its steps guide the rest.
-                when {
-                    r.automatic -> "One-tap setup"
-                    r.ports > 0 -> "Guided setup"
-                    else -> null
-                },
+                // Worked out from how the ports are set up, so it moves by itself when one is streamlined.
+                r.level?.label,
                 (if (r.ports == 1) "1 port" else "${r.ports} ports").takeIf { r.ports > 1 },
             ).joinToString(" · ")
             Text(
                 info.ifEmpty { " " },
                 style = MaterialTheme.typography.labelSmall,
-                color = if (r.automatic) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (r.level == SetupLevel.ONE_CLICK) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

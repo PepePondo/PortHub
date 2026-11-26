@@ -68,6 +68,7 @@ import dev.porthub.ports.DataSpec
 import dev.porthub.ports.Offers
 import dev.porthub.ports.PortCredit
 import dev.porthub.ports.Recipe
+import dev.porthub.ports.SetupLevel
 import dev.porthub.store.LibraryGame
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -148,6 +149,11 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                     return@launch
                 }
             }
+            // Ports that read a fixed folder (the disc was just extracted there): nothing to copy, only install and open.
+            if (fromIso && s.backups.inputFor(r)?.extractTo != null) {
+                if (setUp) actions.setUp(s.backups.gameForPath(path) ?: game, r.copy(data = DataSpec(mode = "none")))
+                return@launch
+            }
             var real = s.backups.gameForPath(path)
             // Catalog ports have no hashes to check against: the page the file was picked on decides the game.
             val generic = r.catalogId != null && r.backup == null
@@ -183,8 +189,11 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
         } else if (game.isPlaceholder) {
             pendingSetup = null
             val input = s.backups.inputFor(r)
+            val extracted = input?.extractTo?.let { extractedDisc(it) } == true
+            // Ports that read a fixed folder: extract the user's ISO there, then install and open the port.
+            if (input?.iso == true && input.extractTo != null && !extracted) pickBackup(r, setUp = true, fromIso = true)
             // Ports that read their files themselves (or need a computer first): setup just installs the port.
-            if (input?.noPick == true) actions.setUp(game, r.copy(data = DataSpec(mode = "none")))
+            else if (input?.noPick == true) actions.setUp(game, r.copy(data = DataSpec(mode = "none")))
             else pickBackup(r, setUp = true, folder = input?.pick == "folder")
         } else {
             pendingSetup = null
@@ -463,11 +472,15 @@ private fun RecipeCard(
     Card {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(recipe.name, style = MaterialTheme.typography.titleMedium)
-            if (recipe.automatic) {
+            SetupLevel.of(recipe, input)?.let { level ->
                 Text(
-                    "Automatic setup: the port finds the game by itself.",
+                    level.label + when (level) {
+                        SetupLevel.ONE_CLICK -> ": PortHub does it all; the port finds the game by itself."
+                        SetupLevel.SEMI_AUTO -> ": PortHub copies and installs; a step is left in the port."
+                        SetupLevel.MANUAL -> ": you put the game files in place yourself."
+                    },
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = if (level == SetupLevel.ONE_CLICK) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             if (recipe.experimental) {
@@ -547,6 +560,19 @@ private fun RecipeCard(
                 val openGuide = { repoUrl?.let { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it))) }; Unit }
                 when {
                     // The port reads its files from a place of its own, or they're prepared on a computer.
+                    // The port reads a fixed folder: PortHub extracts the user's disc image into it.
+                    input != null && input.iso && input.extractTo != null -> Step(
+                        done = extractedDisc(input.extractTo),
+                        title = "1. Extract your disc image",
+                        detail = "Pick your ISO; PortHub extracts it to Internal storage/${input.extractTo}, where the port finds it by itself. " +
+                            "Your ISO is left as it is. ${input.needs}",
+                        job = isoJob,
+                        onCancel = { s.jobs.cancel(actions.isoKey(recipe)) },
+                        button = if (extractedDisc(input.extractTo)) "Extract again" else "Extract from ISO",
+                        onClick = onExtractIso,
+                        altButton = if (repoUrl != null) "Open guide" else null,
+                        onAlt = openGuide,
+                    )
                     input != null && input.noPick -> Step(
                         done = false,
                         title = if (input.pick == "pc") "1. Prepare your game files on a computer" else "1. Put your game files in place",
@@ -792,3 +818,11 @@ private fun CatalogRow(port: CatalogPort) {
         }) { Text("Details") }
     }
 }
+
+/**
+ * True when Internal storage/[relative] already holds an extracted Xbox or Xbox 360 disc (default.xbe or
+ * default.xex at its top). Needs All files access to see it; without it this is false.
+ */
+internal fun extractedDisc(relative: String): Boolean =
+    java.io.File(android.os.Environment.getExternalStorageDirectory(), relative).list()
+        ?.any { it.equals("default.xbe", ignoreCase = true) || it.equals("default.xex", ignoreCase = true) } == true

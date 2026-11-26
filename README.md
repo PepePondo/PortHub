@@ -15,6 +15,16 @@ The **Set up** button runs all four steps in a row. It asks for any missing perm
 after you grant it. It only stops for Android's install confirmation and, for ports with their own storage,
 a folder picker that opens directly on the port's folder. Each step can also be run on its own.
 
+Every installer, and each game card (its best installer), carries a setup label (`ports/SetupLevel.kt`):
+
+- **1-Click Setup**: PortHub does it all and the port finds the game by itself (`data.mode: "shared"`, a
+  console port whose disc PortHub extracts into the folder it reads (`extractTo`), or a port that needs no files).
+- **Semi-auto**: PortHub copies and installs; a basic step is left inside the port (pick the folder, sign in).
+- **Manual Install**: the files go in place by hand, or are prepared on a computer (console `pick: "manual"` / `"pc"`).
+
+The label is worked out from the recipe and `console_inputs.json`, never written down, so streamlining a port
+(a PortHub fork, an `extractTo`, a new recipe) updates it. `SetupLevelTest` pins the rules.
+
 ## Console ports from your own backups
 
 PortHub also sets up ports of console games (N64, Switch and others) from **dumps you made of games you own**.
@@ -36,7 +46,12 @@ extracted exefs/romfs folders and never open .nsp/.xci files. Ports not in the f
 a "check the README" note. Ports marked `iso` (Xbox 360 ports that want the disc as a folder with default.xex)
 also get **Extract from ISO**: `backup/Xiso.kt` reads the disc's XDVDFS file system (trimmed XISO, XGD1/2/3 offsets,
 as extract-xiso does; no keys or decryption) and copies the files next to the ISO, or into the folder the port
-reads (`extractTo`). It checks free space first and skips files already extracted, so it can resume. Tests:
+reads (`extractTo`). It checks free space first and skips files already extracted, so it can resume.
+Ports with `extractTo` (Xbox and Xbox 360 recompilations such as Most Wanted, Carbon, Underground 2, Black, Def Jam
+and DW5, which look for the game in a fixed folder like `Internal storage/MostWanted` and start as soon as it's
+there) are set up in one go: **Set up** asks for the ISO, extracts it into that folder, installs the port and opens
+it. Nothing is picked inside the port; the ISO is left as it is. [docs/console-ports.md](docs/console-ports.md)
+lists every console port by system and input (regenerate it with `tools/console_list.py`). Tests:
 `./gradlew testDebugUnitTest`.
 
 **Switch .nsp/.xci conversion (optional, needs your own keys).** In Accounts > Switch keys you can import the
@@ -143,6 +158,7 @@ Store-game recipes:
 | Hollow Knight (367520) | HK: DualSouls | staged folder + release `.xdelta` patch (experimental) |
 | System Shock EE (410710) | System Shock Android, PortHub build ([PepePondo/system-shock-android](https://github.com/PepePondo/system-shock-android)) | `PortHub/SystemShock/res`, imported by itself; no picker (experimental) |
 | RimWorld, Valheim, Project Zomboid, Slay the Spire 2 | RimDroid, ValDroid, Zomdroid, StS2 Launcher | `none`: the launcher downloads from Steam itself |
+| Slay the Spire 2 (2868840) | StS2 Mobile, PortHub build ([PepePondo/Sts2MobileLauncher](https://github.com/PepePondo/Sts2MobileLauncher)), leads | `PortHub/Slay the Spire 2` (pck, release_info, data folder), imported by itself; welcome setup skipped, game launches directly, Disclaimer Fit mod included; no second Steam sign-in |
 | Songs of Syx (1162750), Final Fantasy VII (39140), Skyrim (72850) | SyxDroid, FF7Recomp, Androidborn | `none`: the launcher downloads from Steam itself |
 | Fallout (38400) | Fallout CE, PortHub build ([PepePondo/fallout1-ce](https://github.com/PepePondo/fallout1-ce)) | `PortHub/Fallout`, run in place; no picker |
 | Fallout 2 (38410) | Fallout 2 CE, PortHub build ([PepePondo/fallout2-ce](https://github.com/PepePondo/fallout2-ce)) | `PortHub/Fallout 2`, run in place; no picker |
@@ -171,7 +187,7 @@ recipe, from each port's README and its latest release:
 | Garry's Mod (4000) | GDroid | `srceng` (`garrysmod`, `sourceengine`, `platform`) |
 | GTA: Vice City (12110) | reVC Android Evolved | `reVC` |
 | Selaco (1592280) | GZSelaco | `Selaco/Selaco.ipk3` |
-| Plants vs. Zombies GOTY (3590) | PvZ Portable | staged `main.pak` + `properties`, picked in the port's import screen |
+| Plants vs. Zombies GOTY (3590) | PvZ Portable, PortHub build ([PepePondo/PvZ-Portable](https://github.com/PepePondo/PvZ-Portable)) | `PortHub/Plants vs Zombies` (`main.pak` + `properties`), imported by itself; no picker |
 | Prince of Persia SoT / WW / T2T (13600 / 13500 / 13530) | Cleverdee's recomps | staged (experimental) |
 | Oblivion (22330), Skyrim (72850) | Oblivion_Android, Skyrim_Android | staged (experimental, need DirectX DLLs) |
 | DOOM + DOOM II (2280), DOOM 3 BFG (208200) | Classic Core | staged WADs / `base` (experimental) |
@@ -254,7 +270,11 @@ A few ports only offer their own folder picker. For those, PortHub installs its 
 [Torchlight Rekindled](https://github.com/PepePondo/torchlight-rekindled), [System Shock](https://github.com/PepePondo/system-shock-android),
 [Pocket Wormhole](https://github.com/PepePondo/pocket-wormhole), [RA2 Engine](https://github.com/PepePondo/ra2-engine),
 [RadicalFish Ports](https://github.com/PepePondo/alabaster-android), [Rotating Art Launcher](https://github.com/PepePondo/RotatingartLauncher),
-[OpenJKDF2](https://github.com/PepePondo/OpenJKDF2), [OpenSGolf](https://github.com/PepePondo/opensgolf)).
+[OpenJKDF2](https://github.com/PepePondo/OpenJKDF2), [OpenSGolf](https://github.com/PepePondo/opensgolf),
+[PvZ Portable](https://github.com/PepePondo/PvZ-Portable), [StS2 Mobile](https://github.com/PepePondo/Sts2MobileLauncher)).
+StS2 Mobile's build can't be made from source without the game, so its fork repackages the upstream release APK
+instead (`porthub/build.sh`: adds PortHub's entry activity and mod, renames and re-signs it); it's rebuilt by hand
+after each upstream release.
 Each fork:
 
 - keeps its changes on a `porthub` branch (the default branch), and installs under its own package name, next to the original app;
