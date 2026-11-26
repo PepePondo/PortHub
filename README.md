@@ -61,8 +61,10 @@ Backups appear in the library with a "Backup" badge, and **Set up** works as for
 port, copy the ROM to `Internal storage/PortHub/<game>`, launch. Catalog ports without a recipe install from the
 catalog's APK link or the port's GitHub releases.
 
-PortHub never downloads games and never handles console keys or decryption. Ports that want `prod.keys` ask for
-your own keys themselves.
+PortHub downloads only games you own, from your own Steam, GOG or Epic account. It never downloads console games,
+ROMs or keys: console games come only from dumps you made yourself. The only console keys it uses are the Switch
+`prod.keys` you import from your own console, and only for the optional .nsp/.xci conversion above. Ports that read
+.nsp/.xci files themselves ask for your keys on their own.
 
 ## Build
 
