@@ -135,6 +135,8 @@ class Actions(private val ctx: Context) {
         val pkg = s.installer.knownPackage(recipe) ?: return false
         val intent = s.installer.launchIntent(pkg)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) ?: return false
         ctx.startActivity(intent)
+        // Semi-automatic: float the steps left to do inside the port over it (when the player turned that on).
+        if (!recipe.automatic) StepOverlay.show(ctx, recipe.name, StepOverlay.overlaySteps(recipe.stepsInPort()))
         return true
     }
 

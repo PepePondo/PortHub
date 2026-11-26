@@ -652,6 +652,31 @@ private fun RecipeCard(
                     portSteps.forEachIndexed { i, step ->
                         Text("${i + 1}. $step", style = MaterialTheme.typography.bodyMedium)
                     }
+                    // The same steps as a card floating over the port while you do them.
+                    val canFloat = dev.porthub.StepOverlay.canShow(ctx)
+                    var floatOn by remember { mutableStateOf(dev.porthub.StepOverlay.enabled(ctx)) }
+                    if (!canFloat) {
+                        TextButton(onClick = {
+                            dev.porthub.StepOverlay.setEnabled(ctx, true)
+                            ctx.startActivity(
+                                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${ctx.packageName}"))
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        }) { Text("Show these steps over the port") }
+                    } else {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                if (floatOn) "These steps float over the port when you launch it." else "Steps over the port are off.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(onClick = {
+                                floatOn = !floatOn
+                                dev.porthub.StepOverlay.setEnabled(ctx, floatOn)
+                            }) { Text(if (floatOn) "Turn off" else "Turn on") }
+                        }
+                    }
                 }
             }
             Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {

@@ -37,6 +37,12 @@ class MainActivity : ComponentActivity() {
 
         val services = PortHubApp.services
         val actions = services.actions
+        // Debug builds: `adb shell am start -n dev.porthub/.MainActivity --ez porthub_test_overlay true` shows the step card.
+        if (BuildConfig.DEBUG && intent?.getBooleanExtra("porthub_test_overlay", false) == true) {
+            StepOverlay.show(this, "CelesteAndroid", StepOverlay.overlaySteps(
+                listOf("Open CelesteAndroid with Launch below.", "Tap 'Select game files'.",
+                    "Pick Internal storage/PortHub/Celeste and tap 'Use this folder'.")))
+        }
         // Why PortHub closed last time (if it crashed or was killed): shown until copied or dismissed.
         val crashReport = CrashReports.pending(this)
 
