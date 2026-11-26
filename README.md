@@ -160,7 +160,7 @@ Store-game recipes:
 | Torchlight (41500) | Torchlight Rekindled, PortHub build ([PepePondo/torchlight-rekindled](https://github.com/PepePondo/torchlight-rekindled)) | `PortHub/Torchlight` (`Pak.zip` + `music`), found by itself; no picker (experimental) |
 | DOOM 3 / Quake 4 (9050 / 2210) | idTech4A++ | `base` / `q4base` in `diii4a`, its default folder (experimental) |
 | Resident Evil (GOG) | Resident Evil 1996 Android | staged (experimental) |
-| Sid Meier's SimGolf (GOG) | OpenSGolf | staged (experimental) |
+| Sid Meier's SimGolf (GOG) | OpenSGolf, PortHub build ([PepePondo/opensgolf](https://github.com/PepePondo/opensgolf)) | `PortHub/SimGolf`, imported by itself; no picker (experimental) |
 
 The third batch (November 2026) covers every port that matched a game in the developer's Steam library without a
 recipe, from each port's README and its latest release:
@@ -176,7 +176,8 @@ recipe, from each port's README and its latest release:
 | Oblivion (22330), Skyrim (72850) | Oblivion_Android, Skyrim_Android | staged (experimental, need DirectX DLLs) |
 | DOOM + DOOM II (2280), DOOM 3 BFG (208200) | Classic Core | staged WADs / `base` (experimental) |
 | Alabaster Dawn | RadicalFish Ports, PortHub build ([PepePondo/alabaster-android](https://github.com/PepePondo/alabaster-android)) | `PortHub/Alabaster Dawn`, read by path; no picker (experimental) |
-| Mount & Blade: Warband, Oxygen Not Included, Slay the Spire, Fallout: New Vegas (OpenNevada), Jedi Knight DF2 | various | staged (experimental) |
+| Jedi Knight: Dark Forces II | OpenJKDF2, PortHub build ([PepePondo/OpenJKDF2](https://github.com/PepePondo/OpenJKDF2)) | `PortHub/Jedi Knight`, run in place; no picker (experimental) |
+| Mount & Blade: Warband, Oxygen Not Included, Slay the Spire, Fallout: New Vegas (OpenNevada) | various | staged (experimental) |
 | R.E.P.O. | R.E.P.O.E.V.R | staged as `REPO_Data.zip`, made by PortHub (experimental) |
 | X-COM: UFO Defense (7760) | OpenXcom | `openxcom/UFO`, its default data folder (experimental) |
 | Morrowind (22320), Serious Sam TSE (41060) | OpenMW Android (Sisah2), aarcangeli's port | second ports for these games |
@@ -250,7 +251,8 @@ A few ports only offer their own folder picker. For those, PortHub installs its 
 ([Fallout CE](https://github.com/PepePondo/fallout1-ce), [Fallout 2 CE](https://github.com/PepePondo/fallout2-ce),
 [Torchlight Rekindled](https://github.com/PepePondo/torchlight-rekindled), [System Shock](https://github.com/PepePondo/system-shock-android),
 [Pocket Wormhole](https://github.com/PepePondo/pocket-wormhole), [RA2 Engine](https://github.com/PepePondo/ra2-engine),
-[RadicalFish Ports](https://github.com/PepePondo/alabaster-android), [Rotating Art Launcher](https://github.com/PepePondo/RotatingartLauncher)).
+[RadicalFish Ports](https://github.com/PepePondo/alabaster-android), [Rotating Art Launcher](https://github.com/PepePondo/RotatingartLauncher),
+[OpenJKDF2](https://github.com/PepePondo/OpenJKDF2), [OpenSGolf](https://github.com/PepePondo/opensgolf)).
 Each fork:
 
 - keeps its changes on a `porthub` branch (the default branch), and installs under its own package name, next to the original app;

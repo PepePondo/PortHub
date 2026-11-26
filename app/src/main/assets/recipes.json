@@ -1720,12 +1720,13 @@
         "SimGolf"
       ],
       "apk": {
-        "repo": "crspytopgn/opensgolf",
+        "repo": "PepePondo/opensgolf",
         "tag": "latest",
-        "assetPattern": "^opensgolf-android\\.apk$"
+        "assetPattern": "^opensgolf-porthub\\.apk$",
+        "packageName": "org.opensgolf.game.porthub"
       },
       "data": {
-        "mode": "stage",
+        "mode": "shared",
         "target": "PortHub/SimGolf",
         "include": [
           "**"
@@ -1733,12 +1734,7 @@
         "requiredFiles": []
       },
       "experimental": true,
-      "notes": "In OpenSGolf choose 'Use my SimGolf files...' and pick Internal storage/PortHub/SimGolf (the folder with Data).",
-      "portSteps": [
-        "Open OpenSGolf with Launch below.",
-        "Choose 'Use my SimGolf files...'.",
-        "Pick Internal storage/PortHub/SimGolf (the folder with Data)."
-      ]
+      "notes": "Copies SimGolf to Internal storage/PortHub/SimGolf and installs PortHub's build of OpenSGolf, which imports it by itself on first start. Allow All files access when asked. Installs next to the original app. arm64."
     },
     {
       "id": "tooie-recomp",
@@ -2922,12 +2918,13 @@
         ]
       },
       "apk": {
-        "repo": "shinyquagsire23/OpenJKDF2",
-        "tag": "newest",
-        "assetPattern": "^android-OpenJKDF2-arm64-v8a\\.apk$"
+        "repo": "PepePondo/OpenJKDF2",
+        "tag": "latest",
+        "assetPattern": "^openjkdf2-porthub-arm64-v8a\\.apk$",
+        "packageName": "org.openjkdf2.app.porthub"
       },
       "data": {
-        "mode": "stage",
+        "mode": "shared",
         "target": "PortHub/Jedi Knight",
         "include": [
           "**"
@@ -2937,11 +2934,7 @@
         ]
       },
       "experimental": true,
-      "notes": "Copies the game (JK.EXE, Episode and Resource folders) to Internal storage/PortHub/Jedi Knight; pick it when OpenJKDF2 asks for the game folder.",
-      "portSteps": [
-        "Open OpenJKDF2 with Launch below.",
-        "When it asks for the game folder, pick Internal storage/PortHub/Jedi Knight."
-      ]
+      "notes": "Copies the game (JK.EXE, Episode and Resource folders) to Internal storage/PortHub/Jedi Knight and installs PortHub's build of OpenJKDF2, which runs it from there. On first launch, allow All files access when asked. Installs next to the original app. arm64."
     },
     {
       "id": "force-engine-vr",

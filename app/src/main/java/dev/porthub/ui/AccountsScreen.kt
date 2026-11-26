@@ -100,10 +100,36 @@ fun AccountsScreen(onSignIn: (Store) -> Unit, onDone: (() -> Unit)?) {
             )
             BackupsCard()
             SwitchKeysCard()
+            StorageCard()
             LastCrashReportCard()
             if (onDone != null) {
                 Button(onClick = onDone, modifier = Modifier.align(Alignment.End)) { Text("Done") }
             }
+        }
+    }
+}
+
+/** Whether downloads are deleted as soon as setup has copied the game files for the port. */
+@Composable
+private fun StorageCard() {
+    val s = PortHubApp.services
+    var deleteAfter by remember { mutableStateOf(s.files.deleteAfterSetup) }
+    Card(Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Delete downloads after setup", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                Text(
+                    "Once setup has copied a game's files for its port, PortHub's own download isn't needed to play. " +
+                        "Delete it straight away to save space; setting up again downloads it again. Off: each game " +
+                        "page offers to delete it instead.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            androidx.compose.material3.Switch(
+                checked = deleteAfter,
+                onCheckedChange = { deleteAfter = it; s.files.deleteAfterSetup = it },
+            )
         }
     }
 }

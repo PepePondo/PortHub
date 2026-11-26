@@ -61,7 +61,8 @@ import dev.porthub.store.LibraryGame
 import dev.porthub.store.Store
 import dev.porthub.store.Systems
 
-private data class LibRow(val game: LibraryGame, val recipes: Int, val catalog: Int)
+/** [automatic]: one of its installers sets the game up all the way (Recipe.automatic). */
+private data class LibRow(val game: LibraryGame, val recipes: Int, val catalog: Int, val automatic: Boolean = false)
 
 /** Kept outside the screen so the tab, search and filter survive opening a game and coming back. */
 private object LibraryFilters {
@@ -88,7 +89,10 @@ fun LibraryScreen(onOpen: (String) -> Unit, onAccounts: () -> Unit) {
     var systemMenu by remember { mutableStateOf(false) }
 
     val rows = remember(library, catalogPorts) {
-        library.map { g -> LibRow(g, s.recipes.forGame(g).count { it.unavailable == null }, s.catalog.matchesFor(g.name).size) }
+        library.map { g ->
+            val fits = s.recipes.forGame(g).filter { it.unavailable == null }
+            LibRow(g, fits.size, s.catalog.matchesFor(g.name).size, automatic = fits.any { it.automatic })
+        }
     }
     val stores = remember(library) { library.map { it.store }.distinct().sorted() }
     val systems = remember(library) {
@@ -102,7 +106,7 @@ fun LibraryScreen(onOpen: (String) -> Unit, onAccounts: () -> Unit) {
         .filter { storeFilter != Store.BACKUP || systemFilter == null || it.game.meta["system"] == systemFilter }
         .filter { !onlyPorts || it.recipes + it.catalog > 0 }
         .filter { query.isBlank() || it.game.name.contains(query, ignoreCase = true) }
-        .sortedWith(compareByDescending<LibRow> { it.recipes }.thenByDescending { it.catalog })
+        .sortedWith(compareByDescending<LibRow> { it.automatic }.thenByDescending { it.recipes }.thenByDescending { it.catalog })
 
     Scaffold(
         topBar = {
@@ -211,13 +215,18 @@ private fun GameCard(r: LibRow, onClick: () -> Unit) {
         Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
             Text(r.game.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val info = listOfNotNull(
-                "One-tap setup".takeIf { r.recipes > 0 },
+                // "One-tap" only where PortHub really does it all; otherwise its steps guide the rest.
+                when {
+                    r.automatic -> "One-tap setup"
+                    r.recipes > 0 -> "Guided setup"
+                    else -> null
+                },
                 (if (r.catalog == 1) "1 port" else "${r.catalog} ports").takeIf { r.catalog > 0 },
             ).joinToString(" · ")
             Text(
                 info.ifEmpty { " " },
                 style = MaterialTheme.typography.labelSmall,
-                color = if (r.recipes > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (r.automatic) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

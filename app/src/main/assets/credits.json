@@ -483,6 +483,12 @@
     "pepepondo/fallout2-ce": {
       "forkOf": "alexbatalov/fallout2-ce"
     },
+    "pepepondo/openjkdf2": {
+      "forkOf": "shinyquagsire23/OpenJKDF2"
+    },
+    "pepepondo/opensgolf": {
+      "forkOf": "crspytopgn/opensgolf"
+    },
     "pepepondo/pocket-wormhole": {
       "forkOf": "adamkulik/pocket-wormhole"
     },

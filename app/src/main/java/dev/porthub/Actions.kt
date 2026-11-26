@@ -230,7 +230,7 @@ class Actions(private val ctx: Context) {
                 )
             }
             s.placer.copyToTree(plan, tree) { p, f -> s.jobs.update(key) { it.copy(progress = p, message = f) } }
-            return warn(plan.missing) + "Copied ${plan.files.size} files"
+            return warn(plan.missing) + "Copied ${plan.files.size} files" + afterPlaced(game)
         }
 
         val dest = s.placer.copyToShared(plan, recipe.data) { p, f ->
@@ -242,7 +242,18 @@ class Actions(private val ctx: Context) {
             s.installer.download(extra, destDir = dest) { p -> s.jobs.update(key) { it.copy(progress = p) } }
         }
         val extraNote = if (extras.isEmpty()) "" else " plus ${extras.joinToString { it.fileName }}"
-        return warn(plan.missing) + "Copied ${plan.files.size} files$extraNote to ${dest.path}"
+        return warn(plan.missing) + "Copied ${plan.files.size} files$extraNote to ${dest.path}" + afterPlaced(game)
+    }
+
+    /**
+     * The port now has its own copy, so PortHub's download is only needed to set up again: remember that,
+     * and delete it at once when the player asked for that (Accounts screen).
+     */
+    private fun afterPlaced(game: LibraryGame): String {
+        s.files.markPlaced(game)
+        if (!s.files.deleteAfterSetup) return ""
+        s.files.delete(game)
+        return ". Deleted PortHub's download to free space"
     }
 
     private fun warn(missing: List<String>) =

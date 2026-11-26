@@ -294,6 +294,29 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                 // A download still writing into the folder: deleting under it would break both.
                 val busy = allJobs[actions.downloadKey(game)]?.running == true
                 val isBackup = game.store == dev.porthub.store.Store.BACKUP
+                // After setup the port has its own copy: offer to free the space PortHub's download takes.
+                if (s.files.isPlaced(game) && !s.files.isKept(game) && !busy && !deleting) {
+                    val size by androidx.compose.runtime.produceState<Long?>(null, game.key, tick) {
+                        value = withContext(Dispatchers.IO) { s.files.sizeBytes(game) }
+                    }
+                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Free up space", fontWeight = FontWeight.SemiBold)
+                            Text(
+                                (if (isBackup) "PortHub's copy of this backup" else "PortHub's download of ${game.name}") +
+                                    (size?.let { " (${formatSize(it)})" } ?: "") +
+                                    " isn't needed to play: setup already copied the game files for the port. " +
+                                    "Delete it to free the space; setting up again would " +
+                                    (if (isBackup) "import the backup again." else "download it again."),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(onClick = { confirmDelete = true }) { Text("Delete it") }
+                                TextButton(onClick = { s.files.keep(game); tick++ }) { Text("Keep it") }
+                            }
+                        }
+                    }
+                }
                 HorizontalDivider()
                 TextButton(enabled = !busy && !deleting, onClick = { confirmDelete = true }) {
                     Text(
@@ -641,6 +664,10 @@ private fun RecipeCard(
         }
     }
 }
+
+/** "1.2 GB" / "830 MB". */
+internal fun formatSize(bytes: Long): String =
+    if (bytes >= 1L shl 30) "%.1f GB".format(bytes / (1L shl 30).toDouble()) else "${bytes shr 20} MB"
 
 /** Who made the port, its source, and the developer's own donation links (assets/credits.json). */
 @Composable

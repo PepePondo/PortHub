@@ -42,8 +42,25 @@ class GameFiles(private val context: Context) {
 
     fun delete(game: LibraryGame) {
         dir(game).deleteRecursively()
-        prefs.edit().remove("done_${game.key}").remove("branch_${game.key}").apply()
+        prefs.edit().remove("done_${game.key}").remove("branch_${game.key}").remove("kept_${game.key}").apply()
     }
+
+    /** A port's copy of the game files was made from this download, so playing no longer needs it. */
+    fun markPlaced(game: LibraryGame) = prefs.edit().putBoolean("placed_${game.key}", true).apply()
+    fun isPlaced(game: LibraryGame) = prefs.getBoolean("placed_${game.key}", false)
+
+    /** The player chose to keep the download after setup (no more offers to delete it). */
+    fun keep(game: LibraryGame) = prefs.edit().putBoolean("kept_${game.key}", true).apply()
+    fun isKept(game: LibraryGame) = prefs.getBoolean("kept_${game.key}", false)
+
+    /** Delete each download as soon as setup has copied the files into place (Accounts screen switch). */
+    var deleteAfterSetup: Boolean
+        get() = prefs.getBoolean("delete_after_setup", false)
+        set(value) = prefs.edit().putBoolean("delete_after_setup", value).apply()
+
+    /** Size of a game's download on disk. Walks the folder: call it off the main thread. */
+    fun sizeBytes(game: LibraryGame): Long =
+        dir(game).walkTopDown().filter { it.isFile }.sumOf { it.length() }
 }
 
 /** Downloads a game's Windows files into [GameFiles.dir]. Throws on failure. */
