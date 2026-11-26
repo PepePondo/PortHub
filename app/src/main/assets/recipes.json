@@ -1100,12 +1100,13 @@
         ]
       },
       "apk": {
-        "repo": "alexbatalov/fallout2-ce",
+        "repo": "PepePondo/fallout2-ce",
         "tag": "latest",
-        "assetPattern": "^fallout2-ce-android\\.apk$"
+        "assetPattern": "^fallout2-ce-porthub\\.apk$",
+        "packageName": "com.alexbatalov.fallout2ce.porthub"
       },
       "data": {
-        "mode": "stage",
+        "mode": "shared",
         "target": "PortHub/Fallout 2",
         "include": [
           "master.dat",
@@ -1120,7 +1121,7 @@
           "patch000.dat"
         ]
       },
-      "notes": "On first launch Fallout 2 CE opens a folder picker: pick Internal storage/PortHub/Fallout 2. It copies the files and starts after about 30 seconds."
+      "notes": "Installs PortHub's build of Fallout 2 CE, which runs the game straight from Internal storage/PortHub/Fallout 2. On first launch, allow All files access when asked; saves are kept in that folder. It installs next to the original Fallout 2 CE app rather than replacing it."
     },
     {
       "id": "openrct2",

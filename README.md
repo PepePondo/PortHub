@@ -125,7 +125,8 @@ Store-game recipes:
 | System Shock EE (410710) | System Shock Android | staged `res/` (experimental) |
 | RimWorld, Valheim, Project Zomboid, Slay the Spire 2 | RimDroid, ValDroid, Zomdroid, StS2 Launcher | `none`: the launcher downloads from Steam itself |
 | Songs of Syx (1162750), Final Fantasy VII (39140), Skyrim (72850) | SyxDroid, FF7Recomp, Androidborn | `none`: the launcher downloads from Steam itself |
-| Fallout / Fallout 2 (38400 / 38410) | Fallout CE / Fallout 2 CE | staged `master.dat`, `critter.dat`, `data` (Fallout tested) |
+| Fallout (38400) | Fallout CE | staged `master.dat`, `critter.dat`, `data` (tested) |
+| Fallout 2 (38410) | Fallout 2 CE, PortHub build ([PepePondo/fallout2-ce](https://github.com/PepePondo/fallout2-ce)) | `PortHub/Fallout 2`, run in place; no picker |
 | Deus Ex GOTY (6910) | OpenDE | `Deus Ex`, found by the port (experimental) |
 | Devil May Cry 3 SE (6550) | DMC3 Recomp | staged, needs the supported `dmc3se.exe` (experimental) |
 | RollerCoaster Tycoon 2 (285330) | OpenRCT2 | `rct2`, found by the port (experimental) |
