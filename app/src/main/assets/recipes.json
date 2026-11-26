@@ -1692,12 +1692,13 @@
         ]
       },
       "apk": {
-        "repo": "moronigranja/alabaster-android",
+        "repo": "PepePondo/alabaster-android",
         "tag": "latest",
-        "assetPattern": "^RadicalFishPorts-Android-.*\\.apk$"
+        "assetPattern": "^radicalfish-ports-porthub\\.apk$",
+        "packageName": "io.github.moronigranja.alabasterdawn.porthub"
       },
       "data": {
-        "mode": "stage",
+        "mode": "shared",
         "target": "PortHub/Alabaster Dawn",
         "include": [
           "**"
@@ -1705,7 +1706,7 @@
         "requiredFiles": []
       },
       "experimental": true,
-      "notes": "Copies the game to Internal storage/PortHub/Alabaster Dawn. In the app, pick that folder as the game folder (and any folder for saves)."
+      "notes": "Copies the game to Internal storage/PortHub/Alabaster Dawn and installs PortHub's build of RadicalFish Ports, which plays it from there without picking a folder. On first launch, allow All files access when asked. Saves stay inside the app unless you pick a saves folder. Installs next to the original app."
     },
     {
       "id": "barony-android",
@@ -3015,22 +3016,24 @@
         "osArch": "64"
       },
       "apk": {
-        "repo": "FireworkSky/RotatingartLauncher",
+        "repo": "PepePondo/RotatingartLauncher",
         "tag": "latest",
-        "assetPattern": "^RotatingArtLauncher\\..*\\.apk$"
+        "assetPattern": "^rotating-art-launcher-porthub\\.apk$",
+        "packageName": "com.app.ralaunch.porthub"
       },
       "data": {
-        "mode": "stage",
+        "mode": "shared",
         "target": "PortHub/Celeste (Linux)",
         "include": [
           "**"
         ],
         "requiredFiles": [
           "Celeste.exe"
-        ]
+        ],
+        "zipAs": "Celeste.zip"
       },
       "experimental": true,
-      "notes": "Needs the Linux build of Celeste 1.4.0.0, so PortHub downloads the Linux depots to Internal storage/PortHub/Celeste (Linux). In the launcher tap +, then select Celeste.exe in that folder. It can also download the GOG version itself."
+      "notes": "Needs the Linux build of Celeste 1.4.0.0: PortHub downloads the Linux depots and packs them as Internal storage/PortHub/Celeste (Linux)/Celeste.zip. PortHub's build of Rotating Art Launcher adds Celeste from that file by itself once it has All files access (no + / file picker); it unpacks into its own storage, so allow room for the game twice while it does. Installs next to the original app. arm64."
     },
     {
       "id": "serious-sam-tse-aarcangeli",

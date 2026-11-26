@@ -156,10 +156,12 @@ recipe, from each port's README and its latest release:
 | Prince of Persia SoT / WW / T2T (13600 / 13500 / 13530) | Cleverdee's recomps | staged (experimental) |
 | Oblivion (22330), Skyrim (72850) | Oblivion_Android, Skyrim_Android | staged (experimental, need DirectX DLLs) |
 | DOOM + DOOM II (2280), DOOM 3 BFG (208200) | Classic Core | staged WADs / `base` (experimental) |
-| Alabaster Dawn, Mount & Blade: Warband, Oxygen Not Included, Slay the Spire, Fallout: New Vegas (OpenNevada), Jedi Knight DF2 | various | staged (experimental) |
+| Alabaster Dawn | RadicalFish Ports, PortHub build ([PepePondo/alabaster-android](https://github.com/PepePondo/alabaster-android)) | `PortHub/Alabaster Dawn`, read by path; no picker (experimental) |
+| Mount & Blade: Warband, Oxygen Not Included, Slay the Spire, Fallout: New Vegas (OpenNevada), Jedi Knight DF2 | various | staged (experimental) |
 | R.E.P.O. | R.E.P.O.E.V.R | staged as `REPO_Data.zip`, made by PortHub (experimental) |
 | X-COM: UFO Defense (7760) | OpenXcom | `openxcom/UFO`, its default data folder (experimental) |
-| Morrowind (22320), Serious Sam TSE (41060), Celeste (504230, Linux depots) | OpenMW Android (Sisah2), aarcangeli's port, Rotating Art Launcher | second ports for these games |
+| Morrowind (22320), Serious Sam TSE (41060) | OpenMW Android (Sisah2), aarcangeli's port | second ports for these games |
+| Celeste (504230, Linux depots) | Rotating Art Launcher, PortHub build ([PepePondo/RotatingartLauncher](https://github.com/PepePondo/RotatingartLauncher)) | `Celeste.zip` (`data.zipAs`), added by itself; no picker (experimental) |
 | Barony, Call of Duty, Endless Sky, Spelunky, Buckshot Roulette, Project Zomboid (2 forks), Slay the Spire 2 | various | `none`: the data is prepared elsewhere, or the APK is the game |
 | BioShock Classic, Noita, Prison Architect, NFS Most Wanted 2005 | GOG-only (or non-Steam) builds | the Steam copy gets an "unavailable" entry explaining why |
 
@@ -220,7 +222,8 @@ A few ports only offer their own folder picker. For those, PortHub installs its 
 [PepePondo](https://github.com/PepePondo) whose only change is to use the folder PortHub copies the game to
 ([Fallout CE](https://github.com/PepePondo/fallout1-ce), [Fallout 2 CE](https://github.com/PepePondo/fallout2-ce),
 [Torchlight Rekindled](https://github.com/PepePondo/torchlight-rekindled), [System Shock](https://github.com/PepePondo/system-shock-android),
-[Pocket Wormhole](https://github.com/PepePondo/pocket-wormhole), [RA2 Engine](https://github.com/PepePondo/ra2-engine)).
+[Pocket Wormhole](https://github.com/PepePondo/pocket-wormhole), [RA2 Engine](https://github.com/PepePondo/ra2-engine),
+[RadicalFish Ports](https://github.com/PepePondo/alabaster-android), [Rotating Art Launcher](https://github.com/PepePondo/RotatingartLauncher)).
 Each fork:
 
 - keeps its changes on a `porthub` branch (the default branch), and installs under its own package name, next to the original app;
@@ -231,7 +234,8 @@ Each fork:
 
 Some ports can't be forked this way: their build compiles the game's own executable (Celeste, the Prince of Persia
 trilogy, Kingdoms of Amalur), or they only read the game through a folder-picker permission and have no file-path
-mode (Julius, Resident Evil 1996, Alabaster Dawn).
+mode (Julius, Resident Evil 1996). Celeste goes through the Rotating Art Launcher fork instead, and Alabaster Dawn's fork adds a
+file-path mode next to its folder picker.
 
 `credits.json` marks each fork with `forkOf`, so its page credits the original developer and shows their links.
 

@@ -474,6 +474,9 @@
         }
       ]
     },
+    "pepepondo/alabaster-android": {
+      "forkOf": "moronigranja/alabaster-android"
+    },
     "pepepondo/fallout1-ce": {
       "forkOf": "alexbatalov/fallout1-ce"
     },
@@ -485,6 +488,9 @@
     },
     "pepepondo/ra2-engine": {
       "forkOf": "omarelarab/ra2-engine"
+    },
+    "pepepondo/rotatingartlauncher": {
+      "forkOf": "FireworkSky/RotatingartLauncher"
     },
     "pepepondo/system-shock-android": {
       "forkOf": "raposomiguel50/system-shock-android"
