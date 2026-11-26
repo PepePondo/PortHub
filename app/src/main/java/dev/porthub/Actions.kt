@@ -186,7 +186,7 @@ class Actions(private val ctx: Context) {
         return when (game.store) {
             Store.STEAM -> {
                 val branch = branchFor(recipe, game)
-                s.steamDownloads.download(game.steamAppId!!, dir, recipe.steam.os, branch, recipe.steam.osArch, progress)
+                s.steamDownloads.download(game.steamAppId!!, dir, recipe.steam.os, branch, recipe.steam.osArch, recipe.steam.depots, progress)
                 s.files.markDone(game, branch)
                 "Downloaded and verified (branch: $branch)"
             }

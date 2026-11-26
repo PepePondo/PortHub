@@ -19,6 +19,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -76,6 +78,9 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
 
     val offers = remember(game, catalogPorts) { Offers.forGame(game, s.recipes, s.catalog.matchesFor(game.name)) }
     val recipes = remember(offers) { offers.recipes + offers.generic.mapNotNull { Actions.genericRecipe(it, game) } }
+    // Fully automatic installers lead; the others fold away as alternatives.
+    val (primaryRecipes, alternativeRecipes) = remember(recipes) { Offers.primaryAndAlternatives(recipes) }
+    var showAlternatives by rememberSaveable(gameKey) { mutableStateOf(false) }
     // Ports of a console release that share this store game's name: they need your console copy instead.
     val consolePorts = offers.consolePorts
     val listed = remember(game, catalogPorts) { s.catalog.matchesFor(game.name) }
@@ -243,7 +248,7 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            recipes.forEach { r ->
+            val recipeCard: @Composable (Recipe) -> Unit = { r ->
                 key(tick) {
                     RecipeCard(
                         game, r, actions, onSetUp = { startSetup(r) },
@@ -252,6 +257,21 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                         onExtractIso = { pickBackup(r, setUp = false, fromIso = true) },
                         onConvert = { pickBackup(r, setUp = false, convert = true) },
                     )
+                }
+            }
+            primaryRecipes.forEach { recipeCard(it) }
+            if (alternativeRecipes.isNotEmpty()) {
+                TextButton(onClick = { showAlternatives = !showAlternatives }) {
+                    Icon(if (showAlternatives) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, contentDescription = null)
+                    Text("Alternative installers (${alternativeRecipes.size})")
+                }
+                if (showAlternatives) {
+                    Text(
+                        "These ports need a step inside the port, such as picking the game folder.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    alternativeRecipes.forEach { recipeCard(it) }
                 }
             }
 
@@ -385,6 +405,13 @@ private fun RecipeCard(
     Card {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(recipe.name, style = MaterialTheme.typography.titleMedium)
+            if (recipe.automatic) {
+                Text(
+                    "Automatic setup: the port finds the game by itself.",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
             if (recipe.experimental) {
                 Text(
                     if (game.store == dev.porthub.store.Store.BACKUP) "Experimental: PortHub hasn't tested this port yet."

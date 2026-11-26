@@ -36,6 +36,12 @@ data class Recipe(
 ) {
     /** "none" recipes are launchers that fetch the game from Steam themselves. */
     val needsGameFiles: Boolean get() = data.mode != "none"
+
+    /**
+     * PortHub sets the game up all the way: the port finds the copied files by itself (PortHub's own
+     * fork, or a port that searches a fixed folder), so nothing has to be picked inside the port.
+     */
+    val automatic: Boolean get() = data.mode == "shared" && unavailable == null
 }
 
 /**
@@ -79,6 +85,11 @@ data class SteamSpec(
     /** First branch that exists on the app is used; falls back to "public". */
     val branches: List<String> = listOf("public"),
     val osArch: String? = "64",
+    /**
+     * Exact depot ids to download, skipping DepotDownloader's os/arch/language filter (e.g. a
+     * game's Linux depot). Empty: every depot that matches [os] and [osArch].
+     */
+    val depots: List<Int> = emptyList(),
 )
 
 @Serializable

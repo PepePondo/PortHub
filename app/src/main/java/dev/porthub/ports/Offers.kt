@@ -32,6 +32,15 @@ object Offers {
 
     fun isStoreGame(g: LibraryGame) = g.store != Store.BACKUP
 
+    /**
+     * The installers a game page shows first, and the rest. When any installer is [Recipe.automatic],
+     * those lead and the others become "alternative installers"; otherwise all of them lead, in order.
+     */
+    fun primaryAndAlternatives(recipes: List<Recipe>): Pair<List<Recipe>, List<Recipe>> {
+        val automatic = recipes.filter { it.automatic }
+        return if (automatic.isEmpty()) recipes to emptyList() else automatic to recipes.filterNot { it.automatic }
+    }
+
     /** The port was made from a console release only (Switch, Xbox 360, …), so PC store files don't fit it. */
     fun consoleOnly(p: CatalogPort) =
         p.originalSystems.isNotEmpty() && p.originalSystems.all { Systems.forCatalog(it) != null }

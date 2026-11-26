@@ -3013,7 +3013,10 @@
         "branches": [
           "public"
         ],
-        "osArch": "64"
+        "osArch": "64",
+        "depots": [
+          504233
+        ]
       },
       "apk": {
         "repo": "PepePondo/RotatingartLauncher",

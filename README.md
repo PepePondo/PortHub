@@ -186,6 +186,8 @@ Recipe fields:
 - `apk.repo` + `apk.tag` + `apk.assetPattern`: the GitHub release asset to install. `tag` can be `latest` (GitHub's
   latest full release), `newest` (the newest release with a matching asset, pre-releases included) or a fixed tag.
 - `aliases`: other store titles for the game, for GOG/Epic names that add a subtitle.
+- `steam.os` / `steam.osArch` pick the depots to download; `steam.depots` names exact depot ids instead (e.g. a
+  game's Linux depot), skipping that filter.
 - `data.mode`:
   - `shared`: copy to `Internal storage/<target>`.
   - `stage`: copy there, then pick the folder in the port's importer.
@@ -197,6 +199,8 @@ Recipe fields:
 - `data.zipAs`: pack the matched files into one ZIP of that name in `target`, for ports that import a ZIP.
 - Prefer `shared` with the folder the port searches by itself (read from its source) over `stage`: then the port
   finds the game without a picker.
+  Recipes in `shared` mode count as automatic: a game page lists them first and folds its other installers under
+  "Alternative installers".
 - `data.mode: "none"`: no Steam download or copy, for launchers that fetch the game themselves.
 - `apk.extraAssets`: regexes for other release files to download next to the game data (e.g. a patch).
 - `experimental`: shows a warning that the recipe isn't confirmed with the Steam release.

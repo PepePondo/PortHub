@@ -23,6 +23,7 @@ class SteamDownloads(private val steam: SteamManager) {
         os: String,
         branch: String,
         osArch: String? = "64",
+        depots: List<Int> = emptyList(),
         onProgress: (Float, String) -> Unit,
     ) = withContext(Dispatchers.IO) {
         check(steam.licenses.isNotEmpty()) { "Not signed in to Steam (no licenses yet)" }
@@ -95,8 +96,13 @@ class SteamDownloads(private val steam: SteamManager) {
             os = os,
             osArch = osArch,
             language = "english",
+            depot = depots,
         )
 
+        // Steam sometimes answers the first app-info request without the depot list, and
+        // DepotDownloader then reports that it found no depots; asking again moments later works.
+        for (attempt in 1..DEPOT_LIST_ATTEMPTS) {
+        failure = null
         DepotDownloader(
             steamClient = steam.client,
             licenses = steam.licenses,
@@ -123,13 +129,38 @@ class SteamDownloads(private val steam: SteamManager) {
             if (failure == null) completion.await()
             dd.removeListener(listener)
         }
+        if (attempt < DEPOT_LIST_ATTEMPTS && failure?.let(::isMissingDepotList) == true) {
+            Log.w(TAG, "no depot list on attempt $attempt, asking Steam again", failure)
+            onProgress(0f, "Steam didn't list the game's files yet, asking again…")
+            delay(3_000L * attempt)
+            continue
+        }
+        break
+        }
 
-        failure?.let { throw it }
+        failure?.let { error ->
+            // DepotDownloader's wording doesn't say what it looked for, which is what tells a wrong
+            // recipe from an account without that build.
+            if (error.message?.startsWith("Couldn't find any depots") == true) {
+                throw IllegalStateException(
+                    "Steam lists no ${osArch?.let { "$it-bit " }.orEmpty()}$os depot of app $appId for this account " +
+                        "(branch $branch)", error,
+                )
+            }
+            throw error
+        }
         onProgress(1f, "Download complete")
+    }
+
+    /** DepotDownloader's errors for an app-info answer that came without its depots. */
+    private fun isMissingDepotList(error: Throwable): Boolean {
+        val m = error.message ?: return false
+        return m.startsWith("Couldn't find any depots") || (m.startsWith("Depot ") && m.contains(" not listed for app "))
     }
 
     companion object {
         private const val TAG = "SteamDownloads"
+        private const val DEPOT_LIST_ATTEMPTS = 3
         private const val STALL_MS = 120_000L
     }
 }
