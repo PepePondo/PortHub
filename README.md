@@ -227,7 +227,9 @@ A few ports only offer their own folder picker. For those, PortHub installs its 
 Each fork:
 
 - keeps its changes on a `porthub` branch (the default branch), and installs under its own package name, next to the original app;
-- merges the original project's changes every Monday (`.github/workflows/porthub.yml`), and opens an issue if they no longer merge;
+- merges the original project's changes when its `PortHub` workflow is run by hand (Actions > PortHub > Run workflow;
+  `.github/workflows/porthub.yml`), and opens an issue if they no longer merge. There is no schedule for now, so
+  Actions usage stays visible; a manual run always builds a new release, even when nothing upstream changed;
 - publishes a signed release, which the recipe installs. All forks share one signing key, kept as the
   `PORTHUB_KEYSTORE_BASE64` and `PORTHUB_KEYSTORE_PASSWORD` secrets; keep its backup safe, since builds signed with
   another key can't update existing installs.
