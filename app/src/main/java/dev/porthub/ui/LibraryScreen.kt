@@ -57,12 +57,17 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import dev.porthub.PortHubApp
+import dev.porthub.ports.Offers
 import dev.porthub.store.LibraryGame
 import dev.porthub.store.Store
 import dev.porthub.store.Systems
 
-/** [automatic]: one of its installers sets the game up all the way (Recipe.automatic). */
-private data class LibRow(val game: LibraryGame, val recipes: Int, val catalog: Int, val automatic: Boolean = false)
+/**
+ * [ports]: installers PortHub can set up for this copy, as its game page offers them (hand-written recipes that
+ * aren't "unavailable", plus catalog ports with an APK). A store game doesn't count ports of a console release,
+ * which need the console copy. [recipes]: how many of them are hand-written. [automatic]: one sets it up all the way.
+ */
+private data class LibRow(val game: LibraryGame, val ports: Int, val recipes: Int, val automatic: Boolean = false)
 
 /** Kept outside the screen so the tab, search and filter survive opening a game and coming back. */
 private object LibraryFilters {
@@ -90,8 +95,10 @@ fun LibraryScreen(onOpen: (String) -> Unit, onAccounts: () -> Unit) {
 
     val rows = remember(library, catalogPorts) {
         library.map { g ->
-            val fits = s.recipes.forGame(g).filter { it.unavailable == null }
-            LibRow(g, fits.size, s.catalog.matchesFor(g.name).size, automatic = fits.any { it.automatic })
+            val offers = Offers.forGame(g, s.recipes, s.catalog.matchesFor(g.name))
+            val handWritten = offers.recipes.filter { it.unavailable == null }
+            val installable = handWritten + offers.generic.mapNotNull { dev.porthub.Actions.genericRecipe(it, g) }
+            LibRow(g, installable.size, handWritten.size, automatic = installable.any { it.automatic })
         }
     }
     val stores = remember(library) { library.map { it.store }.distinct().sorted() }
@@ -104,9 +111,9 @@ fun LibraryScreen(onOpen: (String) -> Unit, onAccounts: () -> Unit) {
         // Ports without a backup yet only show in the Consoles tab.
         .filter { !it.game.isPlaceholder || storeFilter == Store.BACKUP }
         .filter { storeFilter != Store.BACKUP || systemFilter == null || it.game.meta["system"] == systemFilter }
-        .filter { !onlyPorts || it.recipes + it.catalog > 0 }
+        .filter { !onlyPorts || it.ports > 0 }
         .filter { query.isBlank() || it.game.name.contains(query, ignoreCase = true) }
-        .sortedWith(compareByDescending<LibRow> { it.automatic }.thenByDescending { it.recipes }.thenByDescending { it.catalog })
+        .sortedWith(compareByDescending<LibRow> { it.automatic }.thenByDescending { it.recipes }.thenByDescending { it.ports })
 
     Scaffold(
         topBar = {
@@ -159,7 +166,7 @@ fun LibraryScreen(onOpen: (String) -> Unit, onAccounts: () -> Unit) {
                 }
             }
             Text(
-                "${rows.count { !it.game.isPlaceholder }} games · ${rows.count { !it.game.isPlaceholder && it.recipes + it.catalog > 0 }} with Android ports · " +
+                "${rows.count { !it.game.isPlaceholder }} games · ${rows.count { !it.game.isPlaceholder && it.ports > 0 }} with Android ports · " +
                     "${catalogPorts.size} ports in catalog",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -218,10 +225,10 @@ private fun GameCard(r: LibRow, onClick: () -> Unit) {
                 // "One-tap" only where PortHub really does it all; otherwise its steps guide the rest.
                 when {
                     r.automatic -> "One-tap setup"
-                    r.recipes > 0 -> "Guided setup"
+                    r.ports > 0 -> "Guided setup"
                     else -> null
                 },
-                (if (r.catalog == 1) "1 port" else "${r.catalog} ports").takeIf { r.catalog > 0 },
+                (if (r.ports == 1) "1 port" else "${r.ports} ports").takeIf { r.ports > 1 },
             ).joinToString(" · ")
             Text(
                 info.ifEmpty { " " },
