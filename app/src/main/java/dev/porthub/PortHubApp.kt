@@ -78,7 +78,7 @@ class Services(app: Application) {
     val steam = SteamManager(app, appScope)
     val steamDownloads = SteamDownloads(steam)
     val gog = GogClient(app, http, appScope)
-    val epic = EpicClient(app, http)
+    val epic = EpicClient(app, http, appScope)
     val files = GameFiles(app)
 
     /** Every owned game across the signed-in stores. */

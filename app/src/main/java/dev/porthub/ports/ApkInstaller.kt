@@ -89,7 +89,12 @@ class ApkInstaller(private val context: Context, private val http: OkHttpClient)
         val dir = destDir.apply { mkdirs() }
         val out = File(dir, apk.fileName.ifBlank { "port.apk" })
         val tmp = File(dir, out.name + ".part")
+        // An APK fetched over plain HTTP could be swapped on the way (public Wi-Fi), and Android would
+        // install whatever arrives. The app allows cleartext for Steam's CDN, so check here, and again
+        // after redirects, which OkHttp may follow from HTTPS to HTTP.
+        check(apk.url.startsWith("https://", ignoreCase = true)) { insecure(apk.url) }
         http.newCall(Request.Builder().url(apk.url).build()).execute().use { r ->
+            check(r.request.url.isHttps) { insecure(r.request.url.toString()) }
             check(r.isSuccessful) { "Download failed: HTTP ${r.code}" }
             val total = r.body.contentLength()
             r.body.byteStream().use { input ->
@@ -110,6 +115,9 @@ class ApkInstaller(private val context: Context, private val http: OkHttpClient)
         tmp.renameTo(out)
         out
     }
+
+    private fun insecure(url: String) =
+        "Not downloading: the link isn't secure (plain HTTP): $url. Download the APK yourself from the port's page."
 
     fun packageNameOf(apk: File): String? =
         context.packageManager.getPackageArchiveInfo(apk.absolutePath, 0)?.packageName

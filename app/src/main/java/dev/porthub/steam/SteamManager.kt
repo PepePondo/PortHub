@@ -39,6 +39,12 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.builtins.serializer
+import dev.porthub.BuildConfig
+import dev.porthub.security.KeystoreCipher
+import dev.porthub.security.SecretCodec
+import dev.porthub.security.getSecret
+import dev.porthub.security.putSecret
+import dev.porthub.security.sealLegacy
 import java.io.File
 
 sealed interface SteamState {
@@ -70,12 +76,14 @@ data class AppIndexEntry(val sha: String, val game: OwnedGame?)
  * Owns the JavaSteam client. Callbacks are pumped on a dedicated thread; anything
  * that awaits a Steam job runs in [scope] so it never blocks that thread.
  *
- * Only the refresh token is stored (app-private SharedPreferences). The password,
+ * Only the refresh token is stored (app-private SharedPreferences, encrypted with a
+ * Keystore key, as is the Steam Guard machine data). The password,
  * when the password flow is used, is passed straight to Steam and never saved.
  */
 class SteamManager(context: Context, private val scope: CoroutineScope) {
 
     private val prefs = context.getSharedPreferences("steam", Context.MODE_PRIVATE)
+    private val secrets = SecretCodec(KeystoreCipher()).also { prefs.sealLegacy(it, KEY_TOKEN, KEY_GUARD) }
     private val cacheFile = File(context.filesDir, "library.json")
     private val appInfoDir = File(context.cacheDir, "appinfo").apply { mkdirs() }
     private val appIndexFile = File(context.filesDir, "steam_app_index.json")
@@ -146,7 +154,8 @@ class SteamManager(context: Context, private val scope: CoroutineScope) {
     init {
         LogManager.addListener(object : LogListener {
             override fun onLog(clazz: Class<*>, message: String?, throwable: Throwable?) {
-                Log.d("JavaSteam", "${clazz.simpleName}: $message", throwable)
+                // JavaSteam's detailed log can include account details; keep it out of release builds' logcat.
+                if (BuildConfig.DEBUG) Log.d("JavaSteam", "${clazz.simpleName}: $message", throwable)
             }
             override fun onError(clazz: Class<*>, message: String?, throwable: Throwable?) {
                 Log.e("JavaSteam", "${clazz.simpleName}: $message", throwable)
@@ -223,8 +232,16 @@ class SteamManager(context: Context, private val scope: CoroutineScope) {
     private fun onConnected() {
         when (val p = pending) {
             Pending.Resume -> {
+                val token = prefs.getSecret(secrets, KEY_TOKEN)
+                if (token == null) {
+                    pending = null
+                    wantOnline = false
+                    runCatching { client.disconnect() }
+                    _state.value = SteamState.Failed("The saved Steam sign-in can't be read any more. Please sign in again.")
+                    return
+                }
                 _state.value = SteamState.Authenticating
-                logOnWithToken(prefs.getString(KEY_ACCOUNT, "")!!, prefs.getString(KEY_TOKEN, "")!!)
+                logOnWithToken(prefs.getString(KEY_ACCOUNT, "")!!, token)
             }
             Pending.Qr -> {
                 authJob?.cancel()
@@ -236,7 +253,7 @@ class SteamManager(context: Context, private val scope: CoroutineScope) {
             }
             null -> {
                 // Reconnected after a drop while signed in.
-                val token = prefs.getString(KEY_TOKEN, null)
+                val token = prefs.getSecret(secrets, KEY_TOKEN)
                 if (wantOnline && token != null) logOnWithToken(prefs.getString(KEY_ACCOUNT, "")!!, token)
             }
         }
@@ -270,7 +287,7 @@ class SteamManager(context: Context, private val scope: CoroutineScope) {
                 password = p.pass
                 deviceFriendlyName = DEVICE_NAME
                 persistentSession = true
-                guardData = prefs.getString(KEY_GUARD, null)
+                guardData = prefs.getSecret(secrets, KEY_GUARD)
                 authenticator = this@SteamManager.authenticator
             }
             val session = client.authentication.beginAuthSessionViaCredentials(details).await()
@@ -325,8 +342,8 @@ class SteamManager(context: Context, private val scope: CoroutineScope) {
     private fun saveLogin(account: String, token: String, guard: String?) {
         prefs.edit().apply {
             putString(KEY_ACCOUNT, account)
-            putString(KEY_TOKEN, token)
-            if (guard != null) putString(KEY_GUARD, guard)
+            putSecret(secrets, KEY_TOKEN, token)
+            if (guard != null) putSecret(secrets, KEY_GUARD, guard)
         }.apply()
     }
 

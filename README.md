@@ -220,7 +220,15 @@ with a table of what broke, and closes the issue once everything passes again.
 - Only refresh tokens are stored. GOG and Epic passwords are typed into the stores' own pages, never into
   PortHub.
 
-- Only the Steam refresh token is stored, in app-private storage. The QR sign-in never handles your password.
+- Sign-ins: only the stores' tokens are kept (no passwords), in app-private storage, encrypted with a key held in
+  the Android Keystore (`security/Secrets.kt`); tokens saved by older builds are encrypted on first start. GOG and
+  Epic are signed in on the store's own page; Steam's QR sign-in never handles your password. Signing out deletes
+  the tokens and the sign-in page's cookies, and asks Epic to end the session. Steam and GOG tokens can't be
+  revoked from the app: remove PortHub from your account's devices on the store's site if a copy may have leaked.
+- Port APKs are only downloaded over HTTPS (also after redirects), and sign-in pages never load plain-HTTP pages.
+  Cleartext is otherwise allowed only because Steam's CDN serves depot chunks over HTTP (each is encrypted and
+  checksum-verified).
+- JavaSteam's detailed log goes to logcat only in debug builds.
 - Needs "Install unknown apps" and "All files access" permissions. The app links to both settings.
 - Catalog data © OpenPortsGames contributors, CC BY 4.0.
 - Console cover art: N64 box art from libretro-thumbnails, Switch banners from the Nintendo eShop CDN (URLs

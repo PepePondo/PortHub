@@ -4,12 +4,20 @@ import android.content.Context
 import android.net.Uri
 import android.util.Base64
 import android.util.Log
+import dev.porthub.security.KeystoreCipher
+import dev.porthub.security.SecretCodec
+import dev.porthub.security.clearWebSignIns
+import dev.porthub.security.getSecret
+import dev.porthub.security.putSecret
+import dev.porthub.security.sealLegacy
 import dev.porthub.store.LibraryGame
 import dev.porthub.store.SpeedMeter
 import dev.porthub.store.Store
 import dev.porthub.store.StoreDownloader
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -45,9 +53,10 @@ import java.util.concurrent.atomic.AtomicLong
  * Epic Games Store: launcher OAuth, library, and a chunk downloader (modelled on Legendary).
  * Only the tokens are stored. Encrypted (DRM'd chunk) manifests aren't supported.
  */
-class EpicClient(context: Context, private val http: OkHttpClient) : StoreDownloader {
+class EpicClient(context: Context, private val http: OkHttpClient, private val scope: CoroutineScope) : StoreDownloader {
 
     private val prefs = context.getSharedPreferences("epic", Context.MODE_PRIVATE)
+    private val secrets = SecretCodec(KeystoreCipher()).also { prefs.sealLegacy(it, KEY_ACCESS, KEY_REFRESH) }
     private val cacheFile = File(context.filesDir, "epic_library.json")
     private val tokenLock = Mutex()
 
@@ -88,17 +97,29 @@ class EpicClient(context: Context, private val http: OkHttpClient) : StoreDownlo
         refreshLibrary()
     }
 
+    /** Forgets the tokens and the sign-in page's cookies, and asks Epic to end the session. */
     fun logout() {
+        val access = prefs.getSecret(secrets, KEY_ACCESS)
         prefs.edit().clear().apply()
         cacheFile.delete()
         _library.value = emptyList()
         _signedIn.value = false
+        clearWebSignIns()
+        if (access != null) scope.launch(Dispatchers.IO) {
+            runCatching {
+                val req = Request.Builder().url("$ACCOUNT/account/api/oauth/sessions/kill/$access")
+                    .header("Authorization", "bearer $access")
+                    .header("User-Agent", USER_AGENT)
+                    .delete().build()
+                http.newCall(req).execute().use { Log.i(TAG, "sign-out: Epic answered HTTP ${it.code}") }
+            }.onFailure { Log.w(TAG, "sign-out: couldn't reach Epic to end the session", it) }
+        }
     }
 
     private suspend fun accessToken(): String = tokenLock.withLock {
-        val token = prefs.getString(KEY_ACCESS, null)
+        val token = prefs.getSecret(secrets, KEY_ACCESS)
         if (token != null && System.currentTimeMillis() < prefs.getLong(KEY_EXPIRES, 0)) return token
-        val refresh = prefs.getString(KEY_REFRESH, null) ?: error("Not signed in to Epic")
+        val refresh = prefs.getSecret(secrets, KEY_REFRESH) ?: error("Not signed in to Epic. Please sign in again.")
         val j = token(FormBody.Builder().add("grant_type", "refresh_token").add("refresh_token", refresh))
         saveTokens(j)
         (j["access_token"] as JsonPrimitive).content
@@ -120,8 +141,8 @@ class EpicClient(context: Context, private val http: OkHttpClient) : StoreDownlo
         val expires = j.str("expires_at")?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() }
             ?: (System.currentTimeMillis() + 2 * 3600_000)
         prefs.edit()
-            .putString(KEY_ACCESS, j.str("access_token"))
-            .putString(KEY_REFRESH, j.str("refresh_token") ?: prefs.getString(KEY_REFRESH, null))
+            .putSecret(secrets, KEY_ACCESS, j.str("access_token"))
+            .apply { j.str("refresh_token")?.let { putSecret(secrets, KEY_REFRESH, it) } }
             .putLong(KEY_EXPIRES, expires - 120_000)
             .putString("display_name", j.str("displayName"))
             .apply()

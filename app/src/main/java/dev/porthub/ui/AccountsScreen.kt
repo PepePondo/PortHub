@@ -167,7 +167,7 @@ private fun BackupsCard() {
             Text(
                 "Your own backups, for ports of console games (N64, Switch and others). Pick a game file (or a " +
                     "folder of them); PortHub identifies it and sets the matching port up. You can also use the + " +
-                    "button on the library screen. PortHub never downloads games.",
+                    "button on the library screen. PortHub never downloads console games or ROMs.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall,
             )
@@ -326,6 +326,8 @@ fun StoreLoginScreen(store: Store, onDone: () -> Unit) {
                         webViewClient = object : WebViewClient() {
                             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                                 val url = request.url.toString()
+                                // Sign-in pages only ever go to HTTPS pages; never send the session over plain HTTP.
+                                if (request.url.scheme.equals("http", ignoreCase = true)) return true
                                 if (store == Store.GOG && s.gog.isLoginRedirect(url)) {
                                     finish { s.gog.completeLogin(url) }
                                     return true

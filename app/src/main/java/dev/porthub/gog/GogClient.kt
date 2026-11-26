@@ -3,6 +3,12 @@ package dev.porthub.gog
 import android.content.Context
 import android.net.Uri
 import android.util.Log
+import dev.porthub.security.KeystoreCipher
+import dev.porthub.security.SecretCodec
+import dev.porthub.security.clearWebSignIns
+import dev.porthub.security.getSecret
+import dev.porthub.security.putSecret
+import dev.porthub.security.sealLegacy
 import dev.porthub.store.LibraryGame
 import dev.porthub.store.SpeedMeter
 import dev.porthub.store.Store
@@ -50,6 +56,7 @@ import java.util.zip.Inflater
 class GogClient(context: Context, private val http: OkHttpClient, private val scope: CoroutineScope) : StoreDownloader {
 
     private val prefs = context.getSharedPreferences("gog", Context.MODE_PRIVATE)
+    private val secrets = SecretCodec(KeystoreCipher()).also { prefs.sealLegacy(it, KEY_ACCESS, KEY_REFRESH) }
     private val cacheFile = File(context.filesDir, "gog_library.json")
     private val tokenLock = Mutex()
 
@@ -83,17 +90,22 @@ class GogClient(context: Context, private val http: OkHttpClient, private val sc
         refreshLibrary()
     }
 
+    /**
+     * Forgets the tokens and the sign-in page's cookies. GOG has no public way to revoke a token, so a
+     * copy taken earlier keeps working until GOG expires it.
+     */
     fun logout() {
         prefs.edit().clear().apply()
         cacheFile.delete()
         _library.value = emptyList()
         _signedIn.value = false
+        clearWebSignIns()
     }
 
     private suspend fun accessToken(): String = tokenLock.withLock {
-        val token = prefs.getString(KEY_ACCESS, null)
+        val token = prefs.getSecret(secrets, KEY_ACCESS)
         if (token != null && System.currentTimeMillis() < prefs.getLong(KEY_EXPIRES, 0)) return token
-        val refresh = prefs.getString(KEY_REFRESH, null) ?: error("Not signed in to GOG")
+        val refresh = prefs.getSecret(secrets, KEY_REFRESH) ?: error("Not signed in to GOG. Please sign in again.")
         val url = "$AUTH/token?client_id=$CLIENT_ID&client_secret=$CLIENT_SECRET" +
             "&grant_type=refresh_token&refresh_token=${Uri.encode(refresh)}"
         val j = Json.parseToJsonElement(get(url, auth = false).decodeToString()).jsonObject
@@ -105,8 +117,8 @@ class GogClient(context: Context, private val http: OkHttpClient, private val sc
         val access = j.str("access_token") ?: error("GOG sign-in failed: ${j.str("error_description") ?: j}")
         val expiresIn = j["expires_in"]?.jsonPrimitive?.longOrNull ?: 3600
         prefs.edit()
-            .putString(KEY_ACCESS, access)
-            .putString(KEY_REFRESH, j.str("refresh_token") ?: prefs.getString(KEY_REFRESH, null))
+            .putSecret(secrets, KEY_ACCESS, access)
+            .apply { j.str("refresh_token")?.let { putSecret(secrets, KEY_REFRESH, it) } }
             .putLong(KEY_EXPIRES, System.currentTimeMillis() + (expiresIn - 120) * 1000)
             .apply()
     }
