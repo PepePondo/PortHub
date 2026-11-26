@@ -50,8 +50,9 @@ data class Recipe(
     /**
      * PortHub sets the game up all the way: the port finds the copied files by itself (PortHub's own
      * fork, or a port that searches a fixed folder), so nothing has to be picked inside the port.
+     * A shared-folder port that still lists [portSteps] (a notice to accept, a tap to add the game) isn't.
      */
-    val automatic: Boolean get() = data.mode == "shared" && unavailable == null
+    val automatic: Boolean get() = data.mode == "shared" && unavailable == null && portSteps.isEmpty()
 
     /** The steps to finish inside the port: [portSteps], or generic ones for a staged or picked folder. */
     fun stepsInPort(): List<String> = portSteps.ifEmpty {

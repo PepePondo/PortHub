@@ -29,6 +29,17 @@ class SetupLevelTest {
         assertEquals(SetupLevel.ONE_CLICK, SetupLevel.of(r, PortInput("manual", iso = true, extractTo = "MostWanted")))
     }
 
+    @Test fun aSharedFolderPortWithStepsLeftInItIsSemiAuto() {
+        val withSteps = recipe("shared").copy(portSteps = listOf("Accept the notice."))
+        assertEquals(SetupLevel.SEMI_AUTO, SetupLevel.of(withSteps))
+    }
+
+    @Test fun celesteIsSemiAuto() {
+        val recipes = RecipeRepository.parse(File("src/main/assets/recipes.json").readText())
+        val celeste = recipes.filter { 504230 in it.steamAppIds }
+        assertEquals(SetupLevel.SEMI_AUTO, SetupLevel.best(celeste.map { SetupLevel.of(it) }))
+    }
+
     @Test fun aGameCardShowsItsBestInstaller() {
         assertEquals(SetupLevel.ONE_CLICK, SetupLevel.best(listOf(SetupLevel.MANUAL, null, SetupLevel.ONE_CLICK)))
         assertNull(SetupLevel.best(listOf(null)))

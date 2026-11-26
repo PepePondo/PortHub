@@ -3212,7 +3212,12 @@
       },
       "experimental": true,
       "notes": "Needs the Linux build of Celeste 1.4.0.0: PortHub downloads the Linux depots and packs them as Internal storage/PortHub/Celeste (Linux)/Celeste.zip. PortHub's build of Rotating Art Launcher adds Celeste from that file by itself once it has All files access (no + / file picker); it unpacks into its own storage, so allow room for the game twice while it does. Installs next to the original app. arm64.",
-      "primary": false
+      "primary": false,
+      "portSteps": [
+        "Open Rotating Art Launcher with Launch below and accept its notice.",
+        "Allow All files access when it asks; it adds Celeste from PortHub's Celeste.zip by itself.",
+        "Tap Celeste to play."
+      ]
     },
     {
       "id": "serious-sam-tse-aarcangeli",
