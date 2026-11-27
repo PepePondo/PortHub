@@ -82,7 +82,8 @@ access), so the game is 1-Click:
 | SimGolf (GOG) | [opensgolf](https://github.com/PepePondo/opensgolf) |
 | Plants vs. Zombies | [PvZ-Portable](https://github.com/PepePondo/PvZ-Portable) |
 | Slay the Spire 2 | [Sts2MobileLauncher](https://github.com/PepePondo/Sts2MobileLauncher) (also skips the welcome setup, launches directly, and adds a mod that keeps the Early Access notice inside its panel; source in `tools/sts2-disclaimer-fit`) |
-| Celeste (alternative) | [RotatingartLauncher](https://github.com/PepePondo/RotatingartLauncher) (adds Celeste from PortHub's ZIP; still Semi-auto) |
+| Celeste (alternative), Axiom Verge | [RotatingartLauncher](https://github.com/PepePondo/RotatingartLauncher) (adds the game from PortHub's ZIP and starts it, skipping its own pop-ups; runs other FNA games on Mono with a stand-in Steam API and a controller touch layout; Semi-auto, since the launcher opens first) |
+| Gravity Circuit | [love-android](https://github.com/PepePondo/love-android) (LÖVE runner that opens the `.love` PortHub extracts, with touch controls that hide when a controller is used) |
 
 Each fork keeps its changes on a `porthub` branch (the default), installs next to the original app under its own
 package name, and publishes a signed release that the recipe installs. Its `PortHub` workflow is **manual only**

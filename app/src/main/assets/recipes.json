@@ -3390,6 +3390,48 @@
       },
       "experimental": true,
       "notes": "Gravity Circuit is a LÖVE 11.4 game, so it runs natively on Android. PortHub takes the game out of GravityCircuit.exe on your phone into Internal storage/PortHub/Gravity Circuit/game.love (turning off its Steam layer, which only works on PCs) and installs PortHub's build of LÖVE 11.5, which runs it from there. On first launch, allow All files access when asked. Without a controller, on-screen controls appear (they hide as soon as a controller is used). Steam achievements don't work on the phone. arm64/armv7."
+    },
+    {
+      "id": "axiom-verge-ral",
+      "name": "Axiom Verge (Rotating Art Launcher)",
+      "game": "Axiom Verge",
+      "steamAppIds": [
+        332200
+      ],
+      "apk": {
+        "repo": "PepePondo/RotatingartLauncher",
+        "tag": "latest",
+        "assetPattern": "^rotating-art-launcher-porthub\\.apk$",
+        "packageName": "com.app.ralaunch.porthub"
+      },
+      "steam": {
+        "os": "windows",
+        "branches": [
+          "public"
+        ]
+      },
+      "data": {
+        "mode": "shared",
+        "target": "PortHub/Axiom Verge",
+        "include": [
+          "**"
+        ],
+        "requiredFiles": [
+          "AxiomVerge.exe",
+          "FNA.dll"
+        ],
+        "zipAs": "Axiom Verge.zip"
+      },
+      "launch": {
+        "activity": "com.app.ralaunch.feature.installer.PortHubLaunchActivity",
+        "gamePath": "PortHub/Axiom Verge/Axiom Verge.zip"
+      },
+      "portSteps": [
+        "Tap Launch: Rotating Art Launcher opens. The first time, accept its notice and allow All files access.",
+        "It adds Axiom Verge from PortHub's Axiom Verge.zip and starts it by itself; later launches go straight in."
+      ],
+      "experimental": true,
+      "notes": "Axiom Verge is an FNA game, so it runs natively on Android. PortHub packs the Windows version as Internal storage/PortHub/Axiom Verge/Axiom Verge.zip and installs PortHub's build of Rotating Art Launcher, which adds it by itself (allow All files access when asked) and starts it on its Mono engine. A stand-in Steam API lets it start without Steam, so achievements, leaderboards and Steam Cloud saves are off (saves stay on the device). The launcher has its own on-screen controls. Installs next to the original app. arm64."
     }
   ]
 }
