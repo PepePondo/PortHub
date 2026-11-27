@@ -76,6 +76,10 @@ object CrashReports {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (exit.timestamp <= prefs.getLong(KEY_SEEN_EXIT, 0)) return null
         prefs.edit().putLong(KEY_SEEN_EXIT, exit.timestamp).apply()
+        // Android closes background apps to free memory all the time (say, while a big game runs). That only
+        // matters when PortHub was on screen or working in its foreground service (a download, a setup).
+        if (exit.reason == ApplicationExitInfo.REASON_LOW_MEMORY &&
+            exit.importance > ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND_SERVICE) return null
         val reason = when (exit.reason) {
             ApplicationExitInfo.REASON_CRASH -> "crashed (Java)"
             ApplicationExitInfo.REASON_CRASH_NATIVE -> "crashed in native code"

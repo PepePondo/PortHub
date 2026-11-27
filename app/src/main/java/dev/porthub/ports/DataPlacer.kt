@@ -32,6 +32,17 @@ class DataPlacer(private val context: Context) {
         withContext(Dispatchers.IO) {
             check(hasAllFilesAccess()) { "PortHub needs 'All files access' to write to shared storage" }
             val dest = File(sharedRoot(), requireNotNull(spec.target))
+            spec.love?.let { love ->
+                // A LÖVE game inside a Windows .exe: write it out as a .love (patched), nothing else to copy.
+                val exe = plan.files.firstOrNull { (_, rel) -> rel.equals(love.exe, ignoreCase = true) }?.first
+                    ?: error("${love.exe} isn't in the download")
+                val free = sharedRoot().usableSpace
+                check(exe.length() < free) {
+                    "Not enough free storage: the game needs up to ${exe.length() shr 20} MB, ${free shr 20} MB free."
+                }
+                LoveArchive.extract(exe, File(dest, love.out), love) { p -> ensureActive(); onProgress(p, love.out) }
+                return@withContext dest
+            }
             spec.zipAs?.let { name ->
                 val free = sharedRoot().usableSpace
                 check(plan.totalBytes < free) {

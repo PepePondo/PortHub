@@ -43,6 +43,17 @@ class MainActivity : ComponentActivity() {
                 listOf("Open CelesteAndroid with Launch below.", "Tap 'Select game files'.",
                     "Pick Internal storage/PortHub/Celeste and tap 'Use this folder'.")))
         }
+        // Debug builds: `--es porthub_cloud_list "70,38400"` logs those games' Steam Cloud file paths (tag
+        // SteamCloudSaves), for mapping a port's save folder in a recipe's `saves`.
+        if (BuildConfig.DEBUG) intent?.getStringExtra("porthub_cloud_list")?.let { ids ->
+            services.appScope.launch {
+                for (id in ids.split(',').mapNotNull { it.trim().toIntOrNull() }) {
+                    val files = runCatching { services.cloudSaves.list(id) }
+                    android.util.Log.i("SteamCloudSaves", "list $id: " + files.fold(
+                        { f -> "${f.size} files: " + f.joinToString(" | ") { it.path } }, { "failed: ${it.message}" }))
+                }
+            }
+        }
         // Why PortHub closed last time (if it crashed or was killed): shown until copied or dismissed.
         val crashReport = CrashReports.pending(this)
 

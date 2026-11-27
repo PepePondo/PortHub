@@ -34,6 +34,25 @@ class Actions(private val ctx: Context) {
     fun dataKey(recipe: Recipe) = "data:${recipe.id}"
     fun setupKey(recipe: Recipe) = "setup:${recipe.id}"
     fun isoKey(recipe: Recipe) = "iso:${recipe.id}"
+    fun cloudKey(game: LibraryGame) = "cloud:${game.key}"
+
+    /**
+     * Downloads the game's Steam Cloud saves (never uploads): into [recipe]'s save folder when it maps them
+     * ([Recipe.saves]), else (or with no recipe) mirrored to Internal storage/PortHub/<game>/Steam Cloud.
+     */
+    fun pullCloudSaves(game: LibraryGame, recipe: Recipe?) {
+        val appId = game.steamAppId ?: return
+        val folder = game.name.replace(Regex("[^A-Za-z0-9 ._-]"), "").trim().ifEmpty { "Game$appId" }
+        val mirror = java.io.File(android.os.Environment.getExternalStorageDirectory(), "PortHub/$folder/Steam Cloud")
+        launchJob(cloudKey(game), "Getting Steam Cloud saves") { key ->
+            val r = s.cloudSaves.pull(appId, recipe?.saves, mirror) { m -> s.jobs.update(key) { it.copy(message = m) } }
+            val where = r.folder.path.removePrefix(android.os.Environment.getExternalStorageDirectory().path).trimStart('/')
+            "Copied ${r.copied} Steam Cloud file(s) to Internal storage/$where" +
+                (if (r.skipped > 0) ", ${r.skipped} already up to date" else "") +
+                (if (r.failed > 0) ", ${r.failed} couldn't be downloaded" else "") +
+                (r.backup?.let { ". Replaced files are backed up in ${it.name}" } ?: "")
+        }
+    }
 
     /**
      * Converts the user's own .nsp/.xci (plus an optional update) into exefs/romfs folders in [dest] with
@@ -133,7 +152,13 @@ class Actions(private val ctx: Context) {
 
     fun launchPort(recipe: Recipe): Boolean {
         val pkg = s.installer.knownPackage(recipe) ?: return false
-        val intent = s.installer.launchIntent(pkg)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) ?: return false
+        // Runners (PortHub's LÖVE build) are started with the path of the game PortHub prepared.
+        val intent = recipe.launch?.let { l ->
+            Intent().setClassName(pkg, l.activity)
+                .putExtra("porthub_game_path", java.io.File(s.placer.sharedRoot(), l.gamePath).path)
+                .apply { l.touch?.let { putExtra("porthub_touch", it) } }
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        } ?: s.installer.launchIntent(pkg)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) ?: return false
         ctx.startActivity(intent)
         // Semi-automatic: float the steps left to do inside the port over it (when the player turned that on).
         if (!recipe.automatic) StepOverlay.show(ctx, recipe.name, StepOverlay.overlaySteps(recipe.stepsInPort()))

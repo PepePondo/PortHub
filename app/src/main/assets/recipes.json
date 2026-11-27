@@ -2815,6 +2815,10 @@
           "Selaco.ipk3"
         ]
       },
+      "saves": {
+        "cloud": "%GameInstall%Save/",
+        "target": "Selaco/savegames"
+      },
       "notes": "Copies Selaco.ipk3 (about 1.2 GB) to Internal storage/Selaco, where the port reads it. Needs Vulkan 1.1 and a gamepad."
     },
     {
@@ -3326,6 +3330,66 @@
       },
       "experimental": true,
       "notes": "The launcher installs Project Zomboid itself (see its page for where it gets the game), so PortHub only installs it. Builds 41 and up to 42.7; needs 10-15 GB free. This repository is archived; the other Zomdroid recipes are newer."
+    },
+    {
+      "id": "gravity-circuit-love",
+      "name": "Gravity Circuit (LÖVE)",
+      "game": "Gravity Circuit",
+      "steamAppIds": [
+        858710
+      ],
+      "apk": {
+        "repo": "PepePondo/love-android",
+        "tag": "latest",
+        "assetPattern": "^love-porthub\\.apk$",
+        "packageName": "org.love2d.android.porthub"
+      },
+      "steam": {
+        "os": "windows",
+        "branches": [
+          "public"
+        ]
+      },
+      "data": {
+        "mode": "shared",
+        "target": "PortHub/Gravity Circuit",
+        "include": [
+          "win64_steam/GravityCircuit.exe"
+        ],
+        "requiredFiles": [
+          "win64_steam/GravityCircuit.exe"
+        ],
+        "love": {
+          "exe": "win64_steam/GravityCircuit.exe",
+          "patches": {
+            "BUILD_INFORMATION.lua": [
+              [
+                "USE_PLATFORM='STEAM'",
+                "USE_PLATFORM=nil"
+              ]
+            ],
+            "window.lua": [
+              [
+                "  local success = love.window.setMode( ",
+                "  _windowFlags.usedpiscale = false\n  local success = love.window.setMode( "
+              ]
+            ]
+          },
+          "drop": [
+            "platform/STEAM/"
+          ],
+          "glslEs": [
+            "lua/gfx/shaders/"
+          ]
+        }
+      },
+      "launch": {
+        "activity": "org.love2d.android.PortHubLaunchActivity",
+        "gamePath": "PortHub/Gravity Circuit/game.love",
+        "touch": "dpad=arrows;A=Z:Jump;B=X:Attack;X=C:Hook;Y=SPACE:Special;R=CTRL_LEFT:Run;START=ENTER:Pause"
+      },
+      "experimental": true,
+      "notes": "Gravity Circuit is a LÖVE 11.4 game, so it runs natively on Android. PortHub takes the game out of GravityCircuit.exe on your phone into Internal storage/PortHub/Gravity Circuit/game.love (turning off its Steam layer, which only works on PCs) and installs PortHub's build of LÖVE 11.5, which runs it from there. On first launch, allow All files access when asked. Without a controller, on-screen controls appear (they hide as soon as a controller is used). Steam achievements don't work on the phone. arm64/armv7."
     }
   ]
 }

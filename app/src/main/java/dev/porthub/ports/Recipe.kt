@@ -43,6 +43,10 @@ data class Recipe(
      * Shown instead of the setup steps; a hand-written entry also keeps the generic recipe from being offered.
      */
     val unavailable: String? = null,
+    /** Where the port keeps the game's Steam Cloud saves (download only for now). */
+    val saves: SaveSpec? = null,
+    /** How to start the port when it's a runner that needs the game's path; null: its launcher icon. */
+    val launch: LaunchSpec? = null,
 ) {
     /** "none" recipes are launchers that fetch the game from Steam themselves. */
     val needsGameFiles: Boolean get() = data.mode != "none"
@@ -105,6 +109,13 @@ data class BackupSpec(
     val fileName: String? = null,
 )
 
+/**
+ * Maps a game's Steam Cloud saves into the port: cloud files under [cloud] (e.g. "%GameInstall%Saves/") are copied,
+ * keeping their sub-folders, to Internal storage/[target], the port's save folder.
+ */
+@Serializable
+data class SaveSpec(val cloud: String, val target: String)
+
 @Serializable
 data class SteamSpec(
     val os: String = "windows",
@@ -153,6 +164,38 @@ data class DataSpec(
     val rootMarker: String? = null,
     /** Pack the matched files into one ZIP of this name in [target] (for ports that import a ZIP). */
     val zipAs: String? = null,
+    /** A LÖVE game shipped inside a Windows .exe: write it out as a .love in [target] instead of copying files. */
+    val love: LoveSpec? = null,
+)
+
+/**
+ * [exe]: the fused LÖVE executable, relative to the download. [out]: the .love written to the target folder.
+ * [patches]: file inside the game -> [from, to] text replacements (e.g. turning off a Steam-only layer).
+ * [drop]: path prefixes inside the game to leave out (Windows-only libraries).
+ * [glslEs]: path prefixes of shader files to make OpenGL ES compatible ([GlslEs]): LÖVE on Android uses GLES.
+ */
+@Serializable
+data class LoveSpec(
+    val exe: String,
+    val out: String = "game.love",
+    val patches: Map<String, List<List<String>>> = emptyMap(),
+    val drop: List<String> = emptyList(),
+    val glslEs: List<String> = emptyList(),
+)
+
+/**
+ * Starts the port at [activity] (in its package) with the absolute path of Internal storage/[gamePath] as the
+ * "porthub_game_path" extra, for runners that open a game PortHub prepared (PortHub's LÖVE build).
+ */
+@Serializable
+data class LaunchSpec(
+    val activity: String,
+    val gamePath: String,
+    /**
+     * On-screen controls for phones, passed as the "porthub_touch" extra: `dpad=arrows;A=Z:Jump;B=X:Attack;...`
+     * (Android key names without KEYCODE_, then the button's label). They hide while a controller is used.
+     */
+    val touch: String? = null,
 )
 
 @Serializable

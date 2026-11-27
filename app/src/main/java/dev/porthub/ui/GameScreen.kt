@@ -19,6 +19,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
@@ -238,6 +239,7 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
             TopAppBar(
                 title = { Text(game.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+                actions = { if (game.steamAppId != null) CloudSavesMenu(game, recipes) },
             )
         },
     ) { pad ->
@@ -826,3 +828,47 @@ private fun CatalogRow(port: CatalogPort) {
 internal fun extractedDisc(relative: String): Boolean =
     java.io.File(android.os.Environment.getExternalStorageDirectory(), relative).list()
         ?.any { it.equals("default.xbe", ignoreCase = true) || it.equals("default.xex", ignoreCase = true) } == true
+
+/**
+ * The game's Steam Cloud saves (download only), from a cloud icon in the top bar: pick an installed port to copy
+ * them into (ports whose save folder a recipe maps), or keep a copy in the game's PortHub folder.
+ */
+@Composable
+private fun CloudSavesMenu(game: LibraryGame, recipes: List<Recipe>) {
+    val s = PortHubApp.services
+    val actions = s.actions
+    val jobs by s.jobs.state.collectAsStateWithLifecycle()
+    val job = jobs[actions.cloudKey(game)]
+    var open by remember { mutableStateOf(false) }
+    val installed = recipes.filter { s.installer.isInstalled(s.installer.knownPackage(it)) }.distinctBy { it.id }
+    androidx.compose.foundation.layout.Box {
+        IconButton(onClick = { open = true }, enabled = job?.running != true) {
+            Icon(androidx.compose.material.icons.Icons.Filled.CloudDownload, "Steam Cloud saves")
+        }
+        androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            Text(
+                "Get your Steam Cloud saves",
+                style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+            for (r in installed) {
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(if (r.saves != null) "Into ${r.name}" else "${r.name} (save folder not mapped yet)") },
+                    enabled = r.saves != null,
+                    onClick = { open = false; actions.pullCloudSaves(game, r) },
+                )
+            }
+            androidx.compose.material3.DropdownMenuItem(
+                text = { Text("Keep a copy in PortHub") },
+                onClick = { open = false; actions.pullCloudSaves(game, null) },
+            )
+            val line = job?.error ?: job?.message
+            if (!line.isNullOrBlank()) Text(
+                line,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (job?.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+        }
+    }
+}
