@@ -27,8 +27,15 @@ class SwitchConvert(private val context: Context) {
     fun available() = binary.canExecute()
 
     /** Copies the picked prod.keys into private storage after a sanity check. Throws with a readable message. */
-    fun importKeys(uri: Uri) {
-        val text = context.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
+    fun importKeys(uri: Uri) = importKeyBytes(context.contentResolver.openInputStream(uri)!!.use { it.readBytes() })
+
+    /** Same, from a file (the system files folder, see [SystemFiles]). */
+    fun importKeys(file: File) = importKeyBytes(file.readBytes())
+
+    /** True when [file] holds the prod.keys already imported. */
+    fun sameKeys(file: File) = hasKeys() && prodKeys.readBytes().contentEquals(file.readBytes())
+
+    private fun importKeyBytes(text: ByteArray) {
         check(text.size < 256 * 1024) { "That file is too big to be a prod.keys file" }
         val s = text.decodeToString()
         val names = Regex("""^\s*([a-z0-9_]+)\s*=\s*[0-9a-fA-F]+\s*$""", RegexOption.MULTILINE).findAll(s).map { it.groupValues[1] }.toSet()

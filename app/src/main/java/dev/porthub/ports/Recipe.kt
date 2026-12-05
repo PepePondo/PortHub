@@ -87,6 +87,12 @@ data class PortInput(
     val iso: Boolean = false,
     /** Where the port reads the extracted disc from, relative to internal storage (else next to the ISO). */
     val extractTo: String? = null,
+    /**
+     * System files the port needs besides the game, dumped from the player's own console: codes of
+     * [dev.porthub.backup.SystemFiles.Kind] ("switch-prod-keys", "gba-bios", …). PortHub checks the system files
+     * folder for them; it never supplies them.
+     */
+    val requires: List<String> = emptyList(),
 ) {
     val picksFile get() = pick == "file" || pick == "either"
     val picksFolder get() = pick == "folder" || pick == "either"

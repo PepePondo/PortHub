@@ -116,11 +116,13 @@ class Services(app: Application) {
         appScope.launch { gog.refreshLibrary() }
         appScope.launch { epic.refreshLibrary() }
         appScope.launch { backups.rescan() }
+        appScope.launch { systemFiles.rescan() }
         appScope.launch { catalog.load(forceRefresh = true); backups.rematch() }
     }
     val installer = ApkInstaller(app, http)
     val placer = DataPlacer(app)
     val switchConvert = dev.porthub.backup.SwitchConvert(app)
+    val systemFiles = dev.porthub.backup.SystemFiles(app, switchConvert).also { appScope.launch { it.rescan() } }
     val jobs = Jobs()
     val actions = Actions(app)
 }

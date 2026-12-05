@@ -702,6 +702,8 @@ private fun RecipeCard(
             if (recipe.notes.isNotBlank() && !(genericNote && (game.isPlaceholder || input?.noPick == true))) {
                 LongNote(recipe.notes, recipe.id)
             }
+            // System files from the player's console (keys, BIOS) the port needs, checked against their folder.
+            input?.let { SystemRequirements(it.requires) }
             // What the port asks for, from its README (on placeholders it's step 1's text instead).
             if (input != null && input.needs.isNotBlank() && !game.isPlaceholder && recipe.backup == null) {
                 Text("Wants: ${input.needs}", style = MaterialTheme.typography.bodySmall)

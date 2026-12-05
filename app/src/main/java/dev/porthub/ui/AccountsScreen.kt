@@ -99,6 +99,7 @@ fun AccountsScreen(onSignIn: (Store) -> Unit, onDone: (() -> Unit)?) {
                 onSignOut = s.epic::logout,
             )
             BackupsCard()
+            SystemFilesCard()
             SwitchKeysCard()
             StorageCard()
             LastCrashReportCard()
@@ -171,7 +172,8 @@ private fun SwitchKeysCard() {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Switch keys", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
             Text(
-                "Optional. Import the prod.keys dumped from your own Switch (for example with Lockpick_RCM) to convert " +
+                "Optional. Import the prod.keys dumped from your own Switch (for example with Lockpick_RCM), or put it in your " +
+                    "system files folder above, to convert " +
                     "your .nsp/.xci dumps into the extracted exefs and romfs folders many Switch ports need. The file stays " +
                     "in PortHub's private storage and is never uploaded. PortHub doesn't include or download keys.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -1,7 +1,10 @@
 {
  "nycolazs/eowrecomp": {
   "pick": "file",
-  "needs": "Your .nsp or .xci plus your own Switch's prod.keys. The port extracts what it needs."
+  "needs": "Your .nsp or .xci plus your own Switch's prod.keys. The port extracts what it needs.",
+  "requires": [
+   "switch-prod-keys"
+  ]
  },
  "nycolazs/lasrecomp-android-plus": {
   "pick": "either",
@@ -33,11 +36,17 @@
  },
  "brandon04gonzalez/p5r-android": {
   "pick": "file",
-  "needs": "Your .nsp or .xci of v1.0.0 plus prod.keys (and title.keys if your dump needs it). Read in place."
+  "needs": "Your .nsp or .xci of v1.0.0 plus prod.keys (and title.keys if your dump needs it). Read in place.",
+  "requires": [
+   "switch-prod-keys"
+  ]
  },
  "brandon04gonzalez/nier-android": {
   "pick": "file",
-  "needs": "Your base game .xci/.nsp, the 1.0.3 update .nsp and prod.keys (title.keys if needed). The port writes about 12 GB."
+  "needs": "Your base game .xci/.nsp, the 1.0.3 update .nsp and prod.keys (title.keys if needed). The port writes about 12 GB.",
+  "requires": [
+   "switch-prod-keys"
+  ]
  },
  "khorne-hub/gu-native": {
   "pick": "folder",
@@ -1208,7 +1217,10 @@
  },
  "rsigristc/dw3-ds-android": {
   "pick": "file",
-  "needs": "Your own Digimon World 3 disc image; the README also asks for a BIOS and the Flawe patch, which aren't included."
+  "needs": "Your own Digimon World 3 disc image; the README also asks for a BIOS and the Flawe patch, which aren't included.",
+  "requires": [
+   "ps1-bios"
+  ]
  },
  "maximlopez/heartofdarkness-sdl": {
   "pick": "folder",
@@ -1272,6 +1284,9 @@
  },
  "sempai3050-create/kirbymirrorrecomp": {
   "pick": "file",
-  "needs": "Kirby & The Amazing Mirror (USA) ROM plus a clean GBA BIOS."
+  "needs": "Kirby & The Amazing Mirror (USA) ROM plus a clean GBA BIOS.",
+  "requires": [
+   "gba-bios"
+  ]
  }
 }
