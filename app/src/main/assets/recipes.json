@@ -3432,6 +3432,38 @@
       ],
       "experimental": true,
       "notes": "Runs on PortHub's build of Rotating Art Launcher. Allow All files access when asked. No Steam achievements, leaderboards or cloud saves; saves stay on the device. Has on-screen controls. Installs alongside the original app. arm64."
+    },
+    {
+      "id": "etg-unity-test",
+      "name": "Enter the Gungeon (Unity runner test)",
+      "game": "Enter the Gungeon",
+      "steamAppIds": [
+        311690
+      ],
+      "steam": {
+        "os": "linux",
+        "branches": [
+          "public"
+        ],
+        "osArch": "64"
+      },
+      "apk": {
+        "repo": "PepePondo/RotatingartLauncher",
+        "tag": "latest",
+        "assetPattern": "^rotating-art-launcher-porthub\\.apk$",
+        "packageName": "com.app.ralaunch.porthub"
+      },
+      "data": {
+        "mode": "shared",
+        "target": "PortHub/Enter the Gungeon (Linux)",
+        "include": [
+          "**"
+        ],
+        "requiredFiles": []
+      },
+      "experimental": true,
+      "primary": false,
+      "notes": "Test only: downloads the Linux build for the Unity runner prototype."
     }
   ]
 }
