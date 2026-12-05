@@ -141,7 +141,7 @@ class Actions(private val ctx: Context) {
                 s.jobs.update(key) { it.copy(message = "Step 3 of 3: copying game files") }
                 track(dataKey(recipe), "Copying game files") { doPlace(game, recipe, it) }
             }
-            launchPort(recipe)
+            launchPort(recipe, game)
             "Ready" + when (recipe.data.mode) {
                 "stage" -> " — finish in the port: follow the steps under \"Finish in the port\""
                 "source" -> " — pick ${game.meta["path"]} when the port asks for your game"
@@ -150,7 +150,8 @@ class Actions(private val ctx: Context) {
         }
     }
 
-    fun launchPort(recipe: Recipe): Boolean {
+    /** Starts the port; [game], when known, is remembered as played for the library's Continue row and sorting. */
+    fun launchPort(recipe: Recipe, game: LibraryGame? = null): Boolean {
         val pkg = s.installer.knownPackage(recipe) ?: return false
         // Runners (PortHub's LÖVE build) are started with the path of the game PortHub prepared.
         val intent = recipe.launch?.let { l ->
@@ -160,6 +161,7 @@ class Actions(private val ctx: Context) {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         } ?: s.installer.launchIntent(pkg)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) ?: return false
         ctx.startActivity(intent)
+        game?.let { s.history.played(it.key) }
         // Semi-automatic: float the steps left to do inside the port over it (when the player turned that on).
         if (!recipe.automatic) StepOverlay.show(ctx, recipe.name, StepOverlay.overlaySteps(recipe.stepsInPort()))
         return true

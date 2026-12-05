@@ -30,6 +30,24 @@ import dev.porthub.ui.PortHubTheme
 
 class MainActivity : ComponentActivity() {
     private val notifPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    private var triggerHeld = 0
+
+    /**
+     * Xbox-style pads (the Retroid's built-in controls among them) send L2/R2 as analog axes, not keys: pass a full
+     * pull on to the screens as a trigger press.
+     */
+    override fun dispatchGenericMotionEvent(ev: android.view.MotionEvent): Boolean {
+        if (ev.isFromSource(android.view.InputDevice.SOURCE_JOYSTICK) && ev.action == android.view.MotionEvent.ACTION_MOVE) {
+            val l = maxOf(ev.getAxisValue(android.view.MotionEvent.AXIS_LTRIGGER), ev.getAxisValue(android.view.MotionEvent.AXIS_BRAKE))
+            val r = maxOf(ev.getAxisValue(android.view.MotionEvent.AXIS_RTRIGGER), ev.getAxisValue(android.view.MotionEvent.AXIS_GAS))
+            val now = when { l > 0.6f -> -1; r > 0.6f -> 1; l < 0.3f && r < 0.3f -> 0; else -> triggerHeld }
+            if (now != triggerHeld) {
+                triggerHeld = now
+                if (now != 0) dev.porthub.ui.Gamepad.trigger(now)
+            }
+        }
+        return super.dispatchGenericMotionEvent(ev)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
