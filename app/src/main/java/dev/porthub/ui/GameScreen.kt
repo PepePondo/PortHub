@@ -130,11 +130,11 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
     fun pickBackup(r: Recipe, setUp: Boolean, folder: Boolean = false, fromIso: Boolean = false, convert: Boolean = false) {
         scope.launch {
             if (convert && !s.switchConvert.hasKeys()) {
-                Toast.makeText(ctx, "Import the prod.keys from your own Switch in Accounts first.", Toast.LENGTH_LONG).show()
+                Toast.makeText(ctx, "Add your Switch's prod.keys in Accounts first.", Toast.LENGTH_LONG).show()
                 return@launch
             }
             if ((folder || fromIso || convert) && !s.placer.hasAllFilesAccess()) {
-                Toast.makeText(ctx, "PortHub needs All files access to read game folders. Turn it on, then try again.", Toast.LENGTH_LONG).show()
+                Toast.makeText(ctx, "Turn on All files access, then try again.", Toast.LENGTH_LONG).show()
                 ctx.startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${ctx.packageName}")))
                 return@launch
             }
@@ -193,10 +193,10 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
             when {
                 real == null -> {
                     s.backups.removeFile(path)
-                    Toast.makeText(ctx, "PortHub doesn't recognise that ${if (folder || fromIso) "folder" else "file"} as a game backup.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(ctx, "That ${if (folder || fromIso) "folder" else "file"} isn't a backup PortHub knows.", Toast.LENGTH_LONG).show()
                 }
                 !generic && r.id !in real.meta["recipes"].orEmpty().split(',') -> Toast.makeText(
-                    ctx, "That file looks like ${real.name}, not ${game.name}. It's been added under Consoles.", Toast.LENGTH_LONG,
+                    ctx, "That's ${real.name}, not ${game.name}. Added it under Consoles.", Toast.LENGTH_LONG,
                 ).show()
                 else -> {
                     onOpen(real.key)
@@ -252,8 +252,7 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
             title = { Text("Apply an update?") },
             text = {
                 Text(
-                    "If the port needs a specific game version (its step 1 says which), pick that title update's .nsp " +
-                        "next. Its files are applied over the base game's."
+                    "Only if the port needs a certain game version (step 1 says). Pick that update's .nsp next."
                 )
             },
             confirmButton = { TextButton(onClick = { answer(true) }) { Text("Pick update") } },
@@ -324,7 +323,7 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                         color = if (job.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary)
                 }
                 if (recipes.count { it.unavailable == null } > 1) Text(
-                    "With ${bestRecipe.name}. Other installers are listed alongside.",
+                    "Uses ${bestRecipe.name}. Others are listed below.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -337,13 +336,12 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
             if (game.store == dev.porthub.store.Store.BACKUP && !game.isPlaceholder) BackupCard(game, hasRecipe = recipes.any { it.backup != null })
 
             if (recipes.isEmpty()) {
-                Text("No installable Android port found for this game yet.")
+                Text("No Android port for this game yet.")
             }
             if (consolePorts.isNotEmpty()) {
                 val systems = consolePorts.flatMap { it.originalSystems }.distinct().joinToString(" / ")
                 Text(
-                    "Also ported from the $systems version: ${consolePorts.joinToString { it.title }}. " +
-                        "Those need your own console copy, not these PC files; add it in the Consoles tab.",
+                    "The $systems version has ports too (${consolePorts.joinToString { it.title }}). They need your console copy: add it under Consoles.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -368,11 +366,11 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
             if (alternativeRecipes.isNotEmpty()) {
                 TextButton(onClick = { showAlternatives = !showAlternatives }, modifier = Modifier.focusRing(RoundedCornerShape(20.dp))) {
                     Icon(if (showAlternatives) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, contentDescription = null)
-                    Text("Alternative installers (${alternativeRecipes.size})")
+                    Text("Other installers (${alternativeRecipes.size})")
                 }
                 if (showAlternatives) {
                     Text(
-                        "These ports need a step inside the port, such as picking the game folder.",
+                        "These need a step in the port, like picking the game folder.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -403,11 +401,10 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("Free up space", fontWeight = FontWeight.SemiBold)
                             Text(
-                                (if (isBackup) "PortHub's copy of this backup" else "PortHub's download of ${game.name}") +
+                                (if (isBackup) "PortHub's copy of this backup" else "The download") +
                                     (size?.let { " (${formatSize(it)})" } ?: "") +
-                                    " isn't needed to play: setup already copied the game files for the port. " +
-                                    "Delete it to free the space; setting up again would " +
-                                    (if (isBackup) "import the backup again." else "download it again."),
+                                    " isn't needed to play anymore. Setting up again would " +
+                                    (if (isBackup) "re-import it." else "re-download it."),
                                 style = MaterialTheme.typography.bodySmall,
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -422,8 +419,8 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                     Text(
                         when {
                             deleting -> "Deleting…"
-                            isBackup -> "Delete PortHub's copy of this backup (your original stays)"
-                            else -> "Delete downloaded ${game.store.label} files for this game"
+                            isBackup -> "Delete PortHub's copy (keeps your original)"
+                            else -> "Delete downloaded files"
                         }
                     )
                 }
@@ -432,9 +429,8 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                     title = { Text(if (isBackup) "Delete PortHub's copy?" else "Delete the downloaded files?") },
                     text = {
                         Text(
-                            if (isBackup) "PortHub's copy of this backup is deleted for good. Your original backup and any ports stay."
-                            else "The ${game.store.label} files PortHub downloaded for ${game.name} are deleted for good; " +
-                                "downloading again fetches them anew. Installed ports and files already copied for them stay."
+                            if (isBackup) "Your original backup and installed ports stay."
+                            else "Installed ports and their game files stay. You can download again later."
                         )
                     },
                     confirmButton = {
@@ -568,13 +564,13 @@ private fun BackupCard(game: LibraryGame, hasRecipe: Boolean) {
             m["titleId"]?.takeIf { it.isNotEmpty() }?.let { Text("Title id $it", style = MaterialTheme.typography.bodySmall) }
             m["sha1"]?.takeIf { it.isNotEmpty() }?.let { Text("SHA-1 $it", style = MaterialTheme.typography.bodySmall) }
             when {
-                m["verified"] == "true" -> Text("Matches a dump the port lists as supported.", color = MaterialTheme.colorScheme.primary)
+                m["verified"] == "true" -> Text("Supported dump.", color = MaterialTheme.colorScheme.primary)
                 hasRecipe && m["kind"] == "n64" -> Text(
-                    "Recognised, but not a dump the port lists as supported (different region or revision). It may still work.",
+                    "Not the port's listed dump (other region or revision). May still work.",
                     color = MaterialTheme.colorScheme.tertiary,
                 )
                 !hasRecipe -> Text(
-                    "Matched by title only. Check the port's README for which version and format it needs.",
+                    "Matched by name only. Check the port's README for the version it needs.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -610,7 +606,7 @@ private fun PermissionsCard() {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Permissions needed", fontWeight = FontWeight.Bold)
             if (!install) {
-                Text("Allow PortHub to install apps, so it can install port APKs.")
+                Text("Needed to install ports.")
                 OutlinedButton(onClick = {
                     ctx.startActivity(
                         Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${ctx.packageName}"))
@@ -618,7 +614,7 @@ private fun PermissionsCard() {
                 }) { Text("Allow app installs") }
             }
             if (!files) {
-                Text("Allow 'All files access', so PortHub can put game files where ports look for them.")
+                Text("Needed to copy game files for ports.")
                 OutlinedButton(onClick = {
                     ctx.startActivity(
                         Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${ctx.packageName}"))
@@ -673,9 +669,9 @@ private fun RecipeCard(
                     LevelPill(level)
                     Text(
                         when (level) {
-                            SetupLevel.ONE_CLICK -> "PortHub does it all; the port finds the game by itself."
-                            SetupLevel.SEMI_AUTO -> "PortHub copies and installs; a step is left in the port."
-                            SetupLevel.MANUAL -> "You put the game files in place yourself."
+                            SetupLevel.ONE_CLICK -> "PortHub does everything."
+                            SetupLevel.SEMI_AUTO -> "One step left in the port."
+                            SetupLevel.MANUAL -> "You copy the game files yourself."
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -684,15 +680,15 @@ private fun RecipeCard(
             }
             if (recipe.experimental) {
                 Text(
-                    if (game.store == dev.porthub.store.Store.BACKUP) "Experimental: PortHub hasn't tested this port yet."
-                    else "Experimental: not yet confirmed to work with the Steam release.",
+                    if (game.store == dev.porthub.store.Store.BACKUP) "Experimental: untested."
+                    else "Experimental: untested with the Steam version.",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.tertiary,
                 )
             }
             if (gone) {
                 Text(
-                    "This port's GitHub page has been taken down, so PortHub can't install it.",
+                    "This port was taken down and can't be installed.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.error,
                 )
@@ -710,8 +706,8 @@ private fun RecipeCard(
                 val kind = game.meta["kind"].orEmpty()
                 val isFolder = kind == "dir" || kind == "switch-dir"
                 val mismatch = when {
-                    isFolder && !input.picksFolder && input.picksFile -> "This port wants a file, but your backup is a folder."
-                    !isFolder && !input.picksFile && input.picksFolder -> "This port wants the extracted folders, not a single file like yours."
+                    isFolder && !input.picksFolder && input.picksFile -> "Needs a file; your backup is a folder."
+                    !isFolder && !input.picksFile && input.picksFolder -> "Needs extracted folders, not a single file."
                     else -> null
                 }
                 mismatch?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary) }
@@ -777,8 +773,7 @@ private fun RecipeCard(
                     input != null && input.iso && input.extractTo != null -> Step(
                         done = extractedDisc(input.extractTo),
                         title = "1. Extract your disc image",
-                        detail = "Pick your ISO; PortHub extracts it to Internal storage/${input.extractTo}, where the port finds it by itself. " +
-                            "Your ISO is left as it is. ${input.needs}",
+                        detail = "Extracts to Internal storage/${input.extractTo}. Your ISO isn't changed. ${input.needs}",
                         job = isoJob,
                         onCancel = { s.jobs.cancel(actions.isoKey(recipe)) },
                         button = if (extractedDisc(input.extractTo)) "Extract again" else "Extract from ISO",
@@ -813,12 +808,11 @@ private fun RecipeCard(
                             },
                             detail = (input?.needs?.takeIf { it.isNotBlank() }?.let { needs ->
                                 if (convertible) needs + (if (s.switchConvert.hasKeys()) " Have an .nsp/.xci? Convert it below."
-                                else " Have an .nsp/.xci? Import your Switch's prod.keys in Accounts to convert it here.") else needs
+                                else " Have an .nsp/.xci? Add your prod.keys in Accounts to convert it.") else needs
                             }) ?: when (system) {
-                                "n64" -> "Your own dump of the cartridge (.z64, .v64 or .n64)"
-                                "switch" -> "Your own dump. Switch ports differ: some take an .nsp/.xci plus your console's keys, " +
-                                    "others only the extracted exefs and romfs folders. Check the port's README"
-                                else -> "Your own ${dev.porthub.store.Systems.label(system)} dump. Check the port's README for the format it wants"
+                                "n64" -> "Your cartridge dump (.z64, .v64 or .n64)"
+                                "switch" -> "Your dump: .nsp/.xci with keys, or exefs and romfs folders. See the port's README"
+                                else -> "Your ${dev.porthub.store.Systems.label(system)} dump. See the port's README for the format"
                             },
                             button = if (file) "Pick file" else "Pick folder",
                             onClick = if (file) onPickBackup else onPickFolder,
@@ -862,7 +856,7 @@ private fun RecipeCard(
             Step(
                 done = installed,
                 title = if (recipe.needsGameFiles && !noFiles) "2. Install the port" else "Install the port",
-                detail = if (installed) "Installed: $pkg" else recipe.apk.repo?.let { "From github.com/$it" } ?: "From the catalog's download link",
+                detail = if (installed) "Installed: $pkg" else recipe.apk.repo?.let { "From github.com/$it" } ?: "From the catalog",
                 job = apkJob,
                 button = if (installed) "Reinstall / update" else "Install",
                 enabled = !gone && s.installer.canInstall(),
@@ -885,7 +879,7 @@ private fun RecipeCard(
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text("Finish in the port", fontWeight = FontWeight.SemiBold)
                     Text(
-                        "This port needs a step of its own after PortHub's part:",
+                        "After setup, in the port:",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -906,7 +900,7 @@ private fun RecipeCard(
                     } else {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                if (floatOn) "These steps float over the port when you launch it." else "Steps over the port are off.",
+                                if (floatOn) "Shown over the port when you launch it." else "Not shown over the port.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.weight(1f),
@@ -941,13 +935,13 @@ private fun CreditsSection(credit: PortCredit) {
 @Composable
 private fun CreditsLines(credit: PortCredit, open: (String) -> Unit) {
     Text(
-        if (credit.porthubBuild) "Port by ${credit.author}. PortHub installs its own build of it, so it can skip the folder picker."
+        if (credit.porthubBuild) "Port by ${credit.author} · PortHub build (no folder picker)"
         else "Port by ${credit.author}",
         style = MaterialTheme.typography.labelMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     if (credit.donate.isNotEmpty()) Text(
-        "Enjoying it? Support the developer:",
+        "Support the developer:",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -1059,7 +1053,7 @@ private fun CloudSavesMenu(game: LibraryGame, recipes: List<Recipe>) {
             )
             for (r in installed) {
                 androidx.compose.material3.DropdownMenuItem(
-                    text = { Text(if (r.saves != null) "Into ${r.name}" else "${r.name} (save folder not mapped yet)") },
+                    text = { Text(if (r.saves != null) "Into ${r.name}" else "${r.name} (not supported yet)") },
                     enabled = r.saves != null,
                     onClick = { open = false; actions.pullCloudSaves(game, r) },
                 )

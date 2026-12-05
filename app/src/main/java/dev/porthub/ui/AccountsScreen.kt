@@ -76,7 +76,7 @@ fun AccountsScreen(onSignIn: (Store) -> Unit, onDone: (() -> Unit)?) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                "Sign in to any of your stores. PortHub finds the games you own that have native Android ports.",
+                "Sign in to your stores to find games with Android ports.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             fun count(st: Store) = library.count { it.store == st }
@@ -120,9 +120,7 @@ private fun StorageCard() {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("Delete downloads after setup", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                 Text(
-                    "Once setup has copied a game's files for its port, PortHub's own download isn't needed to play. " +
-                        "Delete it straight away to save space; setting up again downloads it again. Off: each game " +
-                        "page offers to delete it instead.",
+                    "Saves space. The download isn't needed once the port has its files. When off, each game page offers to delete it.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall,
                 )
@@ -172,15 +170,13 @@ private fun SwitchKeysCard() {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Switch keys", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
             Text(
-                "Optional. Import the prod.keys dumped from your own Switch (for example with Lockpick_RCM), or put it in your " +
-                    "system files folder above, to convert " +
-                    "your .nsp/.xci dumps into the extracted exefs and romfs folders many Switch ports need. The file stays " +
-                    "in PortHub's private storage and is never uploaded. PortHub doesn't include or download keys.",
+                "Optional. Add prod.keys from your own Switch (e.g. via Lockpick_RCM) to convert .nsp/.xci dumps into the " +
+                    "exefs and romfs folders many ports need. Kept on this device only. PortHub doesn't include or download keys.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall,
             )
             Text(
-                if (has) "Keys imported. Switch port pages offer \"Convert .nsp/.xci\"." else "No keys imported.",
+                if (has) "Keys added. Switch games can now convert .nsp/.xci." else "No keys added.",
                 color = if (has) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (!s.switchConvert.available()) Text("The converter isn't included in this build.", color = MaterialTheme.colorScheme.error)
@@ -217,9 +213,8 @@ private fun BackupsCard() {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             StoreBadge(Store.BACKUP)
             Text(
-                "Your own backups, for ports of console games (N64, Switch and others). Pick a game file (or a " +
-                    "folder of them); PortHub identifies it and sets the matching port up. You can also use the + " +
-                    "button on the library screen. PortHub never downloads console games or ROMs.",
+                "Your own console backups (N64, Switch and more). Pick a file or folder and PortHub finds the matching port. " +
+                    "PortHub never downloads games or ROMs.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall,
             )
@@ -256,7 +251,7 @@ private fun BackupsCard() {
                     scope.launch {
                         val uri = s.actions.pickFile() ?: return@launch
                         runCatching { s.backups.addFile(uri) }
-                            .onSuccess { p -> error = if (s.backups.gameForPath(p) == null) "That file isn't a game backup PortHub recognises." else null }
+                            .onSuccess { p -> error = if (s.backups.gameForPath(p) == null) "That file isn't a backup PortHub knows." else null }
                             .onFailure { error = "Couldn't read that file: ${it.message}" }
                     }
                 }) { Text("Add game file") }
@@ -344,8 +339,7 @@ fun StoreLoginScreen(store: Store, onDone: () -> Unit) {
                 // Fallback for when Epic refuses the embedded browser.
                 Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "If the page below won't let you sign in, open it in your browser instead, then paste the " +
-                            "authorizationCode it shows (or the whole JSON) here.",
+                        "Can't sign in below? Open it in your browser and paste the authorizationCode (or the whole JSON) here.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

@@ -27,7 +27,7 @@
           "valve/**"
         ]
       },
-      "notes": "Xash3D reads the 'valve' folder from Internal storage/xash/valve. Only the base game is copied; expansions need their own folders."
+      "notes": "Base game only. Expansions need their own folders."
     },
     {
       "id": "celeste-android",
@@ -60,7 +60,7 @@
           "FNA.dll"
         ]
       },
-      "notes": "Needs the FNA build of Celeste (a Steam beta branch), not the default XNA build. After copying, open CelesteAndroid, tap 'Select game files' and pick Internal storage/PortHub/Celeste. arm64 only, Android 8+.",
+      "notes": "Needs the FNA build (a Steam beta branch). In CelesteAndroid, tap 'Select game files' and pick Internal storage/PortHub/Celeste. arm64, Android 8+.",
       "portSteps": [
         "Open CelesteAndroid with Launch below.",
         "Tap 'Select game files'.",
@@ -97,7 +97,7 @@
           "Stardew Valley.dll"
         ]
       },
-      "notes": "Cinderbox detects desktop game files in Internal storage/StardewValley/desktop/GameFiles."
+      "notes": "Cinderbox finds the game by itself."
     },
     {
       "id": "doukutsu-rs-cave-story",
@@ -126,7 +126,7 @@
         ],
         "safHint": "content://io.github.doukutsu_rs.documents/document/%2Fdata%2Fuser%2F0%2Fio.github.doukutsu_rs%2Ffiles"
       },
-      "notes": "PortHub opens the system folder picker on doukutsu-rs's own game-data folder; tap 'Use this folder' and allow access. doukutsu-rs can also fetch the freeware version by itself, so this mainly adds the Cave Story+ content. The 2026 Steam remaster is not supported yet.",
+      "notes": "When the folder picker opens, tap 'Use this folder' and allow access. Adds the Cave Story+ content; the freeware version is built in. The 2026 remaster isn't supported yet.",
       "portSteps": [
         "When PortHub opens the folder picker on doukutsu-rs's game-data folder, tap 'Use this folder' and allow access.",
         "Then open doukutsu-rs with Launch below."
@@ -162,7 +162,7 @@
           "c3.eng"
         ]
       },
-      "notes": "On first launch Julius asks for the folder containing c3.eng. Pick Internal storage/PortHub/Caesar3. Saves are written into that folder.",
+      "notes": "When Julius asks for the folder with c3.eng, pick Internal storage/PortHub/Caesar3. Saves go there too.",
       "portSteps": [
         "Open Julius with Launch below.",
         "When it asks for the folder with c3.eng, pick Internal storage/PortHub/Caesar3."
@@ -200,7 +200,7 @@
           "Morrowind.bsa"
         ]
       },
-      "notes": "Copies Morrowind.ini and 'Data Files' to Internal storage/PortHub/Morrowind. In OpenMW, tap 'Automatic' and it sets that folder up by itself. Tribunal and Bloodmoon from the GOTY edition are included. arm64 only.",
+      "notes": "In OpenMW, tap 'Automatic'. Includes Tribunal and Bloodmoon from the GOTY edition. arm64.",
       "portSteps": [
         "Open OpenMW with Launch below and allow file access when it asks.",
         "Tap 'Automatic': it finds Internal storage/PortHub/Morrowind by itself. If it doesn't, choose the game folder and pick Internal storage/PortHub/Morrowind (the folder with Morrowind.ini, not Data Files)."
@@ -237,7 +237,7 @@
           "1_04_patch.gro"
         ]
       },
-      "notes": "Copies the .gro archives and Levels folder to Internal storage/SeriousSamTFE, where the port looks for them. Allow storage access on first launch."
+      "notes": "Allow storage access on first launch."
     },
     {
       "id": "serious-sam-tse",
@@ -269,7 +269,7 @@
           "SE1_00.gro"
         ]
       },
-      "notes": "Copies the .gro archives to Internal storage/SeriousSamTSE, where the port looks for them. Allow storage access on first launch."
+      "notes": "Allow storage access on first launch."
     },
     {
       "id": "re3-gta3",
@@ -300,7 +300,7 @@
           "gta3.exe"
         ]
       },
-      "notes": "Copies the whole GTA III folder to Internal storage/re3GTA. Grant 'All files access' to the port when it asks. Saves made with port v1.0.6 are broken; use v1.0.7 or later.",
+      "notes": "Allow All files access when asked. Use port v1.0.7 or later: v1.0.6 breaks saves.",
       "experimental": true
     },
     {
@@ -333,7 +333,7 @@
           "Music/**"
         ]
       },
-      "notes": "Copies System, Maps, Textures, Sounds and Music to Internal storage/Unreal, one of the folders the port checks. If it asks, pick that folder. The port targets v200 data and Steam ships Unreal Gold (v226), so some content may not load.",
+      "notes": "If asked, pick Internal storage/Unreal. The port targets v200 data and Steam has v226, so some content may not load.",
       "experimental": true
     },
     {
@@ -366,7 +366,7 @@
           "Music/**"
         ]
       },
-      "notes": "Copies the game data to Internal storage/PortHub/UnrealTournament. In the port, tap 'Select UT99 folder' and pick it. The port targets v400 data and Steam ships GOTY v436, so some content may not load.",
+      "notes": "Tap 'Select UT99 folder' and pick Internal storage/PortHub/UnrealTournament. The port targets v400 and Steam has v436, so some content may not load.",
       "experimental": true,
       "portSteps": [
         "Open UT99 with Launch below.",
@@ -404,7 +404,7 @@
           "ftl.dat"
         ]
       },
-      "notes": "Copies ftl.dat to Internal storage/PortHub/FTL and installs PortHub's build of Pocket Wormhole, which reads it there in place: no file picker and no second 280 MB copy. On first launch, allow All files access when asked. Installs next to the original app."
+      "notes": "PortHub's build: no file picker and no second 280 MB copy. Allow All files access on first launch. Installs alongside the original app."
     },
     {
       "id": "osbm-starbound",
@@ -435,7 +435,7 @@
           "packed.pak"
         ]
       },
-      "notes": "Only assets/packed.pak is needed. It's copied to Internal storage/PortHub/Starbound/assets. In the launcher, tap 'Pick packed.pak' and select it.",
+      "notes": "In the launcher, tap 'Pick packed.pak' and select Internal storage/PortHub/Starbound/assets/packed.pak.",
       "portSteps": [
         "Open OpenStarbound with Launch below.",
         "Tap 'Pick packed.pak'.",
@@ -473,7 +473,7 @@
           "hollow_knight_Data/globalgamemanagers"
         ]
       },
-      "notes": "Copies your Hollow Knight folder and the port's patch file (about 880 MB) to Internal storage/PortHub/HollowKnight. In the app, choose Import Game, pick that folder and the .xdelta patch, then Build game data (needs about 1 GB free). The port is pinned to game version 1.5.12620. Don't uninstall the port to update it, because that deletes the built data and your saves.",
+      "notes": "In the app: Import Game, pick Internal storage/PortHub/HollowKnight and the .xdelta patch, then Build game data (about 1 GB free). Game version 1.5.12620 only. Don't uninstall the port to update: that deletes the built data and saves.",
       "experimental": true,
       "portSteps": [
         "Open DualSouls with Launch below.",
@@ -510,7 +510,7 @@
           "res/sound/**"
         ]
       },
-      "notes": "Copies the original DOS data (res/data and res/sound) from System Shock: Enhanced Edition to Internal storage/PortHub/SystemShock and installs PortHub's build of the port, which imports it from there by itself. On first launch, allow All files access when asked. Installs next to the original app. Android 13+, arm64.",
+      "notes": "PortHub's build imports the game by itself. Allow All files access on first launch. Installs alongside the original app. Android 13+, arm64.",
       "experimental": true
     },
     {
@@ -528,7 +528,7 @@
       "data": {
         "mode": "none"
       },
-      "notes": "RimDroid downloads the Linux build of RimWorld from your Steam account itself, so PortHub only installs the launcher. It can pin RimWorld 1.7 to the last build it supports."
+      "notes": "RimDroid downloads RimWorld from Steam itself. It can pin version 1.7."
     },
     {
       "id": "valdroid",
@@ -545,7 +545,7 @@
       "data": {
         "mode": "none"
       },
-      "notes": "ValDroid downloads the Linux build of Valheim from your Steam account itself, so PortHub only installs the launcher. You approve its sign-in in the Steam Mobile app."
+      "notes": "ValDroid downloads Valheim from Steam itself. Approve its sign-in in the Steam Mobile app."
     },
     {
       "id": "zomdroid",
@@ -563,7 +563,7 @@
       "data": {
         "mode": "none"
       },
-      "notes": "Zomdroid downloads the Linux build of Project Zomboid from Steam itself ('Download from Steam'), so PortHub only installs the launcher. Supports builds 41 and 42. Android 11+, arm64 only."
+      "notes": "Zomdroid downloads Project Zomboid from Steam itself ('Download from Steam'). Builds 41 and 42. Android 11+, arm64."
     },
     {
       "id": "sts2-launcher",
@@ -581,7 +581,7 @@
       "data": {
         "mode": "none"
       },
-      "notes": "The launcher signs in to Steam and downloads Slay the Spire 2 itself, so PortHub only installs it. Alpha. Saves and mods live in Internal storage/StS2Launcher.",
+      "notes": "The launcher downloads the game from Steam itself. Alpha. Saves and mods: Internal storage/StS2Launcher.",
       "experimental": true
     },
     {
@@ -610,7 +610,7 @@
         ]
       },
       "experimental": true,
-      "notes": "US or JP ROM. Copies it (as .z64) to Internal storage/PortHub/Super Mario 64; pick it when Ghostship asks, and it builds its asset file from it.",
+      "notes": "US or JP ROM. Pick it in Internal storage/PortHub/Super Mario 64 when Ghostship asks.",
       "portSteps": [
         "Open Ghostship with Launch below.",
         "When it asks for your ROM, pick the file in Internal storage/PortHub/Super Mario 64."
@@ -659,7 +659,7 @@
         ]
       },
       "experimental": true,
-      "notes": "On first start, choose the SOH user-data folder, then pick your ROM in Internal storage/PortHub/Ocarina of Time when it asks to extract game data. Several N64 and GameCube versions are supported.",
+      "notes": "Choose a user-data folder, then pick your ROM in Internal storage/PortHub/Ocarina of Time. Several N64 and GameCube versions work.",
       "portSteps": [
         "Open Ship of Harkinian with Launch below.",
         "Choose a folder for SoH's user data.",
@@ -693,7 +693,7 @@
         "fileName": "mm.z64"
       },
       "experimental": true,
-      "notes": "US ROM. Open the app once and allow file access, reopen it, answer Yes to generating an O2R and Yes to looking for a ROM, then pick Internal storage/PortHub/Majoras Mask/mm.z64.",
+      "notes": "US ROM. Open the app, allow file access, reopen it, say Yes twice (O2R, then ROM search), and pick Internal storage/PortHub/Majoras Mask/mm.z64.",
       "portSteps": [
         "Open 2 Ship 2 Harkinian with Launch below and allow file access.",
         "Close and reopen it.",
@@ -726,7 +726,7 @@
         ]
       },
       "experimental": true,
-      "notes": "North American ROM. Pick it in Internal storage/PortHub/Majoras Mask when the app asks; no separate extraction step.",
+      "notes": "US ROM. Pick it in Internal storage/PortHub/Majoras Mask when asked.",
       "portSteps": [
         "Open Zelda64 Recompiled with Launch below.",
         "When it asks for your ROM, pick the file in Internal storage/PortHub/Majoras Mask."
@@ -757,7 +757,7 @@
         ]
       },
       "experimental": true,
-      "notes": "US ROM only. Pick it in Internal storage/PortHub/Mario Kart 64 when SpaghettiKart asks.",
+      "notes": "US ROM only. Pick it in Internal storage/PortHub/Mario Kart 64 when asked.",
       "portSteps": [
         "Open SpaghettiKart with Launch below.",
         "When it asks for your ROM, pick the file in Internal storage/PortHub/Mario Kart 64."
@@ -789,7 +789,7 @@
         ]
       },
       "experimental": true,
-      "notes": "US 1.0 or 1.1 ROM. Pick it in Internal storage/PortHub/Star Fox 64 when Starship asks.",
+      "notes": "US 1.0 or 1.1 ROM. Pick it in Internal storage/PortHub/Star Fox 64 when asked.",
       "portSteps": [
         "Open Starship with Launch below.",
         "When it asks for your ROM, pick the file in Internal storage/PortHub/Star Fox 64."
@@ -820,7 +820,7 @@
         ]
       },
       "experimental": true,
-      "notes": "Paper Mario (USA) ROM. Pick it in Internal storage/PortHub/Paper Mario when Paperboat asks.",
+      "notes": "US ROM. Pick it in Internal storage/PortHub/Paper Mario when asked.",
       "portSteps": [
         "Open Paperboat with Launch below.",
         "When it asks for your ROM, pick the file in Internal storage/PortHub/Paper Mario."
@@ -849,7 +849,7 @@
         "sha1": []
       },
       "experimental": true,
-      "notes": "Copies your ROM (as big-endian .z64) to Internal storage/PortHub/Banjo-Kazooie. Open the port and pick it there when it asks for your ROM.",
+      "notes": "Pick your ROM in Internal storage/PortHub/Banjo-Kazooie when asked.",
       "portSteps": [
         "Open the port with Launch below.",
         "When it asks for your ROM, pick the file in Internal storage/PortHub/Banjo-Kazooie."
@@ -879,7 +879,7 @@
         "fileName": "pd.ntsc-final.z64"
       },
       "experimental": true,
-      "notes": "Built for the NTSC (US) final ROM, which the engine looks for as pd.ntsc-final.z64. Copies it under that name to Internal storage/PortHub/Perfect Dark; pick it when the app asks.",
+      "notes": "US final ROM. Pick it in Internal storage/PortHub/Perfect Dark when asked.",
       "portSteps": [
         "Open Perfect Dark with Launch below.",
         "When it asks, pick Internal storage/PortHub/Perfect Dark/pd.ntsc-final.z64."
@@ -908,7 +908,7 @@
         "sha1": []
       },
       "experimental": true,
-      "notes": "Copies your ROM (as big-endian .z64) to Internal storage/PortHub/Conkers Bad Fur Day. Open the port and pick it there when it asks for your ROM.",
+      "notes": "Pick your ROM in Internal storage/PortHub/Conkers Bad Fur Day when asked.",
       "portSteps": [
         "Open the port with Launch below.",
         "When it asks for your ROM, pick the file in Internal storage/PortHub/Conkers Bad Fur Day."
@@ -937,7 +937,7 @@
         "sha1": []
       },
       "experimental": true,
-      "notes": "Copies your ROM (as big-endian .z64) to Internal storage/PortHub/Donkey Kong 64. Open the port and pick it there when it asks for your ROM.",
+      "notes": "Pick your ROM in Internal storage/PortHub/Donkey Kong 64 when asked.",
       "portSteps": [
         "Open the port with Launch below.",
         "When it asks for your ROM, pick the file in Internal storage/PortHub/Donkey Kong 64."
@@ -966,7 +966,7 @@
         "sha1": []
       },
       "experimental": true,
-      "notes": "Copies your ROM (as big-endian .z64) to Internal storage/PortHub/Mystical Ninja Starring Goemon. Open the port and pick it there when it asks for your ROM.",
+      "notes": "Pick your ROM in Internal storage/PortHub/Mystical Ninja Starring Goemon when asked.",
       "portSteps": [
         "Open the port with Launch below.",
         "When it asks for your ROM, pick the file in Internal storage/PortHub/Mystical Ninja Starring Goemon."
@@ -993,7 +993,7 @@
         ]
       },
       "experimental": true,
-      "notes": "Wants the extracted exefs/romfs folders of v1.0.0, 1.0.1 or 1.1.0, or an .xci/.nsp of v1.0.0 (not .nsz/.xcz) plus your own Switch's prod.keys. Your dump stays where it is; pick it in the app's setup. It builds the game code on the device."
+      "notes": "Needs extracted exefs/romfs (v1.0.0, 1.0.1 or 1.1.0), or a v1.0.0 .xci/.nsp plus your prod.keys (not .nsz/.xcz). Pick it in the app's setup."
     },
     {
       "id": "mhgu-recomp",
@@ -1016,7 +1016,7 @@
         ]
       },
       "experimental": true,
-      "notes": "Wants a folder with the exefs and romfs of version 1.4.0 (exefs from the update, the update's romfs files copied over the base game's), not an .nsp/.xci. Your dump stays where it is; pick it when the app asks."
+      "notes": "Needs a folder with exefs and romfs at v1.4.0 (update files over the base game), not an .nsp/.xci. Pick it when asked."
     },
     {
       "id": "primerecomp",
@@ -1039,7 +1039,7 @@
         ]
       },
       "experimental": true,
-      "notes": "Wants a folder with the extracted exefs and romfs of version 1.0.0 with no updates (not an .nsp/.xci). Your dump stays where it is; pick it when the app asks."
+      "notes": "Needs a folder with exefs and romfs at v1.0.0, no updates (not an .nsp/.xci). Pick it when asked."
     },
     {
       "id": "acnhrecomp",
@@ -1062,7 +1062,7 @@
         ]
       },
       "experimental": true,
-      "notes": "Alpha. Wants a folder with the extracted exefs and romfs of your copy with update 3.0.3 applied (in Ryujinx: right-click the game > Extract Data), not an .nsp/.xci. Your dump stays where it is; pick it when the app asks."
+      "notes": "Alpha. Needs a folder with exefs and romfs at v3.0.3 (in Ryujinx: right-click > Extract Data), not an .nsp/.xci. Pick it when asked."
     },
     {
       "id": "opende-deus-ex",
@@ -1099,7 +1099,7 @@
         "requiredFiles": []
       },
       "experimental": true,
-      "notes": "Copies the Game of the Year Edition to Internal storage/Deus Ex, one of the folders OpenDE searches by itself. Allow its storage access when asked."
+      "notes": "Game of the Year Edition. Allow storage access when asked."
     },
     {
       "id": "dmc3-recomp",
@@ -1133,7 +1133,7 @@
         ]
       },
       "experimental": true,
-      "notes": "In the launcher, choose dmc3se.exe and then the game folder (Internal storage/PortHub/Devil May Cry 3, which holds GDATA.AFS and native/). Only the supported exe version works.",
+      "notes": "In the launcher, choose dmc3se.exe, then Internal storage/PortHub/Devil May Cry 3. Only the supported exe version works.",
       "portSteps": [
         "Open the DMC3 launcher with Launch below.",
         "Choose dmc3se.exe in Internal storage/PortHub/Devil May Cry 3.",
@@ -1175,7 +1175,7 @@
           "critter.dat"
         ]
       },
-      "notes": "Installs PortHub's build of Fallout CE, which runs the game straight from Internal storage/PortHub/Fallout. On first launch, allow All files access when asked; saves are kept in that folder. It installs next to the original Fallout CE app rather than replacing it."
+      "notes": "PortHub's build runs the game in place. Allow All files access on first launch. Saves stay in Internal storage/PortHub/Fallout. Installs alongside the original app."
     },
     {
       "id": "fallout2-ce",
@@ -1215,7 +1215,7 @@
           "patch000.dat"
         ]
       },
-      "notes": "Installs PortHub's build of Fallout 2 CE, which runs the game straight from Internal storage/PortHub/Fallout 2. On first launch, allow All files access when asked; saves are kept in that folder. It installs next to the original Fallout 2 CE app rather than replacing it."
+      "notes": "PortHub's build runs the game in place. Allow All files access on first launch. Saves stay in Internal storage/PortHub/Fallout 2. Installs alongside the original app."
     },
     {
       "id": "openrct2",
@@ -1247,7 +1247,7 @@
         "requiredFiles": []
       },
       "experimental": true,
-      "notes": "Copies RollerCoaster Tycoon 2 to Internal storage/rct2, the folder OpenRCT2 searches by itself. Allow its storage access when asked. Triple Thrill Pack from Steam or GOG."
+      "notes": "Triple Thrill Pack from Steam or GOG. Allow storage access when asked."
     },
     {
       "id": "vcmi-homm3",
@@ -1272,7 +1272,7 @@
         "requiredFiles": []
       },
       "experimental": true,
-      "notes": "In the VCMI launcher, choose to import existing game data and pick Internal storage/PortHub/Heroes III (Data, Maps, Mp3). Needs the Complete / Shadow of Death files (the GOG edition), not the Steam HD Edition.",
+      "notes": "Needs the Complete edition (GOG), not the Steam HD Edition. In VCMI, import existing data from Internal storage/PortHub/Heroes III.",
       "portSteps": [
         "Open VCMI with Launch below.",
         "Choose to import existing game data.",
@@ -1308,7 +1308,7 @@
         ]
       },
       "experimental": true,
-      "notes": "In Open Amalur choose 'Set up and play from internal storage' and select Internal storage/PortHub/Kingdoms of Amalur (the folder with koa.exe and data). Setup needs about 1.5 GB more free space.",
+      "notes": "Choose 'Set up and play from internal storage' and select Internal storage/PortHub/Kingdoms of Amalur. Needs about 1.5 GB more free space.",
       "portSteps": [
         "Open Open Amalur with Launch below.",
         "Choose 'Set up and play from internal storage'.",
@@ -1344,7 +1344,7 @@
         ]
       },
       "experimental": true,
-      "notes": "Copies the whole OMSI 2 folder to Internal storage/openOMSI/OMSI 2, where openOMSI finds it by itself. Allow its storage permission when asked."
+      "notes": "Allow storage access when asked."
     },
     {
       "id": "openxray-stalker",
@@ -1379,7 +1379,7 @@
         "requiredFiles": []
       },
       "experimental": true,
-      "notes": "Development preview: the full story isn't playable yet. In the launcher, pick Internal storage/PortHub/STALKER; it finds the archives by itself. Shadow of Chernobyl is the most tested, Clear Sky and Call of Pripyat are experimental.",
+      "notes": "Preview: the story isn't fully playable yet. Pick Internal storage/PortHub/STALKER in the launcher. Shadow of Chernobyl works best; Clear Sky and Call of Pripyat are experimental.",
       "portSteps": [
         "Open OpenXRay with Launch below.",
         "Pick Internal storage/PortHub/STALKER; it finds the archives by itself."
@@ -1406,7 +1406,7 @@
       "data": {
         "mode": "none"
       },
-      "notes": "SyxDroid downloads Songs of Syx from your Steam account itself (Steam Guard supported), so PortHub only installs the launcher."
+      "notes": "SyxDroid downloads Songs of Syx from Steam itself."
     },
     {
       "id": "spore-re",
@@ -1443,7 +1443,7 @@
         ]
       },
       "experimental": true,
-      "notes": "Copies Data, DataEP1, SporebinEP1 and bp1content to Internal storage/Spore, where the port looks. It needs Galactic Adventures (the SporebinEP1 folder)."
+      "notes": "Needs Galactic Adventures."
     },
     {
       "id": "ff7recomp",
@@ -1466,7 +1466,7 @@
       "data": {
         "mode": "none"
       },
-      "notes": "FF7Recomp downloads the Steam edition from your account itself (Game files > Download from Steam, QR sign-in), so PortHub only installs the launcher."
+      "notes": "FF7Recomp downloads the game from Steam itself (Game files > Download from Steam)."
     },
     {
       "id": "proto-re",
@@ -1504,7 +1504,7 @@
         ]
       },
       "experimental": true,
-      "notes": "Copies the game files to Internal storage/Prototype. On the port's setup screen, tap 'Allow file access'."
+      "notes": "On the setup screen, tap 'Allow file access'."
     },
     {
       "id": "skyrim-androidborn",
@@ -1528,7 +1528,7 @@
         "mode": "none"
       },
       "experimental": true,
-      "notes": "Androidborn downloads the 2011 game data and DLC from your Steam account itself (Game Files > Steam, QR sign-in), so PortHub only installs the launcher. It needs a supported GPU driver; the launcher helps you pick one."
+      "notes": "Androidborn downloads Skyrim (2011) and DLC from Steam itself. Needs a supported GPU driver; the launcher helps pick one."
     },
     {
       "id": "ra2-engine",
@@ -1564,7 +1564,7 @@
         ]
       },
       "experimental": true,
-      "notes": "Copies the game to Internal storage/PortHub/Red Alert 2 and installs PortHub's build of RA2 Engine, which imports it from there by itself. On first launch, allow All files access when asked. Installs next to the original app."
+      "notes": "PortHub's build imports the game by itself. Allow All files access on first launch. Installs alongside the original app."
     },
     {
       "id": "openblood2",
@@ -1597,7 +1597,7 @@
         "requiredFiles": []
       },
       "experimental": true,
-      "notes": "Copies Blood II to Internal storage/openblood2/Blood II, which OpenBlood2 searches by itself. Allow its storage access when asked."
+      "notes": "Allow storage access when asked."
     },
     {
       "id": "torchlight-rekindled",
@@ -1628,7 +1628,7 @@
         "requiredFiles": []
       },
       "experimental": true,
-      "notes": "Installs PortHub's build of Torchlight Rekindled, which finds the game in Internal storage/PortHub/Torchlight by itself (Pak.zip and music). On first launch, allow All files access when asked. Installs next to the original app. Android 12+, arm64."
+      "notes": "PortHub's build finds the game by itself. Allow All files access on first launch. Installs alongside the original app. Android 12+, arm64."
     },
     {
       "id": "idtech4a-doom3",
@@ -1657,7 +1657,7 @@
         "requiredFiles": []
       },
       "experimental": true,
-      "notes": "Copies base/ to Internal storage/diii4a, idTech4A++'s default game folder, so DOOM III starts without setup. Allow its storage access when asked."
+      "notes": "Allow storage access when asked."
     },
     {
       "id": "idtech4a-quake4",
@@ -1686,7 +1686,7 @@
         "requiredFiles": []
       },
       "experimental": true,
-      "notes": "Copies q4base/ to Internal storage/diii4a, idTech4A++'s default game folder. In idTech4A++ choose Quake IV as the game. Allow its storage access when asked."
+      "notes": "Choose Quake IV in idTech4A++. Allow storage access when asked."
     },
     {
       "id": "re1996-android",
@@ -1706,7 +1706,7 @@
         "requiredFiles": []
       },
       "experimental": true,
-      "notes": "Needs the USA GOG release. In the Resident Evil Launcher tap 'Select game folder' and pick Internal storage/PortHub/Resident Evil.",
+      "notes": "Needs the US GOG release. Tap 'Select game folder' and pick Internal storage/PortHub/Resident Evil.",
       "portSteps": [
         "Open the Resident Evil Launcher with Launch below.",
         "Tap 'Select game folder'.",
@@ -1735,7 +1735,7 @@
         "requiredFiles": []
       },
       "experimental": true,
-      "notes": "Copies SimGolf to Internal storage/PortHub/SimGolf and installs PortHub's build of OpenSGolf, which imports it by itself on first start. Allow All files access when asked. Installs next to the original app. arm64."
+      "notes": "PortHub's build imports the game on first start. Allow All files access when asked. Installs alongside the original app. arm64."
     },
     {
       "id": "tooie-recomp",
@@ -1759,7 +1759,7 @@
         "sha1": []
       },
       "experimental": true,
-      "notes": "Needs the USA ROM. Copies it (as .z64) to Internal storage/PortHub/Banjo-Tooie; pick it in the app's file picker.",
+      "notes": "US ROM. Pick it in Internal storage/PortHub/Banjo-Tooie.",
       "portSteps": [
         "Open Tooie Recompiled with Launch below.",
         "When it asks for your ROM, pick the file in Internal storage/PortHub/Banjo-Tooie."
@@ -1790,7 +1790,7 @@
         "fileName": "baserom.u.z64"
       },
       "experimental": true,
-      "notes": "Work in progress. Needs the USA cart; copies it as baserom.u.z64 to Internal storage/PortHub/GoldenEye 007. Pick it when the port asks for its data.",
+      "notes": "Work in progress. US ROM. Pick it in Internal storage/PortHub/GoldenEye 007 when asked.",
       "portSteps": [
         "Open Project Midas with Launch below.",
         "When it asks for its data, pick Internal storage/PortHub/GoldenEye 007/baserom.u.z64."
@@ -1825,7 +1825,7 @@
         "requiredFiles": []
       },
       "experimental": true,
-      "notes": "Copies the game to Internal storage/PortHub/Alabaster Dawn and installs PortHub's build of RadicalFish Ports, which plays it from there without picking a folder. On first launch, allow All files access when asked. Saves stay inside the app unless you pick a saves folder. Installs next to the original app."
+      "notes": "PortHub's build plays it with no folder picking. Allow All files access on first launch. Saves stay in the app unless you pick a folder. Installs alongside the original app."
     },
     {
       "id": "barony-android",
@@ -1850,7 +1850,7 @@
         "mode": "none"
       },
       "experimental": true,
-      "notes": "PortHub installs the port. Its game data is a ZIP you make on a Windows PC with the port's Data Archive Builder from your Steam or GOG Barony 5.0.2 install; copy it to the device and choose Import archive in the app."
+      "notes": "Make the game archive on a Windows PC with the port's Data Archive Builder (Barony 5.0.2), copy it over, and choose Import archive."
     },
     {
       "id": "bioshock-classic-gog",
@@ -1877,7 +1877,7 @@
         ]
       },
       "experimental": true,
-      "notes": "Works only with the GOG BioShock Classic build (patch 1.1, included with BioShock Remastered on GOG): copies Builds and Content to Internal storage/BioShock/game, the port's default folder. Select it under Game data in the launcher."
+      "notes": "GOG BioShock Classic (patch 1.1) only. Select Internal storage/BioShock/game under Game data."
     },
     {
       "id": "bioshock-classic-steam",
@@ -1951,7 +1951,7 @@
         "mode": "none"
       },
       "experimental": true,
-      "notes": "PortHub installs the APK. The port doesn't say where it wants game files; if it asks, check its page."
+      "notes": "Installs the port only. Check its page for where the game files go."
     },
     {
       "id": "callofrecomp",
@@ -1976,7 +1976,7 @@
         "mode": "none"
       },
       "experimental": true,
-      "notes": "PortHub installs the port. Its game data is a .codpack you make from your Call of Duty 1.5 install with the port's web packager (dr3amyberry.github.io/callofrecomp) on a computer; copy it to the device and choose Import .codpack."
+      "notes": "Make a .codpack from Call of Duty 1.5 on a computer (dr3amyberry.github.io/callofrecomp), copy it over, and choose Import .codpack."
     },
     {
       "id": "cs16-client",
@@ -2008,7 +2008,7 @@
           "cstrike/liblist.gam"
         ]
       },
-      "notes": "Copies valve and cstrike to Internal storage/xash. CS16Client runs inside Xash3D FWGS, so also install it (the Half-Life recipe, or github.com/FWGS/xash3d-fwgs)."
+      "notes": "Also needs Xash3D FWGS (set up Half-Life, or github.com/FWGS/xash3d-fwgs)."
     },
     {
       "id": "tf15-client",
@@ -2040,7 +2040,7 @@
           "tfc/liblist.gam"
         ]
       },
-      "notes": "Copies valve and tfc to Internal storage/xash. TF15-Client runs inside Xash3D FWGS, so also install it (the Half-Life recipe, or github.com/FWGS/xash3d-fwgs)."
+      "notes": "Also needs Xash3D FWGS (set up Half-Life, or github.com/FWGS/xash3d-fwgs)."
     },
     {
       "id": "classic-core-doom",
@@ -2075,7 +2075,7 @@
         "requiredFiles": []
       },
       "experimental": true,
-      "notes": "Copies the game's WAD files to Internal storage/PortHub/DOOM; pick them in the Classic Core launcher. The repository is archived, so this is its last release.",
+      "notes": "Pick the WADs in Internal storage/PortHub/DOOM. Archived; this is the last release.",
       "portSteps": [
         "Open Classic Core with Launch below.",
         "Pick the WAD files in Internal storage/PortHub/DOOM."
@@ -2109,7 +2109,7 @@
         "requiredFiles": []
       },
       "experimental": true,
-      "notes": "Copies the base folder to Internal storage/PortHub/DOOM 3 BFG; pick it in the Classic Core launcher. Needs OpenGL ES 3.0; Adreno GPUs run it best.",
+      "notes": "Pick Internal storage/PortHub/DOOM 3 BFG in the launcher. Needs OpenGL ES 3.0; best on Adreno.",
       "portSteps": [
         "Open Classic Core with Launch below.",
         "Pick the base folder in Internal storage/PortHub/DOOM 3 BFG."
@@ -2161,7 +2161,7 @@
       "data": {
         "mode": "none"
       },
-      "notes": "Endless Sky is free software and the APK includes the game, so PortHub only installs it."
+      "notes": "Free game, included in the app."
     },
     {
       "id": "opennevada",
@@ -2191,7 +2191,7 @@
         "requiredFiles": []
       },
       "experimental": true,
-      "notes": "Early beta. Copies the Data folder to Internal storage/PortHub/Fallout New Vegas; pick it if the port asks. The port's page has no setup steps yet.",
+      "notes": "Early beta. Pick Internal storage/PortHub/Fallout New Vegas if asked. No setup guide yet.",
       "portSteps": [
         "Open OpenNevada with Launch below.",
         "If it asks for the game, pick Internal storage/PortHub/Fallout New Vegas."
@@ -2250,7 +2250,7 @@
         ],
         "requiredFiles": []
       },
-      "notes": "Copies garrysmod, sourceengine and platform to Internal storage/srceng, where GDroid looks. GDroid can also download the game from Steam itself."
+      "notes": "GDroid can also download the game from Steam itself."
     },
     {
       "id": "gta-v-vulkan",
@@ -2307,7 +2307,7 @@
           "gta-vc.exe"
         ]
       },
-      "notes": "Copies the whole Vice City folder to Internal storage/reVC, where the port reads it. Grant All files access to the port when it asks."
+      "notes": "Allow All files access when asked."
     },
     {
       "id": "glassline",
@@ -2385,7 +2385,7 @@
         "requiredFiles": []
       },
       "experimental": true,
-      "notes": "Copies the game to Internal storage/PortHub/Mount and Blade Warband; pick that folder in the M&BTool launcher.",
+      "notes": "Pick Internal storage/PortHub/Mount and Blade Warband in the launcher.",
       "portSteps": [
         "Open M&BTool with Launch below.",
         "Pick Internal storage/PortHub/Mount and Blade Warband."
@@ -2412,7 +2412,7 @@
         ]
       },
       "experimental": true,
-      "notes": "Needs the 2005 PC game (not the 2012 Most Wanted sold on Steam). Copies it to Internal storage/nfsmw so that nfsmw/Speed.exe exists, then pick a language in the launcher."
+      "notes": "Needs the 2005 PC game, not the 2012 Steam version. Pick a language in the launcher."
     },
     {
       "id": "noitadroid-gog",
@@ -2435,7 +2435,7 @@
         ]
       },
       "experimental": true,
-      "notes": "Needs the GOG build 20250125-1640 exactly. Copies it to Internal storage/noitadroid/Noita, where the app looks; it then builds the game on the device. Sound needs FMOD 2.01.23 for Android from fmod.com (see the port's page)."
+      "notes": "Needs GOG build 20250125-1640 exactly. The app builds the game on the device. Sound needs FMOD 2.01.23 for Android (see the port's page)."
     },
     {
       "id": "noitadroid-steam",
@@ -2489,7 +2489,7 @@
         "requiredFiles": []
       },
       "experimental": true,
-      "notes": "The port has no setup guide. PortHub copies the game to Internal storage/PortHub/Oxygen Not Included; pick it if the port asks.",
+      "notes": "No setup guide. Pick Internal storage/PortHub/Oxygen Not Included if asked.",
       "portSteps": [
         "Open the port with Launch below.",
         "If it asks for the game, pick Internal storage/PortHub/Oxygen Not Included."
@@ -2526,7 +2526,7 @@
           "main.pak"
         ]
       },
-      "notes": "Copies main.pak and properties to Internal storage/PortHub/Plants vs Zombies and installs PortHub's build of PvZ Portable, which imports them from there by itself and starts the game. On first launch, allow All files access when asked. Installs next to the original app. Steam GOTY 1.2.0.1096 works. arm64."
+      "notes": "PortHub's build imports the game and starts it. Allow All files access on first launch. Installs alongside the original app. Steam GOTY works. arm64."
     },
     {
       "id": "pvz-dlc-edition",
@@ -2630,7 +2630,7 @@
         ]
       },
       "experimental": true,
-      "notes": "Copies the game to Internal storage/PortHub/Prince of Persia SoT; pick that folder in the app, which copies it in. Tested with GOG's POP.EXE; a Steam exe may differ.",
+      "notes": "Pick Internal storage/PortHub/Prince of Persia SoT in the app. Tested with GOG; Steam may differ.",
       "portSteps": [
         "Open the app with Launch below.",
         "Pick Internal storage/PortHub/Prince of Persia SoT; the app copies it in."
@@ -2666,7 +2666,7 @@
         ]
       },
       "experimental": true,
-      "notes": "Copies the game to Internal storage/PortHub/Prince of Persia WW; pick that folder in the app, which copies it in. Tested with GOG's pop2.exe; a Steam exe may differ.",
+      "notes": "Pick Internal storage/PortHub/Prince of Persia WW in the app. Tested with GOG; Steam may differ.",
       "portSteps": [
         "Open the app with Launch below.",
         "Pick Internal storage/PortHub/Prince of Persia WW; the app copies it in."
@@ -2702,7 +2702,7 @@
         ]
       },
       "experimental": true,
-      "notes": "Copies the game to Internal storage/PortHub/Prince of Persia T2T; pick that folder in the app if it asks.",
+      "notes": "Pick Internal storage/PortHub/Prince of Persia T2T if asked.",
       "portSteps": [
         "Open the app with Launch below.",
         "If it asks, pick Internal storage/PortHub/Prince of Persia T2T."
@@ -2722,7 +2722,7 @@
         "mode": "none"
       },
       "experimental": true,
-      "notes": "PriDroid runs the GOG Linux build: sign in to GOG inside the app and it downloads the installer itself, so PortHub only installs the launcher."
+      "notes": "Sign in to GOG in PriDroid; it downloads the game itself."
     },
     {
       "id": "pridroid-steam",
@@ -2779,7 +2779,7 @@
         "zipAs": "REPO_Data.zip"
       },
       "experimental": true,
-      "notes": "PortHub packs REPO_Data into Internal storage/PortHub/REPO/REPO_Data.zip, the ZIP the port imports. In the app, tap the import button and pick that file.",
+      "notes": "Tap import and pick Internal storage/PortHub/REPO/REPO_Data.zip.",
       "portSteps": [
         "Open R.E.P.O.E.V.R with Launch below.",
         "Tap the import button.",
@@ -2819,7 +2819,7 @@
         "cloud": "%GameInstall%Save/",
         "target": "Selaco/savegames"
       },
-      "notes": "Copies Selaco.ipk3 (about 1.2 GB) to Internal storage/Selaco, where the port reads it. Needs Vulkan 1.1 and a gamepad."
+      "notes": "Needs Vulkan 1.1 and a controller. About 1.2 GB."
     },
     {
       "id": "slaytheamethyst",
@@ -2851,7 +2851,7 @@
         ]
       },
       "experimental": true,
-      "notes": "Copies desktop-1.0.jar (the game) to Internal storage/PortHub/Slay the Spire; pick it when the app asks for the game file.",
+      "notes": "Pick Internal storage/PortHub/Slay the Spire/desktop-1.0.jar when asked.",
       "portSteps": [
         "Open SlayTheAmethyst with Launch below.",
         "When it asks for the game file, pick Internal storage/PortHub/Slay the Spire/desktop-1.0.jar."
@@ -2903,7 +2903,7 @@
       "data": {
         "mode": "none"
       },
-      "notes": "A free remake of the original freeware Spelunky; it doesn't use your Steam copy, so PortHub only installs it."
+      "notes": "Free remake, included in the app. Doesn't use your Steam copy."
     },
     {
       "id": "openjkdf2",
@@ -2936,7 +2936,7 @@
         ]
       },
       "experimental": true,
-      "notes": "Copies the game (JK.EXE, Episode and Resource folders) to Internal storage/PortHub/Jedi Knight and installs PortHub's build of OpenJKDF2, which runs it from there. On first launch, allow All files access when asked. Installs next to the original app. arm64."
+      "notes": "PortHub's build runs the game in place. Allow All files access on first launch. Installs alongside the original app. arm64."
     },
     {
       "id": "force-engine-vr",
@@ -3019,7 +3019,7 @@
         ]
       },
       "experimental": true,
-      "notes": "Expect crashes: early port. Copies the 2006 game (patch 1.2.0.416) to Internal storage/PortHub/Oblivion; choose it in the app. It also needs d3dx9_27.dll (32-bit, DirectX June 2010) next to Oblivion.exe. Not for Oblivion Remastered.",
+      "notes": "Early port, expect crashes. Needs the 2006 game (patch 1.2.0.416) plus d3dx9_27.dll (32-bit) next to Oblivion.exe. Choose Internal storage/PortHub/Oblivion. Not for Remastered.",
       "portSteps": [
         "Open the app with Launch below.",
         "Choose Internal storage/PortHub/Oblivion as the game folder."
@@ -3055,7 +3055,7 @@
         ]
       },
       "experimental": true,
-      "notes": "Early port of the 2011 game (TESV.exe 1.9.32.0.8, the final Steam patch), not Special Edition. Copies it to Internal storage/PortHub/Skyrim (Skyrim_Android); choose it with Choose Skyrim folder. It also needs d3dx9_42.dll and X3DAudio1_7.dll from the DirectX June 2010 redistributable.",
+      "notes": "Early port. Needs the 2011 game (final patch 1.9.32.0.8), not Special Edition, plus d3dx9_42.dll and X3DAudio1_7.dll. Choose Internal storage/PortHub/Skyrim.",
       "portSteps": [
         "Open the app with Launch below.",
         "Tap 'Choose Skyrim folder'.",
@@ -3115,7 +3115,7 @@
         "rootMarker": "GEODATA"
       },
       "experimental": true,
-      "notes": "Copies the game (the folder with GEODATA, GEOGRAPH, MAPS and the rest) to Internal storage/openxcom/UFO, OpenXcom's default data folder. Allow its storage access when asked. This build is from 2017."
+      "notes": "Allow storage access when asked. Build from 2017."
     },
     {
       "id": "openmw-official",
@@ -3173,7 +3173,7 @@
         ]
       },
       "experimental": true,
-      "notes": "Copies 'Data Files' to Internal storage/PortHub/Morrowind (the same folder as the other OpenMW recipe). Pick the 'Data Files' folder when OpenMW asks. arm64 only.",
+      "notes": "Pick 'Data Files' in Internal storage/PortHub/Morrowind when asked. arm64.",
       "portSteps": [
         "Open OpenMW with Launch below.",
         "When it asks, pick Internal storage/PortHub/Morrowind/Data Files."
@@ -3215,7 +3215,7 @@
         "zipAs": "Celeste.zip"
       },
       "experimental": true,
-      "notes": "Needs the Linux build of Celeste 1.4.0.0: PortHub downloads the Linux depots and packs them as Internal storage/PortHub/Celeste (Linux)/Celeste.zip. PortHub's build of Rotating Art Launcher adds Celeste from that file by itself once it has All files access (no + / file picker); it unpacks into its own storage, so allow room for the game twice while it does. Installs next to the original app. arm64.",
+      "notes": "Uses the Linux build (1.4.0.0). PortHub's launcher build adds it by itself once it has All files access. Needs room for the game twice while it unpacks. Installs alongside the original app. arm64.",
       "primary": false,
       "portSteps": [
         "Open Rotating Art Launcher with Launch below and accept its notice.",
@@ -3253,7 +3253,7 @@
         ]
       },
       "experimental": true,
-      "notes": "Copies the .gro files to Internal storage/SeriousSam, where this port looks. Last released in 2019."
+      "notes": "Last updated in 2019."
     },
     {
       "id": "sts2-mobile-launcher",
@@ -3291,7 +3291,7 @@
       },
       "primary": true,
       "experimental": true,
-      "notes": "Copies the game (SlayTheSpire2.pck, release_info.json and its data folder, about 2.3 GB) to Internal storage/PortHub/Slay the Spire 2 and installs PortHub's build of StS2 Mobile, which imports it from there by itself (allow All files access when asked), skips the welcome setup and goes straight into the game. No second Steam sign-in. It also includes a fix that keeps the Early Access notice inside its panel. The import copies the game into the app, so allow room for it twice while it runs. Installs next to the original app. arm64."
+      "notes": "Goes straight into the game, no second Steam sign-in. Allow All files access when asked. Needs about 4.6 GB free while importing. arm64."
     },
     {
       "id": "zomdroid-etonedemid",
@@ -3310,7 +3310,7 @@
         "mode": "none"
       },
       "experimental": true,
-      "notes": "The launcher installs Project Zomboid itself (see its page for where it gets the game), so PortHub only installs it. Builds 41 and up to 42.7; needs 10-15 GB free."
+      "notes": "The launcher gets Project Zomboid itself. Builds 41 to 42.7. Needs 10-15 GB free."
     },
     {
       "id": "zomdroid-liamelui",
@@ -3329,7 +3329,7 @@
         "mode": "none"
       },
       "experimental": true,
-      "notes": "The launcher installs Project Zomboid itself (see its page for where it gets the game), so PortHub only installs it. Builds 41 and up to 42.7; needs 10-15 GB free. This repository is archived; the other Zomdroid recipes are newer."
+      "notes": "Archived; the other Zomdroid installers are newer. The launcher gets the game itself. Builds 41 to 42.7. Needs 10-15 GB free."
     },
     {
       "id": "gravity-circuit-love",
@@ -3389,7 +3389,7 @@
         "touch": "dpad=arrows;A=Z:Jump;B=X:Attack;X=C:Hook;Y=SPACE:Special;R=CTRL_LEFT:Run;START=ENTER:Pause"
       },
       "experimental": true,
-      "notes": "Gravity Circuit is a LÖVE 11.4 game, so it runs natively on Android. PortHub takes the game out of GravityCircuit.exe on your phone into Internal storage/PortHub/Gravity Circuit/game.love (turning off its Steam layer, which only works on PCs) and installs PortHub's build of LÖVE 11.5, which runs it from there. On first launch, allow All files access when asked. Without a controller, on-screen controls appear (they hide as soon as a controller is used). Steam achievements don't work on the phone. arm64/armv7."
+      "notes": "Runs natively on LÖVE. Allow All files access on first launch. On-screen controls until you use a controller. No Steam achievements. arm64/armv7."
     },
     {
       "id": "axiom-verge-ral",
@@ -3431,7 +3431,7 @@
         "It adds Axiom Verge from PortHub's Axiom Verge.zip and starts it by itself; later launches go straight in."
       ],
       "experimental": true,
-      "notes": "Axiom Verge is an FNA game, so it runs natively on Android. PortHub packs the Windows version as Internal storage/PortHub/Axiom Verge/Axiom Verge.zip and installs PortHub's build of Rotating Art Launcher, which adds it by itself (allow All files access when asked) and starts it on its Mono engine. A stand-in Steam API lets it start without Steam, so achievements, leaderboards and Steam Cloud saves are off (saves stay on the device). The launcher has its own on-screen controls. Installs next to the original app. arm64."
+      "notes": "Runs on PortHub's build of Rotating Art Launcher. Allow All files access when asked. No Steam achievements, leaderboards or cloud saves; saves stay on the device. Has on-screen controls. Installs alongside the original app. arm64."
     }
   ]
 }

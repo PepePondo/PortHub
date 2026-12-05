@@ -43,10 +43,8 @@ internal fun SystemFilesCard() {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("System files", fontWeight = FontWeight.Bold)
             Text(
-                "Some ports need files from your own console besides the game: Switch prod.keys, title.keys and firmware, " +
-                    "Wii U keys, a GBA or PlayStation BIOS. Import the files you dumped one by one, or pick a folder that " +
-                    "holds them (read where they are). PortHub recognises them and port pages show what's covered. Nothing " +
-                    "is uploaded, and PortHub doesn't include or download any of these files.",
+                "Keys, firmware or BIOS from your own console, which some ports need. Add files or pick a folder; game " +
+                    "pages show what's covered. Nothing is uploaded, and PortHub doesn't include or download these files.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall,
             )

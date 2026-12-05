@@ -77,7 +77,7 @@ class Actions(private val ctx: Context) {
                 done.complete(dest.path)
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) {
-                    s.jobs.set(key, JobState(label, null, "Cancelled. Nothing was added; your .nsp/.xci is unchanged.", running = false))
+                    s.jobs.set(key, JobState(label, null, "Cancelled. Your .nsp/.xci is unchanged.", running = false))
                 }
                 done.complete(null)
             } finally {
@@ -239,7 +239,7 @@ class Actions(private val ctx: Context) {
     private suspend fun doPlace(game: LibraryGame, recipe: Recipe, key: String): String {
         if (recipe.data.mode == "source") {
             // Big console dumps (Switch) are used where they are; the port's own importer reads them.
-            return "Nothing to copy: pick ${game.meta["path"]} when ${recipe.name} asks for your game"
+            return "Nothing to copy: pick ${game.meta["path"]} when the port asks"
         }
         val plan = s.placer.plan(s.files.dir(game), recipe.data)
         check(plan.files.isNotEmpty()) { "No files matched ${recipe.data.include}. Is the download complete?" }
@@ -286,7 +286,7 @@ class Actions(private val ctx: Context) {
     }
 
     private fun warn(missing: List<String>) =
-        if (missing.isEmpty()) "" else "Warning: expected ${missing.joinToString()} but didn't find it. "
+        if (missing.isEmpty()) "" else "Missing ${missing.joinToString()}. "
 
     // ------------------------------------------------------------------ plumbing
 
@@ -343,14 +343,11 @@ class Actions(private val ctx: Context) {
                 apk = apk,
                 data = if (inPlace) DataSpec(mode = "source") else DataSpec(mode = "stage", target = "PortHub/$folder"),
                 notes = when {
-                    inPlace -> "No PortHub recipe yet. This installs the port; your dump stays " +
-                        (game.meta["path"]?.let { "at $it. " } ?: "where it is. ") +
-                        "Pick it when the port asks for your game files."
-                    backup -> "No PortHub recipe yet. This installs the port and copies your dump to " +
-                        "Internal storage/PortHub/$folder (N64 ROMs converted to .z64). Pick it when the port asks."
-                    else -> "No PortHub recipe yet. This downloads the Windows version, installs the APK listed on " +
-                        "OpenPortsGames and copies the whole game folder to Internal storage/PortHub/$folder. " +
-                        "Check the port's README for where it expects the files."
+                    inPlace -> "Installs the port. Your dump stays " +
+                        (game.meta["path"]?.let { "at $it" } ?: "where it is") + "; pick it when the port asks."
+                    backup -> "Installs the port and copies your dump to Internal storage/PortHub/$folder. Pick it when the port asks."
+                    else -> "Downloads the Windows version, installs the port and copies the game to " +
+                        "Internal storage/PortHub/$folder. See the port's README for where it wants the files."
                 },
             )
         }
