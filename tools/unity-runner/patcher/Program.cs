@@ -3,10 +3,19 @@
 //        env: PATCH_STREAMING=<dir> (required for asset bundles), diagnostics PATCH_NO_OCCLUSION, PATCH_NO_STENCIL,
 //             PATCH_KEYLOG, PATCH_TRACE[_ALL]
 //        patcher patch <SrcManagedDir> <DstManagedDir> <nativeLib1,nativeLib2,...>
+//        patcher prepare <GameData> <UnityAndroidSupport> <OutAssets>
+//        patcher settings <globalgamemanagers> key=value ...   (AudioManager.key / BuildSettings.key for those)
+//        patcher libunity <in libunity.so> <out libunity.so>
 using Mono.Cecil;
 using Mono.Cecil.Cil;
 
 var mode = args[0];
+switch (mode)
+{
+    case "prepare": Prep.Prepare(args[1], args[2], args[3]); return;
+    case "settings": Prep.Settings(args[1], args.Skip(2)); return;
+    case "libunity": Prep.Libunity(args[1], args[2]); return;
+}
 var src = args[1];
 var resolver = new TokenResolver();
 resolver.AddSearchDirectory(src);
