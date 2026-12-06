@@ -27,6 +27,21 @@ static class Gles3
     static readonly Dictionary<string, string> translated = new();
 
     /// <summary>
+    /// Key of a vertex/fragment pair: both lengths and two FNV-1a 64 hashes with different seeds. Managed on purpose:
+    /// System.Security.Cryptography needs OpenSSL, which the NativeAOT build on Android doesn't have.
+    /// </summary>
+    static string PairKey(byte[] vs, byte[] ps)
+    {
+        ulong a = 14695981039346656037UL, b = 0x9E3779B97F4A7C15UL;
+        foreach (var part in (byte[][])[vs, ps])
+        {
+            foreach (var x in part) { a = (a ^ x) * 1099511628211UL; b = (b ^ x) * 0x100000001B3UL + 0x632BE5AB; }
+            a = (a ^ 0xFF) * 1099511628211UL;
+        }
+        return $"{vs.Length}:{ps.Length}:{a:x16}{b:x16}";
+    }
+
+    /// <summary>
     /// Converts [files]: serialized files (rewritten in place) and asset bundles ("UnityFS"). Files with type trees
     /// (bundles) are read by them; stripped ones by layouts-2021.3.json or layouts-2022.3.json, by the file's Unity
     /// version. Every serialized file in a bundle is also retargeted to Android, which the player checks before
@@ -556,8 +571,7 @@ static class Gles3
                             continue;
                         }
                         // Bundles share shaders: the same pair of programs is translated once per run.
-                        var hash = Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(
-                            [.. File.ReadAllBytes(pre + ".vs"), .. File.ReadAllBytes(pre + ".ps")]));
+                        var hash = PairKey(File.ReadAllBytes(pre + ".vs"), File.ReadAllBytes(pre + ".ps"));
                         if (translated.TryGetValue(hash, out var earlier)) { pairs[c.Key] = earlier; File.Delete(pre + ".vs"); File.Delete(pre + ".ps"); continue; }
                         translated[hash] = pre;
                         jobs.Add($"{pre}.vs\t{pre}.ps\t{pre}");
