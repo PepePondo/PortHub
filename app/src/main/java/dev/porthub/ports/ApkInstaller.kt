@@ -13,6 +13,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -159,8 +160,16 @@ class ApkInstaller(private val context: Context, private val http: OkHttpClient)
             val pi = PendingIntent.getBroadcast(context, sessionId, intent, flags)
             session.commit(pi.intentSender)
         }
-        val (status, message) = result.await()
+        // Cancelling Android's install dialog doesn't always send a result back (the Retroid sends none),
+        // so stop waiting after a while instead of hanging setup.
+        val answer = withTimeoutOrNull(INSTALL_WAIT_MS) { result.await() }
         waiting.remove(sessionId)
+        if (answer == null) {
+            runCatching { installer.abandonSession(sessionId) }
+            error("Android's install dialog wasn't answered within ${INSTALL_WAIT_MS / 60_000} minutes, " +
+                "so the install was stopped. Set up again to retry.")
+        }
+        val (status, message) = answer
         if (status != PackageInstaller.STATUS_SUCCESS) error("Install failed: ${message ?: "status $status"}")
         pkg
     }
@@ -199,6 +208,7 @@ class ApkInstaller(private val context: Context, private val http: OkHttpClient)
 
     companion object {
         const val EXTRA_SESSION = "session"
+        private const val INSTALL_WAIT_MS = 3 * 60_000L
         internal val waiting = ConcurrentHashMap<Int, CompletableDeferred<Pair<Int, String?>>>()
     }
 }

@@ -168,16 +168,20 @@ class UnityBuilder(
         }
     }
 
-    /** Unity's player classes as dex, converted once per Unity version with d8 and kept next to the player. */
+    /**
+     * Unity's player classes as dex, converted once per Unity version with d8 and kept next to the player. Desugaring
+     * stays on: Unity 2022's classes are Java 11, whose inner classes call each other's private members directly
+     * (nestmates), which Android rejects (IllegalAccessError) unless d8 rewrites those calls.
+     */
     private fun unityDex(player: File): File {
-        val dex = File(player, "classes-unity.dex")
+        File(player, "classes-unity.dex").delete()   // converted without desugaring by older PortHub builds
+        val dex = File(player, "classes-unity-2.dex")
         if (dex.exists()) return dex
         val out = File(player, "d8").apply { deleteRecursively(); mkdirs() }
         D8.run(
             D8Command.builder()
                 .addProgramFiles(File(player, "Variations/mono/Release/Classes/classes.jar").toPath())
                 .setMinApiLevel(26)
-                .setDisableDesugaring(true)
                 .setOutput(out.toPath(), OutputMode.DexIndexed)
                 .build(),
         )
