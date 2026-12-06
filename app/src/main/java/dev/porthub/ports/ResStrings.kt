@@ -91,7 +91,48 @@ object ResStrings {
         return out
     }
 
+    /**
+     * Sets android:versionCode on the <manifest> element of a compiled AndroidManifest.xml, in place. Launchers
+     * keep an app's old icon after an update with the same versionCode, so each build gets a new one.
+     */
+    fun setVersionCode(manifest: ByteArray, code: Int): ByteArray {
+        val out = manifest.copyOf()
+        val bb = ByteBuffer.wrap(out).order(ByteOrder.LITTLE_ENDIAN)
+        var attrIds = IntArray(0)
+        var p = bb.getShort(2).toInt() and 0xffff
+        while (p + 8 <= out.size) {
+            val type = bb.getShort(p).toInt() and 0xffff
+            val header = bb.getShort(p + 2).toInt() and 0xffff
+            val size = bb.getInt(p + 4)
+            if (type == XML_RESOURCE_MAP) {
+                attrIds = IntArray((size - header) / 4) { bb.getInt(p + header + 4 * it) }
+            } else if (type == XML_START_ELEMENT) {
+                // The first element is <manifest>; its attributes follow the element's own fields.
+                val attrStart = p + header + (bb.getShort(p + 24).toInt() and 0xffff)
+                val attrSize = bb.getShort(p + 26).toInt() and 0xffff
+                val attrCount = bb.getShort(p + 28).toInt() and 0xffff
+                for (i in 0 until attrCount) {
+                    val a = attrStart + i * attrSize
+                    val name = bb.getInt(a + 4)
+                    if (name in attrIds.indices && attrIds[name] == ATTR_VERSION_CODE) {
+                        check(out[a + 15].toInt() and 0xff == TYPE_INT_DEC) { "versionCode isn't a plain number" }
+                        bb.putInt(a + 16, code)
+                        return out
+                    }
+                }
+                error("the manifest has no versionCode")
+            }
+            if (size <= 0) break
+            p += size
+        }
+        error("no <manifest> element")
+    }
+
     private const val RES_TABLE_PACKAGE = 0x0200
+    private const val XML_RESOURCE_MAP = 0x0180
+    private const val XML_START_ELEMENT = 0x0102
+    private const val ATTR_VERSION_CODE = 0x0101021b
+    private const val TYPE_INT_DEC = 0x10
 
     private fun readUtf16(bb: ByteBuffer, at: Int): String {
         var p = at

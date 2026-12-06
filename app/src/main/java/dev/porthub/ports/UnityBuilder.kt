@@ -272,13 +272,13 @@ class UnityBuilder(
                         if (e.isDirectory || e.name.startsWith("META-INF/")) continue
                         val bytes = tpl.readBytes()
                         when (e.name) {
-                            "AndroidManifest.xml" -> put(e.name, ResStrings.rewrite(bytes) { s ->
+                            "AndroidManifest.xml" -> put(e.name, ResStrings.setVersionCode(ResStrings.rewrite(bytes) { s ->
                                 when {
                                     s == TEMPLATE_PACKAGE -> spec.packageName
                                     s.startsWith("$TEMPLATE_PACKAGE.") -> spec.packageName + s.removePrefix(TEMPLATE_PACKAGE)
                                     else -> s
                                 }
-                            }, store = false)
+                            }, buildVersionCode()), store = false)
                             "resources.arsc" -> put(e.name, ResStrings.renameTablePackage(
                                 ResStrings.rewrite(bytes) { s -> if (s == TEMPLATE_TITLE) recipe.game ?: recipe.name else s },
                                 spec.packageName,
@@ -374,5 +374,8 @@ class UnityBuilder(
         /** The template APK's placeholder package name and title (tools/unity-runner/template). */
         const val TEMPLATE_PACKAGE = "dev.porthub.unity.template"
         const val TEMPLATE_TITLE = "PortHub game title placeholder"
+
+        /** Minutes since 1970: each build of a game app gets a higher versionCode than the last. */
+        private fun buildVersionCode(): Int = (System.currentTimeMillis() / 60_000).toInt()
     }
 }

@@ -46,13 +46,29 @@ class ResStringsTest {
                 for (e in z.entries()) {
                     if (e.isDirectory || e.name.startsWith("META-INF/")) continue
                     val bytes = when (e.name) {
-                        "AndroidManifest.xml" -> m2
+                        "AndroidManifest.xml" -> ResStrings.setVersionCode(m2, 29_000_000)
                         "resources.arsc" -> a2
                         else -> z.getInputStream(e).readBytes()
                     }
                     o.putNextEntry(java.util.zip.ZipEntry(e.name)); o.write(bytes); o.closeEntry()
                 }
             }
+        }
+    }
+
+    @Test fun setsVersionCode() {
+        val zip = template()
+        assumeTrue("template APK not built", zip != null)
+        zip!!.use { z ->
+            val manifest = z.getInputStream(z.getEntry("AndroidManifest.xml")).readBytes()
+            val bumped = ResStrings.setVersionCode(manifest, 29_000_000)
+            assertEquals(manifest.size, bumped.size)
+            // Exactly four bytes change: the versionCode value, 1 -> 29,000,000.
+            val diff = manifest.indices.filter { manifest[it] != bumped[it] }
+            assertTrue("changed bytes: $diff", diff.isNotEmpty() && diff.last() - diff.first() < 4)
+            val at = diff.first() - diff.first() % 4
+            assertEquals(29_000_000, java.nio.ByteBuffer.wrap(bumped).order(java.nio.ByteOrder.LITTLE_ENDIAN).getInt(at))
+            assertEquals(1, java.nio.ByteBuffer.wrap(manifest).order(java.nio.ByteOrder.LITTLE_ENDIAN).getInt(at))
         }
     }
 
