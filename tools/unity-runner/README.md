@@ -22,8 +22,17 @@ PortHub sets Enter the Gungeon up on the device with one tap (recipe `etg-unity`
 4. Copies the bundles and the game's `libAkSoundEngine.so` to `Internal storage/PortHub/<game>/StreamingAssets`.
 5. Builds the game's APK from PortHub's template (`template/`): Unity's `classes.jar` is converted with d8, the package name and title are set per game, and the APK is signed with a key kept in the device's keystore (`UnityBuilder.kt`). Then it installs and launches it.
 
+Stacklands (recipe `stacklands-unity`, a Windows build of Unity 2022.3.4f1) adds three steps to this, the device versions of the [Unity 2022 steps](#unity-2022-windows-builds-stacklands):
+- **Class libraries:** PortHub streams Unity's Linux Editor (`Unity-2022.3.4f1.tar.xz`, 3 GB) from Unity's server and keeps only `Editor/Data/MonoBleedingEdge/lib/mono/unityjit-linux` (44 MB). The folder sits about 650 MB into the archive, so the download stops after about 700 MB. The files are checked against one SHA-256 over all their hashes (`UnityClassLibs.kt`), and `prepare` gets the folder as its fourth argument.
+- **Shaders:** the patcher's `gles3` command is `scripts/unity_gles3.py` in C# (`patcher/Gles3.cs`). It reads and writes Shader objects with `patcher/UnityFile.cs` and the Unity 2022.3 layouts (`patcher/layouts-2022.3.json`, from UnityPy), and runs `libshaderxlat.so` (shaderxlat with HLSLcc, built for Android). On Stacklands it writes the same programs as the Python script.
+- **Controller:** `PortHub.AndroidInput.dll`, passed as `PATCH_ANDROID_INPUT`. The `-force-gles30` option reaches the player through `assets/porthub.properties` (`args=`).
+
+The 2022 player's libraries are copied in unpatched (the recipe's `player.libs`, `patchLibunity: false`), and the settings edit sets `BuildSettings.m_GraphicsAPIs=11`.
+
 Prebuilt pieces PortHub ships, all PortHub's own code:
 - `app/src/main/jniLibs/arm64-v8a/libunityprep.so`: built by the manual workflow `.github/workflows/unityprep-android.yml` (NativeAOT, linux-bionic-arm64).
+- `app/src/main/jniLibs/arm64-v8a/libshaderxlat.so`: built by the same workflow with the NDK, from `shaderxlat/` and Unity's HLSLcc (MIT, pinned commit).
+- `app/src/main/assets/unity/PortHub.AndroidInput.dll`: built by `androidinput/build-dll-stubs.sh` against `androidinput/stubs/` and .NET Framework 4.x reference assemblies.
 - `app/src/main/assets/unity/PortHub.AkPlayer.dll`: built by `akplayer/build-dll-stubs.sh` against `akplayer/stubs/` and .NET Framework 2.0/3.5 reference assemblies, so no game or Unity files are needed.
 - The template APK is built with PortHub (Gradle module `:unity-template`). It compiles against a stub `UnityPlayer` (`template/stubs/`).
 
