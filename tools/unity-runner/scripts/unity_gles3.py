@@ -296,6 +296,8 @@ class ShaderJob:
                 if not os.path.exists(pre + '.glsl'): failed += 1; continue
                 glsl = open(pre + '.glsl', 'rb').read()
                 if FLIP_Y.search(pf['m_Name']): glsl = flip_y(glsl)
+                glsl = fix_shadow_caster(glsl)
+                if pf['m_Name'] == COLLECTOR: glsl = fix_shadow_collector(glsl)
                 refl = json.load(open(pre + '.json'))
                 params = gles_params(refl, glsl.decode('utf-8', 'replace'))
                 if params not in param_ix: param_ix[params] = len(entries); entries.append(params)
@@ -347,6 +349,41 @@ def flip_y(glsl):
     vs = vs.replace(b'void main()', b'void xlat_main()', 1)
     vs += b'void main()\n{\n    xlat_main();\n    gl_Position.y = -gl_Position.y;\n}\n'
     return glsl[:v0] + vs + glsl[v1:]
+
+
+# Shadow casters compiled for D3D (reversed depth) keep the depth bias only when it is negative and clamp depth
+# towards +w (UnityApplyLinearShadowBias). The GL player sends a positive bias and its near plane is -w, so the
+# bias is lost (shadow acne) and nothing is clamped. This rewrites both to the GL form: clamp(bias / w, 0, 1) and
+# max(-w, z).
+SHADOW_BIAS = re.compile(rb'(= unity_LightShadowBias\.x / \w+\.w;\s*(\w+)\.x = )min\(\2\.x, 0\.0\);\s*\2\.x = max\(\2\.x, -1\.0\);')
+SHADOW_PANCAKE = re.compile(rb'= min\((\w+)\.w, (\w+(?:\.z)?)\);')
+
+
+def fix_shadow_caster(glsl):
+    v0 = glsl.index(b'#ifdef VERTEX'); v1 = glsl.index(b'#endif\n#ifdef FRAGMENT')
+    vs = glsl[v0:v1]
+    if b'gl_Position.z = unity_LightShadowBias.y' not in vs: return glsl
+    vs = SHADOW_BIAS.sub(rb'\1clamp(\2.x, 0.0, 1.0);', vs)
+    vs, n = SHADOW_PANCAKE.subn(rb'= max(-\1.w, \2);', vs)
+    if n != 1: print('  warning: shadow caster depth clamp not found once (%d)' % n)
+    return glsl[:v0] + vs + glsl[v1:]
+
+
+# The screen-space shadow pass compiled for D3D also assumes reversed depth in two places: an orthographic
+# camera's depth is read as 1 - depth, and a point outside every cascade is pushed to z + 1 so it counts as lit.
+# On GL both put points at the wrong depth or in shadow. This switches both to the GL form.
+COLLECTOR = 'Hidden/Internal-ScreenSpaceShadows'
+NO_CASCADE = re.compile(rb'(\w+) = \(-\w+(?:\.x)?\) \+ (\w+\.z);\s*\1 = \1 \+ 1\.0;')
+
+
+def fix_shadow_collector(glsl):
+    f0 = glsl.index(b'#ifdef FRAGMENT'); fs = glsl[f0:]
+    m = re.search(rb'(\w+) = texture(?:Lod)?\(_CameraDepthTexture,', fs)
+    if not m: return glsl
+    d = re.escape(m.group(1))
+    fs = re.sub(rb'= \(-' + d + rb'\.x\) \+ 1\.0;', rb'= ' + m.group(1) + rb'.x;', fs)
+    fs = NO_CASCADE.sub(rb'\1 = \2;', fs)
+    return glsl[:f0] + fs
 
 
 def gles_params(refl, glsl):

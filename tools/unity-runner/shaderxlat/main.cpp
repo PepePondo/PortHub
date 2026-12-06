@@ -69,8 +69,24 @@ int main(int argc, char** argv)
         std::string vs, ps, err;
         if (!ReadFile(vsPath, vs) || !ReadFile(psPath, ps)) { err = "cannot read input"; }
         GlExtensions ext = {};
-        GLSLCrossDependencyData deps;
         HLSLccSamplerPrecisionInfo prec;
+        // Textures of unknown precision come out lowp, so depth (and anything else read from a texture) loses most
+        // of its bits: the screen-space shadow pass then reconstructs positions in coarse steps, which shows as
+        // bands. Direct3D samples at full precision, so a first pass collects the texture names and the real
+        // translation marks every one highp.
+        if (err.empty())
+        {
+            GLSLCrossDependencyData d0; Refl r0; GLSLShader o0;
+            for (const std::string* src : { &vs, &ps })
+                TranslateHLSLFromMem(src->data(), flags, LANG_ES_300, &ext, &d0, prec, r0, &o0);
+            std::string js = r0.js.str(); const std::string key = "\"k\":\"tex\",\"name\":\"";
+            for (size_t p = js.find(key); p != std::string::npos; p = js.find(key, p + 1))
+            {
+                size_t b = p + key.size();
+                prec[js.substr(b, js.find('"', b) - b)] = REFLECT_RESOURCE_PRECISION_HIGHP;
+            }
+        }
+        GLSLCrossDependencyData deps;
         Refl refl;
         GLSLShader vsOut, psOut;
         if (err.empty())
