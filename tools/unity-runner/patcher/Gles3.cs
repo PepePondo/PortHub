@@ -23,36 +23,146 @@ static class Gles3
 
     sealed class Unsupported(string m) : Exception(m);
 
+    /// <summary>Program pairs translated in this run (hash of both stages' bytecode) → their output prefix.</summary>
+    static readonly Dictionary<string, string> translated = new();
+
+    /// <summary>
+    /// Converts [files]: serialized files (rewritten in place) and asset bundles ("UnityFS"). Files with type trees
+    /// (bundles) are read by them; stripped ones by layouts-2021.3.json or layouts-2022.3.json, by the file's Unity
+    /// version. Every serialized file in a bundle is also retargeted to Android, which the player checks before
+    /// loading a bundle; bundles without shaders or materials to change only get that, in place.
+    /// </summary>
     public static void Run(string exe, string work, IEnumerable<string> files)
     {
         Directory.CreateDirectory(work);
-        using var doc = JsonDocument.Parse(Prep.LayoutsText("layouts-2022.3.json"));
-        var layout = doc.RootElement.GetProperty("Shader");
-        int fi = -1;
-        foreach (var path in files)
+        var list = files.ToList();
+        for (int fi = 0; fi < list.Count; fi++)
         {
-            fi++;
-            var uf = UnityFile.Load(path);
-            var jobs = new List<string>();
-            var sj = new List<ShaderJob>();
-            foreach (var o in uf.Objects)
+            var path = list[fi];
+            Console.WriteLine($"file {fi + 1} of {list.Count}: {Path.GetFileName(path)}");
+            if (BundleFile.IsBundle(path)) RunBundle(exe, work, path, fi);
+            else
             {
-                if (o.ClassId != 48) continue;
-                var j = new ShaderJob(o, layout, work, $"f{fi}_{o.PathId & 0xffffffff:x}");
-                if (j.Plan(jobs)) sj.Add(j);
+                var uf = UnityFile.Load(path);
+                var (changed, summary) = ConvertFile(exe, work, uf, $"f{fi}");
+                if (changed) File.WriteAllBytes(path, uf.Save());
+                Console.WriteLine($"{path} : {summary}");
             }
-            if (sj.Count == 0) { Console.WriteLine($"{path} : no D3D11-only shaders"); continue; }
-            RunJobs(exe, Path.Combine(work, $"jobs{fi}.txt"), jobs);
-            int tot = 0, bad = 0;
-            foreach (var j in sj)
-            {
-                var (made, failed) = j.Finish();
-                tot += made; bad += failed;
-                if (failed > 0) Console.WriteLine($"   {j.Name} : {failed} variants failed");
-            }
-            File.WriteAllBytes(path, uf.Save());
-            Console.WriteLine($"{path} : {sj.Count} shaders, {tot} GLES3 variants, {bad} failed");
         }
+    }
+
+    static void RunBundle(string exe, string work, string path, int fi)
+    {
+        var b = new BundleFile(path);
+        var contents = new byte[]?[b.Nodes.Count];
+        var edits = new Dictionary<long, byte[]>();
+        var retarget = new Dictionary<int, (long rel, byte[] bytes)>();   // the same edits by file, for a rebuild
+        bool rebuild = false;
+        var notes = new List<string>();
+        for (int ni = 0; ni < b.Nodes.Count; ni++)
+        {
+            var n = b.Nodes[ni];
+            if (!n.IsSerialized) continue;
+            var types = SerializedClasses(b, n);
+            if (types.Contains(48) || types.Contains(21))
+            {
+                var uf = new UnityFile(b.ReadNode(n));
+                var (changed, summary) = ConvertFile(exe, work, uf, $"f{fi}_{ni}");
+                notes.Add($"{n.Path}: {summary}");
+                if (uf.Target != 13) { uf.Target = 13; changed = true; }
+                if (changed) { contents[ni] = uf.Save(); rebuild = true; }
+            }
+            else if (TargetEdit(b, n) is var (off, bytes)) { edits[off] = bytes; retarget[ni] = (off - n.Offset, bytes); }
+        }
+        if (rebuild)
+            foreach (var (ni, (rel, bytes)) in retarget)
+            {
+                var data = b.ReadNode(b.Nodes[ni]);
+                bytes.CopyTo(data, rel);
+                contents[ni] = data;
+            }
+        if (rebuild) b.SaveRebuilt(path, contents);
+        else if (edits.Count > 0) b.SavePatched(path, edits);
+        else b.Dispose();
+        Console.WriteLine($"{path} : bundle, {(rebuild ? "rebuilt" : edits.Count > 0 ? "retargeted" : "unchanged")}" +
+            (notes.Count > 0 ? "; " + string.Join("; ", notes) : ""));
+    }
+
+    /// <summary>The class ids of a serialized file's types, read from its metadata only.</summary>
+    static HashSet<int> SerializedClasses(BundleFile b, BundleFile.Node n)
+    {
+        var h = b.Read(n.Offset, Math.Min(n.Size, 64));
+        uint version = BinaryPrimitives.ReadUInt32BigEndian(h.AsSpan(8));
+        long metaEnd = version >= 22 ? BinaryPrimitives.ReadInt64BigEndian(h.AsSpan(32)) : BinaryPrimitives.ReadUInt32BigEndian(h.AsSpan(12));
+        // Parsing the whole metadata is cheap and exact: UnityFile reads types before objects.
+        var meta = b.Read(n.Offset, Math.Min(n.Size, metaEnd));
+        var padded = new byte[meta.Length + 8]; meta.CopyTo(padded, 0);
+        try { return UnityFile.ClassesOf(padded); } catch { return [48, 21]; }
+    }
+
+    /// <summary>The edit that retargets a serialized file in a bundle to Android, or null if it already is.</summary>
+    static (long, byte[])? TargetEdit(BundleFile b, BundleFile.Node n)
+    {
+        var h = b.Read(n.Offset, Math.Min(n.Size, 256));
+        uint version = BinaryPrimitives.ReadUInt32BigEndian(h.AsSpan(8));
+        int p = version >= 22 ? 48 : 20;
+        while (h[p] != 0) p++;
+        p++;
+        if (BitConverter.ToInt32(h, p) == 13) return null;
+        return (n.Offset + p, BitConverter.GetBytes(13));
+    }
+
+    static readonly Dictionary<string, JsonDocument> layoutDocs = new();
+
+    static JsonElement? StrippedLayout(UnityFile uf, string cls)
+    {
+        var name = uf.UnityVersion.StartsWith("2021.") ? "layouts-2021.3.json" : uf.UnityVersion.StartsWith("2022.") ? "layouts-2022.3.json" : null;
+        if (name == null) throw new Exception($"no type layouts for Unity {uf.UnityVersion}");
+        if (!layoutDocs.TryGetValue(name, out var doc)) layoutDocs[name] = doc = JsonDocument.Parse(Prep.LayoutsText(name));
+        return doc.RootElement.TryGetProperty(cls, out var e) ? e : null;
+    }
+
+    /// <summary>Adds GLES3 programs to a file's shaders and turns GPU instancing off on its materials.</summary>
+    static (bool changed, string summary) ConvertFile(string exe, string work, UnityFile uf, string tag)
+    {
+        var jobs = new List<string>();
+        var sj = new List<ShaderJob>();
+        int uninstanced = 0;
+        for (int oi = 0; oi < uf.Objects.Count; oi++)
+        {
+            var o = uf.Objects[oi];
+            if (o.ClassId == 21)
+            {
+                // Instanced variants can't be translated (HLSLcc doesn't take Unity's struct parameters), and a
+                // material that asks for them gets no GLES3 program at all. Without instancing it uses the plain ones.
+                var ml = o.Layout ?? StrippedLayout(uf, "Material");
+                if (ml is not { } mle || !HasChild(mle, "m_EnableInstancingVariants")) continue;
+                var m = TypeTree.Read(o.Data, mle);
+                if (m["m_EnableInstancingVariants"] is true) { m["m_EnableInstancingVariants"] = false; o.Data = TypeTree.Write(m, mle); uninstanced++; }
+                continue;
+            }
+            if (o.ClassId != 48) continue;
+            var layout = o.Layout ?? StrippedLayout(uf, "Shader") ?? throw new Exception("no Shader layout");
+            var j = new ShaderJob(o, layout, work, $"{tag}_{oi}_{o.PathId & 0xffffffff:x}");
+            if (j.Plan(jobs)) sj.Add(j);
+        }
+        string mats = uninstanced > 0 ? $", {uninstanced} materials without GPU instancing" : "";
+        if (sj.Count == 0) return (uninstanced > 0, "no D3D11-only shaders" + mats);
+        RunJobs(exe, Path.Combine(work, $"jobs_{tag}"), jobs);
+        int tot = 0, bad = 0;
+        foreach (var j in sj)
+        {
+            var (made, failed) = j.Finish();
+            tot += made; bad += failed;
+            if (failed > 0) Console.WriteLine($"   {j.Name} : {failed} variants failed");
+        }
+        return (true, $"{sj.Count} shaders, {tot} GLES3 variants, {bad} failed" + mats);
+    }
+
+    static bool HasChild(JsonElement n, string name)
+    {
+        foreach (var c in n[4].EnumerateArray()) if (c[1].GetString() == name) return true;
+        return false;
     }
 
     // ---- helpers ----------------------------------------------------------------------------------------------
@@ -445,6 +555,11 @@ static class Gles3
                             // struct parameters (GPU instancing) or storage buffers: left out, counted as failed
                             continue;
                         }
+                        // Bundles share shaders: the same pair of programs is translated once per run.
+                        var hash = Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(
+                            [.. File.ReadAllBytes(pre + ".vs"), .. File.ReadAllBytes(pre + ".ps")]));
+                        if (translated.TryGetValue(hash, out var earlier)) { pairs[c.Key] = earlier; File.Delete(pre + ".vs"); File.Delete(pre + ".ps"); continue; }
+                        translated[hash] = pre;
                         jobs.Add($"{pre}.vs\t{pre}.ps\t{pre}");
                     }
                     passes.Add((p, combos));
@@ -472,6 +587,7 @@ static class Gles3
                     var glsl = File.ReadAllBytes(pre + ".glsl");
                     if (FlipY.IsMatch(name)) glsl = FlipYFix(glsl);
                     glsl = FixShadowCaster(glsl);
+                    glsl = MatchInterpolation(glsl);
                     if (name == COLLECTOR) glsl = FixShadowCollector(glsl);
                     using var refl = JsonDocument.Parse(File.ReadAllBytes(pre + ".json"));
                     var prm = GlesParams(refl.RootElement, Encoding.UTF8.GetString(glsl));
@@ -498,8 +614,10 @@ static class Gles3
                     // which does not matter on Android.
                     var common = Dct(pv["m_CommonParameters"]);
                     foreach (var k in common.Keys.ToList()) common[k] = new L();
-                    pv["m_SerializedKeywordStateMask"] = Kw(pv["m_SerializedKeywordStateMask"]).Concat(Kw(pfr["m_SerializedKeywordStateMask"]))
-                        .Distinct().Order().Select(x => (object?)(ushort)x).ToList();
+                    // Unity 2022 keeps a keyword mask per stage, merged here; 2021 has one per pass (nothing to do).
+                    if (pv.ContainsKey("m_SerializedKeywordStateMask"))
+                        pv["m_SerializedKeywordStateMask"] = Kw(pv["m_SerializedKeywordStateMask"]).Concat(Kw(pfr["m_SerializedKeywordStateMask"]))
+                            .Distinct().Order().Select(x => (object?)(ushort)x).ToList();
                     var pp = Lst(p["m_Platforms"]);
                     if (!pp.Any(x => I(x) == GLES3))
                     {
@@ -589,6 +707,26 @@ static class Gles3
         return Bin(s[..v0] + vs + s[v1..]);
     }
 
+    // HLSLcc writes flat/centroid on the fragment inputs only; GLSL ES needs the vertex outputs to match or the
+    // program doesn't link (Hidden/UIElements/EditorUIE). The fragment stage's qualifiers are copied to the outputs.
+    static readonly Regex InterpIn = new(@"^((?:flat|centroid)(?: (?:flat|centroid))*) in ((?:\w+ )*?)(\w+);", RegexOptions.Multiline);
+
+    static byte[] MatchInterpolation(byte[] glsl)
+    {
+        var s = Txt(glsl);
+        int v0 = s.IndexOf("#ifdef VERTEX", StringComparison.Ordinal), f0 = s.IndexOf("#ifdef FRAGMENT", StringComparison.Ordinal);
+        if (v0 < 0 || f0 < v0) return glsl;
+        string vs = s[v0..f0], fs = s[f0..];
+        bool any = false;
+        foreach (Match m in InterpIn.Matches(fs))
+        {
+            string qual = m.Groups[1].Value, name = m.Groups[3].Value;
+            vs = Regex.Replace(vs, @"^(?!" + Regex.Escape(qual) + @" )out ((?:\w+ )*?" + Regex.Escape(name) + ";)", qual + " out $1", RegexOptions.Multiline);
+            any = true;
+        }
+        return any ? Bin(s[..v0] + vs + fs) : glsl;
+    }
+
     // The screen-space shadow pass compiled for D3D also assumes reversed depth: an orthographic camera's depth is
     // read as 1 - depth, and a point outside every cascade is pushed to z + 1. Both switched to the GL form.
     const string COLLECTOR = "Hidden/Internal-ScreenSpaceShadows";
@@ -648,13 +786,20 @@ static class Gles3
 
     static void RunJobs(string exe, string jf, List<string> jobs)
     {
-        // Batches of 100, each followed by a "translated N of M" line (progress on the device, which also stops a
-        // silent run from looking stuck).
-        for (int i = 0; i < jobs.Count; i += 100)
+        // Batches of 100 in parallel (one translator process each), each followed by a "translated N of M" line
+        // (progress on the device, which also stops a silent run from looking stuck). GLES3_JOBS sets how many run
+        // at once (default: the processor count less one, up to 6).
+        int par = int.TryParse(Environment.GetEnvironmentVariable("GLES3_JOBS"), out var pj) && pj > 0 ? pj : Math.Clamp(Environment.ProcessorCount - 1, 1, 6);
+        var batches = new List<List<string>>();
+        for (int i = 0; i < jobs.Count; i += 100) batches.Add(jobs.GetRange(i, Math.Min(100, jobs.Count - i)));
+        int done = 0;
+        var gate = new object();
+        Parallel.ForEach(Enumerable.Range(0, batches.Count), new ParallelOptions { MaxDegreeOfParallelism = par }, bi =>
         {
-            RunBatch(exe, jf, jobs.GetRange(i, Math.Min(100, jobs.Count - i)));
-            Console.WriteLine($"  translated {Math.Min(i + 100, jobs.Count)} of {jobs.Count}");
-        }
+            RunBatch(exe, $"{jf}_{bi}.txt", batches[bi]);
+            lock (gate) { done += batches[bi].Count; Console.WriteLine($"  translated {done} of {jobs.Count}"); }
+        });
+        foreach (var j in jobs) { var pre = j.Split('\t')[2]; File.Delete(pre + ".vs"); File.Delete(pre + ".ps"); }
     }
 
     static void RunBatch(string exe, string jf, List<string> jobs)

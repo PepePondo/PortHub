@@ -3,8 +3,9 @@ using System.Text;
 using System.Text.Json;
 
 /// <summary>
-/// A little-endian Unity serialized file (format 14–22) without type trees, as player builds write them: its objects
-/// can be read, replaced (also with a different length) and the file written back.
+/// A little-endian Unity serialized file (format 14–22): its objects can be read, replaced (also with a different
+/// length) and the file written back. Player builds strip type trees (objects are then read by the layouts in
+/// layouts-*.json); asset bundles keep them, and each object's [Obj.Layout] is then its type tree, in the same form.
 /// </summary>
 sealed class UnityFile
 {
@@ -13,13 +14,26 @@ sealed class UnityFile
         public long PathId;
         public int ClassId;
         public byte[] Data = [];
+        /// <summary>The object's type tree from the file ([type, name, size, flags, children]), if the file keeps them.</summary>
+        public JsonElement? Layout;
         internal int TableAt;   // position of the object's start/size fields in the metadata
         internal long Start;    // original position in the data
     }
 
     readonly byte[] head;       // header + metadata, up to the data offset
     readonly uint version;
+    readonly int targetAt;      // position of the target platform in the metadata
     public readonly List<Obj> Objects = new();
+    /// <summary>The Unity version the file was written by ("2021.3.20f1"; player builds may strip it to "2022.3f1").</summary>
+    public readonly string UnityVersion;
+    public readonly bool HasTypeTrees;
+
+    /// <summary>The build target the file was made for (13 Android, 19 Windows 64-bit, 24 Linux 64-bit...).</summary>
+    public int Target
+    {
+        get => BitConverter.ToInt32(head, targetAt);
+        set => BinaryPrimitives.WriteInt32LittleEndian(head.AsSpan(targetAt), value);
+    }
 
     public UnityFile(byte[] d)
     {
@@ -30,12 +44,16 @@ sealed class UnityFile
         if (version >= 22) { dataOffset = BinaryPrimitives.ReadInt64BigEndian(d.AsSpan(32)); p = 48; }
         else { dataOffset = BinaryPrimitives.ReadUInt32BigEndian(d.AsSpan(12)); p = 20; }
         head = d[..(int)dataOffset];
+        int vs = p;
         while (d[p] != 0) p++;
+        UnityVersion = Encoding.ASCII.GetString(d, vs, p - vs);
         p++;                       // version string
+        targetAt = p;
         p += 4;                    // target platform
-        if (d[p++] != 0) throw new Exception("file has type trees: not handled (player builds strip them)");
+        HasTypeTrees = d[p++] != 0;
         int typeCount = BitConverter.ToInt32(d, p); p += 4;
         var classOf = new int[typeCount];
+        var layouts = new JsonElement?[typeCount];
         for (int i = 0; i < typeCount; i++)
         {
             int cls = BitConverter.ToInt32(d, p); p += 4;
@@ -44,6 +62,11 @@ sealed class UnityFile
             if (cls == 114) p += 16; // script id
             p += 16;               // type hash
             classOf[i] = cls;
+            if (HasTypeTrees)
+            {
+                layouts[i] = TypeTreeBlob.Parse(d, ref p, version);
+                if (version >= 21) { int n = BitConverter.ToInt32(d, p); p += 4 + 4 * n; }   // type dependencies
+            }
         }
         int count = BitConverter.ToInt32(d, p); p += 4;
         for (int i = 0; i < count; i++)
@@ -57,6 +80,7 @@ sealed class UnityFile
             int typeIndex = BitConverter.ToInt32(d, p); p += 4;
             if (version < 16) p += 4;  // class id + isDestroyed (older formats)
             o.ClassId = version >= 16 ? classOf[typeIndex] : typeIndex;
+            if (version >= 16 && HasTypeTrees) o.Layout = layouts[typeIndex];
             o.Start = start;
             o.Data = d.AsSpan((int)(dataOffset + start), size).ToArray();
             Objects.Add(o);
@@ -64,6 +88,30 @@ sealed class UnityFile
     }
 
     public static UnityFile Load(string path) => new(File.ReadAllBytes(path));
+
+    /// <summary>The class ids of the types a serialized file declares, from its metadata alone.</summary>
+    public static HashSet<int> ClassesOf(byte[] d)
+    {
+        uint version = BinaryPrimitives.ReadUInt32BigEndian(d.AsSpan(8));
+        int p = version >= 22 ? 48 : 20;
+        while (d[p] != 0) p++;
+        p += 1 + 4;
+        bool trees = d[p++] != 0;
+        int typeCount = BitConverter.ToInt32(d, p); p += 4;
+        var set = new HashSet<int>();
+        for (int i = 0; i < typeCount; i++)
+        {
+            int cls = BitConverter.ToInt32(d, p); p += 4 + 1 + 2 + (cls == 114 ? 16 : 0) + 16;
+            set.Add(cls);
+            if (trees)
+            {
+                int count = BitConverter.ToInt32(d, p), strSize = BitConverter.ToInt32(d, p + 4);
+                p += 8 + count * (version >= 19 ? 32 : 24) + strSize;
+                if (version >= 21) { int n = BitConverter.ToInt32(d, p); p += 4 + 4 * n; }
+            }
+        }
+        return set;
+    }
 
     /// <summary>Writes the file with the objects' current data, each object 8-byte aligned, in their original order.</summary>
     public byte[] Save()
@@ -86,6 +134,48 @@ sealed class UnityFile
         h.CopyTo(result, 0);
         data.ToArray().CopyTo(result, h.Length);
         return result;
+    }
+}
+
+/// <summary>
+/// A type tree as serialized files keep it (the blob form of format 12+): nodes in depth-first order with a level
+/// each, names as offsets into the file's string buffer or, with the top bit set, into Unity's common strings.
+/// Returned as a layout node ([type, name, size, flags, children]) for [TypeTree].
+/// </summary>
+static class TypeTreeBlob
+{
+    public static JsonElement Parse(byte[] d, ref int p, uint version)
+    {
+        int count = BitConverter.ToInt32(d, p), strSize = BitConverter.ToInt32(d, p + 4); p += 8;
+        int nodeSize = version >= 19 ? 32 : 24, nodesAt = p, strAt = p + count * nodeSize;
+        p = strAt + strSize;
+        string Str(uint v)
+        {
+            if ((v & 0x80000000) == 0) { int e = Array.IndexOf(d, (byte)0, strAt + (int)v); return Encoding.UTF8.GetString(d, strAt + (int)v, e - strAt - (int)v); }
+            int off = (int)(v & 0x7FFFFFFF), end = CommonStrings.Text.IndexOf('\0', off);
+            return off < CommonStrings.Text.Length && end > off ? CommonStrings.Text[off..end] : off.ToString();
+        }
+        // Written as JSON (nodes are depth-first with levels) and parsed, so the result is a JsonElement like the
+        // layouts files'.
+        using var ms = new MemoryStream();
+        using (var w = new Utf8JsonWriter(ms))
+        {
+            int open = -1;   // level of the innermost node still open
+            for (int i = 0; i < count; i++)
+            {
+                int at = nodesAt + i * nodeSize, level = d[at + 2];
+                for (; open >= level; open--) { w.WriteEndArray(); w.WriteEndArray(); }   // close children, then node
+                w.WriteStartArray();
+                w.WriteStringValue(Str(BitConverter.ToUInt32(d, at + 4)));
+                w.WriteStringValue(Str(BitConverter.ToUInt32(d, at + 8)));
+                w.WriteNumberValue(BitConverter.ToInt32(d, at + 12));
+                w.WriteNumberValue(BitConverter.ToInt32(d, at + 20));
+                w.WriteStartArray();
+                open = level;
+            }
+            for (; open >= 0; open--) { w.WriteEndArray(); w.WriteEndArray(); }
+        }
+        return JsonDocument.Parse(ms.ToArray()).RootElement.Clone();
     }
 }
 
