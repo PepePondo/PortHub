@@ -28,6 +28,11 @@ Stacklands (recipe `stacklands-unity`, a Windows build of Unity 2022.3.4f1) adds
 - **Shaders:** the patcher's `gles3` command is `scripts/unity_gles3.py` in C# (`patcher/Gles3.cs`). It reads and writes Shader objects with `patcher/UnityFile.cs` and the Unity 2022.3 layouts (`patcher/layouts-2022.3.json`, from UnityPy), and runs `libshaderxlat.so` (shaderxlat with HLSLcc, built for Android). On Stacklands it writes the same programs as the Python script.
 - **Controller:** `PortHub.AndroidInput.dll`, passed as `PATCH_ANDROID_INPUT`. The `-force-gles30` option reaches the player through `assets/porthub.properties` (`args=`).
 
+Bomb Rush Cyberfunk (recipe `bomb-rush-cyberfunk-unity`, Unity 2021.3.20f1) uses the same steps with Unity 2021's player and class libraries, plus:
+- **Bundles:** with `gles3Bundles`, the asset bundles copied to `Internal storage/PortHub/Bomb Rush Cyberfunk/StreamingAssets` go through `gles3` in one call, in place. `patcher/BundleFile.cs` reads and writes the LZ4 bundles, and `UnityFile.cs` reads their type trees. Programs that several bundles share are translated once. `.porthub-converted` in that folder records which bundles are done (size and date of the game's copy, plus a converter version), so a rebuild converts only new or changed bundles.
+- **Settings:** the edits pick `layouts-2021.3.json` or `layouts-2022.3.json` by the file's Unity version. Both files are made by `scripts/make_layouts.py`.
+- **`boot.config`:** `bootConfigRemove` drops the `gfx-enable-gfx-jobs` and `gfx-enable-native-gfx-jobs` lines.
+
 The 2022 player's libraries are copied in unpatched (the recipe's `player.libs`, `patchLibunity: false`), and the settings edit sets `BuildSettings.m_GraphicsAPIs=11`.
 
 Prebuilt pieces PortHub ships, all PortHub's own code:
@@ -198,7 +203,7 @@ Bomb Rush Cyberfunk (Steam app 1353230) is a Windows build of Unity 2021.3.20f1 
 
 **What's different:**
 - **Asset bundles:** almost all of the game, its shaders included, is in 87 bundles in `StreamingAssets/Assets`. `unity_gles3.py` takes bundles as well as serialized files: it adds GLES3 programs to their shaders, marks their files as Android builds (the player refuses bundles built for Windows), and writes them back LZ4-compressed. That comes to about 44,000 variants. The game lists the bundle folder on disk, so the bundles can't stay inside the APK. Copy the converted `StreamingAssets` folder, including `Languages/`, to `Internal storage/PortHub/Bomb Rush Cyberfunk/StreamingAssets`, and patch with `PATCH_STREAMING` pointing there.
-- **Unity 2021 shaders:** the keyword mask is kept per pass, not per stage; the script handles both layouts.
+- **Unity 2021 shaders:** the keyword mask is kept per pass, not per stage. The script and `patcher/Gles3.cs` handle both layouts.
 - **`boot.config`:** remove the `gfx-enable-gfx-jobs` and `gfx-enable-native-gfx-jobs` lines. Set `m_GraphicsAPIs=11`: the build lists Direct3D 11 and OpenGL Core.
 - **Steam:** the game only has a Steam platform layer. With `steam_api64` stubbed, the patcher:
   - stops `SteamManager` from quitting when `SteamAPI_Init` fails;

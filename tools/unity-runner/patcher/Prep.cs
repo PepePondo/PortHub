@@ -184,13 +184,12 @@ static class Prep
     }
 
     /// <summary>
-    /// Settings edits for Unity 2022 files (serialized format 22, layouts-2022.3.json): objects are read and written
+    /// Settings edits for Unity 2021 and 2022 files (serialized format 22; layouts-2021.3.json, layouts-2022.3.json): objects are read and written
     /// whole, so list fields can be set too ("m_GraphicsAPIs=11" or "=11,21").
     /// </summary>
     static void Settings2022(string path, byte[] d, IEnumerable<string> edits)
     {
         var uf = new UnityFile(d);
-        using var layouts = JsonDocument.Parse(LayoutsText("layouts-2022.3.json"));
         var values = new Dictionary<UnityFile.Obj, Dictionary<string, object?>>();
         foreach (var e in edits)
         {
@@ -198,7 +197,7 @@ static class Prep
             var (type, field) = key.Contains('.') ? (key[..key.IndexOf('.')], key[(key.IndexOf('.') + 1)..]) : ("PlayerSettings", key);
             if (!ClassIds.TryGetValue(type, out var cls)) throw new Exception("unknown settings type " + type);
             var obj = uf.Objects.FirstOrDefault(o => o.ClassId == cls) ?? throw new Exception(type + " not found in " + path);
-            var layout = layouts.RootElement.GetProperty(type);
+            var layout = Gles3.StrippedLayout(uf, type) ?? throw new Exception($"no layout for {type} (Unity {uf.UnityVersion})");
             if (!values.TryGetValue(obj, out var t)) values[obj] = t = TypeTree.Read(obj.Data, layout);
             if (!t.TryGetValue(field, out var cur)) throw new Exception($"{key} not found");
             object nv = cur switch

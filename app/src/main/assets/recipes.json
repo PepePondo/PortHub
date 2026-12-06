@@ -3565,7 +3565,8 @@
     },
     {
       "id": "bomb-rush-cyberfunk-unity",
-      "name": "Bomb Rush Cyberfunk (Unity runner)",
+      "name": "Bomb Rush Cyberfunk (PortHub Unity runner)",
+      "game": "Bomb Rush Cyberfunk",
       "steamAppIds": [
         1353230
       ],
@@ -3579,15 +3580,63 @@
         "packageName": "dev.porthub.bombrush"
       },
       "data": {
-        "mode": "none"
+        "mode": "unity"
       },
-      "unavailable": "You build this port's APK yourself on a Windows PC from your own copy, with PortHub's tools/unity-runner, and copy the game's StreamingAssets folder to Internal storage/PortHub/Bomb Rush Cyberfunk. Once it's installed, the cloud button at the top copies your Steam Cloud saves into it.",
       "saves": {
         "cloud": "",
         "target": "PortHub/Bomb Rush Cyberfunk/Saves/SaveData"
       },
+      "unity": {
+        "player": {
+          "version": "2021.3.20f1",
+          "url": "https://download.unity3d.com/download_unity/577897200b8b/MacEditorTargetInstaller/UnitySetup-Android-Support-for-Editor-2021.3.20f1.pkg",
+          "sha256": "94c3f265c8ce1f19ea03b96c01ea81a56b40836cda27ad40ee833fda868324b5",
+          "size": 553932824,
+          "libs": [
+            "Variations/mono/Release/Libs/armeabi-v7a/libmain.so",
+            "Variations/mono/Release/Libs/armeabi-v7a/libunity.so",
+            "Variations/mono/Release/MonoLibs/armeabi-v7a/libmonobdwgc-2.0.so",
+            "Variations/mono/Release/MonoLibs/armeabi-v7a/libmono-native.so",
+            "Variations/mono/Release/MonoLibs/armeabi-v7a/libMonoPosixHelper.so"
+          ],
+          "patchLibunity": false
+        },
+        "dataDir": "Bomb Rush Cyberfunk_Data",
+        "packageName": "dev.porthub.bombrush",
+        "stubLibs": [
+          "steam_api64",
+          "sdkencryptedappticket64",
+          "XGamingRuntimeThunks",
+          "Microsoft.Xbox.Services.141.GDK.C.Thunks",
+          "sycoforge_imaging",
+          "NVUnityPlugin",
+          "XCurl"
+        ],
+        "settings": [
+          "BuildSettings.m_GraphicsAPIs=11"
+        ],
+        "classLibs": {
+          "version": "2021.3.20f1",
+          "url": "https://download.unity3d.com/download_unity/577897200b8b/LinuxEditorInstaller/Unity.tar.xz",
+          "folder": "Editor/Data/MonoBleedingEdge/lib/mono/unityjit-linux/",
+          "digest": "685d4b3a974876c7ba5141c81abecf4252937820591de5ade8f215b8ab052013",
+          "download": 258146304
+        },
+        "gles3": [
+          "Resources/unity_builtin_extra",
+          "resources.assets",
+          "globalgamemanagers.assets",
+          "sharedassets0.assets"
+        ],
+        "gles3Bundles": true,
+        "bootConfigRemove": [
+          "gfx-enable-gfx-jobs",
+          "gfx-enable-native-gfx-jobs"
+        ],
+        "unityArgs": "-force-gles30"
+      },
       "experimental": true,
-      "notes": "Runs the Windows version on Unity's own Android player (32-bit), with its Direct3D 11 shaders converted to OpenGL ES 3. Steam is left out: no achievements, and saves stay on the device (Steam Cloud saves can be downloaded, not uploaded)."
+      "notes": "Runs the Windows version on Unity's own Android player, with its Direct3D 11 shaders converted to OpenGL ES 3 and PortHub's patches. PortHub builds the game's app on this device: the first time it downloads Unity's Android player (about 530 MB) and reads part of Unity's Linux Editor download for Mono's libraries (about 250 MB). It copies the game's bundles (1.6 GB) to Internal storage/PortHub/Bomb Rush Cyberfunk and converts their shaders, which takes a while the first time. Allow storage access when the game asks. Steam is switched off: no achievements; the cloud button copies your Steam Cloud saves to the device (download only)."
     }
   ]
 }

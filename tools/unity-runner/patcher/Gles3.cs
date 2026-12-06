@@ -114,7 +114,7 @@ static class Gles3
 
     static readonly Dictionary<string, JsonDocument> layoutDocs = new();
 
-    static JsonElement? StrippedLayout(UnityFile uf, string cls)
+    public static JsonElement? StrippedLayout(UnityFile uf, string cls)
     {
         var name = uf.UnityVersion.StartsWith("2021.") ? "layouts-2021.3.json" : uf.UnityVersion.StartsWith("2022.") ? "layouts-2022.3.json" : null;
         if (name == null) throw new Exception($"no type layouts for Unity {uf.UnityVersion}");

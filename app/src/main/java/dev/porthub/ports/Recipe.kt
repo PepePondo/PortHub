@@ -208,7 +208,7 @@ data class LaunchSpec(
 
 /**
  * A Unity Mono game run on Unity's Android player ([dev.porthub.ports.UnityBuilder]): Linux builds of Unity 2017.4, or
- * Windows builds of Unity 2022 with Direct3D 11 shaders ([classLibs], [gles3]). PortHub downloads Unity's Android
+ * Windows builds of Unity 2021 and 2022 with Direct3D 11 shaders ([classLibs], [gles3], [gles3Bundles]). PortHub downloads Unity's Android
  * player from Unity's server ([player]), patches the game with the bundled unity-runner tools and builds and signs an
  * APK for it on the device. Nothing of Unity's or the game's ships with PortHub.
  */
@@ -231,6 +231,13 @@ data class UnitySpec(
     val classLibs: UnityClassLibsSpec? = null,
     /** Serialized files (under the data folder) whose Direct3D 11-only shaders get OpenGL ES 3 programs. */
     val gles3: List<String> = emptyList(),
+    /**
+     * The asset bundles in StreamingAssets get the same treatment once copied to shared storage (GLES3 programs,
+     * instancing off, Android build target): for games whose shaders live in bundles (Bomb Rush Cyberfunk).
+     */
+    val gles3Bundles: Boolean = false,
+    /** boot.config keys removed from the game's boot.config, e.g. "gfx-enable-gfx-jobs". */
+    val bootConfigRemove: List<String> = emptyList(),
     /** Unity command-line options for the player, e.g. "-force-gles30". */
     val unityArgs: String = "",
     /** Gamepads for desktop builds of the Input System package (PortHub.AndroidInput, tools/unity-runner/androidinput). */
