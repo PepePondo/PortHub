@@ -9,14 +9,18 @@ static class Prep
     // ------------------------------------------------------------------ prepare
 
     /// <summary>
-    /// Lays out a Linux Unity 2017.4 game's data folder as an Android Mono player's assets/bin/Data in [outAssets].
-    /// StreamingAssets is left out: the game reads its bundles from storage (PATCH_STREAMING).
+    /// Lays out a Unity game's data folder as an Android Mono player's assets/bin/Data in [outAssets], as
+    /// scripts/prepare.py does: Linux builds of Unity 2017.4 (old Mono, "Mono" folder inside the data folder) and
+    /// Windows or Linux builds of Unity 2018+ (MonoBleedingEdge folder next to the data folder). [classLibs]: for
+    /// Windows builds of 2018+, the Editor's MonoBleedingEdge/lib/mono/unityjit-linux folder (same Unity version):
+    /// Windows builds ship class libraries that call Windows APIs. StreamingAssets is left out: the game reads its
+    /// bundles from storage (PATCH_STREAMING).
     /// </summary>
-    public static void Prepare(string game, string unity, string outAssets)
+    public static void Prepare(string game, string unity, string outAssets, string? classLibs = null)
     {
         var data = Path.Combine(outAssets, "bin", "Data");
         if (Directory.Exists(data)) Directory.Delete(data, true);
-        var skipTop = new HashSet<string>(StringComparer.Ordinal) { "Plugins", "Mono", "x86", "x86_64", "StreamingAssets" };
+        var skipTop = new HashSet<string>(StringComparer.Ordinal) { "Plugins", "Mono", "MonoBleedingEdge", "x86", "x86_64", "StreamingAssets" };
         int copied = 0;
         foreach (var f in Directory.EnumerateFiles(game, "*", SearchOption.AllDirectories))
         {
@@ -24,51 +28,100 @@ static class Prep
             var top = rel.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)[0];
             if (top != rel && skipTop.Contains(top)) continue;
             var name = Path.GetFileName(f);
-            if (name.EndsWith(".mdb") || name == "output_log.txt") continue;
+            if (name.EndsWith(".mdb") || name.EndsWith(".pdb") || name == "output_log.txt") continue;
             var dst = Path.Combine(data, rel);
             Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
             File.Copy(f, dst, true);
             copied++;
         }
         Console.WriteLine($"copied {copied} files");
+        var managed = Path.Combine(data, "Managed");
 
-        // Android builds of the engine assemblies replace the Linux ones.
-        var am = Path.Combine(unity, "Variations", "mono", "Managed");
+        // Android builds of the engine assemblies replace the desktop ones.
         int n = 0;
-        foreach (var f in Directory.GetFiles(am, "*.dll"))
+        foreach (var f in Directory.GetFiles(Path.Combine(unity, "Variations", "mono", "Managed"), "*.dll"))
         {
-            var dst = Path.Combine(data, "Managed", Path.GetFileName(f));
+            var dst = Path.Combine(managed, Path.GetFileName(f));
             if (File.Exists(dst)) { File.Copy(f, dst, true); n++; }
         }
         Console.WriteLine($"replaced {n} engine assemblies");
 
-        // Mono's machine.config where the Android player looks for it.
-        var mcDir = Path.Combine(data, "Managed", "mono", "2.0");
-        Directory.CreateDirectory(mcDir);
-        File.Copy(Path.Combine(game, "Mono", "etc", "mono", "2.0", "machine.config"), Path.Combine(mcDir, "machine.config"), true);
-        // The Android player's own built-in resources: it loads them from the Data folder itself (without them it
-        // can't even load its error shader and crashes); Resources/ gets the same file in place of the desktop one.
-        var builtin = Path.Combine(unity, "Data", "unity default resources");
-        File.Copy(builtin, Path.Combine(data, "unity default resources"), true);
-        File.Copy(builtin, Path.Combine(data, "Resources", "unity default resources"), true);
+        // Linux class libraries (mscorlib, System...) replace the Windows ones.
+        var gameRoot = Path.GetDirectoryName(Path.GetFullPath(game).TrimEnd('/', Path.DirectorySeparatorChar))!;
+        if (classLibs != null)
+        {
+            var libs = new Dictionary<string, string>();
+            foreach (var f in Directory.EnumerateFiles(classLibs, "*.dll", SearchOption.AllDirectories).OrderBy(f => f.Count(c => c == '/' || c == '\\')))
+                libs.TryAdd(Path.GetFileName(f), f);
+            n = 0;
+            foreach (var f in Directory.GetFiles(managed))
+                if (libs.TryGetValue(Path.GetFileName(f), out var lib)) { File.Copy(lib, f, true); n++; }
+            Console.WriteLine($"replaced {n} class libraries from {classLibs}");
+        }
+        else if (File.Exists(Path.Combine(gameRoot, "UnityPlayer.dll")))
+            Console.WriteLine("warning: Windows build without class libraries: mscorlib will call Windows APIs");
 
-        foreach (var f in new[] { "globalgamemanagers", "globalgamemanagers.assets", "level0", "resources.assets", "sharedassets0.assets",
-                     Path.Combine("Resources", "unity_builtin_extra") })
-            Retarget(Path.Combine(data, f), data);
+        // Mono's configuration where the Android player looks for it.
+        var oldMono = Path.Combine(game, "Mono", "etc", "mono");
+        var newMono = Path.Combine(gameRoot, "MonoBleedingEdge", "etc");
+        if (Directory.Exists(oldMono))       // Unity 2017: Managed/mono/2.0/machine.config
+        {
+            var mcDir = Path.Combine(managed, "mono", "2.0");
+            Directory.CreateDirectory(mcDir);
+            File.Copy(Path.Combine(oldMono, "2.0", "machine.config"), Path.Combine(mcDir, "machine.config"), true);
+        }
+        else if (Directory.Exists(newMono))  // Unity 2018+: Managed/etc/mono/...
+            foreach (var f in Directory.EnumerateFiles(newMono, "*", SearchOption.AllDirectories))
+            {
+                var dst = Path.Combine(managed, "etc", Path.GetRelativePath(newMono, f));
+                Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
+                File.Copy(f, dst, true);
+            }
+        else Console.WriteLine("warning: no Mono configuration found");
+
+        // The Android player's own built-in resources: it loads them from the Data folder itself (without them it
+        // can't even load its error shader and crashes). Unity 2017 also gets the same file in Resources/ in place of
+        // the desktop one; later players read only Data/, and the desktop copy in Resources/ is removed.
+        var builtin = Path.Combine(unity, "Data", "unity default resources");
+        bool newPlayer = Directory.Exists(Path.Combine(unity, "Variations", "mono", "Release", "MonoLibs"));
+        File.Copy(builtin, Path.Combine(data, "unity default resources"), true);
+        var inResources = Path.Combine(data, "Resources", "unity default resources");
+        if (!newPlayer) File.Copy(builtin, inResources, true);
+        else if (File.Exists(inResources)) File.Delete(inResources);
+
+        foreach (var f in Directory.EnumerateFiles(data, "*", SearchOption.AllDirectories))
+        {
+            var top = Path.GetRelativePath(data, f).Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)[0];
+            if (top == "Managed") continue;
+            var name = Path.GetFileName(f);
+            if (name == "unity default resources" || new[] { ".resS", ".resource", ".json", ".config", ".info" }.Any(name.EndsWith)) continue;
+            Retarget(f, data);
+        }
     }
 
-    /// <summary>Sets a serialized file's build target (the int after the version string) to Android (13).</summary>
+    /// <summary>
+    /// Sets a serialized file's build target (the int after the version string) to Android (13). Format 9–21: 20-byte
+    /// header, then the version string; format 22+: 48-byte header (64-bit sizes), endianness still at byte 16.
+    /// Files that don't look like serialized files of a desktop target are left alone.
+    /// </summary>
     static void Retarget(string path, string root)
     {
-        if (!File.Exists(path)) return;
         using var fh = new FileStream(path, FileMode.Open, FileAccess.ReadWrite);
+        if (fh.Length < 64) return;
         var h = new byte[256];
-        fh.ReadExactly(h, 0, Math.Min(256, (int)fh.Length));
+        fh.ReadExactly(h, 0, (int)Math.Min(256, fh.Length));
         var ver = BinaryPrimitives.ReadUInt32BigEndian(h.AsSpan(8));
-        if (ver < 9 || ver > 21) return;
+        int start;
+        if (ver >= 9 && ver <= 21) start = 20;
+        else if (ver >= 22 && ver <= 30) start = 48;
+        else return;
         bool little = h[16] == 0;
-        int off = Array.IndexOf(h, (byte)0, 20) + 1;
+        if (h[start] < '0' || h[start] > '9') return;
+        int end = Array.IndexOf(h, (byte)0, start);
+        if (end < 0 || end + 5 > h.Length) return;
+        int off = end + 1;
         int old = little ? BinaryPrimitives.ReadInt32LittleEndian(h.AsSpan(off)) : BinaryPrimitives.ReadInt32BigEndian(h.AsSpan(off));
+        if (!new[] { 2, 5, 13, 19, 24, 25, 27 }.Contains(old)) return;   // Mac, Win32, Android, Win64, Linux64...
         if (old == 13) return;
         var b = new byte[4];
         if (little) BinaryPrimitives.WriteInt32LittleEndian(b, 13); else BinaryPrimitives.WriteInt32BigEndian(b, 13);
@@ -90,6 +143,7 @@ static class Prep
     public static void Settings(string path, IEnumerable<string> edits)
     {
         var d = File.ReadAllBytes(path);
+        if (BinaryPrimitives.ReadUInt32BigEndian(d.AsSpan(8)) >= 22) { Settings2022(path, d, edits); return; }
         var objects = ReadObjects(d);
         using var layouts = JsonDocument.Parse(Layouts());
         foreach (var e in edits)
@@ -129,10 +183,47 @@ static class Prep
         File.WriteAllBytes(path, d);
     }
 
-    static string Layouts()
+    /// <summary>
+    /// Settings edits for Unity 2021 and 2022 files (serialized format 22; layouts-2021.3.json, layouts-2022.3.json): objects are read and written
+    /// whole, so list fields can be set too ("m_GraphicsAPIs=11" or "=11,21").
+    /// </summary>
+    static void Settings2022(string path, byte[] d, IEnumerable<string> edits)
     {
-        using var s = typeof(Prep).Assembly.GetManifestResourceStream("layouts-2017.4.json")
-            ?? throw new Exception("layouts-2017.4.json missing from the patcher");
+        var uf = new UnityFile(d);
+        var values = new Dictionary<UnityFile.Obj, Dictionary<string, object?>>();
+        foreach (var e in edits)
+        {
+            var (key, value) = (e[..e.IndexOf('=')], e[(e.IndexOf('=') + 1)..]);
+            var (type, field) = key.Contains('.') ? (key[..key.IndexOf('.')], key[(key.IndexOf('.') + 1)..]) : ("PlayerSettings", key);
+            if (!ClassIds.TryGetValue(type, out var cls)) throw new Exception("unknown settings type " + type);
+            var obj = uf.Objects.FirstOrDefault(o => o.ClassId == cls) ?? throw new Exception(type + " not found in " + path);
+            var layout = Gles3.StrippedLayout(uf, type) ?? throw new Exception($"no layout for {type} (Unity {uf.UnityVersion})");
+            if (!values.TryGetValue(obj, out var t)) values[obj] = t = TypeTree.Read(obj.Data, layout);
+            if (!t.TryGetValue(field, out var cur)) throw new Exception($"{key} not found");
+            object nv = cur switch
+            {
+                bool => value == "true" ? true : value == "false" ? false : throw new Exception(key + ": expected true or false"),
+                int => int.Parse(value),
+                uint => uint.Parse(value),
+                List<object?> l => value.Split(',', StringSplitOptions.RemoveEmptyEntries)
+                    .Select(x => l.Count > 0 ? Convert.ChangeType(int.Parse(x), l[0]!.GetType()) : (object?)int.Parse(x)).ToList(),
+                _ => throw new Exception($"{key}: only int, bool and int list fields can be set"),
+            };
+            Console.WriteLine($"{type}.{field} {Show(cur)} -> {Show(nv)}");
+            t[field] = nv;
+            obj.Data = TypeTree.Write(t, layout);
+        }
+        File.WriteAllBytes(path, uf.Save());
+    }
+
+    static string Show(object? v) => v is List<object?> l ? "[" + string.Join(",", l) + "]" : v is bool b ? (b ? "true" : "false") : v?.ToString() ?? "null";
+
+    static string Layouts() => LayoutsText("layouts-2017.4.json");
+
+    /// <summary>A layouts file embedded in the patcher (layouts-2017.4.json, layouts-2022.3.json).</summary>
+    public static string LayoutsText(string name)
+    {
+        using var s = typeof(Prep).Assembly.GetManifestResourceStream(name) ?? throw new Exception(name + " missing from the patcher");
         return new StreamReader(s).ReadToEnd();
     }
 
@@ -195,6 +286,32 @@ static class Prep
             result.TryAdd(cls, (dataOffset + start, size));
         }
         return result;
+    }
+
+    static readonly Dictionary<int, string> ClassNames = new() { [11] = "AudioManager", [48] = "Shader", [129] = "PlayerSettings", [141] = "BuildSettings" };
+
+    /// <summary>Check for the layouts and the readers: every object with a layout must read and write back unchanged.</summary>
+    public static void Roundtrip(string layoutsPath, IEnumerable<string> files)
+    {
+        using var layouts = JsonDocument.Parse(File.ReadAllText(layoutsPath));
+        foreach (var f in files)
+        {
+            var raw = File.ReadAllBytes(f);
+            var uf = new UnityFile(raw);
+            int ok = 0, bad = 0;
+            foreach (var o in uf.Objects)
+            {
+                if (!ClassNames.TryGetValue(o.ClassId, out var name) || !layouts.RootElement.TryGetProperty(name, out var layout)) continue;
+                try
+                {
+                    var back = TypeTree.Write(TypeTree.Read(o.Data, layout), layout);
+                    if (back.AsSpan().SequenceEqual(o.Data)) ok++; else { bad++; Console.WriteLine($"  {name} {o.PathId}: differs"); }
+                }
+                catch (Exception e) { bad++; Console.WriteLine($"  {name} {o.PathId}: {e.Message}"); }
+            }
+            var same = uf.Save().AsSpan().SequenceEqual(raw);
+            Console.WriteLine($"{Path.GetFileName(f)}: {ok} objects round-trip, {bad} don't; file {(same ? "unchanged" : "CHANGED")}");
+        }
     }
 
     // ----------------------------------------------------------------- libunity

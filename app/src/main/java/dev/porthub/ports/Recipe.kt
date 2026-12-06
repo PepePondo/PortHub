@@ -207,9 +207,10 @@ data class LaunchSpec(
 )
 
 /**
- * A Unity Mono game (Linux build) run on Unity's Android player ([dev.porthub.ports.UnityBuilder]). PortHub downloads
- * Unity's Android player from Unity's server ([player]), patches the game with the bundled unity-runner tools and
- * builds and signs an APK for it on the device. Nothing of Unity's or the game's ships with PortHub.
+ * A Unity Mono game run on Unity's Android player ([dev.porthub.ports.UnityBuilder]): Linux builds of Unity 2017.4, or
+ * Windows builds of Unity 2021 and 2022 with Direct3D 11 shaders ([classLibs], [gles3], [gles3Bundles]). PortHub downloads Unity's Android
+ * player from Unity's server ([player]), patches the game with the bundled unity-runner tools and builds and signs an
+ * APK for it on the device. Nothing of Unity's or the game's ships with PortHub.
  */
 @Serializable
 data class UnitySpec(
@@ -226,6 +227,21 @@ data class UnitySpec(
     val settings: List<String> = emptyList(),
     /** Files from the download copied next to the bundles: download path -> path under StreamingAssets. */
     val streamingExtras: Map<String, String> = emptyMap(),
+    /** Windows builds of Unity 2018+: the Linux Mono class libraries, from Unity's Linux Editor. */
+    val classLibs: UnityClassLibsSpec? = null,
+    /** Serialized files (under the data folder) whose Direct3D 11-only shaders get OpenGL ES 3 programs. */
+    val gles3: List<String> = emptyList(),
+    /**
+     * The asset bundles in StreamingAssets get the same treatment once copied to shared storage (GLES3 programs,
+     * instancing off, Android build target): for games whose shaders live in bundles (Bomb Rush Cyberfunk).
+     */
+    val gles3Bundles: Boolean = false,
+    /** boot.config keys removed from the game's boot.config, e.g. "gfx-enable-gfx-jobs". */
+    val bootConfigRemove: List<String> = emptyList(),
+    /** Unity command-line options for the player, e.g. "-force-gles30". */
+    val unityArgs: String = "",
+    /** Gamepads for desktop builds of the Input System package (PortHub.AndroidInput, tools/unity-runner/androidinput). */
+    val androidInput: Boolean = false,
 )
 
 /** Unity's Android Support package for one Unity version (the macOS .pkg: xar + gzip cpio). */
@@ -235,6 +251,28 @@ data class UnityPlayerSpec(
     val url: String,
     val sha256: String,
     val size: Long,
+    /** The engine's native libraries, as paths in the package; they go to the APK's lib/armeabi-v7a. */
+    val libs: List<String> = listOf(
+        "Variations/mono/Release/Libs/armeabi-v7a/libmain.so",
+        "Variations/mono/Release/MonoLibs/armeabi-v7a/libmono.so",
+        "Variations/mono/Release/Libs/armeabi-v7a/libunity.so",
+    ),
+    /** Apply the unity-runner's libunity.so patches (Unity 2017.4.27f1's player only). */
+    val patchLibunity: Boolean = true,
+)
+
+/**
+ * Where Unity keeps the Linux Mono class libraries for one Unity version: [folder] inside the Linux Editor's tar.xz
+ * ([url]). [digest] is [dev.porthub.ports.UnityClassLibs.digest] of the folder; [download] is about how much of the
+ * archive is read before the folder is complete (for progress).
+ */
+@Serializable
+data class UnityClassLibsSpec(
+    val version: String,
+    val url: String,
+    val folder: String,
+    val digest: String,
+    val download: Long,
 )
 
 @Serializable

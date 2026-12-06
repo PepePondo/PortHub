@@ -34,7 +34,7 @@ class UnityPlayerFiles(private val context: Context, private val http: OkHttpCli
     private fun doneMarker(spec: UnityPlayerSpec) = File(dir(spec), ".complete")
     /** Unpacked, with every file the build uses (a cache from an older PortHub may lack some). */
     fun isReady(spec: UnityPlayerSpec) = doneMarker(spec).exists() &&
-        KEEP.filter { !it.endsWith("/") }.all { File(dir(spec), it).isFile }
+        keep(spec).filter { !it.endsWith("/") }.all { File(dir(spec), it).isFile }
 
     /** Downloads and unpacks the player if needed; returns its folder (laid out like the editor's AndroidPlayer). */
     suspend fun ensure(spec: UnityPlayerSpec, progress: (Float?, String) -> Unit): File = withContext(Dispatchers.IO) {
@@ -49,7 +49,7 @@ class UnityPlayerFiles(private val context: Context, private val http: OkHttpCli
         progress(null, "Unpacking Unity's player")
         out.deleteRecursively()
         out.mkdirs()
-        val n = unpack(pkg, out)
+        val n = unpack(pkg, out, keep(spec))
         check(n > 0) { "Unity's player package had none of the expected files" }
         pkg.delete()
         doneMarker(spec).writeText(spec.sha256)
@@ -93,17 +93,15 @@ class UnityPlayerFiles(private val context: Context, private val http: OkHttpCli
     }
 
     companion object {
-        /** What the build uses, as paths inside the package's payload. */
-        val KEEP = listOf(
-            "Variations/mono/Release/Libs/armeabi-v7a/libmain.so",
-            "Variations/mono/Release/MonoLibs/armeabi-v7a/libmono.so",
-            "Variations/mono/Release/Libs/armeabi-v7a/libunity.so",
+        /** What the build uses, as paths inside the package's payload (a folder ends with "/"). */
+        fun keep(spec: UnityPlayerSpec) = spec.libs + listOf(
             "Variations/mono/Release/Classes/classes.jar",
             "Variations/mono/Managed/",
             "Data/unity default resources",
         )
 
-        private fun wanted(path: String) = KEEP.any { if (it.endsWith("/")) path.startsWith(it) && path.indexOf('/', it.length) < 0 else path == it }
+        private fun wanted(keep: List<String>, path: String) =
+            keep.any { if (it.endsWith("/")) path.startsWith(it) && path.indexOf('/', it.length) < 0 else path == it }
 
         fun sha256(f: File): String {
             val md = MessageDigest.getInstance("SHA-256")
@@ -118,11 +116,11 @@ class UnityPlayerFiles(private val context: Context, private val http: OkHttpCli
          * Unpacks the wanted files from a macOS installer package: a xar archive whose "Payload" member is a gzip'd
          * cpio (odc) archive. Returns how many files were written.
          */
-        fun unpack(pkg: File, out: File): Int {
+        fun unpack(pkg: File, out: File, keep: List<String>): Int {
             val (offset, length) = payloadRange(pkg)
             RandomAccessFile(pkg, "r").use { raf ->
                 val stream = GZIPInputStream(RangeStream(raf, offset, length), 1 shl 16)
-                return extractCpio(stream, out)
+                return extractCpio(stream, out, keep)
             }
         }
 
@@ -170,7 +168,7 @@ class UnityPlayerFiles(private val context: Context, private val http: OkHttpCli
         }
 
         /** Extracts wanted regular files from an odc ("070707") cpio stream. */
-        private fun extractCpio(input: InputStream, out: File): Int {
+        private fun extractCpio(input: InputStream, out: File, keep: List<String>): Int {
             val header = ByteArray(76)
             var count = 0
             val buf = ByteArray(1 shl 16)
@@ -186,7 +184,7 @@ class UnityPlayerFiles(private val context: Context, private val http: OkHttpCli
                 val name = String(nameBytes, 0, nameSize - 1, Charsets.UTF_8).removePrefix("./")
                 if (name == "TRAILER!!!") break
                 val regular = (mode and 0xF000) == 0x8000L
-                val target = if (regular && wanted(name)) File(out, name).also { it.parentFile?.mkdirs() } else null
+                val target = if (regular && wanted(keep, name)) File(out, name).also { it.parentFile?.mkdirs() } else null
                 val os = target?.outputStream()
                 try {
                     while (size > 0) {

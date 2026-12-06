@@ -147,6 +147,7 @@ Checked 2026-12-06 against every Steam recipe:
 | --- | --- | --- | --- |
 | Selaco (GZSelaco) | `%GameInstall%Save/` | `Selaco/savegames` | Mapped |
 | Enter the Gungeon (Unity runner) | `%WinAppDataLocalLow%Dodge Roll/Enter the Gungeon/` | `PortHub/Enter the Gungeon/Saves` | Mapped |
+| Stacklands (Unity runner, APK built on a PC) | `%WinAppDataLocalLow%sokpop/Stacklands/` | `PortHub/Stacklands/Saves` | Mapped (tested) |
 | Skyrim (Skyrim_Android) | `%WinMyDocuments%My Games/Skyrim/Saves/` | `<game>/port/save/Documents/My Games/Skyrim/Saves` | Mapped |
 | RimWorld, Valheim (RimDroid, ValDroid) | | | The launchers sync Steam Cloud themselves |
 | Slay the Spire (SlayTheAmethyst) | `%WinAppDataRoaming%SlayTheSpire/preferences` | the launcher's own | The launcher has its own Steam Cloud support |

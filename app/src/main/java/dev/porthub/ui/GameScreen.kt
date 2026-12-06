@@ -259,9 +259,10 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
             dismissButton = { TextButton(onClick = { answer(false) }) { Text("No update") } },
         )
     }
-    // Ports installed for this game, for the Play buttons up top (re-checked on resume via tick).
+    // Ports installed for this game, for the Play buttons up top (re-checked on resume via tick). A port PortHub can't
+    // install ("unavailable": the player builds the APK themselves) counts once its app is there.
     val installedRecipes = remember(recipes, tick) {
-        recipes.filter { it.unavailable == null && s.installer.isInstalled(s.installer.knownPackage(it)) }
+        recipes.filter { s.installer.isInstalled(s.installer.knownPackage(it)) }
             .distinctBy { s.installer.knownPackage(it) }
     }
     val bestRecipe = primaryRecipes.firstOrNull { it.unavailable == null } ?: recipes.firstOrNull { it.unavailable == null }

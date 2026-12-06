@@ -18,4 +18,11 @@ class SteamCloudPathTest {
         assertNull(SteamCloudSaves.localPath("%GameInstall%Other/x", spec))
         assertNull(SteamCloudSaves.localPath("%GameInstall%Saves/../../evil", spec))
     }
+
+    @Test fun anEmptyPrefixTakesFilesWrittenThroughTheCloudApi() {
+        // Games that save with SteamRemoteStorage (Bomb Rush Cyberfunk) have bare cloud file names, no root token.
+        val spec = SaveSpec(cloud = "", target = "PortHub/Bomb Rush Cyberfunk/Saves/SaveData")
+        assertEquals("GameProgress0.brp", SteamCloudSaves.localPath("GameProgress0.brp", spec))
+        assertNull(SteamCloudSaves.localPath("../evil", spec))
+    }
 }

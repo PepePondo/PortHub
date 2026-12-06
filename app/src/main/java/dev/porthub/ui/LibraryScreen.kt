@@ -113,6 +113,7 @@ import kotlinx.coroutines.withContext
  * [ports]: installers PortHub can set up for this copy, as its game page offers them (hand-written recipes that
  * aren't "unavailable", plus catalog ports with an APK). A store game doesn't count ports of a console release,
  * which need the console copy. [recipes]: how many of them are hand-written. [level]: the best [SetupLevel] among them.
+ * [selfBuilt]: "unavailable" recipes (an APK the player builds themselves) whose app is installed; they count as ports.
  */
 private data class LibRow(
     val game: LibraryGame,
@@ -120,6 +121,7 @@ private data class LibRow(
     val recipes: Int,
     val level: SetupLevel? = null,
     val installable: List<Recipe> = emptyList(),
+    val selfBuilt: List<Recipe> = emptyList(),
 )
 
 /** A row plus what changes without the library changing: installed ports and play history. */
@@ -224,10 +226,12 @@ fun LibraryScreen(onOpen: (String) -> Unit, onAccounts: () -> Unit) {
             val offers = Offers.forGame(g, s.recipes, s.catalog.matchesFor(g.name))
             val handWritten = offers.recipes.filter { it.unavailable == null }
             val installable = handWritten + offers.generic.mapNotNull { dev.porthub.Actions.genericRecipe(it, g) }
+            val selfBuilt = offers.recipes.filter { it.unavailable != null && s.installer.isInstalled(s.installer.knownPackage(it)) }
             LibRow(
-                g, installable.size, handWritten.size,
+                g, installable.size + selfBuilt.size, handWritten.size,
                 level = SetupLevel.best(installable.map { SetupLevel.of(it, s.backups.inputFor(it)) }),
                 installable = installable,
+                selfBuilt = selfBuilt,
             )
         }
     }
@@ -242,7 +246,7 @@ fun LibraryScreen(onOpen: (String) -> Unit, onAccounts: () -> Unit) {
         rows.map { r ->
             Shown(
                 r,
-                installed = r.installable.any { s.installer.isInstalled(s.installer.knownPackage(it)) },
+                installed = r.selfBuilt.isNotEmpty() || r.installable.any { s.installer.isInstalled(s.installer.knownPackage(it)) },
                 played = s.history.lastPlayed(r.game.key),
                 added = maxOf(s.history.added(r.game.key), if (r.ports > 0) s.history.ported(r.game.key) else 0L),
             )

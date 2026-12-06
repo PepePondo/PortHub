@@ -257,13 +257,18 @@ class Actions(private val ctx: Context) {
      */
     private suspend fun doUnityBuild(game: LibraryGame, recipe: Recipe, key: String): String {
         val spec = requireNotNull(recipe.unity)
-        if (!s.unityPlayer.termsAccepted && !s.unityPlayer.isReady(spec.player)) {
+        val needsLibs = spec.classLibs?.let { !s.unityClassLibs.isReady(it) } ?: false
+        if (!s.unityPlayer.termsAccepted && (!s.unityPlayer.isReady(spec.player) || needsLibs)) {
             s.jobs.update(key) { it.copy(progress = null, message = "Waiting for you to agree to Unity's terms…") }
             val answer = CompletableDeferred<Boolean>()
             _confirmRequest.value = ConfirmRequest(
                 title = "Unity's player",
                 text = "${game.name} runs on Unity's Android player. PortHub downloads it once from Unity " +
-                    "(about ${spec.player.size / (1024 * 1024)} MB) and keeps it on this device only. It's covered by Unity's terms.",
+                    "(about ${spec.player.size / (1024 * 1024)} MB) and keeps it on this device only. " +
+                    (spec.classLibs?.let {
+                        "It also needs Mono's libraries from Unity's Editor: PortHub reads about ${it.download / (1024 * 1024)} MB " +
+                            "of the Editor download and keeps 44 MB. "
+                    } ?: "") + "It's covered by Unity's terms.",
                 confirm = "Agree and download",
                 url = "https://unity.com/legal/terms-of-service",
                 urlLabel = "Read Unity's terms",

@@ -1,6 +1,9 @@
 # Unity runner prototype
 
-This prototype runs a **Linux build of a Unity 2017.4 Mono game** on Unity's own Android player. It has been tested with Enter the Gungeon (Steam, Unity 2017.4.27f1) on a Retroid Pocket 5.
+This prototype runs a **desktop build of a Unity Mono game** on Unity's own Android player. It has been tested on a Retroid Pocket 5 with:
+- Enter the Gungeon (Steam, Linux build, Unity 2017.4.27f1): the steps below;
+- Stacklands (Steam, Windows build, Unity 2022.3.4f1): see [Unity 2022 Windows builds](#unity-2022-windows-builds-stacklands);
+- Bomb Rush Cyberfunk (Steam, Windows build, Unity 2021.3.20f1): see [Bomb Rush Cyberfunk](#bomb-rush-cyberfunk-windows-unity-2021).
 
 **Status (2026-12-06):** the game plays: hub, levels, enemies, controller, pause menu and fog-of-war all work.
 - **Sound:** works, through PortHub's own player (`akplayer/`, see below) in place of Wwise. Nothing of Audiokinetic's is shipped.
@@ -21,8 +24,22 @@ PortHub sets Enter the Gungeon up on the device with one tap (recipe `etg-unity`
 4. Copies the bundles and the game's `libAkSoundEngine.so` to `Internal storage/PortHub/<game>/StreamingAssets`.
 5. Builds the game's APK from PortHub's template (`template/`): Unity's `classes.jar` is converted with d8, the package name and title are set per game, and the APK is signed with a key kept in the device's keystore (`UnityBuilder.kt`). Then it installs and launches it.
 
+Stacklands (recipe `stacklands-unity`, a Windows build of Unity 2022.3.4f1) adds three steps to this, the device versions of the [Unity 2022 steps](#unity-2022-windows-builds-stacklands):
+- **Class libraries:** PortHub streams Unity's Linux Editor (`Unity-2022.3.4f1.tar.xz`, 3 GB) from Unity's server and keeps only `Editor/Data/MonoBleedingEdge/lib/mono/unityjit-linux` (44 MB). The folder sits about 650 MB into the archive, so the download stops after about 700 MB. The files are checked against one SHA-256 over all their hashes (`UnityClassLibs.kt`), and `prepare` gets the folder as its fourth argument.
+- **Shaders:** the patcher's `gles3` command is `scripts/unity_gles3.py` in C# (`patcher/Gles3.cs`). It reads and writes Shader objects with `patcher/UnityFile.cs` and the Unity 2022.3 layouts (`patcher/layouts-2022.3.json`, from UnityPy), and runs `libshaderxlat.so` (shaderxlat with HLSLcc, built for Android). On Stacklands it writes the same programs as the Python script.
+- **Controller:** `PortHub.AndroidInput.dll`, passed as `PATCH_ANDROID_INPUT`. The `-force-gles30` option reaches the player through `assets/porthub.properties` (`args=`).
+
+Bomb Rush Cyberfunk (recipe `bomb-rush-cyberfunk-unity`, Unity 2021.3.20f1) uses the same steps with Unity 2021's player and class libraries, plus:
+- **Bundles:** with `gles3Bundles`, the asset bundles copied to `Internal storage/PortHub/Bomb Rush Cyberfunk/StreamingAssets` go through `gles3` in one call, in place. `patcher/BundleFile.cs` reads and writes the LZ4 bundles, and `UnityFile.cs` reads their type trees. Programs that several bundles share are translated once. `.porthub-converted` in that folder records which bundles are done (size and date of the game's copy, plus a converter version), so a rebuild converts only new or changed bundles.
+- **Settings:** the edits pick `layouts-2021.3.json` or `layouts-2022.3.json` by the file's Unity version. Both files are made by `scripts/make_layouts.py`.
+- **`boot.config`:** `bootConfigRemove` drops the `gfx-enable-gfx-jobs` and `gfx-enable-native-gfx-jobs` lines.
+
+The 2022 player's libraries are copied in unpatched (the recipe's `player.libs`, `patchLibunity: false`), and the settings edit sets `BuildSettings.m_GraphicsAPIs=11`.
+
 Prebuilt pieces PortHub ships, all PortHub's own code:
 - `app/src/main/jniLibs/arm64-v8a/libunityprep.so`: built by the manual workflow `.github/workflows/unityprep-android.yml` (NativeAOT, linux-bionic-arm64).
+- `app/src/main/jniLibs/arm64-v8a/libshaderxlat.so`: built by the same workflow with the NDK, from `shaderxlat/` and Unity's HLSLcc (MIT, pinned commit).
+- `app/src/main/assets/unity/PortHub.AndroidInput.dll`: built by `androidinput/build-dll-stubs.sh` against `androidinput/stubs/` and .NET Framework 4.x reference assemblies.
 - `app/src/main/assets/unity/PortHub.AkPlayer.dll`: built by `akplayer/build-dll-stubs.sh` against `akplayer/stubs/` and .NET Framework 2.0/3.5 reference assemblies, so no game or Unity files are needed.
 - The template APK is built with PortHub (Gradle module `:unity-template`). It compiles against a stub `UnityPlayer` (`template/stubs/`).
 
@@ -111,6 +128,100 @@ The examples use the Enter the Gungeon names.
    adb push <game>/EtG_Data/StreamingAssets/. /sdcard/Android/data/dev.porthub.unitytest/files/StreamingAssets/
    ```
    The APK contains your game files: never share or commit it.
+
+## Unity 2022 Windows builds (Stacklands)
+
+Stacklands has no Linux build, and every one of its shaders exists only for Direct3D 11. The steps differ from Gungeon's in four places: the class libraries, the shaders, the controller, and the engine (no libunity patch).
+
+**Status (2026-12-06):** boots, menus and the board draw correctly, cards and touch work, and the built-in controller is detected. Steam is stubbed (`SteamAPI_Init` fails and the game carries on).
+
+**What you need**, besides the tools above:
+- **Unity 2022.3.4f1 Android Support** (`TargetSupportInstaller/UnitySetup-Android-Support-for-Editor-2022.3.4f1.exe` in Unity's archive), extracted with 7-Zip. Below it is `UNITY`.
+- **Unity 2022.3.4f1 Editor** for Windows, from the same archive. Only `Editor/Data/MonoBleedingEdge/lib/mono/unityjit-linux` is used; the rest can be deleted. Below it is `CLASSLIBS`.
+- **Unity's HLSLcc** (MIT, `github.com/Unity-Technologies/HLSLcc`), cloned, and CMake with Visual Studio's C++ tools.
+
+**Steps** (Git Bash, from `tools/unity-runner`):
+
+1. **Lay out the data** with the Linux class libraries. A Windows build ships Mono class libraries that call Windows APIs:
+   ```
+   python scripts/prepare.py <game>/Stacklands_Data UNITY apk-template/app/src/main/assets CLASSLIBS
+   ```
+   For the serialized files of a Unity 2022 game, set `UNITY_VERSION=2022.3.4f1` for every script below: the files carry a stripped version (`2022.3f1`).
+
+2. **Add OpenGL ES 3 shaders.** Build the translator once, then convert the shaders in place:
+   ```
+   shaderxlat\build.bat <HLSLcc clone>
+   python scripts/unity_gles3.py shaderxlat/build/Release/shaderxlat.exe <work dir> \
+     A/Resources/unity_builtin_extra A/resources.assets A/sharedassets0.assets A/sharedassets1.assets
+   ```
+   `A` is `apk-template/app/src/main/assets/bin/Data`. Keep copies of these four files before the first run: the script skips shaders that already have GLES3 programs, so to convert again, start from the copies.
+   - **How it works:** for each D3D11 vertex/fragment pair, the script rebuilds the reflection chunk (RDEF) that Unity strips from the DXBC, using Unity's own parameter tables. `shaderxlat` (`shaderxlat/`, a small driver for HLSLcc) translates the pair into GLSL ES 3.0 laid out the way Unity's own GLES3 shaders are. The script then writes the programs and their parameters back as platform 9, next to the D3D11 ones. For Stacklands that is about 2,800 variants.
+   - **Left out:** variants that use GPU instancing (struct parameters), storage buffers, or geometry/hull/domain stages. HLSLcc can't translate them without more reflection data. The player then reports "Desired shader compiler platform 9 is not available" for a few shaders (5 for Stacklands); nothing visible is missing.
+   - **Upside-down picture:** the Post Processing package's copy passes flip their texture coordinates when compiled for Direct3D. The script cancels that flip in the vertex stage of `Hidden/PostProcessing/*` shaders (`FLIP_Y_SHADERS` overrides the pattern). Passes that take the flip from `_UVTransform` (Uber, FinalPass) get it from the player at run time and are left alone.
+   - **Striped shadows:** Unity strips the texture precision along with the reflection data, and HLSLcc then samples every texture as `lowp`. The screen-space shadow pass rebuilt positions from that coarse depth in steps, which showed as wide horizontal bands when zoomed out in Stacklands. `shaderxlat` now marks every texture `highp`, as Direct3D samples them.
+   - **Reversed depth in shadows:** the Direct3D shadow code also assumes reversed depth. Casters keep only a negative depth bias and clamp towards +w; the screen-space shadow pass reads an orthographic camera's depth as `1 - depth` and pushes points outside every cascade to z + 1. The script rewrites these to the GL form.
+
+3. **Use OpenGL ES 3** in the settings file. The build lists only Direct3D 11 (`m_GraphicsAPIs=[2]`):
+   ```
+   python scripts/patch_buildsettings.py A/globalgamemanagers m_GraphicsAPIs=11 enableDynamicBatching=false
+   ```
+
+4. **Build the controller support and patch the assemblies:**
+   ```
+   bash androidinput/build-dll.sh <game>/Stacklands_Data/Managed androidinput/out/PortHub.AndroidInput.dll
+   cd patcher && dotnet build -o out
+   PATCH_PERSISTENT=/storage/emulated/0/PortHub/Stacklands/Saves \
+   PATCH_ANDROID_INPUT=../androidinput/out/PortHub.AndroidInput.dll dotnet out/patcher.dll patch \
+     <game>/Stacklands_Data/Managed ../apk-template/app/src/main/assets/bin/Data/Managed \
+     steam_api64,sdkencryptedappticket64,cimgui,NVUnityPlugin
+   ```
+   - **Controller (`PATCH_ANDROID_INPUT=<dll>`):** a desktop build's copy of the Input System has its Android support compiled out, so the controllers the Android player reports match no layout and never appear. `PortHub.AndroidInput` (`androidinput/`) registers a Gamepad layout for the player's Android controller state. Controllers that report hat axes, like the Retroid's, read the d-pad from the hat. The patcher calls it at the end of the Input System's plugin setup and copies the DLL next to the game's.
+   - **Saves (`PATCH_PERSISTENT=<dir>`):** `Application.persistentDataPath` becomes that folder in shared storage, so saves outlive the app and PortHub can copy Steam Cloud saves there. In Git Bash, add `MSYS2_ENV_CONV_EXCL=PATCH_PERSISTENT`, or it turns the path into a Windows one.
+   - **ImGui:** with `cimgui` stubbed, the UImGui debug overlay's components would throw every frame, so their Unity messages (`Update`, `OnEnable`...) return at once.
+
+5. **Copy in the engine unpatched.** From `UNITY`: `Variations/mono/Release/Libs/armeabi-v7a/*.so` and `Variations/mono/Release/MonoLibs/armeabi-v7a/*.so` to `src/main/jniLibs/armeabi-v7a/`, `Variations/mono/Release/Classes/classes.jar` to `libs/unity-classes.jar`, `Source/com/unity3d/player/UnityPlayerActivity.java`, and `Apk/res`. `patch_libunity.py` is only for the Unity 2017 player.
+
+6. **Build and install** under the game's own name. `-force-gles30` reaches the player through `RunnerActivity`, which passes `-PunityArgs` to Unity as its command line:
+   ```
+   cd apk-template && ./gradlew assembleDebug -PappId=dev.porthub.stacklands -PappLabel=Stacklands -PunityArgs=-force-gles30 \
+     -PsavesDir=/storage/emulated/0/PortHub/Stacklands/Saves
+   adb install -r app/build/outputs/apk/debug/app-debug.apk
+   ```
+
+**Caveats:**
+- **Saves:** with `-PsavesDir` (the same folder as `PATCH_PERSISTENT`), the launcher (`SavesActivity`) asks for storage access before the game starts. Saves from an earlier build in the app's own folder are copied over once, while the shared folder is empty. In Git Bash, run gradle with `MSYS2_ARG_CONV_EXCL="*"`.
+- **Steam Cloud:** PortHub's `stacklands-unity` recipe maps `%WinAppDataLocalLow%sokpop/Stacklands/` to `Internal storage/PortHub/Stacklands/Saves`. With the app installed, the cloud button on the game's page copies the PC's save there, backing up any file it replaces. It's download only: progress made on the device doesn't go back to Steam.
+- The Spirits DLC (an asset bundle in `Spirits_DLC/PC`) hasn't been tried.
+- `adb shell input` key events for the d-pad don't reach the gamepad through Android's virtual device; buttons do. The Retroid's own d-pad uses the hat.
+
+## Bomb Rush Cyberfunk (Windows, Unity 2021)
+
+Bomb Rush Cyberfunk (Steam app 1353230) is a Windows build of Unity 2021.3.20f1 (Mono). Its shaders exist only for Direct3D 11, like Stacklands', and the steps are the same except for the points below.
+
+**Status (2026-12-06):** plays on the Retroid Pocket 5, tested by the user. The menus, a new game, and the prologue with its outlines and cel shading all work, and saves are written. The built-in controller works fully (sticks, triggers, Start and Select) through Rewired, with no add-on.
+
+**What you need:** Unity 2021.3.20f1's Android Support (`download_unity/577897200b8b/TargetSupportInstaller/UnitySetup-Android-Support-for-Editor-2021.3.20f1.exe`), and the same version's Windows Editor for `MonoBleedingEdge/lib/mono/unityjit-linux`. Use `UNITY_VERSION=2021.3.20f1` with the scripts.
+
+**What's different:**
+- **Asset bundles:** almost all of the game, its shaders included, is in 87 bundles in `StreamingAssets/Assets`. `unity_gles3.py` takes bundles as well as serialized files: it adds GLES3 programs to their shaders, marks their files as Android builds (the player refuses bundles built for Windows), and writes them back LZ4-compressed. That comes to about 44,000 variants. The game lists the bundle folder on disk, so the bundles can't stay inside the APK. Copy the converted `StreamingAssets` folder, including `Languages/`, to `Internal storage/PortHub/Bomb Rush Cyberfunk/StreamingAssets`, and patch with `PATCH_STREAMING` pointing there.
+- **Unity 2021 shaders:** the keyword mask is kept per pass, not per stage. The script and `patcher/Gles3.cs` handle both layouts.
+- **`boot.config`:** remove the `gfx-enable-gfx-jobs` and `gfx-enable-native-gfx-jobs` lines. Set `m_GraphicsAPIs=11`: the build lists Direct3D 11 and OpenGL Core.
+- **Steam:** the game only has a Steam platform layer. With `steam_api64` stubbed, the patcher:
+  - stops `SteamManager` from quitting when `SteamAPI_Init` fails;
+  - turns Steamworks.NET's "not initialized" checks (`InteropHelp.TestIfAvailable*`) into no-ops;
+  - empties `CallbackDispatcher.RunFrame`, which throws "Callback dispatcher is not initialized" when the game pumps Steam callbacks while waiting for its saves on pause;
+  - swaps the game's Steam Input controller identification for its plain Rewired handler;
+  - sends every Steam Cloud save and load to the local copy, `<PATCH_PERSISTENT>/SaveData/<file>` (`AFileTransaction.IsLocal` returns true).
+- **Rewired (controllers):** Rewired learns its platform from its `InputManager` script, which is compiled into the game with per-platform `#if` blocks. A Windows build reports Windows, so Rewired skipped its Android controller definitions. The Retroid's pad ("Xbox Wireless Controller") then became an unknown joystick, with inverted Y and no triggers, Start or Select. The patcher makes `Rewired.InputManager.DetectPlatform` report Android (7). Rewired then recognizes the pad as an Xbox One controller. This applies to any Rewired game.
+- **Libraries to stub:** `steam_api64,sdkencryptedappticket64,XGamingRuntimeThunks,Microsoft.Xbox.Services.141.GDK.C.Thunks,sycoforge_imaging,NVUnityPlugin,XCurl`.
+- **Build:** `-PappId=dev.porthub.bombrush "-PappLabel=Bomb Rush Cyberfunk" -PunityArgs=-force-gles30 "-PsavesDir=/storage/emulated/0/PortHub/Bomb Rush Cyberfunk/Saves"`.
+- **Steam Cloud:** the game writes its saves through the cloud API, so the cloud file names have no folder. The `bomb-rush-cyberfunk-unity` recipe maps every cloud file (empty `cloud` prefix) into `Saves/SaveData`.
+
+**Shader fixes for this game:** `unity_gles3.py` turns GPU instancing off on every material (`m_EnableInstancingVariants`), because HLSLcc can't translate the instanced variants ("struct params not supported"). Without instancing the game uses the plain variants, which translate. It also copies `flat`/`centroid` from the fragment inputs onto the matching vertex outputs, since GLSL ES needs both stages to agree (this fixed the `Hidden/UIElements/EditorUIE` link error).
+
+**Resolution:** Android lists display modes in the panel's natural orientation, so on a portrait-panel handheld (Retroid Pocket 5) `Screen.resolutions` gives only 1080x1920. A game that applies it from its video menu gets a portrait surface squeezed into the landscape screen. The patcher's shims turn every listed resolution landscape and swap a portrait width and height passed to `Screen.SetResolution`. When Android offers only the native size, the list also gets 1600x900 and 1280x720 (same shape), so a game's resolution option can trade sharpness for speed.
+
+**Known gaps:** the instanced variants and the storage-buffer variants of `Particles/Standard` and the post-processing debug shaders are still untranslated. Materials no longer ask for the first, and GLES 3.0 never picks the second. Scripts that call `Graphics.DrawMeshInstanced` would still miss them. To test with adb, send buttons with `input gamepad keyevent`: plain `input keyevent` arrives as a new controller rather than as a button press.
 
 ## Sound player (`akplayer/`)
 

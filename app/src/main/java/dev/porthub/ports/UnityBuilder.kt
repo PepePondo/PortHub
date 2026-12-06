@@ -29,7 +29,8 @@ import kotlin.coroutines.coroutineContext
 /**
  * Builds the APK of a Unity game ([Recipe.unity]) on the device, the way tools/unity-runner/README.md does it on a PC:
  *  1. lays out the game's data for Unity's Android player and patches it (libunityprep.so: the unity-runner patcher
- *     built for Android);
+ *     built for Android). Windows builds of Unity 2022 also get the Linux Mono class libraries ([UnityClassLibs]) and
+ *     OpenGL ES 3 versions of their Direct3D 11 shaders (libshaderxlat.so: Unity's HLSLcc built for Android);
  *  2. copies the game's asset bundles to Internal storage/PortHub/<game>/StreamingAssets, where the game reads them
  *     (its saves go next to them, in Saves);
  *  3. puts PortHub's template APK (its own activity, manifest and resources) together with Unity's player and the
@@ -38,10 +39,12 @@ import kotlin.coroutines.coroutineContext
 class UnityBuilder(
     private val context: Context,
     private val playerFiles: UnityPlayerFiles,
+    private val classLibs: UnityClassLibs,
     private val placer: DataPlacer,
     private val icons: GameIcon,
 ) {
     private val tool get() = File(context.applicationInfo.nativeLibraryDir, "libunityprep.so")
+    private val shaderTool get() = File(context.applicationInfo.nativeLibraryDir, "libshaderxlat.so")
 
     /** Where the game reads its bundles: Internal storage/PortHub/<folder>/StreamingAssets. */
     fun streamingDir(folder: String) = File(placer.sharedRoot(), "PortHub/$folder/StreamingAssets")
@@ -56,27 +59,46 @@ class UnityBuilder(
         withContext(Dispatchers.IO) {
             val spec = requireNotNull(recipe.unity)
             check(tool.exists()) { "This PortHub build doesn't include the Unity tools (arm64 devices only)" }
+            if (spec.gles3.isNotEmpty()) check(shaderTool.exists()) { "This PortHub build doesn't include the shader translator" }
             val player = playerFiles.ensure(spec.player, progress)
-            val game = findDataDir(download, spec.dataDir) ?: error("${spec.dataDir} not found in the download. Is it the Linux version?")
+            val libs = spec.classLibs?.let { classLibs.ensure(it, progress) }
+            val game = findDataDir(download, spec.dataDir) ?: error("${spec.dataDir} not found in the download")
             val work = File(context.cacheDir, "unitybuild/${recipe.id}").apply { deleteRecursively(); mkdirs() }
             val assets = File(work, "assets")
             val streaming = streamingDir(folder)
             val saves = savesDir(folder)
 
             progress(null, "Preparing the game for Android")
-            run("prepare", game.path, player.path, assets.path)
+            run("prepare", game.path, player.path, assets.path, *listOfNotNull(libs?.path).toTypedArray())
+            if (spec.bootConfigRemove.isNotEmpty()) File(assets, "bin/Data/boot.config").takeIf { it.isFile }?.let { f ->
+                f.writeText(f.readLines().filterNot { l -> l.substringBefore('=') in spec.bootConfigRemove }.joinToString("\n", postfix = "\n"))
+            }
             progress(null, "Patching the game")
             val env = buildMap {
                 put("PATCH_STREAMING", streaming.path)
                 put("PATCH_PERSISTENT", saves.path)
-                if (spec.akplayer) put("PATCH_AKPLAYER", akPlayerDll().path)
+                if (spec.akplayer) put("PATCH_AKPLAYER", assetFile("PortHub.AkPlayer.dll").path)
+                if (spec.androidInput) put("PATCH_ANDROID_INPUT", assetFile("PortHub.AndroidInput.dll").path)
             }
             run("patch", File(game, "Managed").path, File(assets, "bin/Data/Managed").path, spec.stubLibs.joinToString(","), env = env)
             if (spec.settings.isNotEmpty()) run("settings", File(assets, "bin/Data/globalgamemanagers").path, *spec.settings.toTypedArray())
-            val libunity = File(work, "libunity.so")
-            run("libunity", File(player, LIBS + "libunity.so").path, libunity.path)
+            if (spec.gles3.isNotEmpty()) {
+                val data = File(assets, "bin/Data")
+                convertShaders(spec.gles3.map { File(data, it) }.filter { it.isFile }, File(work, "shaders"), "Converting the game's shaders", progress)
+            }
+            val engine = spec.player.libs.associate { File(it).name to File(player, it) }.toMutableMap()
+            if (spec.player.patchLibunity) {
+                val libunity = File(work, "libunity.so")
+                run("libunity", File(player, LIBS + "libunity.so").path, libunity.path)
+                engine["libunity.so"] = libunity
+            }
 
-            copyStreaming(game, streaming, spec, progress)
+            val fresh = copyStreaming(game, streaming, spec, progress)
+            if (spec.gles3Bundles) {
+                val bundles = fresh.filter(::isBundle)
+                if (bundles.isNotEmpty()) convertShaders(bundles, File(work, "shaders"), "Converting the game's bundles", progress)
+                markConverted(streaming, game, bundles)
+            }
 
             progress(null, "Converting Unity's player code")
             val dex = unityDex(player)
@@ -86,11 +108,7 @@ class UnityBuilder(
 
             progress(null, "Building the game's app")
             val unsigned = File(work, "unsigned.apk")
-            assemble(unsigned, recipe, spec, assets, dex, icon, "saves=${saves.path}\n", mapOf(
-                "libmain.so" to File(player, LIBS + "libmain.so"),
-                "libmono.so" to File(player, "Variations/mono/Release/MonoLibs/armeabi-v7a/libmono.so"),
-                "libunity.so" to libunity,
-            ))
+            assemble(unsigned, recipe, spec, assets, dex, icon, "saves=${saves.path}\nargs=${spec.unityArgs}\n", engine)
             progress(null, "Signing the game's app")
             val signed = File(context.cacheDir, "unitybuild/${recipe.id}.apk")
             sign(unsigned, signed)
@@ -108,21 +126,82 @@ class UnityBuilder(
         return null
     }
 
-    private suspend fun run(vararg args: String, env: Map<String, String> = emptyMap()) {
-        val r = ProcessRunner.run(listOf(tool.path) + args, env = env, idleLimitMs = 180_000, pollMs = 5_000)
+    private suspend fun run(vararg args: String, env: Map<String, String> = emptyMap(), onLine: (String) -> Unit = {}) {
+        val r = ProcessRunner.run(listOf(tool.path) + args, env = env, idleLimitMs = 180_000, pollMs = 5_000, onLine = onLine)
         check(r.exit == 0) { "Unity tools failed (${args[0]}): " + r.output.lines().filter { it.isNotBlank() }.takeLast(4).joinToString(" / ") }
     }
 
-    /** PortHub's sound player (tools/unity-runner/akplayer), shipped in PortHub's assets. */
-    private fun akPlayerDll(): File {
-        val f = File(context.filesDir, "unity/PortHub.AkPlayer.dll")
+    /**
+     * Adds OpenGL ES 3 programs to the Direct3D 11-only shaders of [files] (serialized files or asset bundles, rewritten
+     * in place) with the patcher's gles3 command, as scripts/unity_gles3.py does it on a PC. One call for all of them,
+     * so programs shared between files are translated once; its "file i of n" and "translated d of t" lines give the
+     * progress.
+     */
+    private suspend fun convertShaders(files: List<File>, work: File, label: String, progress: (Float?, String) -> Unit) {
+        if (files.isEmpty()) return
+        work.deleteRecursively()
+        val fileLine = Regex("""^file (\d+) of (\d+)""")
+        val step = Regex("""translated (\d+) of (\d+)""")
+        var index = 0
+        var count = files.size
+        progress(0f, label)
+        run("gles3", shaderTool.path, work.path, *files.map { it.path }.toTypedArray()) { line ->
+            fileLine.find(line)?.let { m ->
+                index = m.groupValues[1].toInt() - 1; count = m.groupValues[2].toInt()
+                progress(index.toFloat() / count, "$label (${index + 1} of $count)")
+            }
+            step.find(line)?.let { m ->
+                val (done, total) = m.destructured
+                val part = done.toFloat() / total.toFloat()
+                progress((index + part) / count, "$label (${index + 1} of $count): $done of $total")
+            }
+        }
+        work.deleteRecursively()
+    }
+
+    private fun isBundle(f: File): Boolean = f.inputStream().use { i ->
+        val b = ByteArray(8)
+        i.read(b) == 8 && String(b, Charsets.ISO_8859_1) == "UnityFS\u0000"
+    }
+
+    /**
+     * The bundles in shared storage converted so far, as "path<TAB>size<TAB>modified" of the game's own copy, so a
+     * rebuild neither copies nor converts them again. The first line names the converter; a newer one ([CONVERTER])
+     * converts everything again.
+     */
+    private fun convertedFile(dest: File) = File(dest, ".porthub-converted")
+
+    private fun readConverted(dest: File): Map<String, String> {
+        val lines = convertedFile(dest).takeIf { it.isFile }?.readLines() ?: return emptyMap()
+        if (lines.firstOrNull() != CONVERTER) return emptyMap()
+        return lines.drop(1).mapNotNull { l -> l.split('\t').takeIf { it.size == 3 }?.let { it[0] to "${it[1]}\t${it[2]}" } }.toMap()
+    }
+
+    private fun stamp(f: File) = "${f.length()}\t${f.lastModified()}"
+
+    private fun markConverted(dest: File, game: File, converted: List<File>) {
+        val src = File(game, "StreamingAssets")
+        val map = readConverted(dest).toMutableMap()
+        for (f in converted) {
+            val rel = f.relativeTo(dest).path
+            map[rel] = stamp(File(src, rel))
+        }
+        convertedFile(dest).writeText((listOf(CONVERTER) + map.map { (k, v) -> "$k\t$v" }).joinToString("\n", postfix = "\n"))
+    }
+
+    /** One of PortHub's own unity-runner add-ons (akplayer, androidinput), shipped in PortHub's assets. */
+    private fun assetFile(name: String): File {
+        val f = File(context.filesDir, "unity/$name")
         f.parentFile?.mkdirs()
-        context.assets.open("unity/PortHub.AkPlayer.dll").use { i -> f.outputStream().use { i.copyTo(it) } }
+        context.assets.open("unity/$name").use { i -> f.outputStream().use { i.copyTo(it) } }
         return f
     }
 
-    /** Copies the game's bundles (and [UnitySpec.streamingExtras]) to shared storage; unchanged files are skipped. */
-    private suspend fun copyStreaming(game: File, dest: File, spec: UnitySpec, progress: (Float?, String) -> Unit) {
+    /**
+     * Copies the game's bundles (and [UnitySpec.streamingExtras]) to shared storage; unchanged files are skipped.
+     * Returns the files copied. With [UnitySpec.gles3Bundles], a bundle counts as unchanged only once converted.
+     */
+    private suspend fun copyStreaming(game: File, dest: File, spec: UnitySpec, progress: (Float?, String) -> Unit): List<File> {
         val src = File(game, "StreamingAssets")
         val files = if (src.isDirectory) src.walkTopDown().filter { it.isFile }.toList() else emptyList()
         val extras = spec.streamingExtras.map { (from, to) ->
@@ -133,27 +212,38 @@ class UnityBuilder(
         val all = files.map { it to File(dest, it.relativeTo(src).path) } + extras
         val total = all.sumOf { it.first.length() }.coerceAtLeast(1)
         var done = 0L
+        val converted = if (spec.gles3Bundles) readConverted(dest) else emptyMap()
+        val copied = mutableListOf<File>()
         for ((from, to) in all) {
             coroutineContext.ensureActive()
-            if (!(to.exists() && to.length() == from.length() && to.lastModified() >= from.lastModified())) {
+            val rel = to.relativeTo(dest).path
+            val same = if (spec.gles3Bundles && from.startsWith(src) && isBundle(from)) to.exists() && converted[rel] == stamp(from)
+                else to.exists() && to.length() == from.length() && to.lastModified() >= from.lastModified()
+            if (!same) {
                 to.parentFile?.mkdirs()
                 from.copyTo(to, overwrite = true)
+                copied += to
             }
             done += from.length()
             progress(done.toFloat() / total, "Copying the game's bundles: ${done / (1024 * 1024)} of ${total / (1024 * 1024)} MB")
         }
+        return copied
     }
 
-    /** Unity's player classes as dex, converted once per Unity version with d8 and kept next to the player. */
+    /**
+     * Unity's player classes as dex, converted once per Unity version with d8 and kept next to the player. Desugaring
+     * stays on: Unity 2022's classes are Java 11, whose inner classes call each other's private members directly
+     * (nestmates), which Android rejects (IllegalAccessError) unless d8 rewrites those calls.
+     */
     private fun unityDex(player: File): File {
-        val dex = File(player, "classes-unity.dex")
+        File(player, "classes-unity.dex").delete()   // converted without desugaring by older PortHub builds
+        val dex = File(player, "classes-unity-2.dex")
         if (dex.exists()) return dex
         val out = File(player, "d8").apply { deleteRecursively(); mkdirs() }
         D8.run(
             D8Command.builder()
                 .addProgramFiles(File(player, "Variations/mono/Release/Classes/classes.jar").toPath())
                 .setMinApiLevel(26)
-                .setDisableDesugaring(true)
                 .setOutput(out.toPath(), OutputMode.DexIndexed)
                 .build(),
         )
@@ -278,6 +368,8 @@ class UnityBuilder(
 
     companion object {
         private const val LIBS = "Variations/mono/Release/Libs/armeabi-v7a/"
+        /** Names the bundle converter in .porthub-converted; raise it when the conversion changes, so bundles are converted again. */
+        private const val CONVERTER = "gles3 1"
         private const val KEY_ALIAS = "porthub-game-signing"
         /** The template APK's placeholder package name and title (tools/unity-runner/template). */
         const val TEMPLATE_PACKAGE = "dev.porthub.unity.template"

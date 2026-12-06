@@ -1,20 +1,24 @@
 ﻿// Patches a Unity Mono game's managed assemblies so the Linux build runs on Unity's Android player.
 // usage: patcher survey <ManagedDir>
 //        env: PATCH_STREAMING=<dir> (required for asset bundles), PATCH_PERSISTENT=<dir> (saves), diagnostics PATCH_NO_OCCLUSION, PATCH_NO_STENCIL,
-//             PATCH_KEYLOG, PATCH_TRACE[_ALL]
+//             PATCH_KEYLOG, PATCH_TRACE[_ALL]; add-ons PATCH_AKPLAYER=<dll>, PATCH_ANDROID_INPUT=<dll>
 //        patcher patch <SrcManagedDir> <DstManagedDir> <nativeLib1,nativeLib2,...>
-//        patcher prepare <GameData> <UnityAndroidSupport> <OutAssets>
+//        patcher prepare <GameData> <UnityAndroidSupport> <OutAssets> [<ClassLibs>]
 //        patcher settings <globalgamemanagers> key=value ...   (AudioManager.key / BuildSettings.key for those)
 //        patcher libunity <in libunity.so> <out libunity.so>
+//        patcher gles3 <shaderxlat> <work dir> <serialized file>...   (OpenGL ES 3 shaders for D3D11-only Unity 2022 shaders)
+//        patcher roundtrip <layouts.json> <serialized file>...   (check: re-writes every object with a layout)
 using Mono.Cecil;
 using Mono.Cecil.Cil;
 
 var mode = args[0];
 switch (mode)
 {
-    case "prepare": Prep.Prepare(args[1], args[2], args[3]); return;
+    case "prepare": Prep.Prepare(args[1], args[2], args[3], args.Length > 4 ? args[4] : null); return;
     case "settings": Prep.Settings(args[1], args.Skip(2)); return;
     case "libunity": Prep.Libunity(args[1], args[2]); return;
+    case "gles3": Gles3.Run(args[1], args[2], args.Skip(3)); return;
+    case "roundtrip": Prep.Roundtrip(args[1], args.Skip(2)); return;
 }
 var src = args[1];
 var resolver = new TokenResolver();
@@ -57,6 +61,11 @@ if (mode == "patch")
 {
     var dst = args[2];
     var libs = new HashSet<string>(args[3].Split(','), StringComparer.OrdinalIgnoreCase);
+    // What the game sees as its command line: the desktop executable's name (EtG.x86_64, Stacklands.exe...).
+    var gameDir = Path.GetDirectoryName(Path.GetFullPath(src).TrimEnd('/', Path.DirectorySeparatorChar))!;
+    var exeName = Path.GetFileName(gameDir).Replace("_Data", "");
+    exeName += Directory.Exists(Path.Combine(gameDir, "Plugins", "x86_64")) && Directory.GetFiles(Path.Combine(gameDir, "Plugins", "x86_64"), "*.dll").Length == 0 ? ".x86_64" : ".exe";
+    exeName = Environment.GetEnvironmentVariable("PATCH_EXE") ?? exeName;
     // Real Wwise: PATCH_WWISE_EXPORTS=<file> lists the exports of an Android libAkSoundEngine.so (one per line).
     // AkSoundEngine calls stay native; only entry points missing from that library are stubbed.
     var wwiseFile = Environment.GetEnvironmentVariable("PATCH_WWISE_EXPORTS");
@@ -77,6 +86,16 @@ if (mode == "patch")
     var missingWwise = new SortedSet<string>();
     Directory.CreateDirectory(dst);
     if (akFile != null) File.Copy(akFile, Path.Combine(dst, "PortHub.AkPlayer.dll"), true);
+    // Android controllers for Input System games: PATCH_ANDROID_INPUT=<PortHub.AndroidInput.dll>. The Input System calls
+    // PortHub.AndroidInput.AndroidGamepad.Register() once its own plugins are set up.
+    var inputFile = Environment.GetEnvironmentVariable("PATCH_ANDROID_INPUT");
+    MethodDefinition? inputRegister = null;
+    if (inputFile != null)
+    {
+        inputRegister = AssemblyDefinition.ReadAssembly(inputFile, rp).MainModule.GetType("PortHub.AndroidInput.AndroidGamepad")?.Methods.FirstOrDefault(m => m.Name == "Register");
+        if (inputRegister == null) throw new Exception("PortHub.AndroidInput.AndroidGamepad.Register not found in " + inputFile);
+        File.Copy(inputFile, Path.Combine(dst, "PortHub.AndroidInput.dll"), true);
+    }
     foreach (var f in Directory.GetFiles(src, "*.dll"))
     {
         var n = Path.GetFileName(f);
@@ -127,21 +146,21 @@ if (mode == "patch")
                     if (sa != null && i.Operand is MethodReference sr && sr.DeclaringType.FullName == "UnityEngine.Application" && sr.Name == "get_streamingAssetsPath")
                     { i.OpCode = OpCodes.Ldstr; i.Operand = sa; cmdFixed++; continue; }
                     // Saves in shared storage (PATCH_PERSISTENT=<dir>): they then outlive the game's app, so it can be
-                    // reinstalled or re-signed without losing them, and Steam Cloud saves can be put there.
+                    // reinstalled or re-signed without losing them, and PortHub can put Steam Cloud saves there.
                     var pd = Environment.GetEnvironmentVariable("PATCH_PERSISTENT");
                     if (pd != null && i.Operand is MethodReference pr && pr.DeclaringType.FullName == "UnityEngine.Application" && pr.Name == "get_persistentDataPath")
                     { i.OpCode = OpCodes.Ldstr; i.Operand = pd; cmdFixed++; persistentFixed++; continue; }
                     if (i.Operand is not MethodReference r || r.DeclaringType.FullName != "System.Environment") continue;
-                    if (r.Name == "get_CommandLine") { i.OpCode = OpCodes.Ldstr; i.Operand = "EtG.x86_64"; cmdFixed++; }
+                    if (r.Name == "get_CommandLine") { i.OpCode = OpCodes.Ldstr; i.Operand = exeName; cmdFixed++; }
                     else if (r.Name == "GetCommandLineArgs")
                     {
-                        // new string[] { "EtG.x86_64" }
+                        // new string[] { exeName }
                         var strT = mod.TypeSystem.String;
                         i.OpCode = OpCodes.Ldc_I4_1; i.Operand = null;
                         var a1 = il.Create(OpCodes.Newarr, strT);
                         var a2 = il.Create(OpCodes.Dup);
                         var a3 = il.Create(OpCodes.Ldc_I4_0);
-                        var a4 = il.Create(OpCodes.Ldstr, "EtG.x86_64");
+                        var a4 = il.Create(OpCodes.Ldstr, exeName);
                         var a5 = il.Create(OpCodes.Stelem_Ref);
                         il.InsertAfter(i, a5); il.InsertAfter(i, a4); il.InsertAfter(i, a3); il.InsertAfter(i, a2); il.InsertAfter(i, a1);
                         cmdFixed++;
@@ -179,6 +198,84 @@ if (mode == "patch")
             il.InsertBefore(first, il.Create(OpCodes.Ret));
             cmdFixed++;
         }
+        // UImGui (Dear ImGui debug overlay, e.g. Stacklands): with cimgui stubbed its components throw every frame.
+        // Their Unity messages (OnEnable, Update...) return at once instead.
+        if (libs.Contains("cimgui"))
+        {
+            var messages = new HashSet<string> { "Awake", "Start", "OnEnable", "OnDisable", "Update", "LateUpdate", "OnDestroy", "OnGUI" };
+            foreach (var t in mod.GetTypes().Where(t => t.Namespace == "UImGui" || t.Namespace.StartsWith("UImGui.")))
+                foreach (var m in t.Methods.Where(m => m.HasBody && !m.IsStatic && messages.Contains(m.Name) && m.Parameters.Count == 0 && m.ReturnType.FullName == "System.Void"))
+                {
+                    m.Body.GetILProcessor().InsertBefore(m.Body.Instructions[0], Instruction.Create(OpCodes.Ret));
+                    cmdFixed++;
+                }
+        }
+        // Steamworks.NET's SteamManager (e.g. Bomb Rush Cyberfunk) quits the game when SteamAPI_Init fails, which a
+        // stubbed steam_api always does. The game carries on without Steam instead.
+        var steamMgr = mod.GetType("SteamManager");
+        if (steamMgr != null && (libs.Contains("steam_api64") || libs.Contains("steam_api")))
+            foreach (var m in steamMgr.Methods.Where(m => m.HasBody))
+                foreach (var x in m.Body.Instructions.ToList())
+                    if (x.OpCode == OpCodes.Call && x.Operand is MethodReference q && q.Name == "QuitApplication" && q.Parameters.Count == 1)
+                    { x.OpCode = OpCodes.Pop; x.Operand = null; cmdFixed++; }
+        // Steamworks.NET checks that Steam is initialized before every call and throws otherwise; with steam_api
+        // stubbed it never is. The checks return at once, and the stubbed calls give back zeros and nulls.
+        var interop = mod.GetType("Steamworks.InteropHelp");
+        if (interop != null && (libs.Contains("steam_api64") || libs.Contains("steam_api")))
+            foreach (var m in interop.Methods.Where(m => m.Name.StartsWith("TestIfAvailable") && m.HasBody && m.ReturnType.FullName == "System.Void"))
+            {
+                m.Body.Instructions.Clear(); m.Body.ExceptionHandlers.Clear(); m.Body.Variables.Clear();
+                m.Body.GetILProcessor().Emit(OpCodes.Ret);
+                cmdFixed++;
+            }
+        // The callback dispatcher is set up by SteamAPI.Init, which fails: RunFrame throws "Callback dispatcher is not
+        // initialized" (Bomb Rush Cyberfunk calls SteamAPI.RunCallbacks while saving on pause). With no Steam there are
+        // no callbacks to run.
+        var dispatcher = mod.GetType("Steamworks.CallbackDispatcher")?.Methods.FirstOrDefault(m => m.Name == "RunFrame" && m.HasBody && m.ReturnType.FullName == "System.Void");
+        if (dispatcher != null && (libs.Contains("steam_api64") || libs.Contains("steam_api")))
+        {
+            dispatcher.Body.Instructions.Clear(); dispatcher.Body.ExceptionHandlers.Clear(); dispatcher.Body.Variables.Clear();
+            dispatcher.Body.GetILProcessor().Emit(OpCodes.Ret);
+            cmdFixed++;
+        }
+        // Bomb Rush Cyberfunk keeps its saves in Steam Cloud (SteamRemoteStorage), which is stubbed: every save and
+        // load goes to its local copy instead, <persistentDataPath>/SaveData/<file>.
+        var fileTx = mod.GetType("Reptile.AFileTransaction")?.Methods.FirstOrDefault(m => m.Name == "get_IsLocal" && m.HasBody);
+        if (fileTx != null && libs.Contains("steam_api64"))
+        {
+            fileTx.Body.Instructions.Clear();
+            var fil = fileTx.Body.GetILProcessor();
+            fil.Emit(OpCodes.Ldc_I4_1); fil.Emit(OpCodes.Ret);
+            cmdFixed++;
+        }
+        // Bomb Rush Cyberfunk identifies controllers through Steam Input; its plain Rewired handler takes the same
+        // arguments and needs no Steam.
+        var guidFactory = mod.GetType("Reptile.ControllerGuidHandlerFactory")?.Methods.FirstOrDefault(m => m.Name == "CreateRewiredControllerGuidHandler" && m.HasBody);
+        var rewiredGuidCtor = mod.GetType("Reptile.RewiredControllerGuidHandler")?.Methods.FirstOrDefault(m => m.IsConstructor && !m.IsStatic && m.Parameters.Count == 2);
+        if (guidFactory != null && rewiredGuidCtor != null && libs.Contains("steam_api64"))
+            foreach (var x in guidFactory.Body.Instructions)
+                if (x.OpCode == OpCodes.Newobj && x.Operand is MethodReference c && c.DeclaringType.Name == "SteamControllerGuidHandler")
+                { x.Operand = rewiredGuidCtor; cmdFixed++; }
+        // Rewired's InputManager script is compiled into the game with per-platform #if blocks, so a desktop build
+        // tells Rewired it runs on Windows/Linux/macOS. It then never tries its Android controller definitions, and
+        // every Android gamepad is an unknown joystick (Bomb Rush Cyberfunk: inverted Y, no triggers, Start or Select).
+        // DetectPlatform reports Android (Rewired.Platforms.Platform.Android = 7) instead.
+        var rwDetect = mod.GetType("Rewired.InputManager")?.Methods.FirstOrDefault(m => m.Name == "DetectPlatform" && m.HasBody);
+        if (rwDetect != null)
+            foreach (var x in rwDetect.Body.Instructions)
+                if (x.OpCode == OpCodes.Stfld && x.Operand is FieldReference pf && pf.Name == "platform" && pf.FieldType.Name == "Platform"
+                    && x.Previous.OpCode.Code is Code.Ldc_I4_1 or Code.Ldc_I4_4 or Code.Ldc_I4_6)
+                { x.Previous.OpCode = OpCodes.Ldc_I4_7; cmdFixed++; }
+        var pluginInit = inputRegister == null ? null : mod.GetType("UnityEngine.InputSystem.InputSystem")?.Methods.FirstOrDefault(m => m.Name == "PerformDefaultPluginInitialization" && m.HasBody);
+        if (pluginInit != null)
+        {
+            var pil = pluginInit.Body.GetILProcessor();
+            foreach (var x in pluginInit.Body.Instructions.Where(x => x.OpCode == OpCodes.Ret).ToList())
+                pil.InsertBefore(x, pil.Create(OpCodes.Call, mod.ImportReference(inputRegister)));
+            cmdFixed++;
+        }
+        else if (inputRegister != null && mod.Assembly.Name.Name == "Unity.InputSystem")
+            Console.Error.WriteLine("  warning: InputSystem.PerformDefaultPluginInitialization not found; controllers not added");
         // Diagnostic (PATCH_NO_STENCIL=1): GameOptions.SupportsStencil -> false selects the game's no-stencil player shader.
         var stencil = mod.GetType("GameOptions")?.Methods.FirstOrDefault(m => m.Name == "get_SupportsStencil");
         if (stencil != null && Environment.GetEnvironmentVariable("PATCH_NO_STENCIL") == "1")
@@ -423,7 +520,9 @@ static int Shims(ModuleDefinition mod)
         .FirstOrDefault(r => r != null && r.DeclaringType.FullName == type && r.Name == name);
     var getTypes = FindCall("System.Reflection.Assembly", "GetTypes");
     var getRes = FindCall("UnityEngine.Screen", "get_resolutions");
-    if (getTypes == null && getRes == null) return 0;
+    var getSetRes = FindCall("UnityEngine.Screen", "SetResolution");
+    var getCurRes = FindCall("UnityEngine.Screen", "get_currentResolution");
+    if (getTypes == null && getRes == null && getSetRes == null && getCurRes == null) return 0;
     var host = new TypeDefinition("", "PortHubShims", TypeAttributes.Public | TypeAttributes.Abstract | TypeAttributes.Sealed | TypeAttributes.BeforeFieldInit, mod.TypeSystem.Object);
     mod.Types.Add(host);
     TypeDefinition Corlib(string ns, string n) => new TypeReference(ns, n, mod, mod.TypeSystem.CoreLibrary).Resolve();
@@ -490,15 +589,104 @@ static int Shims(ModuleDefinition mod)
         var m = new MethodDefinition("Resolutions", MethodAttributes.Public | MethodAttributes.Static | MethodAttributes.HideBySig, resT);
         host.Methods.Add(m);
         var b = m.Body; var v = new VariableDefinition(resT); b.Variables.Add(v);
-        var il = b.GetILProcessor(); var ok = il.Create(OpCodes.Ldloc, v);
+        var il = b.GetILProcessor(); var ok = il.Create(OpCodes.Nop);
         il.Emit(OpCodes.Call, getRes); il.Emit(OpCodes.Stloc, v);
         il.Emit(OpCodes.Ldloc, v); il.Emit(OpCodes.Ldlen); il.Emit(OpCodes.Brtrue, ok);
         il.Emit(OpCodes.Ldc_I4_1); il.Emit(OpCodes.Newarr, ((ArrayType)resT).ElementType); il.Emit(OpCodes.Stloc, v);
         il.Emit(OpCodes.Ldloc, v); il.Emit(OpCodes.Ldc_I4_0); il.Emit(OpCodes.Call, cur); il.Emit(OpCodes.Stelem_Any, ((ArrayType)resT).ElementType);
-        il.Append(ok); il.Emit(OpCodes.Ret);
+        il.Append(ok);
+        // Android reports display modes in the panel's natural orientation: handhelds with portrait panels (Retroid
+        // Pocket 5: 1080x1920) list only portrait sizes, and a game that applies one gets a portrait surface squeezed
+        // into the landscape screen. Turn every entry landscape.
+        var elT = ((ArrayType)resT).ElementType;
+        var resDef = elT.Resolve();
+        var getW = mod.ImportReference(resDef.Methods.First(x => x.Name == "get_width")); var setW = mod.ImportReference(resDef.Methods.First(x => x.Name == "set_width"));
+        var getH = mod.ImportReference(resDef.Methods.First(x => x.Name == "get_height")); var setH = mod.ImportReference(resDef.Methods.First(x => x.Name == "set_height"));
+        var vI = new VariableDefinition(mod.TypeSystem.Int32); var vT = new VariableDefinition(mod.TypeSystem.Int32);
+        b.Variables.Add(vI); b.Variables.Add(vT); b.InitLocals = true;
+        var cond = il.Create(OpCodes.Ldloc, vI); var body = il.Create(OpCodes.Ldloc, v); var next = il.Create(OpCodes.Ldloc, vI);
+        il.Emit(OpCodes.Ldc_I4_0); il.Emit(OpCodes.Stloc, vI); il.Emit(OpCodes.Br, cond);
+        il.Append(body); il.Emit(OpCodes.Ldloc, vI); il.Emit(OpCodes.Ldelema, elT); il.Emit(OpCodes.Call, getW);
+        il.Emit(OpCodes.Ldloc, v); il.Emit(OpCodes.Ldloc, vI); il.Emit(OpCodes.Ldelema, elT); il.Emit(OpCodes.Call, getH);
+        il.Emit(OpCodes.Bge, next);
+        il.Emit(OpCodes.Ldloc, v); il.Emit(OpCodes.Ldloc, vI); il.Emit(OpCodes.Ldelema, elT); il.Emit(OpCodes.Call, getW); il.Emit(OpCodes.Stloc, vT);
+        il.Emit(OpCodes.Ldloc, v); il.Emit(OpCodes.Ldloc, vI); il.Emit(OpCodes.Ldelema, elT);
+        il.Emit(OpCodes.Ldloc, v); il.Emit(OpCodes.Ldloc, vI); il.Emit(OpCodes.Ldelema, elT); il.Emit(OpCodes.Call, getH); il.Emit(OpCodes.Call, setW);
+        il.Emit(OpCodes.Ldloc, v); il.Emit(OpCodes.Ldloc, vI); il.Emit(OpCodes.Ldelema, elT); il.Emit(OpCodes.Ldloc, vT); il.Emit(OpCodes.Call, setH);
+        il.Append(next); il.Emit(OpCodes.Ldc_I4_1); il.Emit(OpCodes.Add); il.Emit(OpCodes.Stloc, vI);
+        il.Append(cond); il.Emit(OpCodes.Ldloc, v); il.Emit(OpCodes.Ldlen); il.Emit(OpCodes.Conv_I4); il.Emit(OpCodes.Blt, body);
+        // Android offers only the native size. Add 720p and 900p of the same shape (lowest first: games treat the last
+        // entry as the highest), so a game's resolution option can trade sharpness for speed.
+        var vNew = new VariableDefinition(resT); b.Variables.Add(vNew);
+        var done = il.Create(OpCodes.Ldloc, v);
+        il.Emit(OpCodes.Ldloc, v); il.Emit(OpCodes.Ldlen); il.Emit(OpCodes.Conv_I4); il.Emit(OpCodes.Ldc_I4_1); il.Emit(OpCodes.Bne_Un, done);
+        il.Emit(OpCodes.Ldloc, v); il.Emit(OpCodes.Ldc_I4_0); il.Emit(OpCodes.Ldelema, elT); il.Emit(OpCodes.Call, getH); il.Emit(OpCodes.Ldc_I4, 901); il.Emit(OpCodes.Blt, done);
+        il.Emit(OpCodes.Ldc_I4_3); il.Emit(OpCodes.Newarr, elT); il.Emit(OpCodes.Stloc, vNew);
+        il.Emit(OpCodes.Ldloc, vNew); il.Emit(OpCodes.Ldc_I4_2); il.Emit(OpCodes.Ldloc, v); il.Emit(OpCodes.Ldc_I4_0); il.Emit(OpCodes.Ldelem_Any, elT); il.Emit(OpCodes.Stelem_Any, elT);
+        foreach (var (k, hh) in new[] { (0, 720), (1, 900) })
+        {
+            il.Emit(OpCodes.Ldloc, vNew); il.Emit(OpCodes.Ldc_I4, k); il.Emit(OpCodes.Ldloc, v); il.Emit(OpCodes.Ldc_I4_0); il.Emit(OpCodes.Ldelem_Any, elT); il.Emit(OpCodes.Stelem_Any, elT);
+            il.Emit(OpCodes.Ldloc, vNew); il.Emit(OpCodes.Ldc_I4, k); il.Emit(OpCodes.Ldelema, elT);
+            il.Emit(OpCodes.Ldloc, v); il.Emit(OpCodes.Ldc_I4_0); il.Emit(OpCodes.Ldelema, elT); il.Emit(OpCodes.Call, getW); il.Emit(OpCodes.Ldc_I4, hh); il.Emit(OpCodes.Mul);
+            il.Emit(OpCodes.Ldloc, v); il.Emit(OpCodes.Ldc_I4_0); il.Emit(OpCodes.Ldelema, elT); il.Emit(OpCodes.Call, getH); il.Emit(OpCodes.Div);
+            il.Emit(OpCodes.Ldc_I4, ~1); il.Emit(OpCodes.And); il.Emit(OpCodes.Call, setW);
+            il.Emit(OpCodes.Ldloc, vNew); il.Emit(OpCodes.Ldc_I4, k); il.Emit(OpCodes.Ldelema, elT); il.Emit(OpCodes.Ldc_I4, hh); il.Emit(OpCodes.Call, setH);
+        }
+        il.Emit(OpCodes.Ldloc, vNew); il.Emit(OpCodes.Stloc, v);
+        il.Append(done); il.Emit(OpCodes.Ret);
         redirect["UnityEngine.Screen::get_resolutions"] = m;
     }
+    // Screen.currentResolution is portrait on the same handhelds (games fall back to it when no resolution is saved).
+    if (getCurRes != null)
+    {
+        var resT = getCurRes.ReturnType; var resDef = resT.Resolve();
+        var getW = mod.ImportReference(resDef.Methods.First(x => x.Name == "get_width")); var setW = mod.ImportReference(resDef.Methods.First(x => x.Name == "set_width"));
+        var getH = mod.ImportReference(resDef.Methods.First(x => x.Name == "get_height")); var setH = mod.ImportReference(resDef.Methods.First(x => x.Name == "set_height"));
+        var m = new MethodDefinition("CurrentResolution", MethodAttributes.Public | MethodAttributes.Static | MethodAttributes.HideBySig, resT);
+        host.Methods.Add(m);
+        var b = m.Body; b.InitLocals = true; var v = new VariableDefinition(resT); var t = new VariableDefinition(mod.TypeSystem.Int32); b.Variables.Add(v); b.Variables.Add(t);
+        var il = b.GetILProcessor(); var done = il.Create(OpCodes.Ldloc, v);
+        il.Emit(OpCodes.Call, getCurRes); il.Emit(OpCodes.Stloc, v);
+        il.Emit(OpCodes.Ldloca, v); il.Emit(OpCodes.Call, getW); il.Emit(OpCodes.Ldloca, v); il.Emit(OpCodes.Call, getH); il.Emit(OpCodes.Bge, done);
+        il.Emit(OpCodes.Ldloca, v); il.Emit(OpCodes.Call, getW); il.Emit(OpCodes.Stloc, t);
+        il.Emit(OpCodes.Ldloca, v); il.Emit(OpCodes.Ldloca, v); il.Emit(OpCodes.Call, getH); il.Emit(OpCodes.Call, setW);
+        il.Emit(OpCodes.Ldloca, v); il.Emit(OpCodes.Ldloc, t); il.Emit(OpCodes.Call, setH);
+        il.Append(done); il.Emit(OpCodes.Ret);
+        redirect["UnityEngine.Screen::get_currentResolution"] = m;
+    }
     int n = 0;
+    // Screen.SetResolution with a portrait size (from that list, or saved in the game's settings): swap it to landscape.
+    var setResCalls = mod.GetTypes().SelectMany(t => t.Methods).Where(x => x.HasBody).SelectMany(x => x.Body.Instructions)
+        .Select(i => i.Operand as MethodReference).Where(r => r != null && r.DeclaringType.FullName == "UnityEngine.Screen" && r.Name == "SetResolution")
+        .GroupBy(r => r!.FullName).Select(g => g.First()!).ToList();
+    var setResShims = new Dictionary<string, MethodDefinition>();
+    foreach (var orig in setResCalls)
+    {
+        var m = new MethodDefinition("SetResolution", MethodAttributes.Public | MethodAttributes.Static | MethodAttributes.HideBySig, mod.TypeSystem.Void);
+        foreach (var p in orig.Parameters) m.Parameters.Add(new ParameterDefinition(p.ParameterType));
+        host.Methods.Add(m);
+        var il = m.Body.GetILProcessor();
+        var swapped = il.Create(OpCodes.Ldarg_1); var plain = il.Create(OpCodes.Ldarg_0); var rest = il.Create(OpCodes.Nop);
+        il.Emit(OpCodes.Ldarg_0); il.Emit(OpCodes.Ldarg_1); il.Emit(OpCodes.Bge, plain);
+        il.Append(swapped); il.Emit(OpCodes.Ldarg_0); il.Emit(OpCodes.Br, rest);
+        il.Append(plain); il.Emit(OpCodes.Ldarg_1);
+        il.Append(rest);
+        for (int k = 2; k < orig.Parameters.Count; k++) il.Emit(OpCodes.Ldarg, m.Parameters[k]);
+        il.Emit(OpCodes.Call, orig);
+        if (dbg != null)
+        {
+            var fmt = mod.ImportReference(Corlib("System", "String").Methods.First(x => x.Name == "Format" && x.Parameters.Count == 3 && x.Parameters[1].ParameterType.FullName == "System.Object"));
+            il.Emit(OpCodes.Ldstr, "PORTHUB Screen.SetResolution {0}x{1}");
+            il.Emit(OpCodes.Ldarg_0); il.Emit(OpCodes.Box, mod.TypeSystem.Int32); il.Emit(OpCodes.Ldarg_1); il.Emit(OpCodes.Box, mod.TypeSystem.Int32);
+            il.Emit(OpCodes.Call, fmt); il.Emit(OpCodes.Call, mod.ImportReference(dbg.Methods.First(x => x.Name == "Log" && x.Parameters.Count == 1)));
+        }
+        il.Emit(OpCodes.Ret);
+        setResShims[orig.FullName] = m;
+    }
+    if (setResShims.Count > 0)
+        foreach (var t in mod.GetTypes()) if (t != host) foreach (var mm in t.Methods.Where(x => x.HasBody))
+            foreach (var i in mm.Body.Instructions)
+                if (i.Operand is MethodReference r && setResShims.TryGetValue(r.FullName, out var to)) { i.Operand = to; n++; }
     foreach (var t in mod.GetTypes()) if (t != host) foreach (var mm in t.Methods.Where(x => x.HasBody))
         foreach (var i in mm.Body.Instructions)
             if (i.Operand is MethodReference r && redirect.TryGetValue(r.DeclaringType.FullName + "::" + r.Name, out var to) && r.Parameters.Count == 0)
