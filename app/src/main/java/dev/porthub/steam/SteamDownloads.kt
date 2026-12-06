@@ -24,6 +24,7 @@ class SteamDownloads(private val steam: SteamManager) {
         branch: String,
         osArch: String? = "64",
         depots: List<Int> = emptyList(),
+        previousRunCompleted: Boolean = false,
         onProgress: (Float, String) -> Unit,
     ) = withContext(Dispatchers.IO) {
         check(steam.licenses.isNotEmpty()) { "Not signed in to Steam (no licenses yet)" }
@@ -32,8 +33,12 @@ class SteamDownloads(private val steam: SteamManager) {
         // DepotDownloader 1.8.0 pre-allocates files and can record a depot as installed before its
         // chunks land, so an interrupted run leaves zero-filled files that later runs trust (its
         // `verify` flag is an unimplemented TODO). Without that install record it falls back to
-        // checking every existing file chunk-by-chunk and re-fetching bad chunks, so drop it.
-        File(dir, ".DepotDownloader").deleteRecursively()
+        // checking every existing file chunk-by-chunk and re-fetching bad chunks, so drop it, unless
+        // PortHub saw the last run finish ([previousRunCompleted]). Then the record is right, and
+        // keeping it lets an unchanged game skip the check: re-checking gigabytes reads every chunk
+        // into memory (hundreds of MB of garbage a second) and, on files that are no longer there,
+        // downloads the whole game again.
+        if (!previousRunCompleted) File(dir, ".DepotDownloader").deleteRecursively()
 
         // DepotDownloader reports depot progress as a 0..1 fraction (100 = percent only on its
         // validation path) and cumulative compressed bytes per depot.
