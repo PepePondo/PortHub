@@ -237,11 +237,17 @@ class Actions(private val ctx: Context) {
     private suspend fun doDownload(game: LibraryGame, recipe: Recipe, key: String): String {
         val dir = s.files.dir(game)
         val progress: (Float, String) -> Unit = { p, msg -> s.jobs.update(key) { it.copy(progress = p, message = msg) } }
+        // Read before markStarted clears it: a finished download of the same branch keeps Steam's install record.
+        val completed = s.files.isDownloaded(game)
+        val completedBranch = s.files.downloadedBranch(game)
         s.files.markStarted(game)
         return when (game.store) {
             Store.STEAM -> {
                 val branch = branchFor(recipe, game)
-                s.steamDownloads.download(game.steamAppId!!, dir, recipe.steam.os, branch, recipe.steam.osArch, recipe.steam.depots, progress)
+                s.steamDownloads.download(
+                    game.steamAppId!!, dir, recipe.steam.os, branch, recipe.steam.osArch, recipe.steam.depots,
+                    previousRunCompleted = completed && completedBranch == branch, onProgress = progress,
+                )
                 s.files.markDone(game, branch)
                 "Downloaded and verified (branch: $branch)"
             }
