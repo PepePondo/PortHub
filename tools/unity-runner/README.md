@@ -1,6 +1,8 @@
 # Unity runner prototype
 
-This prototype runs a **Linux build of a Unity 2017.4 Mono game** on Unity's own Android player. It has been tested with Enter the Gungeon (Steam, Unity 2017.4.27f1) on a Retroid Pocket 5.
+This prototype runs a **desktop build of a Unity Mono game** on Unity's own Android player. It has been tested on a Retroid Pocket 5 with:
+- Enter the Gungeon (Steam, Linux build, Unity 2017.4.27f1): the steps below;
+- Stacklands (Steam, Windows build, Unity 2022.3.4f1): see [Unity 2022 Windows builds](#unity-2022-windows-builds-stacklands).
 
 **Status (2026-12-06):** the game plays: hub, levels, enemies, controller, pause menu and fog-of-war all work.
 - **Sound:** works, through PortHub's own player (`akplayer/`, see below) in place of Wwise. Nothing of Audiokinetic's is shipped.
@@ -95,6 +97,65 @@ The examples use the Enter the Gungeon names.
    adb push <game>/EtG_Data/StreamingAssets/. /sdcard/Android/data/dev.porthub.unitytest/files/StreamingAssets/
    ```
    The APK contains your game files: never share or commit it.
+
+## Unity 2022 Windows builds (Stacklands)
+
+Stacklands has no Linux build, and every one of its shaders exists only for Direct3D 11. The steps differ from Gungeon's in four places: the class libraries, the shaders, the controller, and the engine (no libunity patch).
+
+**Status (2026-12-06):** boots, menus and the board draw correctly, cards and touch work, and the built-in controller is detected. Steam is stubbed (`SteamAPI_Init` fails and the game carries on).
+
+**What you need**, besides the tools above:
+- **Unity 2022.3.4f1 Android Support** (`TargetSupportInstaller/UnitySetup-Android-Support-for-Editor-2022.3.4f1.exe` in Unity's archive), extracted with 7-Zip. Below it is `UNITY`.
+- **Unity 2022.3.4f1 Editor** for Windows, from the same archive. Only `Editor/Data/MonoBleedingEdge/lib/mono/unityjit-linux` is used; the rest can be deleted. Below it is `CLASSLIBS`.
+- **Unity's HLSLcc** (MIT, `github.com/Unity-Technologies/HLSLcc`), cloned, and CMake with Visual Studio's C++ tools.
+
+**Steps** (Git Bash, from `tools/unity-runner`):
+
+1. **Lay out the data** with the Linux class libraries. A Windows build ships Mono class libraries that call Windows APIs:
+   ```
+   python scripts/prepare.py <game>/Stacklands_Data UNITY apk-template/app/src/main/assets CLASSLIBS
+   ```
+   For the serialized files of a Unity 2022 game, set `UNITY_VERSION=2022.3.4f1` for every script below: the files carry a stripped version (`2022.3f1`).
+
+2. **Add OpenGL ES 3 shaders.** Build the translator once, then convert the shaders in place:
+   ```
+   shaderxlat\build.bat <HLSLcc clone>
+   python scripts/unity_gles3.py shaderxlat/build/Release/shaderxlat.exe <work dir> \
+     A/Resources/unity_builtin_extra A/resources.assets A/sharedassets0.assets A/sharedassets1.assets
+   ```
+   `A` is `apk-template/app/src/main/assets/bin/Data`. Keep copies of these four files before the first run: the script skips shaders that already have GLES3 programs, so to convert again, start from the copies.
+   - **How it works:** for each D3D11 vertex/fragment pair, the script rebuilds the reflection chunk (RDEF) that Unity strips from the DXBC, using Unity's own parameter tables. `shaderxlat` (`shaderxlat/`, a small driver for HLSLcc) translates the pair into GLSL ES 3.0 laid out the way Unity's own GLES3 shaders are. The script then writes the programs and their parameters back as platform 9, next to the D3D11 ones. For Stacklands that is about 2,800 variants.
+   - **Left out:** variants that use GPU instancing (struct parameters), storage buffers, or geometry/hull/domain stages. HLSLcc can't translate them without more reflection data. The player then reports "Desired shader compiler platform 9 is not available" for a few shaders (5 for Stacklands); nothing visible is missing.
+   - **Upside-down picture:** the Post Processing package's copy passes flip their texture coordinates when compiled for Direct3D. The script cancels that flip in the vertex stage of `Hidden/PostProcessing/*` shaders (`FLIP_Y_SHADERS` overrides the pattern). Passes that take the flip from `_UVTransform` (Uber, FinalPass) get it from the player at run time and are left alone.
+
+3. **Use OpenGL ES 3** in the settings file. The build lists only Direct3D 11 (`m_GraphicsAPIs=[2]`):
+   ```
+   python scripts/patch_buildsettings.py A/globalgamemanagers m_GraphicsAPIs=11 enableDynamicBatching=false
+   ```
+
+4. **Build the controller support and patch the assemblies:**
+   ```
+   bash androidinput/build-dll.sh <game>/Stacklands_Data/Managed androidinput/out/PortHub.AndroidInput.dll
+   cd patcher && dotnet build -o out
+   PATCH_ANDROID_INPUT=../androidinput/out/PortHub.AndroidInput.dll dotnet out/patcher.dll patch \
+     <game>/Stacklands_Data/Managed ../apk-template/app/src/main/assets/bin/Data/Managed \
+     steam_api64,sdkencryptedappticket64,cimgui,NVUnityPlugin
+   ```
+   - **Controller (`PATCH_ANDROID_INPUT=<dll>`):** a desktop build's copy of the Input System has its Android support compiled out, so the controllers the Android player reports match no layout and never appear. `PortHub.AndroidInput` (`androidinput/`) registers a Gamepad layout for the player's Android controller state. Controllers that report hat axes, like the Retroid's, read the d-pad from the hat. The patcher calls it at the end of the Input System's plugin setup and copies the DLL next to the game's.
+   - **ImGui:** with `cimgui` stubbed, the UImGui debug overlay's components would throw every frame, so their Unity messages (`Update`, `OnEnable`...) return at once.
+
+5. **Copy in the engine unpatched.** From `UNITY`: `Variations/mono/Release/Libs/armeabi-v7a/*.so` and `Variations/mono/Release/MonoLibs/armeabi-v7a/*.so` to `src/main/jniLibs/armeabi-v7a/`, `Variations/mono/Release/Classes/classes.jar` to `libs/unity-classes.jar`, `Source/com/unity3d/player/UnityPlayerActivity.java`, and `Apk/res`. `patch_libunity.py` is only for the Unity 2017 player.
+
+6. **Build and install** under the game's own name. `-force-gles30` reaches the player through `RunnerActivity`, which passes `-PunityArgs` to Unity as its command line:
+   ```
+   cd apk-template && ./gradlew assembleDebug -PappId=dev.porthub.stacklands -PappLabel=Stacklands -PunityArgs=-force-gles30
+   adb install -r app/build/outputs/apk/debug/app-debug.apk
+   ```
+
+**Caveats:**
+- Saves go to `/sdcard/Android/data/dev.porthub.stacklands/files`, not to the PC's save folder.
+- The Spirits DLC (an asset bundle in `Spirits_DLC/PC`) hasn't been tried.
+- `adb shell input` key events for the d-pad don't reach the gamepad through Android's virtual device; buttons do. The Retroid's own d-pad uses the hat.
 
 ## Sound player (`akplayer/`)
 

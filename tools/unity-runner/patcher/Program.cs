@@ -1,7 +1,7 @@
 ﻿// Patches a Unity Mono game's managed assemblies so the Linux build runs on Unity's Android player.
 // usage: patcher survey <ManagedDir>
 //        env: PATCH_STREAMING=<dir> (required for asset bundles), diagnostics PATCH_NO_OCCLUSION, PATCH_NO_STENCIL,
-//             PATCH_KEYLOG, PATCH_TRACE[_ALL]
+//             PATCH_KEYLOG, PATCH_TRACE[_ALL]; add-ons PATCH_AKPLAYER=<dll>, PATCH_ANDROID_INPUT=<dll>
 //        patcher patch <SrcManagedDir> <DstManagedDir> <nativeLib1,nativeLib2,...>
 using Mono.Cecil;
 using Mono.Cecil.Cil;
@@ -48,6 +48,11 @@ if (mode == "patch")
 {
     var dst = args[2];
     var libs = new HashSet<string>(args[3].Split(','), StringComparer.OrdinalIgnoreCase);
+    // What the game sees as its command line: the desktop executable's name (EtG.x86_64, Stacklands.exe...).
+    var gameDir = Path.GetDirectoryName(Path.GetFullPath(src).TrimEnd('/', Path.DirectorySeparatorChar))!;
+    var exeName = Path.GetFileName(gameDir).Replace("_Data", "");
+    exeName += Directory.Exists(Path.Combine(gameDir, "Plugins", "x86_64")) && Directory.GetFiles(Path.Combine(gameDir, "Plugins", "x86_64"), "*.dll").Length == 0 ? ".x86_64" : ".exe";
+    exeName = Environment.GetEnvironmentVariable("PATCH_EXE") ?? exeName;
     // Real Wwise: PATCH_WWISE_EXPORTS=<file> lists the exports of an Android libAkSoundEngine.so (one per line).
     // AkSoundEngine calls stay native; only entry points missing from that library are stubbed.
     var wwiseFile = Environment.GetEnvironmentVariable("PATCH_WWISE_EXPORTS");
@@ -68,6 +73,16 @@ if (mode == "patch")
     var missingWwise = new SortedSet<string>();
     Directory.CreateDirectory(dst);
     if (akFile != null) File.Copy(akFile, Path.Combine(dst, "PortHub.AkPlayer.dll"), true);
+    // Android controllers for Input System games: PATCH_ANDROID_INPUT=<PortHub.AndroidInput.dll>. The Input System calls
+    // PortHub.AndroidInput.AndroidGamepad.Register() once its own plugins are set up.
+    var inputFile = Environment.GetEnvironmentVariable("PATCH_ANDROID_INPUT");
+    MethodDefinition? inputRegister = null;
+    if (inputFile != null)
+    {
+        inputRegister = AssemblyDefinition.ReadAssembly(inputFile, rp).MainModule.GetType("PortHub.AndroidInput.AndroidGamepad")?.Methods.FirstOrDefault(m => m.Name == "Register");
+        if (inputRegister == null) throw new Exception("PortHub.AndroidInput.AndroidGamepad.Register not found in " + inputFile);
+        File.Copy(inputFile, Path.Combine(dst, "PortHub.AndroidInput.dll"), true);
+    }
     foreach (var f in Directory.GetFiles(src, "*.dll"))
     {
         var n = Path.GetFileName(f);
@@ -118,16 +133,16 @@ if (mode == "patch")
                     if (sa != null && i.Operand is MethodReference sr && sr.DeclaringType.FullName == "UnityEngine.Application" && sr.Name == "get_streamingAssetsPath")
                     { i.OpCode = OpCodes.Ldstr; i.Operand = sa; cmdFixed++; continue; }
                     if (i.Operand is not MethodReference r || r.DeclaringType.FullName != "System.Environment") continue;
-                    if (r.Name == "get_CommandLine") { i.OpCode = OpCodes.Ldstr; i.Operand = "EtG.x86_64"; cmdFixed++; }
+                    if (r.Name == "get_CommandLine") { i.OpCode = OpCodes.Ldstr; i.Operand = exeName; cmdFixed++; }
                     else if (r.Name == "GetCommandLineArgs")
                     {
-                        // new string[] { "EtG.x86_64" }
+                        // new string[] { exeName }
                         var strT = mod.TypeSystem.String;
                         i.OpCode = OpCodes.Ldc_I4_1; i.Operand = null;
                         var a1 = il.Create(OpCodes.Newarr, strT);
                         var a2 = il.Create(OpCodes.Dup);
                         var a3 = il.Create(OpCodes.Ldc_I4_0);
-                        var a4 = il.Create(OpCodes.Ldstr, "EtG.x86_64");
+                        var a4 = il.Create(OpCodes.Ldstr, exeName);
                         var a5 = il.Create(OpCodes.Stelem_Ref);
                         il.InsertAfter(i, a5); il.InsertAfter(i, a4); il.InsertAfter(i, a3); il.InsertAfter(i, a2); il.InsertAfter(i, a1);
                         cmdFixed++;
@@ -165,6 +180,28 @@ if (mode == "patch")
             il.InsertBefore(first, il.Create(OpCodes.Ret));
             cmdFixed++;
         }
+        // UImGui (Dear ImGui debug overlay, e.g. Stacklands): with cimgui stubbed its components throw every frame.
+        // Their Unity messages (OnEnable, Update...) return at once instead.
+        if (libs.Contains("cimgui"))
+        {
+            var messages = new HashSet<string> { "Awake", "Start", "OnEnable", "OnDisable", "Update", "LateUpdate", "OnDestroy", "OnGUI" };
+            foreach (var t in mod.GetTypes().Where(t => t.Namespace == "UImGui" || t.Namespace.StartsWith("UImGui.")))
+                foreach (var m in t.Methods.Where(m => m.HasBody && !m.IsStatic && messages.Contains(m.Name) && m.Parameters.Count == 0 && m.ReturnType.FullName == "System.Void"))
+                {
+                    m.Body.GetILProcessor().InsertBefore(m.Body.Instructions[0], Instruction.Create(OpCodes.Ret));
+                    cmdFixed++;
+                }
+        }
+        var pluginInit = inputRegister == null ? null : mod.GetType("UnityEngine.InputSystem.InputSystem")?.Methods.FirstOrDefault(m => m.Name == "PerformDefaultPluginInitialization" && m.HasBody);
+        if (pluginInit != null)
+        {
+            var pil = pluginInit.Body.GetILProcessor();
+            foreach (var x in pluginInit.Body.Instructions.Where(x => x.OpCode == OpCodes.Ret).ToList())
+                pil.InsertBefore(x, pil.Create(OpCodes.Call, mod.ImportReference(inputRegister)));
+            cmdFixed++;
+        }
+        else if (inputRegister != null && mod.Assembly.Name.Name == "Unity.InputSystem")
+            Console.Error.WriteLine("  warning: InputSystem.PerformDefaultPluginInitialization not found; controllers not added");
         // Diagnostic (PATCH_NO_STENCIL=1): GameOptions.SupportsStencil -> false selects the game's no-stencil player shader.
         var stencil = mod.GetType("GameOptions")?.Methods.FirstOrDefault(m => m.Name == "get_SupportsStencil");
         if (stencil != null && Environment.GetEnvironmentVariable("PATCH_NO_STENCIL") == "1")
