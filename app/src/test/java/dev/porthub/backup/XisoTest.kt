@@ -4,15 +4,18 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.nio.file.Files
 
 /** Builds small XDVDFS images by hand (the layout extract-xiso reads) and extracts them. */
 class XisoTest {
+    // The XGD2 image is ~254 MB, so everything goes in a folder JUnit deletes after each test.
+    @get:Rule val tmp = TemporaryFolder()
     private val sector = 2048
 
     private class Node(val name: String, val data: ByteArray? = null, val children: List<Node> = emptyList()) {
@@ -55,7 +58,7 @@ class XisoTest {
         vd.put("MICROSOFT*XBOX*MEDIA".toByteArray()); vd.putInt(rootSector); vd.putInt(rootSize)
         System.arraycopy(vd.array(), 0, img, (base + 0x10000).toInt(), 28)
         tamper(img)
-        val f = Files.createTempFile("xiso", ".iso").toFile()
+        val f = tmp.newFile("image.iso")
         RandomAccessFile(f, "rw").use { it.write(img, 0, (base + next.toLong() * sector).toInt()) }
         return f
     }
@@ -74,7 +77,7 @@ class XisoTest {
     private fun check(base: Long) {
         val iso = image(base, tree())
         assertTrue(Xiso.isXiso(iso))
-        val out = Files.createTempDirectory("xout").toFile()
+        val out = tmp.newFolder()
         val n = Xiso.extract(iso, out) { _, _ -> }
         assertEquals(4, n)
         assertEquals("XEX2 game", File(out, "default.xex").readText())
@@ -86,13 +89,13 @@ class XisoTest {
     }
 
     @Test fun rejectsNonXbox() {
-        val f = Files.createTempFile("not", ".iso").toFile().apply { writeBytes(ByteArray(0x20000)) }
+        val f = tmp.newFile("not.iso").apply { writeBytes(ByteArray(0x20000)) }
         assertFalse(Xiso.isXiso(f))
     }
 
     @Test fun skipsPathTraversalNames() {
         val iso = image(0L, listOf(Node("default.xex", "x".toByteArray()), Node("..", "evil".toByteArray())))
-        val out = Files.createTempDirectory("xout").toFile()
+        val out = tmp.newFolder()
         assertEquals(1, Xiso.extract(iso, out) { _, _ -> })
         assertFalse(File(out.parentFile, "evil").exists())
     }

@@ -13,8 +13,8 @@ android {
         applicationId = "dev.porthub"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.1.1"
+        versionCode = 3
+        versionName = "0.2.0"
         // x86_64 is only for the emulator; -Pporthub.deviceOnly=true leaves it out (a smaller APK for phones).
         ndk {
             abiFilters += if (project.findProperty("porthub.deviceOnly") == "true") listOf("arm64-v8a")

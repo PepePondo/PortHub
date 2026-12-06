@@ -39,6 +39,7 @@ class UnityBuilder(
     private val context: Context,
     private val playerFiles: UnityPlayerFiles,
     private val placer: DataPlacer,
+    private val icons: GameIcon,
 ) {
     private val tool get() = File(context.applicationInfo.nativeLibraryDir, "libunityprep.so")
 
@@ -80,9 +81,12 @@ class UnityBuilder(
             progress(null, "Converting Unity's player code")
             val dex = unityDex(player)
 
+            progress(null, "Getting the game's icon")
+            val icon = recipe.steamAppIds.firstOrNull()?.let { icons.forSteamApp(it) }
+
             progress(null, "Building the game's app")
             val unsigned = File(work, "unsigned.apk")
-            assemble(unsigned, recipe, spec, assets, dex, "saves=${saves.path}\n", mapOf(
+            assemble(unsigned, recipe, spec, assets, dex, icon, "saves=${saves.path}\n", mapOf(
                 "libmain.so" to File(player, LIBS + "libmain.so"),
                 "libmono.so" to File(player, "Variations/mono/Release/MonoLibs/armeabi-v7a/libmono.so"),
                 "libunity.so" to libunity,
@@ -163,7 +167,7 @@ class UnityBuilder(
      * player code as classes2.dex, the engine libraries and the game's data. Data and the resource table are
      * stored uncompressed and 4-byte aligned, as the player maps them straight from the APK.
      */
-    private suspend fun assemble(out: File, recipe: Recipe, spec: UnitySpec, assets: File, dex: File, properties: String, libs: Map<String, File>) {
+    private suspend fun assemble(out: File, recipe: Recipe, spec: UnitySpec, assets: File, dex: File, icon: ByteArray?, properties: String, libs: Map<String, File>) {
         val counter = CountingStream(BufferedOutputStream(out.outputStream(), 1 shl 16))
         ZipOutputStream(counter).use { zip ->
             fun put(name: String, bytes: ByteArray, store: Boolean) {
@@ -189,7 +193,11 @@ class UnityBuilder(
                                 ResStrings.rewrite(bytes) { s -> if (s == TEMPLATE_TITLE) recipe.game ?: recipe.name else s },
                                 spec.packageName,
                             ), store = true)
-                            else -> put(e.name, bytes, store = e.method == ZipEntry.STORED)
+                            // The template's only PNG is its launcher icon (Gradle shortens resource paths, so
+                            // match by type rather than name).
+                            else -> if (icon != null && e.name.startsWith("res/") && e.name.endsWith(".png")) {
+                                put(e.name, icon, store = e.method == ZipEntry.STORED)
+                            } else put(e.name, bytes, store = e.method == ZipEntry.STORED)
                         }
                     }
                 }

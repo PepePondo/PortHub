@@ -519,6 +519,26 @@ class SteamManager(context: Context, private val scope: CoroutineScope) {
             .map { OwnedGame(appId = it.appid, name = it.name, installDir = null, osList = null, branches = emptyList()) }
     }
 
+    /**
+     * The URL of [appId]'s Steam client icon (the .ico Steam puts on desktop shortcuts, usually up to 256x256),
+     * or null when Steam doesn't list one or can't be reached.
+     */
+    suspend fun clientIconUrl(appId: Int): String? = runCatching {
+        awaitOnline()
+        val token = retrying("access token") {
+            val job = apps.picsGetAccessTokens(listOf(appId), emptyList())
+            job.timeout = JOB_TIMEOUT_MS
+            job.await().appTokens[appId] ?: 0L
+        }
+        val info = productInfo(listOf(PICSRequest(appId, token)), emptyList())
+            .firstNotNullOfOrNull { it.apps[appId] } ?: return@runCatching null
+        var kv = appKeyValues(info)
+        if (kv["common"] == KeyValue.INVALID && kv.children.size == 1) kv = kv.children[0]
+        val hash = kv["common"]["clienticon"].asString()?.takeIf { it.matches(Regex("[0-9a-f]{40}")) }
+            ?: return@runCatching null
+        "https://cdn.fastly.steamstatic.com/steamcommunity/public/images/apps/$appId/$hash.ico"
+    }.onFailure { Log.w(TAG, "app $appId: no client icon: ${it.message}") }.getOrNull()
+
     /** One PICS product-info request that must finish completely, with retries. */
     private suspend fun productInfo(
         appReqs: List<PICSRequest>, pkgReqs: List<PICSRequest>,

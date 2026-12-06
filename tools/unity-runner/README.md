@@ -10,6 +10,7 @@ This prototype runs a **Linux build of a Unity 2017.4 Mono game** on Unity's own
 - **The mix is muddier than real Wwise.** Recordings of both on the device have the same loudness, but PortHub's player has about 4 dB more deep bass (31–63 Hz) and about 2 dB less low-mid (250–500 Hz). Quiet sounds such as the teleporter get buried. The high-pass filter now applied to the music did not close the gap. The cause is still open: it could be the filter curves, HDR, or the Vorbis decoder.
 - **HDR and the high-pass and low-pass filters are approximations.** The 0–100 filter values are mapped to cutoffs by an estimated curve. HDR follows the bus threshold, ratio and release, but not Wwise's exact window behaviour.
 - **Every scratch render texture is cleared when Gungeon's renderer takes it.** This fixes the bullet trails but costs some GPU time each frame. Clearing only the one stale texture would be cheaper, but it hasn't been identified yet.
+- **The rolling cube enemies' spin animation looks wrong** (reported 2026-12-06). They use ZeldaChargeBehavior with directional tk2d clips; nothing there is Android-specific, so it needs a screen recording to diagnose. Set aside for now.
 
 ## One-click setup in PortHub
 

@@ -1,6 +1,6 @@
 // Managed stand-ins for the sound engine's native entry points (the game's AkSoundEnginePINVOKE methods).
 // The runner's patcher gives each P/Invoke with a same-named, same-signature method here a body that calls it;
-// the rest get stubs. Only what Enter the Gungeon's Wwise layer actually reaches is implemented.
+// the rest get stubs. Only what Enter the Gungeon's Wwise layer reaches is implemented.
 // Callback "pointers" handed back to the game are handles into a table here, read back through the getters below.
 using System;
 using System.Collections.Generic;
