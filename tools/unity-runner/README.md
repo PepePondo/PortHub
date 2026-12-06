@@ -194,6 +194,7 @@ Bomb Rush Cyberfunk (Steam app 1353230) is a Windows build of Unity 2021.3.20f1 
 - **Steam:** the game only has a Steam platform layer. With `steam_api64` stubbed, the patcher:
   - stops `SteamManager` from quitting when `SteamAPI_Init` fails;
   - turns Steamworks.NET's "not initialized" checks (`InteropHelp.TestIfAvailable*`) into no-ops;
+  - empties `CallbackDispatcher.RunFrame`, which throws "Callback dispatcher is not initialized" when the game pumps Steam callbacks while waiting for its saves on pause;
   - swaps the game's Steam Input controller identification for its plain Rewired handler;
   - sends every Steam Cloud save and load to the local copy, `<PATCH_PERSISTENT>/SaveData/<file>` (`AFileTransaction.IsLocal` returns true).
 - **Rewired (controllers):** Rewired learns its platform from its `InputManager` script, which is compiled into the game with per-platform `#if` blocks. A Windows build reports Windows, so Rewired skipped its Android controller definitions. The Retroid's pad ("Xbox Wireless Controller") then became an unknown joystick, with inverted Y and no triggers, Start or Select. The patcher makes `Rewired.InputManager.DetectPlatform` report Android (7). Rewired then recognizes the pad as an Xbox One controller. This applies to any Rewired game.
@@ -203,7 +204,7 @@ Bomb Rush Cyberfunk (Steam app 1353230) is a Windows build of Unity 2021.3.20f1 
 
 **Shader fixes for this game:** `unity_gles3.py` turns GPU instancing off on every material (`m_EnableInstancingVariants`), because HLSLcc can't translate the instanced variants ("struct params not supported"). Without instancing the game uses the plain variants, which translate. It also copies `flat`/`centroid` from the fragment inputs onto the matching vertex outputs, since GLSL ES needs both stages to agree (this fixed the `Hidden/UIElements/EditorUIE` link error).
 
-**Resolution:** Android lists display modes in the panel's natural orientation, so on a portrait-panel handheld (Retroid Pocket 5) `Screen.resolutions` gives only 1080x1920. A game that applies it from its video menu gets a portrait surface squeezed into the landscape screen. The patcher's shims turn every listed resolution landscape and swap a portrait width and height passed to `Screen.SetResolution`.
+**Resolution:** Android lists display modes in the panel's natural orientation, so on a portrait-panel handheld (Retroid Pocket 5) `Screen.resolutions` gives only 1080x1920. A game that applies it from its video menu gets a portrait surface squeezed into the landscape screen. The patcher's shims turn every listed resolution landscape and swap a portrait width and height passed to `Screen.SetResolution`. When Android offers only the native size, the list also gets 1600x900 and 1280x720 (same shape), so a game's resolution option can trade sharpness for speed.
 
 **Known gaps:** the instanced variants and the storage-buffer variants of `Particles/Standard` and the post-processing debug shaders are still untranslated. Materials no longer ask for the first, and GLES 3.0 never picks the second. Scripts that call `Graphics.DrawMeshInstanced` would still miss them. To test with adb, send buttons with `input gamepad keyevent`: plain `input keyevent` arrives as a new controller rather than as a button press.
 

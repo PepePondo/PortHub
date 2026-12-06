@@ -224,6 +224,16 @@ if (mode == "patch")
                 m.Body.GetILProcessor().Emit(OpCodes.Ret);
                 cmdFixed++;
             }
+        // The callback dispatcher is set up by SteamAPI.Init, which fails: RunFrame throws "Callback dispatcher is not
+        // initialized" (Bomb Rush Cyberfunk calls SteamAPI.RunCallbacks while saving on pause). With no Steam there are
+        // no callbacks to run.
+        var dispatcher = mod.GetType("Steamworks.CallbackDispatcher")?.Methods.FirstOrDefault(m => m.Name == "RunFrame" && m.HasBody && m.ReturnType.FullName == "System.Void");
+        if (dispatcher != null && (libs.Contains("steam_api64") || libs.Contains("steam_api")))
+        {
+            dispatcher.Body.Instructions.Clear(); dispatcher.Body.ExceptionHandlers.Clear(); dispatcher.Body.Variables.Clear();
+            dispatcher.Body.GetILProcessor().Emit(OpCodes.Ret);
+            cmdFixed++;
+        }
         // Bomb Rush Cyberfunk keeps its saves in Steam Cloud (SteamRemoteStorage), which is stubbed: every save and
         // load goes to its local copy instead, <persistentDataPath>/SaveData/<file>.
         var fileTx = mod.GetType("Reptile.AFileTransaction")?.Methods.FirstOrDefault(m => m.Name == "get_IsLocal" && m.HasBody);
@@ -507,7 +517,8 @@ static int Shims(ModuleDefinition mod)
     var getTypes = FindCall("System.Reflection.Assembly", "GetTypes");
     var getRes = FindCall("UnityEngine.Screen", "get_resolutions");
     var getSetRes = FindCall("UnityEngine.Screen", "SetResolution");
-    if (getTypes == null && getRes == null && getSetRes == null) return 0;
+    var getCurRes = FindCall("UnityEngine.Screen", "get_currentResolution");
+    if (getTypes == null && getRes == null && getSetRes == null && getCurRes == null) return 0;
     var host = new TypeDefinition("", "PortHubShims", TypeAttributes.Public | TypeAttributes.Abstract | TypeAttributes.Sealed | TypeAttributes.BeforeFieldInit, mod.TypeSystem.Object);
     mod.Types.Add(host);
     TypeDefinition Corlib(string ns, string n) => new TypeReference(ns, n, mod, mod.TypeSystem.CoreLibrary).Resolve();
@@ -600,8 +611,44 @@ static int Shims(ModuleDefinition mod)
         il.Emit(OpCodes.Ldloc, v); il.Emit(OpCodes.Ldloc, vI); il.Emit(OpCodes.Ldelema, elT); il.Emit(OpCodes.Ldloc, vT); il.Emit(OpCodes.Call, setH);
         il.Append(next); il.Emit(OpCodes.Ldc_I4_1); il.Emit(OpCodes.Add); il.Emit(OpCodes.Stloc, vI);
         il.Append(cond); il.Emit(OpCodes.Ldloc, v); il.Emit(OpCodes.Ldlen); il.Emit(OpCodes.Conv_I4); il.Emit(OpCodes.Blt, body);
-        il.Emit(OpCodes.Ldloc, v); il.Emit(OpCodes.Ret);
+        // Android offers only the native size. Add 720p and 900p of the same shape (lowest first: games treat the last
+        // entry as the highest), so a game's resolution option can trade sharpness for speed.
+        var vNew = new VariableDefinition(resT); b.Variables.Add(vNew);
+        var done = il.Create(OpCodes.Ldloc, v);
+        il.Emit(OpCodes.Ldloc, v); il.Emit(OpCodes.Ldlen); il.Emit(OpCodes.Conv_I4); il.Emit(OpCodes.Ldc_I4_1); il.Emit(OpCodes.Bne_Un, done);
+        il.Emit(OpCodes.Ldloc, v); il.Emit(OpCodes.Ldc_I4_0); il.Emit(OpCodes.Ldelema, elT); il.Emit(OpCodes.Call, getH); il.Emit(OpCodes.Ldc_I4, 901); il.Emit(OpCodes.Blt, done);
+        il.Emit(OpCodes.Ldc_I4_3); il.Emit(OpCodes.Newarr, elT); il.Emit(OpCodes.Stloc, vNew);
+        il.Emit(OpCodes.Ldloc, vNew); il.Emit(OpCodes.Ldc_I4_2); il.Emit(OpCodes.Ldloc, v); il.Emit(OpCodes.Ldc_I4_0); il.Emit(OpCodes.Ldelem_Any, elT); il.Emit(OpCodes.Stelem_Any, elT);
+        foreach (var (k, hh) in new[] { (0, 720), (1, 900) })
+        {
+            il.Emit(OpCodes.Ldloc, vNew); il.Emit(OpCodes.Ldc_I4, k); il.Emit(OpCodes.Ldloc, v); il.Emit(OpCodes.Ldc_I4_0); il.Emit(OpCodes.Ldelem_Any, elT); il.Emit(OpCodes.Stelem_Any, elT);
+            il.Emit(OpCodes.Ldloc, vNew); il.Emit(OpCodes.Ldc_I4, k); il.Emit(OpCodes.Ldelema, elT);
+            il.Emit(OpCodes.Ldloc, v); il.Emit(OpCodes.Ldc_I4_0); il.Emit(OpCodes.Ldelema, elT); il.Emit(OpCodes.Call, getW); il.Emit(OpCodes.Ldc_I4, hh); il.Emit(OpCodes.Mul);
+            il.Emit(OpCodes.Ldloc, v); il.Emit(OpCodes.Ldc_I4_0); il.Emit(OpCodes.Ldelema, elT); il.Emit(OpCodes.Call, getH); il.Emit(OpCodes.Div);
+            il.Emit(OpCodes.Ldc_I4, ~1); il.Emit(OpCodes.And); il.Emit(OpCodes.Call, setW);
+            il.Emit(OpCodes.Ldloc, vNew); il.Emit(OpCodes.Ldc_I4, k); il.Emit(OpCodes.Ldelema, elT); il.Emit(OpCodes.Ldc_I4, hh); il.Emit(OpCodes.Call, setH);
+        }
+        il.Emit(OpCodes.Ldloc, vNew); il.Emit(OpCodes.Stloc, v);
+        il.Append(done); il.Emit(OpCodes.Ret);
         redirect["UnityEngine.Screen::get_resolutions"] = m;
+    }
+    // Screen.currentResolution is portrait on the same handhelds (games fall back to it when no resolution is saved).
+    if (getCurRes != null)
+    {
+        var resT = getCurRes.ReturnType; var resDef = resT.Resolve();
+        var getW = mod.ImportReference(resDef.Methods.First(x => x.Name == "get_width")); var setW = mod.ImportReference(resDef.Methods.First(x => x.Name == "set_width"));
+        var getH = mod.ImportReference(resDef.Methods.First(x => x.Name == "get_height")); var setH = mod.ImportReference(resDef.Methods.First(x => x.Name == "set_height"));
+        var m = new MethodDefinition("CurrentResolution", MethodAttributes.Public | MethodAttributes.Static | MethodAttributes.HideBySig, resT);
+        host.Methods.Add(m);
+        var b = m.Body; b.InitLocals = true; var v = new VariableDefinition(resT); var t = new VariableDefinition(mod.TypeSystem.Int32); b.Variables.Add(v); b.Variables.Add(t);
+        var il = b.GetILProcessor(); var done = il.Create(OpCodes.Ldloc, v);
+        il.Emit(OpCodes.Call, getCurRes); il.Emit(OpCodes.Stloc, v);
+        il.Emit(OpCodes.Ldloca, v); il.Emit(OpCodes.Call, getW); il.Emit(OpCodes.Ldloca, v); il.Emit(OpCodes.Call, getH); il.Emit(OpCodes.Bge, done);
+        il.Emit(OpCodes.Ldloca, v); il.Emit(OpCodes.Call, getW); il.Emit(OpCodes.Stloc, t);
+        il.Emit(OpCodes.Ldloca, v); il.Emit(OpCodes.Ldloca, v); il.Emit(OpCodes.Call, getH); il.Emit(OpCodes.Call, setW);
+        il.Emit(OpCodes.Ldloca, v); il.Emit(OpCodes.Ldloc, t); il.Emit(OpCodes.Call, setH);
+        il.Append(done); il.Emit(OpCodes.Ret);
+        redirect["UnityEngine.Screen::get_currentResolution"] = m;
     }
     int n = 0;
     // Screen.SetResolution with a portrait size (from that list, or saved in the game's settings): swap it to landscape.
@@ -621,7 +668,15 @@ static int Shims(ModuleDefinition mod)
         il.Append(plain); il.Emit(OpCodes.Ldarg_1);
         il.Append(rest);
         for (int k = 2; k < orig.Parameters.Count; k++) il.Emit(OpCodes.Ldarg, m.Parameters[k]);
-        il.Emit(OpCodes.Call, orig); il.Emit(OpCodes.Ret);
+        il.Emit(OpCodes.Call, orig);
+        if (dbg != null)
+        {
+            var fmt = mod.ImportReference(Corlib("System", "String").Methods.First(x => x.Name == "Format" && x.Parameters.Count == 3 && x.Parameters[1].ParameterType.FullName == "System.Object"));
+            il.Emit(OpCodes.Ldstr, "PORTHUB Screen.SetResolution {0}x{1}");
+            il.Emit(OpCodes.Ldarg_0); il.Emit(OpCodes.Box, mod.TypeSystem.Int32); il.Emit(OpCodes.Ldarg_1); il.Emit(OpCodes.Box, mod.TypeSystem.Int32);
+            il.Emit(OpCodes.Call, fmt); il.Emit(OpCodes.Call, mod.ImportReference(dbg.Methods.First(x => x.Name == "Log" && x.Parameters.Count == 1)));
+        }
+        il.Emit(OpCodes.Ret);
         setResShims[orig.FullName] = m;
     }
     if (setResShims.Count > 0)
