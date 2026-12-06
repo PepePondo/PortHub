@@ -152,13 +152,37 @@ class SteamManager(context: Context, private val scope: CoroutineScope) {
      */
     suspend fun awaitOnline(timeoutMs: Long = 30_000) {
         if (client.isConnected && loggedOn) return
-        if (wantOnline && !client.isConnected) scope.launch { runCatching { client.connect() } }
+        if (wantOnline) reconnect()
         val deadline = System.currentTimeMillis() + timeoutMs
         while (!(client.isConnected && loggedOn)) {
             check(System.currentTimeMillis() < deadline) { "Steam is offline or reconnecting. Try again in a moment." }
             delay(500)
         }
     }
+    private val lastConnect = java.util.concurrent.atomic.AtomicLong(0)
+
+    /**
+     * Starts one connection attempt. JavaSteam crashes (a null connection in its disconnect handler) when
+     * connects overlap, which several requests retrying at once used to cause, so attempts are spaced out.
+     */
+    private fun reconnect() {
+        val now = System.currentTimeMillis()
+        val last = lastConnect.get()
+        if (client.isConnected || now - last < CONNECT_SPACING_MS || !lastConnect.compareAndSet(last, now)) return
+        scope.launch { runCatching { if (wantOnline && !client.isConnected) client.connect() } }
+    }
+
+    /**
+     * Steam keeps one session per account and login ID, and logs the older one off when another signs in with
+     * the same ID. Each install picks its own, so PortHub on two devices doesn't keep logging the other off.
+     */
+    private val loginId: Int
+        get() = prefs.getInt(KEY_LOGIN_ID, 0).takeIf { it != 0 } ?: run {
+            val id = kotlin.random.Random.nextInt(0x10000000, 0x7fffffff)
+            prefs.edit().putInt(KEY_LOGIN_ID, id).apply()
+            id
+        }
+
     private var authJob: Job? = null
 
     init {
@@ -316,7 +340,7 @@ class SteamManager(context: Context, private val scope: CoroutineScope) {
             username = account
             accessToken = token
             shouldRememberPassword = true
-            loginID = LOGIN_ID
+            loginID = loginId
             machineName = DEVICE_NAME
         }
         user.logOn(details)
@@ -344,7 +368,7 @@ class SteamManager(context: Context, private val scope: CoroutineScope) {
             if (pending is Pending.Qr || pending is Pending.Password) authJob?.cancel()
             scope.launch {
                 delay(3000)
-                if (wantOnline && !client.isConnected) client.connect()
+                if (wantOnline && !client.isConnected) reconnect()
             }
         }
     }
@@ -429,9 +453,13 @@ class SteamManager(context: Context, private val scope: CoroutineScope) {
 
         val infos = java.util.concurrent.atomic.AtomicInteger()
         val fresh = java.util.concurrent.ConcurrentHashMap<Int, AppIndexEntry>()
-        appIds.chunked(CHUNK).map { chunk ->
+        // On a new device Steam sends every app's full info, and JavaSteam parses a whole answer into KeyValue trees
+        // before handing it over. Big games' trees run to hundreds of KB, so 3 x 200 at once filled the 512 MB heap
+        // on a large library; smaller batches, fewer at a time, keep only what's being parsed in memory.
+        val infoGate = Semaphore(APP_INFO_PARALLEL)
+        appIds.chunked(APP_INFO_CHUNK).map { chunk ->
             async {
-                gate.withPermit {
+                infoGate.withPermit {
                     val reqs = chunk.map { PICSRequest(it, tokens[it] ?: 0L) }
                     for (cb in productInfo(reqs, emptyList())) {
                         infos.addAndGet(cb.apps.size)
@@ -621,9 +649,12 @@ class SteamManager(context: Context, private val scope: CoroutineScope) {
         private const val KEY_TOKEN = "refresh_token"
         private const val KEY_GUARD = "guard_data"
         private const val DEVICE_NAME = "PortHub (Android)"
-        private const val LOGIN_ID = 0x50480001 // arbitrary, so we don't kick a desktop Steam client
+        private const val KEY_LOGIN_ID = "login_id"
+        private const val CONNECT_SPACING_MS = 5_000L
         private const val CHUNK = 200
         private const val PARALLEL = 3
+        private const val APP_INFO_CHUNK = 40
+        private const val APP_INFO_PARALLEL = 2
         private const val JOB_TIMEOUT_MS = 60_000L
         private val LibraryJson = Json { ignoreUnknownKeys = true }
         private val TOKEN_REJECTED = setOf(
