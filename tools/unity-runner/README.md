@@ -2,7 +2,8 @@
 
 This prototype runs a **desktop build of a Unity Mono game** on Unity's own Android player. It has been tested on a Retroid Pocket 5 with:
 - Enter the Gungeon (Steam, Linux build, Unity 2017.4.27f1): the steps below;
-- Stacklands (Steam, Windows build, Unity 2022.3.4f1): see [Unity 2022 Windows builds](#unity-2022-windows-builds-stacklands).
+- Stacklands (Steam, Windows build, Unity 2022.3.4f1): see [Unity 2022 Windows builds](#unity-2022-windows-builds-stacklands);
+- Bomb Rush Cyberfunk (Steam, Windows build, Unity 2021.3.20f1): see [Bomb Rush Cyberfunk](#bomb-rush-cyberfunk-windows-unity-2021).
 
 **Status (2026-12-06):** the game plays: hub, levels, enemies, controller, pause menu and fog-of-war all work.
 - **Sound:** works, through PortHub's own player (`akplayer/`, see below) in place of Wwise. Nothing of Audiokinetic's is shipped.
@@ -177,6 +178,30 @@ Stacklands has no Linux build, and every one of its shaders exists only for Dire
 - **Steam Cloud:** PortHub's `stacklands-unity` recipe maps `%WinAppDataLocalLow%sokpop/Stacklands/` to `Internal storage/PortHub/Stacklands/Saves`. With the app installed, the cloud button on the game's page copies the PC's save there, backing up any file it replaces. It's download only: progress made on the device doesn't go back to Steam.
 - The Spirits DLC (an asset bundle in `Spirits_DLC/PC`) hasn't been tried.
 - `adb shell input` key events for the d-pad don't reach the gamepad through Android's virtual device; buttons do. The Retroid's own d-pad uses the hat.
+
+## Bomb Rush Cyberfunk (Windows, Unity 2021)
+
+Bomb Rush Cyberfunk (Steam app 1353230) is a Windows build of Unity 2021.3.20f1 (Mono). Its shaders exist only for Direct3D 11, like Stacklands', and the steps are the same except for the points below.
+
+**Status (2026-12-06):** plays on the Retroid Pocket 5, tested by the user. The menus, a new game, and the prologue with its outlines and cel shading all work, and saves are written. The built-in controller works fully (sticks, triggers, Start and Select) through Rewired, with no add-on.
+
+**What you need:** Unity 2021.3.20f1's Android Support (`download_unity/577897200b8b/TargetSupportInstaller/UnitySetup-Android-Support-for-Editor-2021.3.20f1.exe`), and the same version's Windows Editor for `MonoBleedingEdge/lib/mono/unityjit-linux`. Use `UNITY_VERSION=2021.3.20f1` with the scripts.
+
+**What's different:**
+- **Asset bundles:** almost all of the game, its shaders included, is in 87 bundles in `StreamingAssets/Assets`. `unity_gles3.py` takes bundles as well as serialized files: it adds GLES3 programs to their shaders, marks their files as Android builds (the player refuses bundles built for Windows), and writes them back LZ4-compressed. That comes to about 44,000 variants. The game lists the bundle folder on disk, so the bundles can't stay inside the APK. Copy the converted `StreamingAssets` folder, including `Languages/`, to `Internal storage/PortHub/Bomb Rush Cyberfunk/StreamingAssets`, and patch with `PATCH_STREAMING` pointing there.
+- **Unity 2021 shaders:** the keyword mask is kept per pass, not per stage; the script handles both layouts.
+- **`boot.config`:** remove the `gfx-enable-gfx-jobs` and `gfx-enable-native-gfx-jobs` lines. Set `m_GraphicsAPIs=11`: the build lists Direct3D 11 and OpenGL Core.
+- **Steam:** the game only has a Steam platform layer. With `steam_api64` stubbed, the patcher:
+  - stops `SteamManager` from quitting when `SteamAPI_Init` fails;
+  - turns Steamworks.NET's "not initialized" checks (`InteropHelp.TestIfAvailable*`) into no-ops;
+  - swaps the game's Steam Input controller identification for its plain Rewired handler;
+  - sends every Steam Cloud save and load to the local copy, `<PATCH_PERSISTENT>/SaveData/<file>` (`AFileTransaction.IsLocal` returns true).
+- **Rewired (controllers):** Rewired learns its platform from its `InputManager` script, which is compiled into the game with per-platform `#if` blocks. A Windows build reports Windows, so Rewired skipped its Android controller definitions. The Retroid's pad ("Xbox Wireless Controller") then became an unknown joystick, with inverted Y and no triggers, Start or Select. The patcher makes `Rewired.InputManager.DetectPlatform` report Android (7). Rewired then recognizes the pad as an Xbox One controller. This applies to any Rewired game.
+- **Libraries to stub:** `steam_api64,sdkencryptedappticket64,XGamingRuntimeThunks,Microsoft.Xbox.Services.141.GDK.C.Thunks,sycoforge_imaging,NVUnityPlugin,XCurl`.
+- **Build:** `-PappId=dev.porthub.bombrush "-PappLabel=Bomb Rush Cyberfunk" -PunityArgs=-force-gles30 "-PsavesDir=/storage/emulated/0/PortHub/Bomb Rush Cyberfunk/Saves"`.
+- **Steam Cloud:** the game writes its saves through the cloud API, so the cloud file names have no folder. The `bomb-rush-cyberfunk-unity` recipe maps every cloud file (empty `cloud` prefix) into `Saves/SaveData`.
+
+**Known gaps:** a few variants of `Reptile/Ambient Environment`, `Particles/Standard Unlit` and the post-processing debug shaders aren't translated: they use GPU instancing or storage buffers. `Hidden/UIElements/EditorUIE` fails to link: HLSLcc gives the two stages different interpolation qualifiers. To test with adb, send buttons with `input gamepad keyevent`: plain `input keyevent` arrives as a new controller rather than as a button press.
 
 ## Sound player (`akplayer/`)
 

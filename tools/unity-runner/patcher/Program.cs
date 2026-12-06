@@ -206,6 +206,52 @@ if (mode == "patch")
                     cmdFixed++;
                 }
         }
+        // Steamworks.NET's SteamManager (e.g. Bomb Rush Cyberfunk) quits the game when SteamAPI_Init fails, which a
+        // stubbed steam_api always does. The game carries on without Steam instead.
+        var steamMgr = mod.GetType("SteamManager");
+        if (steamMgr != null && (libs.Contains("steam_api64") || libs.Contains("steam_api")))
+            foreach (var m in steamMgr.Methods.Where(m => m.HasBody))
+                foreach (var x in m.Body.Instructions.ToList())
+                    if (x.OpCode == OpCodes.Call && x.Operand is MethodReference q && q.Name == "QuitApplication" && q.Parameters.Count == 1)
+                    { x.OpCode = OpCodes.Pop; x.Operand = null; cmdFixed++; }
+        // Steamworks.NET checks that Steam is initialized before every call and throws otherwise; with steam_api
+        // stubbed it never is. The checks return at once, and the stubbed calls give back zeros and nulls.
+        var interop = mod.GetType("Steamworks.InteropHelp");
+        if (interop != null && (libs.Contains("steam_api64") || libs.Contains("steam_api")))
+            foreach (var m in interop.Methods.Where(m => m.Name.StartsWith("TestIfAvailable") && m.HasBody && m.ReturnType.FullName == "System.Void"))
+            {
+                m.Body.Instructions.Clear(); m.Body.ExceptionHandlers.Clear(); m.Body.Variables.Clear();
+                m.Body.GetILProcessor().Emit(OpCodes.Ret);
+                cmdFixed++;
+            }
+        // Bomb Rush Cyberfunk keeps its saves in Steam Cloud (SteamRemoteStorage), which is stubbed: every save and
+        // load goes to its local copy instead, <persistentDataPath>/SaveData/<file>.
+        var fileTx = mod.GetType("Reptile.AFileTransaction")?.Methods.FirstOrDefault(m => m.Name == "get_IsLocal" && m.HasBody);
+        if (fileTx != null && libs.Contains("steam_api64"))
+        {
+            fileTx.Body.Instructions.Clear();
+            var fil = fileTx.Body.GetILProcessor();
+            fil.Emit(OpCodes.Ldc_I4_1); fil.Emit(OpCodes.Ret);
+            cmdFixed++;
+        }
+        // Bomb Rush Cyberfunk identifies controllers through Steam Input; its plain Rewired handler takes the same
+        // arguments and needs no Steam.
+        var guidFactory = mod.GetType("Reptile.ControllerGuidHandlerFactory")?.Methods.FirstOrDefault(m => m.Name == "CreateRewiredControllerGuidHandler" && m.HasBody);
+        var rewiredGuidCtor = mod.GetType("Reptile.RewiredControllerGuidHandler")?.Methods.FirstOrDefault(m => m.IsConstructor && !m.IsStatic && m.Parameters.Count == 2);
+        if (guidFactory != null && rewiredGuidCtor != null && libs.Contains("steam_api64"))
+            foreach (var x in guidFactory.Body.Instructions)
+                if (x.OpCode == OpCodes.Newobj && x.Operand is MethodReference c && c.DeclaringType.Name == "SteamControllerGuidHandler")
+                { x.Operand = rewiredGuidCtor; cmdFixed++; }
+        // Rewired's InputManager script is compiled into the game with per-platform #if blocks, so a desktop build
+        // tells Rewired it runs on Windows/Linux/macOS. It then never tries its Android controller definitions, and
+        // every Android gamepad is an unknown joystick (Bomb Rush Cyberfunk: inverted Y, no triggers, Start or Select).
+        // DetectPlatform reports Android (Rewired.Platforms.Platform.Android = 7) instead.
+        var rwDetect = mod.GetType("Rewired.InputManager")?.Methods.FirstOrDefault(m => m.Name == "DetectPlatform" && m.HasBody);
+        if (rwDetect != null)
+            foreach (var x in rwDetect.Body.Instructions)
+                if (x.OpCode == OpCodes.Stfld && x.Operand is FieldReference pf && pf.Name == "platform" && pf.FieldType.Name == "Platform"
+                    && x.Previous.OpCode.Code is Code.Ldc_I4_1 or Code.Ldc_I4_4 or Code.Ldc_I4_6)
+                { x.Previous.OpCode = OpCodes.Ldc_I4_7; cmdFixed++; }
         var pluginInit = inputRegister == null ? null : mod.GetType("UnityEngine.InputSystem.InputSystem")?.Methods.FirstOrDefault(m => m.Name == "PerformDefaultPluginInitialization" && m.HasBody);
         if (pluginInit != null)
         {

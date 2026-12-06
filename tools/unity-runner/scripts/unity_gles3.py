@@ -1,6 +1,6 @@
-# Add OpenGL ES 3 programs to Unity 2022 shaders that only have Direct3D 11 ones (Windows builds).
+# Add OpenGL ES 3 programs to Unity 2021/2022 shaders that only have Direct3D 11 ones (Windows builds).
 #
-# usage: unity_gles3.py <shaderxlat.exe> <work dir> <serialized file> [more files...]
+# usage: unity_gles3.py <shaderxlat.exe> <work dir> <serialized file or asset bundle> [more files...]
 #
 # For every Shader object with D3D11 programs (platform 4) and no GLES3 programs (platform 9), each pass's
 # D3D11 vertex and fragment programs are translated to GLSL ES 3.0 with Unity's HLSLcc (tools/unity-runner/
@@ -317,8 +317,11 @@ class ShaderJob:
                 # multi-platform shaders keep them empty. Clearing them leaves the D3D11 programs incomplete,
                 # which does not matter on Android.
                 for k in pv['m_CommonParameters']: pv['m_CommonParameters'][k] = []
-                m = sorted(set(pv['m_SerializedKeywordStateMask']) | set(pfr['m_SerializedKeywordStateMask']))
-                pv['m_SerializedKeywordStateMask'] = m
+                # Unity 2022 keeps a keyword mask per stage, and the combined GLES3 program (in the vertex list) needs
+                # both. Unity 2021 has one mask per pass, which already covers every stage.
+                if 'm_SerializedKeywordStateMask' in pv:
+                    m = sorted(set(pv['m_SerializedKeywordStateMask']) | set(pfr['m_SerializedKeywordStateMask']))
+                    pv['m_SerializedKeywordStateMask'] = m
                 if GLES3 not in p['m_Platforms']:
                     p['m_Platforms'].append(GLES3)
                     p['m_EditorDataHash'].append({f'bytes[{i}]': 0 for i in range(16)})
@@ -430,23 +433,38 @@ def run_jobs(exe, jf, jobs):
         jobs = jobs[k + 1:]
 
 
+def retarget_bundle(bf):
+    # The player refuses bundles built for another target; the serialized files inside are marked Android (13).
+    n = 0
+    for f in bf.files.values():
+        if getattr(f, '_m_target_platform', 13) != 13:
+            f._m_target_platform = 13; f.mark_changed(); n += 1
+    return n
+
+
 def main():
     exe, work = sys.argv[1], sys.argv[2]; os.makedirs(work, exist_ok=True)
     for fi, path in enumerate(sys.argv[3:]):
         env = UnityPy.load(path); jobs = []; sj = []
-        for o in env.objects:
-            if o.type.name != 'Shader': continue
-            j = ShaderJob(o, work, f'f{fi}_{o.path_id & 0xffffffff:x}')
+        top = list(env.files.values())[0]
+        bundle = type(top).__name__ == 'BundleFile'
+        for oi, o in enumerate(o for o in env.objects if o.type.name == 'Shader'):
+            j = ShaderJob(o, work, f'f{fi}_{oi}_{o.path_id & 0xffffffff:x}')
             if j.plan(jobs): sj.append(j)
-        if not sj: print(path, ': no D3D11-only shaders'); continue
-        run_jobs(exe, os.path.join(work, f'jobs{fi}.txt'), jobs)
+        retargeted = retarget_bundle(top) if bundle else 0
+        if not sj and not retargeted: print(path, ': no D3D11-only shaders'); continue
+        if jobs: run_jobs(exe, os.path.join(work, f'jobs{fi}.txt'), jobs)
         tot = bad = 0
         for j in sj:
             made, failed = j.finish(); tot += made; bad += failed
             if failed: print('  ', j.t['m_ParsedForm']['m_Name'], ':', failed, 'variants failed')
-        data = list(env.files.values())[0].save()
+        # Bundles are written back LZ4-compressed in chunks (directory and blocks at the start, aligned), which
+        # the player can load straight from storage.
+        data = top.save(packer=(0x242, 2)) if bundle else top.save()
         open(path, 'wb').write(data)
-        print(path, ':', len(sj), 'shaders,', tot, 'GLES3 variants,', bad, 'failed')
+        print(path, ':', len(sj), 'shaders,', tot, 'GLES3 variants,', bad, 'failed', '(bundle retargeted)' if retargeted else '')
+        for f in os.listdir(work):
+            if f.startswith(f'f{fi}_'): os.remove(os.path.join(work, f))
 
 
 if __name__ == '__main__':

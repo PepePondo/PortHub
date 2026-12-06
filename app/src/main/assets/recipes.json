@@ -3518,6 +3518,32 @@
         "target": "PortHub/Stacklands/Saves"
       },
       "notes": ""
+    },
+    {
+      "id": "bomb-rush-cyberfunk-unity",
+      "name": "Bomb Rush Cyberfunk (Unity runner)",
+      "steamAppIds": [
+        1353230
+      ],
+      "steam": {
+        "os": "windows",
+        "branches": [
+          "public"
+        ]
+      },
+      "apk": {
+        "packageName": "dev.porthub.bombrush"
+      },
+      "data": {
+        "mode": "none"
+      },
+      "unavailable": "You build this port's APK yourself on a Windows PC from your own copy, with PortHub's tools/unity-runner, and copy the game's StreamingAssets folder to Internal storage/PortHub/Bomb Rush Cyberfunk. Once it's installed, the cloud button at the top copies your Steam Cloud saves into it.",
+      "saves": {
+        "cloud": "",
+        "target": "PortHub/Bomb Rush Cyberfunk/Saves/SaveData"
+      },
+      "experimental": true,
+      "notes": "Runs the Windows version on Unity's own Android player (32-bit), with its Direct3D 11 shaders converted to OpenGL ES 3. Steam is left out: no achievements, and saves stay on the device (Steam Cloud saves can be downloaded, not uploaded)."
     }
   ]
 }
