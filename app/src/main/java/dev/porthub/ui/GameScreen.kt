@@ -318,6 +318,10 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                     Icon(Icons.Filled.Download, null)
                     Text(if (busy) "  Setting up…" else "  Set up", style = MaterialTheme.typography.titleMedium)
                 }
+                if (busy) OutlinedButton(
+                    onClick = { actions.cancel(game, bestRecipe) },
+                    modifier = Modifier.fillMaxWidth().focusRing(RoundedCornerShape(24.dp)),
+                ) { Text("Cancel setup") }
                 jobs[actions.setupKey(bestRecipe)]?.let { job ->
                     val line = job.error?.let { "Setup stopped: $it" } ?: job.message
                     if (line.isNotBlank()) Text(line, style = MaterialTheme.typography.bodySmall,
@@ -389,12 +393,36 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                 )
             }
 
-            if (s.files.dir(game).exists()) {
-                // A download still writing into the folder: deleting under it would break both.
-                val busy = jobs[actions.downloadKey(game)]?.running == true
+            // A Unity game's bundles, copied to shared storage by its build (hundreds of MB to gigabytes).
+            val bundles = if (recipes.any { it.unity != null }) s.unityBuilder.streamingDir(actions.folderName(game)) else null
+            val hasDownload = s.files.dir(game).exists()
+            val hasBundles = bundles?.exists() == true
+            if (hasDownload || hasBundles) {
+                // A download or build still using the files: deleting under it would break both.
+                val busy = jobs[actions.downloadKey(game)]?.running == true ||
+                    recipes.any { r -> listOf(actions.setupKey(r), actions.apkKey(r)).any { jobs[it]?.running == true } }
                 val isBackup = game.store == dev.porthub.store.Store.BACKUP
+                var alsoBundles by remember { mutableStateOf(false) }
+                // Cancelled, failed or out of space part-way: say what's taking the space and offer it back.
+                if (hasDownload && !s.files.isDownloaded(game) && !busy && !deleting) {
+                    val size by androidx.compose.runtime.produceState<Long?>(null, game.key, tick) {
+                        value = withContext(Dispatchers.IO) { s.files.sizeBytes(game) }
+                    }
+                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(if (isBackup) "Unfinished import" else "Unfinished download", fontWeight = FontWeight.SemiBold)
+                            Text(
+                                (if (isBackup) "The import" else "The download") + " stopped before it finished" +
+                                    (size?.let { " and takes ${formatSize(it)}" } ?: "") +
+                                    ". Set up again to carry on from there, or delete it to free the space.",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            Button(onClick = { confirmDelete = true }, modifier = Modifier.focusRing(RoundedCornerShape(20.dp))) { Text("Delete it") }
+                        }
+                    }
+                }
                 // After setup the port has its own copy: offer to free the space PortHub's download takes.
-                if (s.files.isPlaced(game) && !s.files.isKept(game) && !busy && !deleting) {
+                if (hasDownload && s.files.isPlaced(game) && !s.files.isKept(game) && !busy && !deleting) {
                     val size by androidx.compose.runtime.produceState<Long?>(null, game.key, tick) {
                         value = withContext(Dispatchers.IO) { s.files.sizeBytes(game) }
                     }
@@ -420,6 +448,7 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                     Text(
                         when {
                             deleting -> "Deleting…"
+                            !hasDownload -> "Delete the game's copied files"
                             isBackup -> "Delete PortHub's copy (keeps your original)"
                             else -> "Delete downloaded files"
                         }
@@ -427,21 +456,48 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                 }
                 if (confirmDelete) AlertDialog(
                     onDismissRequest = { confirmDelete = false },
-                    title = { Text(if (isBackup) "Delete PortHub's copy?" else "Delete the downloaded files?") },
-                    text = {
+                    title = {
                         Text(
-                            if (isBackup) "Your original backup and installed ports stay."
-                            else "Installed ports and their game files stay. You can download again later."
+                            when {
+                                !hasDownload -> "Delete the game's copied files?"
+                                isBackup -> "Delete PortHub's copy?"
+                                else -> "Delete the downloaded files?"
+                            }
                         )
+                    },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (hasDownload) Text(
+                                if (isBackup) "Your original backup and installed ports stay."
+                                else "Installed ports and their game files stay. You can download again later."
+                            )
+                            if (hasBundles) {
+                                val path = "Internal storage/PortHub/${actions.folderName(game)}/StreamingAssets"
+                                if (hasDownload) Row(verticalAlignment = Alignment.CenterVertically) {
+                                    androidx.compose.material3.Checkbox(checked = alsoBundles, onCheckedChange = { alsoBundles = it })
+                                    Text("Also delete the files the game app reads, in $path", style = MaterialTheme.typography.bodySmall)
+                                }
+                                else Text("Deletes $path.", style = MaterialTheme.typography.bodySmall)
+                                if (alsoBundles || !hasDownload) Text(
+                                    "Saves stay. The game won't start until you set it up again.",
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
+                                )
+                            }
+                        }
                     },
                     confirmButton = {
                         TextButton(onClick = {
                             confirmDelete = false
                             deleting = true
+                            val dropBundles = hasBundles && (alsoBundles || !hasDownload)
                             // Gigabytes of files: never on the main thread, which Android would kill as unresponsive.
                             scope.launch {
-                                withContext(Dispatchers.IO) { s.files.delete(game) }
+                                withContext(Dispatchers.IO) {
+                                    if (hasDownload) s.files.delete(game)
+                                    if (dropBundles) bundles?.deleteRecursively()
+                                }
                                 deleting = false
+                                alsoBundles = false
                                 tick++
                             }
                         }) { Text("Delete") }
@@ -741,6 +797,9 @@ private fun RecipeCard(
                         Text(if (busy) "Setting up…" else "Set up")
                     }
                 }
+                if (busy) TextButton(onClick = { actions.cancel(game, recipe) }, modifier = Modifier.focusRing(RoundedCornerShape(24.dp))) {
+                    Text("Cancel")
+                }
             }
             if (setupJob != null) {
                 val line = setupJob.error?.let { "Setup stopped: $it" } ?: setupJob.message
@@ -847,6 +906,9 @@ private fun RecipeCard(
                         (s.files.downloadedBranch(game)?.let { if (it != branch) " (have '$it')" else "" } ?: "")
                 } else "Windows files from ${game.store.label}",
                 job = dlJob,
+                // Inside Set up the download has no handle of its own: stopping it stops the setup.
+                canCancel = true,
+                onCancel = { actions.cancel(game, recipe) },
                 button = when {
                     isBackup && s.backups.usedInPlace(game) -> "Check"
                     isBackup -> if (downloaded) "Import again" else "Import"
@@ -860,6 +922,8 @@ private fun RecipeCard(
                 title = "2. Build the game for Android",
                 detail = if (installed) "Installed: $pkg" else "With Unity's Android player, downloaded once from Unity",
                 job = apkJob,
+                canCancel = true,
+                onCancel = { actions.cancel(game, recipe) },
                 button = if (installed) "Build again" else "Build",
                 enabled = downloaded && s.installer.canInstall() && s.placer.hasAllFilesAccess(),
                 onClick = { actions.buildUnity(game, recipe) },
@@ -973,6 +1037,8 @@ private fun Step(
     altButton: String? = null,
     onAlt: () -> Unit = {},
     onCancel: () -> Unit = {},
+    /** Shows Cancel while running even when [job] has no handle of its own (a step run by Set up). */
+    canCancel: Boolean = false,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -996,7 +1062,7 @@ private fun Step(
                 val p = job.progress
                 if (p == null) LinearProgressIndicator(Modifier.fillMaxWidth())
                 else LinearProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth())
-                if (job.cancellable) Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                if (job.cancellable || canCancel) Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
                     TextButton(onClick = onCancel) { Text("Cancel") }
                 }
             }

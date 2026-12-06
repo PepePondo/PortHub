@@ -59,8 +59,14 @@ class GameFiles(private val context: Context) {
         set(value) = prefs.edit().putBoolean("delete_after_setup", value).apply()
 
     /** Size of a game's download on disk. Walks the folder: call it off the main thread. */
+    /**
+     * Space the download takes on the device. Steam downloads set each file to its full length before its chunks
+     * arrive, so an unfinished one is counted by the blocks actually written, not by file lengths.
+     */
     fun sizeBytes(game: LibraryGame): Long =
-        dir(game).walkTopDown().filter { it.isFile }.sumOf { it.length() }
+        dir(game).walkTopDown().filter { it.isFile }.sumOf { f ->
+            runCatching { android.system.Os.stat(f.path).st_blocks * 512 }.getOrElse { f.length() }
+        }
 }
 
 /** Downloads a game's Windows files into [GameFiles.dir]. Throws on failure. */

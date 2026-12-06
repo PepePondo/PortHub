@@ -149,7 +149,8 @@ class Actions(private val ctx: Context) {
         launchJob(key, "Setting up ${recipe.name}") {
             if (recipe.needsGameFiles) {
                 val step1 = if (game.store == Store.BACKUP) "importing your backup" else "downloading from ${game.store.label}"
-                s.jobs.update(key) { it.copy(message = "Step 1 of 3: $step1") }
+                val steps = if (recipe.unity != null) 2 else 3
+                s.jobs.update(key) { it.copy(message = "Step 1 of $steps: $step1") }
                 track(downloadKey(game), "Downloading ${game.name}") { doDownload(game, recipe, it) }
             }
             if (recipe.unity != null) {
@@ -285,6 +286,7 @@ class Actions(private val ctx: Context) {
         }
         val progress: (Float?, String) -> Unit = { p, m -> s.jobs.update(key) { it.copy(progress = p, message = m) } }
         val apk = s.unityBuilder.build(recipe, s.files.dir(game), folderName(game), progress)
+        try {
         // The signing key lives in this device's keystore, so a reinstalled PortHub (or one restored to a new device)
         // signs with a new key, and Android won't update the game app signed with the old one. It has to be
         // uninstalled first. Saves are in shared storage, so they're kept.
@@ -306,11 +308,14 @@ class Actions(private val ctx: Context) {
         s.jobs.update(key) { it.copy(progress = null, message = "Confirm the install in Android's dialog…") }
         val pkg = s.installer.install(apk)
         s.installer.rememberPackage(recipe.id, pkg)
-        apk.delete()
+        } finally {
+            // Hundreds of MB; Set up again builds a fresh one.
+            apk.delete()
+        }
         return "Installed ${game.name}. Its bundles and saves are in Internal storage/PortHub/${folderName(game)}"
     }
 
-    private fun folderName(game: LibraryGame) =
+    fun folderName(game: LibraryGame) =
         game.name.replace(Regex("[^A-Za-z0-9 ._-]"), "").trim().ifEmpty { "Game${game.id}" }
 
     private suspend fun doInstall(recipe: Recipe, key: String): String {
@@ -381,9 +386,9 @@ class Actions(private val ctx: Context) {
     /** Runs [block] as a tracked job in the app scope (survives leaving the screen). */
     private fun launchJob(key: String, label: String, block: suspend (String) -> String) {
         if (s.jobs.isRunning(key)) return
-        s.jobs.set(key, JobState(label))
+        s.jobs.set(key, JobState(label, cancellable = true))
         WorkService.start(ctx, label)
-        s.appScope.launch {
+        val job = s.appScope.launch {
             try {
                 track(key, label, block)
             } catch (_: Throwable) {
@@ -392,6 +397,15 @@ class Actions(private val ctx: Context) {
                 WorkService.stopIfIdle(ctx)
             }
         }
+        s.jobs.attach(key, job)
+    }
+
+    /**
+     * Stops whatever is running for [recipe]: Set up, or a single download or build. What was downloaded so far
+     * stays, so setting up again carries on from there, or the player can delete it to free the space.
+     */
+    fun cancel(game: LibraryGame, recipe: Recipe) {
+        listOf(setupKey(recipe), downloadKey(game), apkKey(recipe), dataKey(recipe)).forEach(s.jobs::cancel)
     }
 
     /** Runs [block] inline, recording progress/result/error on [key]. Rethrows so chains stop. */
@@ -401,12 +415,18 @@ class Actions(private val ctx: Context) {
             val msg = block(key)
             s.jobs.set(key, JobState(label, 1f, msg, running = false))
         } catch (t: Throwable) {
-            s.jobs.set(key, JobState(label, null, "", running = false, error = t.rootMessage()))
+            // Steam timeouts are CancellationExceptions too, but those are retried below this and reach here
+            // as other errors; a cancellation that gets this far is the player pressing Cancel.
+            val cancelled = t is kotlinx.coroutines.CancellationException
+            s.jobs.set(key, JobState(label, null, if (cancelled) CANCELLED else "", running = false,
+                error = if (cancelled) null else t.rootMessage()))
             throw t
         }
     }
 
     companion object {
+        const val CANCELLED = "Cancelled"
+
         /**
          * A best-effort recipe for a catalog port we have no hand-written recipe for:
          * install its APK and stage the full game folder for the port's own importer.

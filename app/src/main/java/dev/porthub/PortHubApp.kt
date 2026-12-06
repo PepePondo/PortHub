@@ -36,7 +36,11 @@ class PortHubApp : Application(), coil.ImageLoaderFactory {
         instance = this
         CrashReports.install(this)
         installFullBouncyCastle()
+        dev.porthub.steam.LzmaWindows.install()
+        android.util.Log.i("PortHubApp", "LZMA windows capped: ${dev.porthub.steam.LzmaWindows.installed()}")
         services = Services(this)
+        // Unity builds left behind when Android killed PortHub mid-build (no build runs this early).
+        Thread { java.io.File(cacheDir, "unitybuild").deleteRecursively() }.start()
     }
 
     /**

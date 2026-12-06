@@ -28,6 +28,10 @@ object CrashReports {
         val app = context.applicationContext
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            if (isRepeatedSteamDisconnect(error)) {
+                android.util.Log.w("CrashReports", "ignored JavaSteam's repeated disconnect event", error)
+                return@setDefaultUncaughtExceptionHandler
+            }
             runCatching {
                 File(app.filesDir, FILE).writeText(
                     header(app) + "Crash on thread \"${thread.name}\" at ${now()}\n\n" + error.stackTraceToString().take(12_000)
@@ -36,6 +40,16 @@ object CrashReports {
             previous?.uncaughtException(thread, error)
         }
     }
+
+    /**
+     * JavaSteam 1.8's CMClient handles a connection's disconnect event by unhooking from the connection and setting
+     * it to null. When the event fires a second time for the same connection, that handler hits the null and throws on
+     * a coroutine thread, which ends the process. The first call already did all of the handler's work, so the
+     * second one is safe to drop.
+     */
+    internal fun isRepeatedSteamDisconnect(error: Throwable): Boolean =
+        error is NullPointerException &&
+            error.stackTrace.firstOrNull()?.let { it.className == "in.dragonbra.javasteam.steam.CMClient\$1" && it.methodName == "handleEvent" } == true
 
     /**
      * The report waiting to be shown, or null. A new crash or exit record becomes the pending report

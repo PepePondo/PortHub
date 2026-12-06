@@ -64,6 +64,8 @@ class UnityBuilder(
             val libs = spec.classLibs?.let { classLibs.ensure(it, progress) }
             val game = findDataDir(download, spec.dataDir) ?: error("${spec.dataDir} not found in the download")
             val work = File(context.cacheDir, "unitybuild/${recipe.id}").apply { deleteRecursively(); mkdirs() }
+            // A build that's cancelled or fails (often for want of space) leaves gigabytes in the work folder.
+            try {
             val assets = File(work, "assets")
             val streaming = streamingDir(folder)
             val saves = savesDir(folder)
@@ -114,6 +116,11 @@ class UnityBuilder(
             sign(unsigned, signed)
             work.deleteRecursively()
             signed
+            } catch (t: Throwable) {
+                work.deleteRecursively()
+                File(context.cacheDir, "unitybuild/${recipe.id}.apk").delete()
+                throw t
+            }
         }
 
     /** The shallowest folder named [name] inside the download. */
