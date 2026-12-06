@@ -150,6 +150,35 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                // Setup asks a yes/no (e.g. agreeing to Unity's terms before downloading its player).
+                val confirmRequest by actions.confirmRequest.collectAsStateWithLifecycle()
+                confirmRequest?.let { req ->
+                    androidx.compose.material3.AlertDialog(
+                        onDismissRequest = { actions.completeConfirmRequest(false) },
+                        title = { androidx.compose.material3.Text(req.title) },
+                        text = {
+                            androidx.compose.foundation.layout.Column {
+                                androidx.compose.material3.Text(req.text)
+                                if (req.url != null) androidx.compose.material3.TextButton(onClick = {
+                                    runCatching {
+                                        startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(req.url)))
+                                    }
+                                }) { androidx.compose.material3.Text(req.urlLabel ?: req.url) }
+                            }
+                        },
+                        confirmButton = {
+                            androidx.compose.material3.TextButton(onClick = { actions.completeConfirmRequest(true) }) {
+                                androidx.compose.material3.Text(req.confirm)
+                            }
+                        },
+                        dismissButton = {
+                            androidx.compose.material3.TextButton(onClick = { actions.completeConfirmRequest(false) }) {
+                                androidx.compose.material3.Text("Cancel")
+                            }
+                        },
+                    )
+                }
+
                 LaunchedEffect(Unit) {
                     if (!started.value) {
                         started.value = true

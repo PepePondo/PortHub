@@ -15,6 +15,16 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
+/** Asks the UI for a yes/no, with an optional link to read first ([url]); [result] gets the answer. */
+class ConfirmRequest(
+    val title: String,
+    val text: String,
+    val confirm: String,
+    val url: String?,
+    val urlLabel: String?,
+    val result: CompletableDeferred<Boolean>,
+)
+
 /** Asks the UI to show the system folder picker; [result] gets the chosen tree, or null. */
 class TreeRequest(val initialUri: Uri?, val title: String, val result: CompletableDeferred<Uri?>)
 
@@ -28,6 +38,15 @@ class Actions(private val ctx: Context) {
 
     private val _treeRequest = MutableStateFlow<TreeRequest?>(null)
     val treeRequest: StateFlow<TreeRequest?> = _treeRequest
+
+    private val _confirmRequest = MutableStateFlow<ConfirmRequest?>(null)
+    val confirmRequest: StateFlow<ConfirmRequest?> = _confirmRequest
+
+    /** Called by the UI when the player answers a [ConfirmRequest]. */
+    fun completeConfirmRequest(yes: Boolean) {
+        _confirmRequest.value?.result?.complete(yes)
+        _confirmRequest.value = null
+    }
 
     fun downloadKey(game: LibraryGame) = "dl:${game.key}"
     fun apkKey(recipe: Recipe) = "apk:${recipe.id}"
@@ -133,11 +152,15 @@ class Actions(private val ctx: Context) {
                 s.jobs.update(key) { it.copy(message = "Step 1 of 3: $step1") }
                 track(downloadKey(game), "Downloading ${game.name}") { doDownload(game, recipe, it) }
             }
-            if (!s.installer.isInstalled(s.installer.knownPackage(recipe))) {
+            if (recipe.unity != null) {
+                // Unity games: PortHub builds the game's own app on the device (and copies its bundles).
+                s.jobs.update(key) { it.copy(message = "Step 2 of 2: building ${game.name} for Android") }
+                track(apkKey(recipe), "Building ${game.name}") { doUnityBuild(game, recipe, it) }
+            } else if (!s.installer.isInstalled(s.installer.knownPackage(recipe))) {
                 s.jobs.update(key) { it.copy(message = "Step 2 of 3: installing the port") }
                 track(apkKey(recipe), "Installing ${recipe.name}") { doInstall(recipe, it) }
             }
-            if (recipe.needsGameFiles) {
+            if (recipe.needsGameFiles && recipe.unity == null) {
                 s.jobs.update(key) { it.copy(message = "Step 3 of 3: copying game files") }
                 track(dataKey(recipe), "Copying game files") { doPlace(game, recipe, it) }
             }
@@ -171,6 +194,9 @@ class Actions(private val ctx: Context) {
 
     fun downloadGame(game: LibraryGame, recipe: Recipe) =
         launchJob(downloadKey(game), "Downloading ${game.name}") { doDownload(game, recipe, it) }
+
+    fun buildUnity(game: LibraryGame, recipe: Recipe) =
+        launchJob(apkKey(recipe), "Building ${game.name}") { doUnityBuild(game, recipe, it) }
 
     fun installApk(recipe: Recipe) =
         launchJob(apkKey(recipe), "Installing ${recipe.name}") { doInstall(recipe, it) }
@@ -224,6 +250,39 @@ class Actions(private val ctx: Context) {
             Store.BACKUP -> { val msg = s.backups.import(game, recipe, dir, progress); s.files.markDone(game); msg }
         }
     }
+
+    /**
+     * Builds a Unity game's app on the device from its download ([dev.porthub.ports.UnityBuilder]) and installs it.
+     * The first time, Unity's player is downloaded from Unity, after the player agrees to Unity's terms.
+     */
+    private suspend fun doUnityBuild(game: LibraryGame, recipe: Recipe, key: String): String {
+        val spec = requireNotNull(recipe.unity)
+        if (!s.unityPlayer.termsAccepted && !s.unityPlayer.isReady(spec.player)) {
+            s.jobs.update(key) { it.copy(progress = null, message = "Waiting for you to agree to Unity's terms…") }
+            val answer = CompletableDeferred<Boolean>()
+            _confirmRequest.value = ConfirmRequest(
+                title = "Unity's player",
+                text = "${game.name} runs on Unity's Android player. PortHub downloads it once from Unity " +
+                    "(about ${spec.player.size / (1024 * 1024)} MB) and keeps it on this device only. It's covered by Unity's terms.",
+                confirm = "Agree and download",
+                url = "https://unity.com/legal/terms-of-service",
+                urlLabel = "Read Unity's terms",
+                result = answer,
+            )
+            check(answer.await()) { "Unity's terms weren't agreed to, so Unity's player wasn't downloaded" }
+            s.unityPlayer.termsAccepted = true
+        }
+        val progress: (Float?, String) -> Unit = { p, m -> s.jobs.update(key) { it.copy(progress = p, message = m) } }
+        val apk = s.unityBuilder.build(recipe, s.files.dir(game), folderName(game), progress)
+        s.jobs.update(key) { it.copy(progress = null, message = "Confirm the install in Android's dialog…") }
+        val pkg = s.installer.install(apk)
+        s.installer.rememberPackage(recipe.id, pkg)
+        apk.delete()
+        return "Installed ${game.name}. Its bundles are in Internal storage/PortHub/${folderName(game)}"
+    }
+
+    private fun folderName(game: LibraryGame) =
+        game.name.replace(Regex("[^A-Za-z0-9 ._-]"), "").trim().ifEmpty { "Game${game.id}" }
 
     private suspend fun doInstall(recipe: Recipe, key: String): String {
         val apk = s.installer.resolve(recipe.apk)

@@ -10,7 +10,22 @@ This prototype runs a **Linux build of a Unity 2017.4 Mono game** on Unity's own
 - **The mix is muddier than real Wwise.** Recordings of both on the device have the same loudness, but PortHub's player has about 4 dB more deep bass (31–63 Hz) and about 2 dB less low-mid (250–500 Hz). Quiet sounds such as the teleporter get buried. The high-pass filter now applied to the music did not close the gap. The cause is still open: it could be the filter curves, HDR, or the Vorbis decoder.
 - **HDR and the high-pass and low-pass filters are approximations.** The 0–100 filter values are mapped to cutoffs by an estimated curve. HDR follows the bus threshold, ratio and release, but not Wwise's exact window behaviour.
 - **Every scratch render texture is cleared when Gungeon's renderer takes it.** This fixes the bullet trails but costs some GPU time each frame. Clearing only the one stale texture would be cheaper, but it hasn't been identified yet.
-- **One-click setup isn't done.** It still has to copy the game's `libAkSoundEngine.so` next to the banks and supply `libunity.so`.
+
+## One-click setup in PortHub
+
+PortHub sets Enter the Gungeon up on the device with one tap (recipe `etg-unity`, labelled 1-Click):
+1. Downloads the Linux depot from Steam.
+2. The first time, asks the player to agree to Unity's terms, then downloads Unity 2017.4.27f1's Android Support (the macOS `.pkg`) from Unity's server. It checks the SHA-256 and keeps only the files the build uses, in PortHub's private storage (`UnityPlayerFiles.kt`).
+3. Runs the patcher, built for Android as `libunityprep.so`: `prepare`, `patch`, `settings` and `libunity`, the same steps as below.
+4. Copies the bundles and the game's `libAkSoundEngine.so` to `Internal storage/PortHub/<game>/StreamingAssets`.
+5. Builds the game's APK from PortHub's template (`template/`): Unity's `classes.jar` is converted with d8, the package name and title are set per game, and the APK is signed with a key kept in the device's keystore (`UnityBuilder.kt`). Then it installs and launches it.
+
+Prebuilt pieces PortHub ships, all PortHub's own code:
+- `app/src/main/jniLibs/arm64-v8a/libunityprep.so`: built by the manual workflow `.github/workflows/unityprep-android.yml` (NativeAOT, linux-bionic-arm64).
+- `app/src/main/assets/unity/PortHub.AkPlayer.dll`: built by `akplayer/build-dll-stubs.sh` against `akplayer/stubs/` and .NET Framework 2.0/3.5 reference assemblies, so no game or Unity files are needed.
+- The template APK is built with PortHub (Gradle module `:unity-template`). It compiles against a stub `UnityPlayer` (`template/stubs/`).
+
+Because the game is signed with a key in this device's keystore, reinstalling PortHub makes a new key. The game then has to be uninstalled before it can be built again, which deletes its saves.
 
 Nothing here contains game files or Unity files. Both are supplied at build time, and `.gitignore` keeps them out.
 
@@ -68,7 +83,7 @@ The examples use the Enter the Gungeon names.
 
    | From `UNITY` | To `apk-template/app/` |
    |---|---|
-   | `Variations/mono/Release/Libs/armeabi-v7a/{libmain,libmono}.so` | `src/main/jniLibs/armeabi-v7a/` |
+   | `Variations/mono/Release/Libs/armeabi-v7a/libmain.so` and `Variations/mono/Release/MonoLibs/armeabi-v7a/libmono.so` | `src/main/jniLibs/armeabi-v7a/` |
    | `Variations/mono/Release/Classes/classes.jar` | `libs/unity-classes.jar` |
    | `Source/com/unity3d/player/UnityPlayerActivity.java` | `src/main/java/com/unity3d/player/` |
    | `Apk/res` | `src/main/res` |

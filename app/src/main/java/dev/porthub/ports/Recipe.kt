@@ -47,6 +47,8 @@ data class Recipe(
     val saves: SaveSpec? = null,
     /** How to start the port when it's a runner that needs the game's path; null: its launcher icon. */
     val launch: LaunchSpec? = null,
+    /** Set for games PortHub runs on Unity's own Android player: it builds the game's APK on the device. */
+    val unity: UnitySpec? = null,
 ) {
     /** "none" recipes are launchers that fetch the game from Steam themselves. */
     val needsGameFiles: Boolean get() = data.mode != "none"
@@ -56,7 +58,7 @@ data class Recipe(
      * fork, or a port that searches a fixed folder), so nothing has to be picked inside the port.
      * A shared-folder port that still lists [portSteps] (a notice to accept, a tap to add the game) isn't.
      */
-    val automatic: Boolean get() = data.mode == "shared" && unavailable == null && portSteps.isEmpty()
+    val automatic: Boolean get() = (data.mode == "shared" || unity != null) && unavailable == null && portSteps.isEmpty()
 
     /** The steps to finish inside the port: [portSteps], or generic ones for a staged or picked folder. */
     fun stepsInPort(): List<String> = portSteps.ifEmpty {
@@ -202,6 +204,37 @@ data class LaunchSpec(
      * (Android key names without KEYCODE_, then the button's label). They hide while a controller is used.
      */
     val touch: String? = null,
+)
+
+/**
+ * A Unity Mono game (Linux build) run on Unity's Android player ([dev.porthub.ports.UnityBuilder]). PortHub downloads
+ * Unity's Android player from Unity's server ([player]), patches the game with the bundled unity-runner tools and
+ * builds and signs an APK for it on the device. Nothing of Unity's or the game's ships with PortHub.
+ */
+@Serializable
+data class UnitySpec(
+    val player: UnityPlayerSpec,
+    /** The game's data folder inside the download, e.g. "EtG_Data". */
+    val dataDir: String,
+    /** Package of the game's APK; one per game. */
+    val packageName: String,
+    /** Desktop-only native libraries whose calls become stubs (patcher argument). */
+    val stubLibs: List<String> = emptyList(),
+    /** Route Wwise calls to PortHub's own sound player. */
+    val akplayer: Boolean = false,
+    /** Settings edits ("field=value", "AudioManager.field=value", "BuildSettings.field=value"). */
+    val settings: List<String> = emptyList(),
+    /** Files from the download copied next to the bundles: download path -> path under StreamingAssets. */
+    val streamingExtras: Map<String, String> = emptyMap(),
+)
+
+/** Unity's Android Support package for one Unity version (the macOS .pkg: xar + gzip cpio). */
+@Serializable
+data class UnityPlayerSpec(
+    val version: String,
+    val url: String,
+    val sha256: String,
+    val size: Long,
 )
 
 @Serializable

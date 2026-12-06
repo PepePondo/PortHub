@@ -121,6 +121,8 @@ class Services(app: Application) {
     }
     val installer = ApkInstaller(app, http)
     val placer = DataPlacer(app)
+    val unityPlayer = dev.porthub.ports.UnityPlayerFiles(app, http)
+    val unityBuilder = dev.porthub.ports.UnityBuilder(app, unityPlayer, placer)
     val switchConvert = dev.porthub.backup.SwitchConvert(app)
     val systemFiles = dev.porthub.backup.SystemFiles(app, switchConvert).also { appScope.launch { it.rescan() } }
     val jobs = Jobs()
