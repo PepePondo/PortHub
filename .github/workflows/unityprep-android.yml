@@ -1,0 +1,38 @@
+# Builds the Unity runner's patcher as a native Android (arm64) program with .NET NativeAOT, so PortHub can run it
+# on the device. Linux only: NativeAOT can't build an Android program on Windows. GitHub's Ubuntu runners already
+# have the Android NDK. Runs only when started by hand; the result is a workflow artifact, not a release.
+name: Unity prep for Android
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "9.0.x"
+
+      - name: Publish for linux-bionic-arm64
+        working-directory: tools/unity-runner/patcher
+        run: |
+          export PATH="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin:$PATH"
+          dotnet publish -c Release -r linux-bionic-arm64 -o out \
+            -p:PublishAot=true -p:DisableUnsupportedError=true -p:PublishAotUsingRuntimePack=true \
+            -p:StripSymbols=true
+          ls -l out
+          mkdir -p ../../../artifact
+          cp out/patcher ../../../artifact/libunityprep.so
+          file ../../../artifact/libunityprep.so
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: libunityprep-arm64
+          path: artifact/libunityprep.so
