@@ -201,7 +201,9 @@ Bomb Rush Cyberfunk (Steam app 1353230) is a Windows build of Unity 2021.3.20f1 
 - **Build:** `-PappId=dev.porthub.bombrush "-PappLabel=Bomb Rush Cyberfunk" -PunityArgs=-force-gles30 "-PsavesDir=/storage/emulated/0/PortHub/Bomb Rush Cyberfunk/Saves"`.
 - **Steam Cloud:** the game writes its saves through the cloud API, so the cloud file names have no folder. The `bomb-rush-cyberfunk-unity` recipe maps every cloud file (empty `cloud` prefix) into `Saves/SaveData`.
 
-**Known gaps:** a few variants of `Reptile/Ambient Environment`, `Particles/Standard Unlit` and the post-processing debug shaders aren't translated: they use GPU instancing or storage buffers. `Hidden/UIElements/EditorUIE` fails to link: HLSLcc gives the two stages different interpolation qualifiers. To test with adb, send buttons with `input gamepad keyevent`: plain `input keyevent` arrives as a new controller rather than as a button press.
+**Shader fixes for this game:** `unity_gles3.py` turns GPU instancing off on every material (`m_EnableInstancingVariants`), because HLSLcc can't translate the instanced variants ("struct params not supported"). Without instancing the game uses the plain variants, which translate. It also copies `flat`/`centroid` from the fragment inputs onto the matching vertex outputs, since GLSL ES needs both stages to agree (this fixed the `Hidden/UIElements/EditorUIE` link error).
+
+**Known gaps:** the instanced variants and the storage-buffer variants of `Particles/Standard` and the post-processing debug shaders are still untranslated. Materials no longer ask for the first, and GLES 3.0 never picks the second. Scripts that call `Graphics.DrawMeshInstanced` would still miss them. To test with adb, send buttons with `input gamepad keyevent`: plain `input keyevent` arrives as a new controller rather than as a button press.
 
 ## Sound player (`akplayer/`)
 

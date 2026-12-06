@@ -235,6 +235,8 @@ class ShaderJob:
         self.obj = obj; self.t = obj.read_typetree(); self.work = work; self.tag = tag
         self.pairs = {}       # (vs blob, ps blob, pass key) -> job prefix
         self.passes = []      # (pass dict, [(state, vsub, psub)])
+        self.reasons = {}     # why variants were left out -> count
+        self.skipped = set()  # job prefixes left out before translation
 
     def plan(self, jobs):
         t = self.t
@@ -278,8 +280,10 @@ class ShaderJob:
                             sp = stage_params(entry, common, names)
                             dx, _ = dxbc_with_rdef(code, build_rdef(*sp, shader_major(code)))
                             open(pre + suffix, 'wb').write(dx)
-                    except ValueError:
+                    except ValueError as e:
                         # struct parameters (GPU instancing) or storage buffers: left out, counted as failed
+                        self.reasons[str(e)] = self.reasons.get(str(e), 0) + 1
+                        self.skipped.add(pre)
                         continue
                     jobs.append(f'{pre}.vs\t{pre}.ps\t{pre}')
                 self.passes.append((p, combos))
@@ -293,10 +297,17 @@ class ShaderJob:
             subs = []
             for eff, v, f, key in combos:
                 pre = self.pairs[key]
-                if not os.path.exists(pre + '.glsl'): failed += 1; continue
+                if not os.path.exists(pre + '.glsl'):
+                    failed += 1
+                    if pre in self.skipped: continue
+                    err = open(pre + '.err', errors='replace').read().strip().splitlines()[:1] if os.path.exists(pre + '.err') else []
+                    r = 'translator: ' + (err[0][:120] if err else 'no output')
+                    self.reasons[r] = self.reasons.get(r, 0) + 1
+                    continue
                 glsl = open(pre + '.glsl', 'rb').read()
                 if FLIP_Y.search(pf['m_Name']): glsl = flip_y(glsl)
                 glsl = fix_shadow_caster(glsl)
+                glsl = match_interpolation(glsl)
                 if pf['m_Name'] == COLLECTOR: glsl = fix_shadow_collector(glsl)
                 refl = json.load(open(pre + '.json'))
                 params = gles_params(refl, glsl.decode('utf-8', 'replace'))
@@ -360,6 +371,20 @@ def flip_y(glsl):
 # max(-w, z).
 SHADOW_BIAS = re.compile(rb'(= unity_LightShadowBias\.x / \w+\.w;\s*(\w+)\.x = )min\(\2\.x, 0\.0\);\s*\2\.x = max\(\2\.x, -1\.0\);')
 SHADOW_PANCAKE = re.compile(rb'= min\((\w+)\.w, (\w+(?:\.z)?)\);')
+
+
+# HLSLcc writes the interpolation qualifier (flat, centroid) only on the fragment input; GLSL ES needs the vertex
+# output to carry the same one, or the program fails to link ("interpolation mismatch"). Copy it over.
+INTERP_IN = re.compile(rb'^((?:flat|centroid)(?: (?:flat|centroid))*) in ((?:\w+ )*?)(\w+);', re.M)
+
+
+def match_interpolation(glsl):
+    v0 = glsl.index(b'#ifdef VERTEX'); f0 = glsl.index(b'#ifdef FRAGMENT')
+    vs, fs = glsl[v0:f0], glsl[f0:]
+    for m in INTERP_IN.finditer(fs):
+        qual, name = m.group(1), m.group(3)
+        vs = re.sub(rb'^(?!' + re.escape(qual) + rb' )out ((?:\w+ )*?' + re.escape(name) + rb';)', lambda v: qual + b' out ' + v.group(1), vs, flags=re.M)
+    return glsl[:v0] + vs + fs
 
 
 def fix_shadow_caster(glsl):
@@ -433,6 +458,19 @@ def run_jobs(exe, jf, jobs):
         jobs = jobs[k + 1:]
 
 
+def disable_instancing(env):
+    # GPU-instancing variants keep their per-instance data in constant buffers of structs, which the translation
+    # can't lay out for GLES yet, so none of them get GLES3 programs. An instanced material would then draw its
+    # instances with the plain variant (wrong or missing objects). Such materials are switched to normal drawing.
+    n = 0
+    for o in env.objects:
+        if o.type.name != 'Material': continue
+        t = o.read_typetree()
+        if t.get('m_EnableInstancingVariants'):
+            t['m_EnableInstancingVariants'] = False; o.save_typetree(t); n += 1
+    return n
+
+
 def retarget_bundle(bf):
     # The player refuses bundles built for another target; the serialized files inside are marked Android (13).
     n = 0
@@ -452,19 +490,24 @@ def main():
             j = ShaderJob(o, work, f'f{fi}_{oi}_{o.path_id & 0xffffffff:x}')
             if j.plan(jobs): sj.append(j)
         retargeted = retarget_bundle(top) if bundle else 0
-        if not sj and not retargeted: print(path, ': no D3D11-only shaders'); continue
+        uninstanced = disable_instancing(env)
+        if not sj and not retargeted and not uninstanced: print(path, ': no D3D11-only shaders'); continue
         if jobs: run_jobs(exe, os.path.join(work, f'jobs{fi}.txt'), jobs)
         tot = bad = 0
         for j in sj:
             made, failed = j.finish(); tot += made; bad += failed
-            if failed: print('  ', j.t['m_ParsedForm']['m_Name'], ':', failed, 'variants failed')
+            if failed or j.reasons:
+                print('  ', j.t['m_ParsedForm']['m_Name'], ':', failed, 'variants failed;',
+                      '; '.join(f'{r} x{n}' for r, n in sorted(j.reasons.items(), key=lambda kv: -kv[1])))
         # Bundles are written back LZ4-compressed in chunks (directory and blocks at the start, aligned), which
         # the player can load straight from storage.
         data = top.save(packer=(0x242, 2)) if bundle else top.save()
         open(path, 'wb').write(data)
-        print(path, ':', len(sj), 'shaders,', tot, 'GLES3 variants,', bad, 'failed', '(bundle retargeted)' if retargeted else '')
-        for f in os.listdir(work):
-            if f.startswith(f'f{fi}_'): os.remove(os.path.join(work, f))
+        print(path, ':', len(sj), 'shaders,', tot, 'GLES3 variants,', bad, 'failed', '(bundle retargeted)' if retargeted else '',
+              f'({uninstanced} materials without GPU instancing)' if uninstanced else '')
+        if not os.environ.get('KEEP_WORK'):   # KEEP_WORK=1 keeps the DXBC/GLSL files for debugging
+            for f in os.listdir(work):
+                if f.startswith(f'f{fi}_'): os.remove(os.path.join(work, f))
 
 
 if __name__ == '__main__':
