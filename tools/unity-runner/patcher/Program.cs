@@ -48,7 +48,26 @@ if (mode == "patch")
 {
     var dst = args[2];
     var libs = new HashSet<string>(args[3].Split(','), StringComparer.OrdinalIgnoreCase);
+    // Real Wwise: PATCH_WWISE_EXPORTS=<file> lists the exports of an Android libAkSoundEngine.so (one per line).
+    // AkSoundEngine calls stay native; only entry points missing from that library are stubbed.
+    var wwiseFile = Environment.GetEnvironmentVariable("PATCH_WWISE_EXPORTS");
+    var wwiseExports = wwiseFile != null ? new HashSet<string>(File.ReadAllLines(wwiseFile).Select(l => l.Trim()).Where(l => l.Length > 0)) : null;
+    if (wwiseExports != null) libs.Remove("AkSoundEngine");
+    // PortHub's own sound player: PATCH_AKPLAYER=<PortHub.AkPlayer.dll>. Each AkSoundEngine P/Invoke with a same-named,
+    // same-signature method in PortHub.AkPlayer.Native calls it; the rest become stubs that report success.
+    var akFile = Environment.GetEnvironmentVariable("PATCH_AKPLAYER");
+    TypeDefinition? akNative = null;
+    if (akFile != null)
+    {
+        resolver.AddSearchDirectory(Path.GetDirectoryName(Path.GetFullPath(akFile)));
+        akNative = AssemblyDefinition.ReadAssembly(akFile, rp).MainModule.GetType("PortHub.AkPlayer.Native");
+        if (akNative == null) throw new Exception("PortHub.AkPlayer.Native not found in " + akFile);
+        libs.Remove("AkSoundEngine");
+    }
+    int akRouted = 0, akStubbed = 0;
+    var missingWwise = new SortedSet<string>();
     Directory.CreateDirectory(dst);
+    if (akFile != null) File.Copy(akFile, Path.Combine(dst, "PortHub.AkPlayer.dll"), true);
     foreach (var f in Directory.GetFiles(src, "*.dll"))
     {
         var n = Path.GetFileName(f);
@@ -60,6 +79,30 @@ if (mode == "patch")
         foreach (var t in mod.GetTypes())
             foreach (var m in t.Methods)
             {
+                if (wwiseExports != null && m.IsPInvokeImpl && m.PInvokeInfo != null && StripExt(m.PInvokeInfo.Module.Name) == "AkSoundEngine"
+                    && !wwiseExports.Contains(m.PInvokeInfo.EntryPoint ?? m.Name))
+                {
+                    missingWwise.Add(m.PInvokeInfo.EntryPoint ?? m.Name);
+                    StubMethod(m, mod);
+                    stubbed++;
+                    continue;
+                }
+                if (akNative != null && m.IsPInvokeImpl && m.PInvokeInfo != null && StripExt(m.PInvokeInfo.Module.Name) == "AkSoundEngine")
+                {
+                    var entry = m.PInvokeInfo.EntryPoint ?? m.Name;
+                    var target = akNative.Methods.FirstOrDefault(x => x.Name == entry && x.IsStatic && x.IsPublic &&
+                        x.ReturnType.FullName == m.ReturnType.FullName && x.Parameters.Count == m.Parameters.Count &&
+                        x.Parameters.Select(q => q.ParameterType.FullName).SequenceEqual(m.Parameters.Select(q => q.ParameterType.FullName)));
+                    if (target != null) { RouteMethod(m, mod.ImportReference(target)); akRouted++; }
+                    else
+                    {
+                        // AKRESULT comes back as Int32: report Success, except for field getters and sizes
+                        bool result = m.ReturnType.FullName == "System.Int32" && !entry.EndsWith("_get") && !entry.Contains("GetSizeOf") && !entry.EndsWith("_Get");
+                        StubMethod(m, mod, result ? 1 : (int?)null); akStubbed++;
+                    }
+                    stubbed++;
+                    continue;
+                }
                 if (m.IsPInvokeImpl && m.PInvokeInfo != null && libs.Contains(StripExt(m.PInvokeInfo.Module.Name)))
                 {
                     StubMethod(m, mod);
@@ -91,12 +134,29 @@ if (mode == "patch")
                     }
                 }
             }
+        // Android Wwise: SetBasePath only feeds the APK-asset and OBB locations, so banks on storage are never found.
+        // Also register the same folder with AddBasePath (a plain-file location): `dup; call AddBasePath; pop` before it.
+        var akInit = mod.GetType("AkSoundEngineController")?.Methods.FirstOrDefault(m => m.Name == "Init" && m.HasBody);
+        if (wwiseExports != null && akInit != null)
+        {
+            var ins = akInit.Body.Instructions;
+            var addRef = ins.Select(x => x.Operand as MethodReference).FirstOrDefault(r => r != null && r.DeclaringType.Name == "AkSoundEngine" && r.Name == "AddBasePath");
+            var il = akInit.Body.GetILProcessor();
+            foreach (var x in ins.ToList())
+                if (addRef != null && x.Operand is MethodReference r && r.DeclaringType.Name == "AkSoundEngine" && r.Name == "SetBasePath" && r.Parameters.Count == 1)
+                {
+                    il.InsertBefore(x, il.Create(OpCodes.Dup));
+                    il.InsertBefore(x, il.Create(OpCodes.Call, addRef));
+                    il.InsertBefore(x, il.Create(OpCodes.Pop));
+                    cmdFixed++;
+                }
+        }
         // Enter the Gungeon: the foyer loader waits for the Wwise bank callback, which a stub never makes.
         // AttemptSoundEngineInitializationAsync becomes "AUDIO_ENABLED = true; return".
         var gm = mod.GetType("GameManager");
         var asyncInit = gm?.Methods.FirstOrDefault(m => m.Name == "AttemptSoundEngineInitializationAsync");
         var audioFlag = gm?.Fields.FirstOrDefault(f => f.Name == "AUDIO_ENABLED");
-        if (asyncInit != null && audioFlag != null)
+        if (asyncInit != null && audioFlag != null && libs.Contains("AkSoundEngine"))
         {
             var il = asyncInit.Body.GetILProcessor();
             var first = asyncInit.Body.Instructions[0];
@@ -132,6 +192,57 @@ if (mode == "patch")
             i0.OpCode = OpCodes.Ldc_I4_0; i0.Operand = null;
             cmdFixed++;
         }
+        // Gungeon unfaded layer (intro text): the game draws it into a 480x270 texture cleared to pure red, then a compositor
+        // shows the layer wherever it is not exactly red. On this player some near-red pixels slip through as a red line under
+        // the intro cards. Instead, the layer camera draws straight onto the faded image (no clear) and the compositor is skipped.
+        foreach (var m in mod.GetType("Pixelator")?.Methods.Where(m => m.HasBody && m.Name.StartsWith("RenderGame_")) ?? Enumerable.Empty<MethodDefinition>())
+        {
+            var ins = m.Body.Instructions; var cil = m.Body.GetILProcessor();
+            for (int k = 3; k < ins.Count - 1; k++)
+            {
+                if (!(ins[k].OpCode == OpCodes.Call && ins[k].Operand is MethodReference gt && gt.Name == "GetTemporary" && gt.Parameters.Count == 2 &&
+                      ins[k - 1].Operand is MethodReference vp && vp.Name == "get_V_PIXELS" && ins[k - 2].Operand is MethodReference hp && hp.Name == "get_H_PIXELS")) continue;
+                var layerVar = ins[k + 1].Operand as VariableDefinition; if (layerVar == null) continue;
+                bool IsLayer(Instruction x) => x.OpCode.Code == Code.Ldloc_S || x.OpCode.Code == Code.Ldloc ? x.Operand == layerVar : false;
+                bool target = false, clearFl = false, blit = false;
+                for (int j = k + 2; j < ins.Count && !blit; j++)
+                {
+                    var x = ins[j]; var callee = (ins[j].Operand as MethodReference)?.Name;
+                    var next = j + 1 < ins.Count ? ins[j + 1].Operand as MethodReference : null;
+                    if (!target && IsLayer(x) && next?.Name == "set_targetTexture") { x.OpCode = OpCodes.Ldarg_2; x.Operand = null; target = true; }
+                    else if (!clearFl && x.OpCode == OpCodes.Ldc_I4_2 && next?.Name == "set_clearFlags") { x.OpCode = OpCodes.Ldc_I4_3; clearFl = true; }
+                    else if (x.OpCode == OpCodes.Call && callee == "Blit" && ((MethodReference)x.Operand).Parameters.Count == 3 && IsLayer(ins[j - 4]))
+                    { x.OpCode = OpCodes.Pop; x.Operand = null; cil.InsertAfter(x, cil.Create(OpCodes.Pop)); cil.InsertAfter(x, cil.Create(OpCodes.Pop)); blit = true; }
+                }
+                if (target && clearFl && blit) cmdFixed++;
+                else Console.Error.WriteLine($"  warning: unfaded-layer patch incomplete in {m.Name} ({target},{clearFl},{blit})");
+            }
+        }
+        // Gungeon lighting mask: RenderGBuffer* redraws the whole scene into a sprite mask (no clear), depth-testing against the
+        // main scene render's depth buffer. On this Vulkan player that borrowed depth is stale, so bullets come out partly
+        // masked (dark crescents) and leave copies at old positions. The mask texture has its own 24-bit depth: use it, cleared.
+        foreach (var m in mod.GetType("Pixelator")?.Methods.Where(m => m.HasBody && m.Name.StartsWith("RenderGBuffer")) ?? Enumerable.Empty<MethodDefinition>())
+        {
+            var ins = m.Body.Instructions; var cil = m.Body.GetILProcessor();
+            for (int k = 3; k < ins.Count; k++)
+            {
+                if (!(ins[k].Operand is MethodReference st && st.Name == "SetTargetBuffers" && ins[k - 1].OpCode == OpCodes.Ldarg_3 &&
+                      ins[k - 2].Operand is MethodReference cb && cb.Name == "get_colorBuffer")) continue;
+                var tex = ins[k - 3];
+                if (!tex.OpCode.Name.StartsWith("ldloc")) { Console.Error.WriteLine($"  warning: lighting-mask patch skipped in {m.Name}"); continue; }
+                int c = k - 4; while (c > 0 && c > k - 16 && !(ins[c].OpCode == OpCodes.Ldc_I4_4 && ins[c + 1].Operand is MethodReference sc && sc.Name == "set_clearFlags")) c--;
+                if (c <= k - 16 || c <= 0) { Console.Error.WriteLine($"  warning: lighting-mask patch incomplete in {m.Name}"); continue; }
+                ins[c].OpCode = OpCodes.Ldc_I4_3;                                  // clear depth only (the colour was just filled black)
+                var depthGetter = new MethodReference("get_depthBuffer", cb.ReturnType, cb.DeclaringType) { HasThis = true };
+                ins[k - 1].OpCode = tex.OpCode; ins[k - 1].Operand = tex.Operand;   // ldarg.3 -> ldloc tex
+                cil.InsertAfter(ins[k - 1], cil.Create(OpCodes.Callvirt, mod.ImportReference(depthGetter)));
+                cmdFixed++; k++;
+            }
+        }
+        // Gungeon render textures: Pixelator takes pooled RenderTexture.GetTemporary textures every frame and some passes draw
+        // over what is already there. On this Vulkan player a reused texture keeps old frames, which showed up as bullet
+        // trails and half-hidden bullets until a pause made the game allocate fresh ones. Every one is now handed out cleared.
+        cmdFixed += ClearedTemporaries(mod);
         cmdFixed += Shims(mod);
         // InControl's Android controller layouts label the Xbox Start/View buttons "Menu"/"View"; games bind
         // Start/Back (what XInput reports on Windows). Relabel them so Start pauses and View opens Back actions.
@@ -174,6 +285,8 @@ if (mode == "patch")
         if (stubbed == 0 && cmdFixed == 0) continue;
         a.Write(Path.Combine(dst, n));
         Console.WriteLine($"{n}: stubbed {stubbed} native calls, applied {cmdFixed} fixes");
+        if (akRouted + akStubbed > 0) { Console.WriteLine($"  sound: {akRouted} calls go to PortHub's player, {akStubbed} stubbed"); akRouted = akStubbed = 0; }
+        if (missingWwise.Count > 0) { Console.WriteLine($"  Wwise entry points missing from the Android library ({missingWwise.Count}):"); foreach (var e in missingWwise) Console.WriteLine("    " + e); missingWwise.Clear(); }
     }
 }
 
@@ -216,6 +329,49 @@ static void Trace(ModuleDefinition mod)
 // - Assembly.GetTypes(): throws ReflectionTypeLoadException there if any type can't load; the helper returns the
 //   types that did load (and logs the first loader error), so FullInspector can still deserialize enemy behaviours.
 // - Screen.resolutions: empty on Android; the helper returns the current resolution instead.
+static int ClearedTemporaries(ModuleDefinition mod)
+{
+    var pix = mod.GetType("Pixelator"); if (pix == null) return 0;
+    var calls = pix.Methods.Where(m => m.HasBody).SelectMany(m => m.Body.Instructions)
+        .Where(i => i.OpCode == OpCodes.Call && i.Operand is MethodReference r && r.Name == "GetTemporary" && r.DeclaringType.FullName == "UnityEngine.RenderTexture").ToList();
+    if (calls.Count == 0) return 0;
+    var rtDef = ((MethodReference)calls[0].Operand).DeclaringType.Resolve();
+    var core = rtDef.Module;
+    var gl = core.GetType("UnityEngine.GL"); var color = core.GetType("UnityEngine.Color");
+    var getActive = mod.ImportReference(rtDef.Methods.First(m => m.Name == "get_active"));
+    var setActive = mod.ImportReference(rtDef.Methods.First(m => m.Name == "set_active"));
+    var clear = mod.ImportReference(gl.Methods.First(m => m.Name == "Clear" && m.Parameters.Count == 3));
+    var clearColor = mod.ImportReference(color.Methods.First(m => m.Name == "get_clear"));
+    var host = new TypeDefinition("", "PortHubRender", TypeAttributes.Public | TypeAttributes.Abstract | TypeAttributes.Sealed | TypeAttributes.BeforeFieldInit, mod.TypeSystem.Object);
+    mod.Types.Add(host);
+    var made = new Dictionary<string, MethodDefinition>();
+    foreach (var i in calls)
+    {
+        var gt = (MethodReference)i.Operand; var key = gt.FullName;
+        if (!made.TryGetValue(key, out var m))
+        {
+            // static RenderTexture GetTemporary(...) { var rt = RenderTexture.GetTemporary(...); var prev = RenderTexture.active;
+            //   RenderTexture.active = rt; GL.Clear(true, true, Color.clear); RenderTexture.active = prev; return rt; }
+            m = new MethodDefinition("GetTemporary", MethodAttributes.Public | MethodAttributes.Static | MethodAttributes.HideBySig, gt.ReturnType);
+            foreach (var p in gt.Parameters) m.Parameters.Add(new ParameterDefinition(p.ParameterType));
+            host.Methods.Add(m);
+            var rt = new VariableDefinition(gt.ReturnType); var prev = new VariableDefinition(gt.ReturnType);
+            m.Body.Variables.Add(rt); m.Body.Variables.Add(prev);
+            var il = m.Body.GetILProcessor();
+            for (int a = 0; a < gt.Parameters.Count; a++) il.Emit(OpCodes.Ldarg, m.Parameters[a]);
+            il.Emit(OpCodes.Call, gt); il.Emit(OpCodes.Stloc, rt);
+            il.Emit(OpCodes.Call, getActive); il.Emit(OpCodes.Stloc, prev);
+            il.Emit(OpCodes.Ldloc, rt); il.Emit(OpCodes.Call, setActive);
+            il.Emit(OpCodes.Ldc_I4_1); il.Emit(OpCodes.Ldc_I4_1); il.Emit(OpCodes.Call, clearColor); il.Emit(OpCodes.Call, clear);
+            il.Emit(OpCodes.Ldloc, prev); il.Emit(OpCodes.Call, setActive);
+            il.Emit(OpCodes.Ldloc, rt); il.Emit(OpCodes.Ret);
+            made[key] = m;
+        }
+        i.Operand = m;
+    }
+    return calls.Count;
+}
+
 static int Shims(ModuleDefinition mod)
 {
     MethodReference? FindCall(string type, string name) => mod.GetTypes().SelectMany(t => t.Methods).Where(m => m.HasBody)
@@ -311,7 +467,21 @@ static string StripExt(string s) { s = s.EndsWith(".dll") || s.EndsWith(".so") ?
 
 // Turns an extern P/Invoke into a managed method that returns a default value
 // (AKRESULT methods return AK_Success, so Wwise setup code believes it worked).
-static void StubMethod(MethodDefinition m, ModuleDefinition mod)
+static void RouteMethod(MethodDefinition m, MethodReference target)
+{
+    m.PInvokeInfo = null;
+    m.IsPInvokeImpl = false;
+    m.IsPreserveSig = false;
+    m.ImplAttributes = MethodImplAttributes.IL | MethodImplAttributes.Managed;
+    var body = new MethodBody(m);
+    m.Body = body;
+    var il = body.GetILProcessor();
+    foreach (var p in m.Parameters) il.Emit(OpCodes.Ldarg, p);
+    il.Emit(OpCodes.Call, target);
+    il.Emit(OpCodes.Ret);
+}
+
+static void StubMethod(MethodDefinition m, ModuleDefinition mod, int? intResult = null)
 {
     m.PInvokeInfo = null;      // Cecil's setter turns PInvokeImpl back on, so clear the flag after
     m.IsPInvokeImpl = false;
@@ -328,6 +498,7 @@ static void StubMethod(MethodDefinition m, ModuleDefinition mod)
             il.Emit(OpCodes.Initobj, br.ElementType);
         }
     if (rt.FullName == "System.Void") { il.Emit(OpCodes.Ret); return; }
+    if (intResult.HasValue) { il.Emit(OpCodes.Ldc_I4, intResult.Value); il.Emit(OpCodes.Ret); return; }
     var resolved = rt.IsValueType ? rt.Resolve() : null;
     if (resolved != null && resolved.IsEnum && resolved.Name == "AKRESULT") { il.Emit(OpCodes.Ldc_I4_1); il.Emit(OpCodes.Ret); return; }
     var v = new VariableDefinition(rt);

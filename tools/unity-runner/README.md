@@ -3,8 +3,7 @@
 This prototype runs a **Linux build of a Unity 2017.4 Mono game** on Unity's own Android player. It has been tested with Enter the Gungeon (Steam, Unity 2017.4.27f1) on a Retroid Pocket 5.
 
 **Status (2026-12-06):** the game plays: hub, levels, enemies, controller, pause menu and fog-of-war all work.
-- **Sound:** none. Wwise is stubbed out, and an Android Wwise build would come from Audiokinetic's SDK, which PortHub can't redistribute.
-- **Bullets:** clustered red bullets are sometimes invisible. Turning off dynamic batching made it rarer but didn't fix it.
+- **Sound:** works, through PortHub's own player (`akplayer/`, see below) in place of Wwise. Nothing of Audiokinetic's is shipped.
 
 Nothing here contains game files or Unity files. Both are supplied at build time, and `.gitignore` keeps them out.
 
@@ -25,27 +24,35 @@ The examples use the Enter the Gungeon names.
    This copies the data and swaps in the Android builds of Unity's engine assemblies. It also adds Mono's `machine.config` and the player's built-in resources, and retargets the serialized files to Android.
    Then remove `assets/bin/Data/StreamingAssets` from the APK: bundles are read from storage instead (step 5).
 
-2. **Patch the game's assemblies**:
+2. **Build PortHub's sound player and patch the game's assemblies**:
    ```
+   bash akplayer/build-dll.sh <game>/EtG_Data/Managed akplayer/out/PortHub.AkPlayer.dll
    cd patcher && dotnet build -o out
-   PATCH_STREAMING=/sdcard/Android/data/dev.porthub.unitytest/files/StreamingAssets \
+   PATCH_AKPLAYER=../akplayer/out/PortHub.AkPlayer.dll    PATCH_STREAMING=/sdcard/Android/data/dev.porthub.unitytest/files/StreamingAssets \
      dotnet out/patcher.dll patch <game>/EtG_Data/Managed ../apk-template/app/src/main/assets/bin/Data/Managed \
      AkSoundEngine,CSteamworks,sdkencryptedappticket
    ```
+   In Git Bash, prefix the command with `MSYS_NO_PATHCONV=1`, or it rewrites the `/sdcard` path into a Windows path.
+   `build-dll.sh` compiles the player against the game's own .NET 2.0 assemblies, using the C# compiler that comes with the .NET SDK.
+
    The patcher makes these changes:
    - **Native calls:** P/Invokes into the listed desktop-only libraries become managed stubs. Methods returning a Wwise `AKRESULT` return success.
    - **Command line:** `Environment.GetCommandLineArgs` and `CommandLine` return just the executable name.
    - **Bundles:** `Application.streamingAssetsPath` is pointed at storage. Async texture uploads can't read bundles from inside the APK.
+   - **Sound (`PATCH_AKPLAYER=<dll>`):** each Wwise P/Invoke that has a matching method in `PortHub.AkPlayer.Native` is routed to it (89 for Enter the Gungeon), the rest are stubbed, and the DLL is copied next to the game's assemblies.
    - **Gungeon audio wait:** the foyer loader waits for a Wwise callback that never comes, so audio setup now reports that it finished.
+   - **Gungeon intro text:** the game draws it into a texture cleared to pure red and merges it wherever the texture isn't exactly red. On this player some near-red pixels slipped through as a red line under the story cards. The patch has the text camera draw straight onto the image instead, the same way the game does when no merge is needed.
+   - **Gungeon render textures:** the renderer reuses pooled scratch textures every frame, and some passes draw over what is already in them. On this player a reused texture kept old frames, which showed up as bullet trails and half-hidden bullets until a pause. Each one is now cleared when the game takes it. The lighting pass's sprite mask also uses its own depth buffer, cleared, instead of borrowing the main scene's.
    - **Gungeon fog-of-war:** the fog texture is created as RGBA32 instead of ARGB32. This player's Vulkan path uploads ARGB32 with its channels shuffled, which made every level black.
    - **Type scanning:** `Assembly.GetTypes()` goes through a helper that skips types which can't load on Android, such as `IntroMovieClipPlayer`, which uses a desktop movie API. Without it, FullInspector fails and enemies have no AI.
    - **Resolutions:** `Screen.resolutions` falls back to the current resolution. It is empty on Android, which crashed the options and pause menu.
    - **Controller layouts:** InControl's Android layouts name the Xbox buttons "Menu" and "View". The patcher relabels them Start and Back, the names games bind.
+   - **Reference audio (`PATCH_WWISE_EXPORTS=<file>`):** for a local test build with Audiokinetic's own Android `libAkSoundEngine.so`, taken from the Wwise Unity Integration (2017.2.10 works with the game's 2017.2.5 banks). The file lists that library's exported names. Wwise calls stay real, and only calls the library lacks are stubbed. `SetBasePath` is also registered with `AddBasePath`, because Android Wwise otherwise only looks for banks inside the APK. Audiokinetic's files can't be shipped, so this is only a reference for PortHub's own player.
    - **Diagnostics:** environment variables turn on extra changes for debugging: `PATCH_NO_OCCLUSION`, `PATCH_NO_STENCIL`, `PATCH_KEYLOG` (logs every key) and `PATCH_TRACE`.
 
 3. **Edit the settings file** (`assets/bin/Data/globalgamemanagers`). These edits are made in place, because a full UnityPy re-save corrupts the file:
    ```
-   python scripts/patch_playersettings.py ggm ggm defaultScreenOrientation=4 allowedAutorotateToPortrait=false allowedAutorotateToPortraitUpsideDown=false mobileMTRenderingBaked=true
+   python scripts/patch_playersettings.py ggm ggm defaultScreenOrientation=4 allowedAutorotateToPortrait=false allowedAutorotateToPortraitUpsideDown=false mobileMTRenderingBaked=true AudioManager.m_DisableAudio=false
    python scripts/patch_buildsettings.py ggm enableDynamicBatching=false
    ```
 
@@ -71,6 +78,8 @@ The examples use the Enter the Gungeon names.
 
    It refuses any other libunity build.
 
+   Copy the game's `EtG_Data/Plugins/x86_64/libAkSoundEngine.so` into the bank folder pushed in step 5 (`StreamingAssets/Audio/GeneratedSoundBanks/Linux/`). The player reads the Vorbis codebooks from it on first launch and caches them as `akcodebooks.bin`.
+
 5. **Build, install and push the bundles:**
    ```
    cd apk-template && ./gradlew assembleDebug
@@ -78,6 +87,13 @@ The examples use the Enter the Gungeon names.
    adb push <game>/EtG_Data/StreamingAssets/. /sdcard/Android/data/dev.porthub.unitytest/files/StreamingAssets/
    ```
    The APK contains your game files: never share or commit it.
+
+## Sound player (`akplayer/`)
+
+A managed C# replacement for Wwise, compiled for .NET 2.0 so it runs on the game's own Mono.
+- `src/`: reads the banks (v128) and decodes their media: IMA ADPCM and Wwise Vorbis. It also runs events, containers, switches, states, game parameters, music playlists and transitions, 3D attenuation and panning, and the volume, pitch and filter actions.
+- `unity/`: `Native.cs` stands in for the game's Wwise calls, including the callbacks. `Mixer.cs` plays the mix through Unity's own audio output. That output only works if the settings edit in step 3 turns Unity audio back on.
+- `dump/`: a PC test tool (`akdump`). It describes what a bank contains, plays events to a WAV file (`play`), and runs every event to check for errors (`allevents`).
 
 ## Analysis tools
 
