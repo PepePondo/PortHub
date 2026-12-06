@@ -136,13 +136,29 @@ class SteamDownloads(private val steam: SteamManager) {
                     throw IllegalStateException("Download stalled (no progress for ${STALL_MS / 1000} s)$why")
                 }
             }
-            if (failure == null) completion.await()
+            if (failure == null) {
+                try {
+                    completion.await()
+                } catch (e: java.util.concurrent.CancellationException) {
+                    if (!e.isSteamTimeout()) throw e
+                    failure = e
+                }
+            }
             dd.removeListener(listener)
         }
         if (attempt < DEPOT_LIST_ATTEMPTS && failure?.let(::isMissingDepotList) == true) {
             Log.w(TAG, "no depot list on attempt $attempt, asking Steam again", failure)
             onProgress(0f, "Steam didn't list the game's files yet, asking again…")
             delay(3_000L * attempt)
+            continue
+        }
+        // A request inside DepotDownloader that Steam didn't answer in time (JavaSteam cancels it, with no
+        // message). Files already written are kept, so another run picks up where this one stopped.
+        if (attempt < DEPOT_LIST_ATTEMPTS && failure?.isSteamTimeout() == true) {
+            Log.w(TAG, "Steam request timed out on attempt $attempt, trying again", failure)
+            onProgress(0f, "Steam didn't answer in time, trying again…")
+            delay(3_000L * attempt)
+            runCatching { steam.awaitOnline(60_000) }
             continue
         }
         break

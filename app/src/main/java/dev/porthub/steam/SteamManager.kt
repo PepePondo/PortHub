@@ -557,10 +557,13 @@ class SteamManager(context: Context, private val scope: CoroutineScope) {
             try {
                 return block()
             } catch (t: Throwable) {
-                if (t is kotlinx.coroutines.CancellationException && !client.isConnected) throw t
+                // A cancelled setup stops here; a cancelled Steam request (timeout or dropped connection) is retried
+                // once Steam is back.
+                if (t is kotlinx.coroutines.CancellationException && !t.isSteamTimeout()) throw t
                 last = t
-                Log.w(TAG, "$what attempt ${attempt + 1} failed: ${t.message}")
+                Log.w(TAG, "$what attempt ${attempt + 1} failed: ${t.message ?: t.javaClass.simpleName}")
                 delay(2000L * (attempt + 1))
+                if (!client.isConnected || !loggedOn) runCatching { awaitOnline(60_000) }
             }
         }
         throw java.io.IOException("Steam $what failed after retries", last)
@@ -629,11 +632,26 @@ class SteamManager(context: Context, private val scope: CoroutineScope) {
     }
 }
 
+/**
+ * The most specific message in the cause chain. A cause without a message (JavaSteam cancels a request
+ * that Steam didn't answer in time, with no text) falls back to the nearest wrapper that says what failed.
+ */
 fun Throwable.rootMessage(): String {
     var t: Throwable = this
-    while (t.cause != null && t.cause !== t) t = t.cause!!
-    return t.message ?: t.javaClass.simpleName
+    var said: String? = message
+    while (t.cause != null && t.cause !== t) {
+        t = t.cause!!
+        t.message?.let { said = it }
+    }
+    if (t.message != null) return t.message!!
+    val why = if (t is java.util.concurrent.CancellationException) "Steam didn't answer in time" else t.javaClass.simpleName
+    return said?.let { "$it ($why)" } ?: "$why. Try again in a moment."
 }
+
+/** A Steam request that timed out (JavaSteam cancels it) rather than this coroutine being cancelled. */
+suspend fun Throwable.isSteamTimeout(): Boolean =
+    this is java.util.concurrent.CancellationException &&
+        kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]?.isActive != false
 
 private fun `in`.dragonbra.javasteam.steam.handlers.steamapps.PICSProductInfo.shaHex(): String =
     shaHash?.joinToString("") { "%02x".format(it) } ?: ""
