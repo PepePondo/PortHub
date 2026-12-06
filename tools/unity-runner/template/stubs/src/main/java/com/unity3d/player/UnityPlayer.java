@@ -12,6 +12,7 @@ import android.widget.FrameLayout;
 public class UnityPlayer extends FrameLayout {
     public UnityPlayer(Context context) { super(context); throw new UnsupportedOperationException("stub"); }
     public void quit() {}
+    public void destroy() {}
     public void pause() {}
     public void resume() {}
     public void start() {}
