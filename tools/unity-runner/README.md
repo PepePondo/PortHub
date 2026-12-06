@@ -139,23 +139,27 @@ Stacklands has no Linux build, and every one of its shaders exists only for Dire
    ```
    bash androidinput/build-dll.sh <game>/Stacklands_Data/Managed androidinput/out/PortHub.AndroidInput.dll
    cd patcher && dotnet build -o out
+   PATCH_PERSISTENT=/storage/emulated/0/PortHub/Stacklands/Saves \
    PATCH_ANDROID_INPUT=../androidinput/out/PortHub.AndroidInput.dll dotnet out/patcher.dll patch \
      <game>/Stacklands_Data/Managed ../apk-template/app/src/main/assets/bin/Data/Managed \
      steam_api64,sdkencryptedappticket64,cimgui,NVUnityPlugin
    ```
    - **Controller (`PATCH_ANDROID_INPUT=<dll>`):** a desktop build's copy of the Input System has its Android support compiled out, so the controllers the Android player reports match no layout and never appear. `PortHub.AndroidInput` (`androidinput/`) registers a Gamepad layout for the player's Android controller state. Controllers that report hat axes, like the Retroid's, read the d-pad from the hat. The patcher calls it at the end of the Input System's plugin setup and copies the DLL next to the game's.
+   - **Saves (`PATCH_PERSISTENT=<dir>`):** `Application.persistentDataPath` becomes that folder in shared storage, so saves outlive the app and PortHub can copy Steam Cloud saves there. In Git Bash, add `MSYS2_ENV_CONV_EXCL=PATCH_PERSISTENT`, or it turns the path into a Windows one.
    - **ImGui:** with `cimgui` stubbed, the UImGui debug overlay's components would throw every frame, so their Unity messages (`Update`, `OnEnable`...) return at once.
 
 5. **Copy in the engine unpatched.** From `UNITY`: `Variations/mono/Release/Libs/armeabi-v7a/*.so` and `Variations/mono/Release/MonoLibs/armeabi-v7a/*.so` to `src/main/jniLibs/armeabi-v7a/`, `Variations/mono/Release/Classes/classes.jar` to `libs/unity-classes.jar`, `Source/com/unity3d/player/UnityPlayerActivity.java`, and `Apk/res`. `patch_libunity.py` is only for the Unity 2017 player.
 
 6. **Build and install** under the game's own name. `-force-gles30` reaches the player through `RunnerActivity`, which passes `-PunityArgs` to Unity as its command line:
    ```
-   cd apk-template && ./gradlew assembleDebug -PappId=dev.porthub.stacklands -PappLabel=Stacklands -PunityArgs=-force-gles30
+   cd apk-template && ./gradlew assembleDebug -PappId=dev.porthub.stacklands -PappLabel=Stacklands -PunityArgs=-force-gles30 \
+     -PsavesDir=/storage/emulated/0/PortHub/Stacklands/Saves
    adb install -r app/build/outputs/apk/debug/app-debug.apk
    ```
 
 **Caveats:**
-- Saves go to `/sdcard/Android/data/dev.porthub.stacklands/files`, not to the PC's save folder.
+- **Saves:** with `-PsavesDir` (the same folder as `PATCH_PERSISTENT`), the launcher (`SavesActivity`) asks for storage access before the game starts. Saves from an earlier build in the app's own folder are copied over once, while the shared folder is empty. In Git Bash, run gradle with `MSYS2_ARG_CONV_EXCL="*"`.
+- **Steam Cloud:** PortHub's `stacklands-unity` recipe maps `%WinAppDataLocalLow%sokpop/Stacklands/` to `Internal storage/PortHub/Stacklands/Saves`. With the app installed, the cloud button on the game's page copies the PC's save there, backing up any file it replaces. It's download only: progress made on the device doesn't go back to Steam.
 - The Spirits DLC (an asset bundle in `Spirits_DLC/PC`) hasn't been tried.
 - `adb shell input` key events for the d-pad don't reach the gamepad through Android's virtual device; buttons do. The Retroid's own d-pad uses the hat.
 

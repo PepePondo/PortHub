@@ -3464,6 +3464,31 @@
       "experimental": true,
       "primary": false,
       "notes": "Test only: downloads the Linux build for the Unity runner prototype."
+    },
+    {
+      "id": "stacklands-unity",
+      "name": "Stacklands (Unity runner)",
+      "steamAppIds": [
+        1948280
+      ],
+      "steam": {
+        "os": "windows",
+        "branches": [
+          "public"
+        ]
+      },
+      "apk": {
+        "packageName": "dev.porthub.stacklands"
+      },
+      "data": {
+        "mode": "none"
+      },
+      "unavailable": "You build this port's APK yourself on a Windows PC from your own copy, with PortHub's tools/unity-runner. Once it's installed, the cloud button at the top copies your Steam Cloud save into it.",
+      "saves": {
+        "cloud": "%WinAppDataLocalLow%sokpop/Stacklands/",
+        "target": "PortHub/Stacklands/Saves"
+      },
+      "notes": ""
     }
   ]
 }
