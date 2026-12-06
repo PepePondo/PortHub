@@ -3,12 +3,21 @@
 //        env: PATCH_STREAMING=<dir> (required for asset bundles), PATCH_PERSISTENT=<dir> (saves), diagnostics PATCH_NO_OCCLUSION, PATCH_NO_STENCIL,
 //             PATCH_KEYLOG, PATCH_TRACE[_ALL]; add-ons PATCH_AKPLAYER=<dll>, PATCH_ANDROID_INPUT=<dll>
 //        patcher patch <SrcManagedDir> <DstManagedDir> <nativeLib1,nativeLib2,...>
+//        patcher prepare <GameData> <UnityAndroidSupport> <OutAssets>
+//        patcher settings <globalgamemanagers> key=value ...   (AudioManager.key / BuildSettings.key for those)
+//        patcher libunity <in libunity.so> <out libunity.so>
 using Mono.Cecil;
 using Mono.Cecil.Cil;
 
 var mode = args[0];
+switch (mode)
+{
+    case "prepare": Prep.Prepare(args[1], args[2], args[3]); return;
+    case "settings": Prep.Settings(args[1], args.Skip(2)); return;
+    case "libunity": Prep.Libunity(args[1], args[2]); return;
+}
 var src = args[1];
-var resolver = new DefaultAssemblyResolver();
+var resolver = new TokenResolver();
 resolver.AddSearchDirectory(src);
 var rp = new ReaderParameters { AssemblyResolver = resolver, ReadingMode = ReadingMode.Immediate };
 var skip = new[] { "mscorlib", "System", "Mono.", "UnityEngine", "Boo.", "UnityScript" };
@@ -19,7 +28,7 @@ if (mode == "survey")
     {
         var n = Path.GetFileNameWithoutExtension(f);
         AssemblyDefinition a;
-        try { a = AssemblyDefinition.ReadAssembly(f, rp); } catch { continue; }
+        try { a = Tokens.Fix(AssemblyDefinition.ReadAssembly(f, rp)); } catch { continue; }
         var mods = new Dictionary<string, int>();
         var cmd = new List<string>();
         foreach (var t in a.MainModule.GetTypes())
@@ -65,7 +74,7 @@ if (mode == "patch")
     if (akFile != null)
     {
         resolver.AddSearchDirectory(Path.GetDirectoryName(Path.GetFullPath(akFile)));
-        akNative = AssemblyDefinition.ReadAssembly(akFile, rp).MainModule.GetType("PortHub.AkPlayer.Native");
+        akNative = Tokens.Fix(AssemblyDefinition.ReadAssembly(akFile, rp)).MainModule.GetType("PortHub.AkPlayer.Native");
         if (akNative == null) throw new Exception("PortHub.AkPlayer.Native not found in " + akFile);
         libs.Remove("AkSoundEngine");
     }
@@ -88,7 +97,7 @@ if (mode == "patch")
         var n = Path.GetFileName(f);
         if (skip.Any(s => n.StartsWith(s))) continue;
         AssemblyDefinition a;
-        try { a = AssemblyDefinition.ReadAssembly(f, rp); } catch { continue; }
+        try { a = Tokens.Fix(AssemblyDefinition.ReadAssembly(f, rp)); } catch { continue; }
         var mod = a.MainModule;
         int stubbed = 0, cmdFixed = 0;
         foreach (var t in mod.GetTypes())

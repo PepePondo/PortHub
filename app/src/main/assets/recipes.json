@@ -3054,6 +3054,10 @@
           "TESV.exe"
         ]
       },
+      "saves": {
+        "cloud": "%WinMyDocuments%My Games/Skyrim/Saves/",
+        "target": "PortHub/Skyrim (Skyrim_Android)/port/save/Documents/My Games/Skyrim/Saves"
+      },
       "experimental": true,
       "notes": "Early port. Needs the 2011 game (final patch 1.9.32.0.8), not Special Edition, plus d3dx9_42.dll and X3DAudio1_7.dll. Choose Internal storage/PortHub/Skyrim.",
       "portSteps": [
@@ -3434,8 +3438,8 @@
       "notes": "Runs on PortHub's build of Rotating Art Launcher. Allow All files access when asked. No Steam achievements, leaderboards or cloud saves; saves stay on the device. Has on-screen controls. Installs alongside the original app. arm64."
     },
     {
-      "id": "etg-unity-test",
-      "name": "Enter the Gungeon (Unity runner test)",
+      "id": "etg-unity",
+      "name": "Enter the Gungeon (PortHub Unity runner)",
       "game": "Enter the Gungeon",
       "steamAppIds": [
         311690
@@ -3445,25 +3449,50 @@
         "branches": [
           "public"
         ],
-        "osArch": "64"
+        "osArch": "64",
+        "depots": [
+          311693
+        ]
       },
       "apk": {
-        "repo": "PepePondo/RotatingartLauncher",
-        "tag": "latest",
-        "assetPattern": "^rotating-art-launcher-porthub\\.apk$",
-        "packageName": "com.app.ralaunch.porthub"
+        "packageName": "dev.porthub.unity.etg"
       },
       "data": {
-        "mode": "shared",
-        "target": "PortHub/Enter the Gungeon (Linux)",
-        "include": [
-          "**"
+        "mode": "unity"
+      },
+      "saves": {
+        "cloud": "%WinAppDataLocalLow%Dodge Roll/Enter the Gungeon/",
+        "target": "PortHub/Enter the Gungeon/Saves"
+      },
+      "unity": {
+        "player": {
+          "version": "2017.4.27f1",
+          "url": "https://download.unity3d.com/download_unity/0c4b856e4c6e/MacEditorTargetInstaller/UnitySetup-Android-Support-for-Editor-2017.4.27f1.pkg",
+          "sha256": "d3c26cf79414efe0d577b04d26d0940630f4f1a1b77630d8ed5566612c14af00",
+          "size": 375572504
+        },
+        "dataDir": "EtG_Data",
+        "packageName": "dev.porthub.unity.etg",
+        "stubLibs": [
+          "AkSoundEngine",
+          "CSteamworks",
+          "sdkencryptedappticket"
         ],
-        "requiredFiles": []
+        "akplayer": true,
+        "settings": [
+          "defaultScreenOrientation=4",
+          "allowedAutorotateToPortrait=false",
+          "allowedAutorotateToPortraitUpsideDown=false",
+          "mobileMTRenderingBaked=true",
+          "AudioManager.m_DisableAudio=false",
+          "BuildSettings.enableDynamicBatching=false"
+        ],
+        "streamingExtras": {
+          "EtG_Data/Plugins/x86_64/libAkSoundEngine.so": "Audio/GeneratedSoundBanks/Linux/libAkSoundEngine.so"
+        }
       },
       "experimental": true,
-      "primary": false,
-      "notes": "Test only: downloads the Linux build for the Unity runner prototype."
+      "notes": "Runs the Linux version on Unity's own Android player, with PortHub's patches and its own sound player in place of Wwise. PortHub builds the game's app on this device: the first time it downloads Unity's Android player from Unity (about 360 MB). Allow storage access when the game asks. The sound mix is muddier than the PC version. No Steam achievements or cloud saves. arm64."
     },
     {
       "id": "stacklands-unity",

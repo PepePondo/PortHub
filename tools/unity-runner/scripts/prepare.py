@@ -50,11 +50,15 @@ elif os.path.isdir(new_mono): # Unity 2018+: Managed/etc/mono/...
     shutil.copytree(new_mono, os.path.join(data, 'Managed', 'etc'), dirs_exist_ok=True)
 else:
     print('warning: no Mono configuration found')
-# The Android player's own built-in resources: Unity 2017 reads Data/Resources/, later players Data/.
+# The Android player's own built-in resources: it loads them from the Data folder itself (without them it can't even
+# load its error shader and crashes). Unity 2017 also gets the same file in Resources/ in place of the desktop one;
+# later players read only Data/, and the desktop copy in Resources/ is removed.
 udr = os.path.join(unity, 'Data', 'unity default resources')
 new_player = os.path.isdir(os.path.join(unity, 'Variations', 'mono', 'Release', 'MonoLibs'))
-shutil.copy2(udr, os.path.join(data, 'unity default resources') if new_player else os.path.join(data, 'Resources', 'unity default resources'))
-if new_player and os.path.exists(os.path.join(data, 'Resources', 'unity default resources')):
+shutil.copy2(udr, os.path.join(data, 'unity default resources'))
+if not new_player:
+    shutil.copy2(udr, os.path.join(data, 'Resources', 'unity default resources'))
+elif os.path.exists(os.path.join(data, 'Resources', 'unity default resources')):
     os.remove(os.path.join(data, 'Resources', 'unity default resources'))
 
 # Retarget serialized files to Android (13).

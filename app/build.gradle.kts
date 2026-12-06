@@ -50,7 +50,31 @@ android {
     }
 }
 
+/** Copies the Unity template APK (tools/unity-runner/template) into PortHub's assets as unity/unity-template.apk. */
+abstract class UnityTemplateAsset : DefaultTask() {
+    @get:InputFiles abstract val apkDir: DirectoryProperty
+    @get:OutputDirectory abstract val outDir: DirectoryProperty
+    @TaskAction fun copy() {
+        val apk = apkDir.get().asFile.walkTopDown().firstOrNull { it.name.endsWith(".apk") }
+            ?: throw GradleException("unity template APK not built")
+        val dest = outDir.get().dir("unity").asFile.apply { mkdirs() }
+        apk.copyTo(dest.resolve("unity-template.apk"), overwrite = true)
+    }
+}
+val unityTemplateAsset = tasks.register<UnityTemplateAsset>("unityTemplateAsset") {
+    dependsOn(":unity-template:assembleRelease")
+    apkDir.set(project(":unity-template").layout.buildDirectory.dir("outputs/apk/release"))
+}
+androidComponents {
+    onVariants { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(unityTemplateAsset, UnityTemplateAsset::outDir)
+    }
+}
+
 dependencies {
+    // Building Unity games on the device (UnityBuilder): d8 turns Unity's player classes into dex, apksig signs.
+    implementation("com.android.tools:r8:9.5.34")
+    implementation("com.android.tools.build:apksig:9.5.3")
     testImplementation("junit:junit:4.13.2")
     // Steam (login, PICS, depot downloads)
     implementation("in.dragonbra:javasteam:1.8.0")

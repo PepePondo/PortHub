@@ -110,6 +110,11 @@ class SteamDownloads(private val steam: SteamManager) {
             // chunk is swallowed silently.
             debug = true,
             maxDownloads = 8,
+            // Each IO thread that decompresses a chunk keeps an 8 MB LZMA window for good (VZipUtil's
+            // ThreadLocal pool). With the defaults (8 decompressions and 8 file writes on top of 8 downloads)
+            // enough threads pick one up to fill PortHub's 512 MB heap mid-download, so keep them few.
+            maxDecompress = 2,
+            maxFileWrites = 2,
             androidEmulation = true,
         ).use { dd ->
             dd.addListener(listener)

@@ -5,10 +5,13 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.util.Log
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import okhttp3.OkHttpClient
@@ -165,6 +168,29 @@ class ApkInstaller(private val context: Context, private val http: OkHttpClient)
     fun isInstalled(pkg: String?): Boolean = pkg != null && runCatching {
         context.packageManager.getPackageInfo(pkg, 0); true
     }.getOrDefault(false)
+
+    /** True if [pkg] is installed but signed with none of [cert], so an APK signed with [cert] can't update it. */
+    fun signedByOtherKey(pkg: String, cert: ByteArray): Boolean {
+        val info = runCatching {
+            context.packageManager.getPackageInfo(pkg, PackageManager.GET_SIGNING_CERTIFICATES)
+        }.getOrNull() ?: return false
+        val signers = info.signingInfo?.let { if (it.hasMultipleSigners()) it.apkContentsSigners else it.signingCertificateHistory }
+            ?: return false
+        return signers.none { it.toByteArray().contentEquals(cert) }
+    }
+
+    /** Opens Android's uninstall dialog for [pkg] and waits until it's gone (or the player says no). */
+    suspend fun uninstall(pkg: String): Boolean {
+        context.startActivity(
+            Intent(Intent.ACTION_DELETE, Uri.parse("package:$pkg")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+        // The dialog gives no answer back; check until the app is gone, giving up after two minutes.
+        repeat(240) {
+            delay(500)
+            if (!isInstalled(pkg)) return true
+        }
+        return false
+    }
 
     fun launchIntent(pkg: String): Intent? = context.packageManager.getLaunchIntentForPackage(pkg)
 

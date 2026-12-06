@@ -854,7 +854,16 @@ private fun RecipeCard(
                 },
                 onClick = { actions.downloadGame(game, recipe) },
             )
-            Step(
+            if (recipe.unity != null) Step(
+                // Unity games: PortHub builds the game's own app here, with Unity's Android player.
+                done = installed,
+                title = "2. Build the game for Android",
+                detail = if (installed) "Installed: $pkg" else "With Unity's Android player, downloaded once from Unity",
+                job = apkJob,
+                button = if (installed) "Build again" else "Build",
+                enabled = downloaded && s.installer.canInstall() && s.placer.hasAllFilesAccess(),
+                onClick = { actions.buildUnity(game, recipe) },
+            ) else Step(
                 done = installed,
                 title = if (recipe.needsGameFiles && !noFiles) "2. Install the port" else "Install the port",
                 detail = if (installed) "Installed: $pkg" else recipe.apk.repo?.let { "From github.com/$it" } ?: "From the catalog",
@@ -863,7 +872,7 @@ private fun RecipeCard(
                 enabled = !gone && s.installer.canInstall(),
                 onClick = { actions.installApk(recipe) },
             )
-            if (recipe.needsGameFiles && recipe.data.mode != "source" && !(game.isPlaceholder && input?.noPick == true)) Step(
+            if (recipe.unity == null && recipe.needsGameFiles && recipe.data.mode != "source" && !(game.isPlaceholder && input?.noPick == true)) Step(
                 done = placed,
                 title = "3. Put the game files in place",
                 detail = "To ${s.placer.destinationLabel(recipe.data)}",
