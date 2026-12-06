@@ -54,12 +54,17 @@ namespace PortHub.AkPlayer
 
         // Vorbis codebooks come from the player's own copy of the game: a cached akcodebooks.bin, else the
         // Linux libAkSoundEngine.so that setup copied next to the banks (they are read out of it once and cached).
+        // The cache goes in the game's own data folder: the bank folder may be in shared storage the game can only read.
         static void LoadCodebooks()
         {
             if (E == null || E.Media.Codebooks != null || basePath == null) return;
             try
             {
-                string cache = Path.Combine(basePath, "akcodebooks.bin"), lib = Path.Combine(basePath, "libAkSoundEngine.so");
+                string own = null;
+                try { own = UnityEngine.Application.persistentDataPath; } catch { }
+                string cache = Path.Combine(string.IsNullOrEmpty(own) ? basePath : own, "akcodebooks.bin");
+                string lib = Path.Combine(basePath, "libAkSoundEngine.so"), old = Path.Combine(basePath, "akcodebooks.bin");
+                if (!File.Exists(cache) && File.Exists(old)) cache = old;
                 if (File.Exists(cache)) { E.Media.Codebooks = ReadBooks(File.ReadAllBytes(cache)); }
                 else if (File.Exists(lib))
                 {
