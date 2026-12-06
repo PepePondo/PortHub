@@ -46,8 +46,11 @@ static class Prep
         var mcDir = Path.Combine(data, "Managed", "mono", "2.0");
         Directory.CreateDirectory(mcDir);
         File.Copy(Path.Combine(game, "Mono", "etc", "mono", "2.0", "machine.config"), Path.Combine(mcDir, "machine.config"), true);
-        // The Android player's own built-in resources.
-        File.Copy(Path.Combine(unity, "Data", "unity default resources"), Path.Combine(data, "Resources", "unity default resources"), true);
+        // The Android player's own built-in resources: it loads them from the Data folder itself (without them it
+        // can't even load its error shader and crashes); Resources/ gets the same file in place of the desktop one.
+        var builtin = Path.Combine(unity, "Data", "unity default resources");
+        File.Copy(builtin, Path.Combine(data, "unity default resources"), true);
+        File.Copy(builtin, Path.Combine(data, "Resources", "unity default resources"), true);
 
         foreach (var f in new[] { "globalgamemanagers", "globalgamemanagers.assets", "level0", "resources.assets", "sharedassets0.assets",
                      Path.Combine("Resources", "unity_builtin_extra") })

@@ -24,8 +24,10 @@ print('replaced', n, 'engine assemblies')
 mc = os.path.join(game, 'Mono', 'etc', 'mono', '2.0', 'machine.config')
 os.makedirs(os.path.join(data, 'Managed', 'mono', '2.0'), exist_ok=True)
 shutil.copy2(mc, os.path.join(data, 'Managed', 'mono', '2.0', 'machine.config'))
-# The Android player's own built-in resources.
-shutil.copy2(os.path.join(unity, 'Data', 'unity default resources'), os.path.join(data, 'Resources', 'unity default resources'))
+# The Android player's own built-in resources: it loads them from the Data folder itself (without them it can't even
+# load its error shader and crashes); Resources/ gets the same file in place of the desktop one.
+for dst in (os.path.join(data, 'unity default resources'), os.path.join(data, 'Resources', 'unity default resources')):
+    shutil.copy2(os.path.join(unity, 'Data', 'unity default resources'), dst)
 # Retarget serialized files (format v17: 20-byte header, version string, int32 target) to Android (13).
 def retarget(path):
     with open(path, 'r+b') as fh:
