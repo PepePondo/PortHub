@@ -8,6 +8,41 @@ namespace PortHub.AkPlayer
     public sealed class Mixer : MonoBehaviour
     {
         public static volatile bool Paused;
+        static System.IO.FileStream capture; static byte[] capBuf = new byte[0];
+
+        /// <summary>Records the final mix as 16-bit stereo WAV (sizes left at 0 until StopCapture; readers can fix them up).</summary>
+        public static void StartCapture(string path)
+        {
+            StopCapture();
+            capture = new System.IO.FileStream(path, System.IO.FileMode.Create);
+            int rate = AudioSettings.outputSampleRate > 0 ? AudioSettings.outputSampleRate : 48000;
+            var h = new System.IO.BinaryWriter(capture);
+            h.Write(0x46464952); h.Write(0); h.Write(0x45564157); h.Write(0x20746D66); h.Write(16);
+            h.Write((short)1); h.Write((short)2); h.Write(rate); h.Write(rate * 4); h.Write((short)4); h.Write((short)16);
+            h.Write(0x61746164); h.Write(0); h.Flush();
+        }
+
+        public static void StopCapture()
+        {
+            var c = capture; capture = null; if (c == null) return;
+            long len = c.Length; c.Position = 4; c.Write(BitConverter.GetBytes((int)(len - 8)), 0, 4);
+            c.Position = 40; c.Write(BitConverter.GetBytes((int)(len - 44)), 0, 4); c.Close();
+        }
+
+        static void Capture(float[] data, int channels)
+        {
+            var c = capture; if (c == null) return;
+            int frames = data.Length / channels;
+            if (capBuf.Length < frames * 4) capBuf = new byte[frames * 4];
+            for (int i = 0; i < frames; i++)
+                for (int ch = 0; ch < 2; ch++)
+                {
+                    float x = data[i * channels + Math.Min(ch, channels - 1)];
+                    int s = (int)(Math.Max(-1f, Math.Min(1f, x)) * 32767);
+                    capBuf[i * 4 + ch * 2] = (byte)s; capBuf[i * 4 + ch * 2 + 1] = (byte)(s >> 8);
+                }
+            try { c.Write(capBuf, 0, frames * 4); } catch { capture = null; }
+        }
         static GameObject host;
         Engine engine;
         float[] buf = new float[0];
@@ -38,7 +73,7 @@ namespace PortHub.AkPlayer
             if (buf.Length < frames * 2) buf = new float[frames * 2];
             try { e.Render(buf, frames); }
             catch (Exception ex) { failed = true; Debug.LogError("PortHub audio: render failed: " + ex); return; }
-            if (channels == 2) { Array.Copy(buf, data, frames * 2); return; }
+            if (channels == 2) { Array.Copy(buf, data, frames * 2); Capture(data, channels); return; }
             for (int i = 0; i < frames; i++)
             {
                 if (channels == 1) { data[i] = 0.5f * (buf[i * 2] + buf[i * 2 + 1]); continue; }
@@ -46,6 +81,7 @@ namespace PortHub.AkPlayer
                 data[o] = buf[i * 2]; data[o + 1] = buf[i * 2 + 1];
                 for (int c = 2; c < channels; c++) data[o + c] = 0;
             }
+            Capture(data, channels);
         }
     }
 }

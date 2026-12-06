@@ -243,6 +243,35 @@ if (mode == "patch")
         // over what is already there. On this Vulkan player a reused texture keeps old frames, which showed up as bullet
         // trails and half-hidden bullets until a pause made the game allocate fresh ones. Every one is now handed out cleared.
         cmdFixed += ClearedTemporaries(mod);
+        // Diagnostic (PATCH_CAPTURE=<file>): record the sound engine's final mix from start-up, for comparing two players.
+        var capFile = Environment.GetEnvironmentVariable("PATCH_CAPTURE");
+        var capInit = mod.GetType("AkSoundEngineController")?.Methods.FirstOrDefault(m => m.Name == "Init" && m.HasBody);
+        var startCap = mod.GetType("AkSoundEngine")?.Methods.FirstOrDefault(m => m.Name == "StartOutputCapture");
+        if (capFile != null && capInit != null && startCap != null)
+        {
+            var sbp = capInit.Body.Instructions.FirstOrDefault(i => i.Operand is MethodReference r && r.Name == "SetBasePath");
+            if (sbp != null)
+            {
+                var after = sbp.Next; var cil = capInit.Body.GetILProcessor();
+                var log = mod.GetTypes().SelectMany(t => t.Methods).Where(m => m.HasBody).SelectMany(m => m.Body.Instructions)
+                    .Select(x => x.Operand as MethodReference).First(r => r != null && r.DeclaringType.FullName == "UnityEngine.Debug" && r.Name == "Log" && r.Parameters.Count == 1);
+                cil.InsertAfter(after, cil.Create(OpCodes.Call, log));
+                cil.InsertAfter(after, cil.Create(OpCodes.Call, mod.ImportReference(mod.TypeSystem.String.Resolve().Methods.First(m => m.Name == "Concat" && m.Parameters.Count == 2 && m.Parameters[0].ParameterType.FullName == "System.Object"))));
+                cil.InsertAfter(after, cil.Create(OpCodes.Box, startCap.ReturnType));
+                cil.InsertAfter(after, cil.Create(OpCodes.Call, startCap));
+                // Wwise prefixes writes with the main base path (inside the APK here), so point it at the capture's folder first
+                int slash = capFile.LastIndexOf('/');
+                cil.InsertAfter(after, cil.Create(OpCodes.Ldstr, slash >= 0 ? capFile.Substring(slash + 1) : capFile));
+                cil.InsertAfter(after, cil.Create(OpCodes.Ldstr, "PORTHUB output capture: "));
+                if (slash >= 0)
+                {
+                    cil.InsertAfter(after, cil.Create(OpCodes.Pop));
+                    cil.InsertAfter(after, cil.Create(OpCodes.Call, (MethodReference)sbp.Operand));
+                    cil.InsertAfter(after, cil.Create(OpCodes.Ldstr, capFile.Substring(0, slash + 1)));
+                }
+                cmdFixed++;
+            }
+        }
         cmdFixed += Shims(mod);
         // InControl's Android controller layouts label the Xbox Start/View buttons "Menu"/"View"; games bind
         // Start/Back (what XInput reports on Windows). Relabel them so Start pauses and View opens Back actions.

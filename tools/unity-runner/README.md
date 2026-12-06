@@ -4,6 +4,13 @@ This prototype runs a **Linux build of a Unity 2017.4 Mono game** on Unity's own
 
 **Status (2026-12-06):** the game plays: hub, levels, enemies, controller, pause menu and fog-of-war all work.
 - **Sound:** works, through PortHub's own player (`akplayer/`, see below) in place of Wwise. Nothing of Audiokinetic's is shipped.
+- **Bullets and intro cards:** draw correctly (see the Gungeon patches in step 2).
+
+**Known issues:**
+- **The mix is muddier than real Wwise.** Recordings of both on the device have the same loudness, but PortHub's player has about 4 dB more deep bass (31–63 Hz) and about 2 dB less low-mid (250–500 Hz). Quiet sounds such as the teleporter get buried. The high-pass filter now applied to the music did not close the gap. The cause is still open: it could be the filter curves, HDR, or the Vorbis decoder.
+- **HDR and the high-pass and low-pass filters are approximations.** The 0–100 filter values are mapped to cutoffs by an estimated curve. HDR follows the bus threshold, ratio and release, but not Wwise's exact window behaviour.
+- **Every scratch render texture is cleared when Gungeon's renderer takes it.** This fixes the bullet trails but costs some GPU time each frame. Clearing only the one stale texture would be cheaper, but it hasn't been identified yet.
+- **One-click setup isn't done.** It still has to copy the game's `libAkSoundEngine.so` next to the banks and supply `libunity.so`.
 
 Nothing here contains game files or Unity files. Both are supplied at build time, and `.gitignore` keeps them out.
 
@@ -49,6 +56,7 @@ The examples use the Enter the Gungeon names.
    - **Controller layouts:** InControl's Android layouts name the Xbox buttons "Menu" and "View". The patcher relabels them Start and Back, the names games bind.
    - **Reference audio (`PATCH_WWISE_EXPORTS=<file>`):** for a local test build with Audiokinetic's own Android `libAkSoundEngine.so`, taken from the Wwise Unity Integration (2017.2.10 works with the game's 2017.2.5 banks). The file lists that library's exported names. Wwise calls stay real, and only calls the library lacks are stubbed. `SetBasePath` is also registered with `AddBasePath`, because Android Wwise otherwise only looks for banks inside the APK. Audiokinetic's files can't be shipped, so this is only a reference for PortHub's own player.
    - **Diagnostics:** environment variables turn on extra changes for debugging: `PATCH_NO_OCCLUSION`, `PATCH_NO_STENCIL`, `PATCH_KEYLOG` (logs every key) and `PATCH_TRACE`.
+   - **Mix capture (`PATCH_CAPTURE=<path>`):** starts the sound engine's output capture during audio setup, to compare two players. PortHub's player writes a WAV file. Android Wwise reports success but writes nothing, even with the Profile library. To compare against real Wwise, use the device's screen recorder with device audio instead.
 
 3. **Edit the settings file** (`assets/bin/Data/globalgamemanagers`). These edits are made in place, because a full UnityPy re-save corrupts the file:
    ```
@@ -94,6 +102,7 @@ A managed C# replacement for Wwise, compiled for .NET 2.0 so it runs on the game
 - `src/`: reads the banks (v128) and decodes their media: IMA ADPCM and Wwise Vorbis. It also runs events, containers, switches, states, game parameters, music playlists and transitions, 3D attenuation and panning, and the volume, pitch and filter actions.
 - `unity/`: `Native.cs` stands in for the game's Wwise calls, including the callbacks. `Mixer.cs` plays the mix through Unity's own audio output. That output only works if the settings edit in step 3 turns Unity audio back on.
 - `dump/`: a PC test tool (`akdump`). It describes what a bank contains, plays events to a WAV file (`play`), and runs every event to check for errors (`allevents`).
+- **Debug log:** create an empty file named `akdebug` in the bank folder on the device. The player then logs every event, state and global game-parameter change to logcat. Delete the file to turn the log off.
 
 ## Analysis tools
 

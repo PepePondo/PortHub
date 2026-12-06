@@ -501,19 +501,19 @@ namespace PortHub.AkPlayer
 
         /// <summary>Volume (dB), pitch (cents) and LPF for a node chain: props, states and game parameters, then the bus chain.</summary>
         public void Params(uint nodeId, GameObj go, out float volDb, out float pitch, out float lpf)
-        { uint hb; float pre; Params(nodeId, go, out volDb, out pitch, out lpf, out hb, out pre); }
+        { uint hb; float pre, hpf; Params(nodeId, go, out volDb, out pitch, out lpf, out hb, out pre, out hpf); }
 
         /// <summary>Also gives the first HDR bus on the way out and the volume (dB) arriving at it.</summary>
-        public void Params(uint nodeId, GameObj go, out float volDb, out float pitch, out float lpf, out uint hdrBus, out float preHdrDb)
+        public void Params(uint nodeId, GameObj go, out float volDb, out float pitch, out float lpf, out uint hdrBus, out float preHdrDb, out float hpf)
         {
-            volDb = 0; pitch = 0; lpf = 0; hdrBus = 0; preHdrDb = 0;
+            volDb = 0; pitch = 0; lpf = 0; hdrBus = 0; preHdrDb = 0; hpfAcc = 0;
             uint bus = 0;
             for (int guard = 0; nodeId != 0 && guard < 32; guard++)
             {
                 var n = Get<Node>(nodeId); if (n == null) break;
                 volDb += n.Props.F(PropId.Volume, 0) + n.Props.F(PropId.MakeUpGain, 0);
                 pitch += n.Props.F(PropId.Pitch, 0);
-                lpf += n.Props.F(PropId.Lpf, 0);
+                lpf += n.Props.F(PropId.Lpf, 0); hpfAcc += n.Props.F(PropId.Hpf, 0);
                 Dynamic(n, go, ref volDb, ref pitch, ref lpf);
                 ActionOverrides(n.Id, go, ref volDb, ref pitch, ref lpf);
                 if (bus == 0 && n.BusId != 0) bus = n.BusId;
@@ -525,14 +525,17 @@ namespace PortHub.AkPlayer
                 if (hdrBus == 0 && (b.HdrBits & 1) != 0) { hdrBus = b.Id; preHdrDb = volDb; }
                 volDb += b.Props.F(PropId.Volume, 0) + b.Props.F(PropId.BusVolume, 0);
                 pitch += b.Props.F(PropId.Pitch, 0);
-                lpf += b.Props.F(PropId.Lpf, 0);
+                lpf += b.Props.F(PropId.Lpf, 0); hpfAcc += b.Props.F(PropId.Hpf, 0);
                 Dynamic(b, go, ref volDb, ref pitch, ref lpf);
                 ActionOverrides(b.Id, go, ref volDb, ref pitch, ref lpf);
                 bus = b.ParentId;
             }
+            hpf = hpfAcc;
         }
 
-        // Parameter ids used by states and game-parameter curves: 0 volume, 2 pitch, 3 LPF, 5 bus volume, 6 make-up gain.
+        float hpfAcc;  // high-pass total, gathered alongside the other parameters (audio thread only)
+
+        // Parameter ids used by states and game-parameter curves: 0 volume, 2 pitch, 3 LPF, 4 HPF, 5 bus volume, 6 make-up gain.
         void Dynamic(Node n, GameObj go, ref float vol, ref float pitch, ref float lpf)
         {
             foreach (var sg in n.States)
@@ -597,10 +600,11 @@ namespace PortHub.AkPlayer
                 }
         }
 
-        static void Apply(int param, float v, ref float vol, ref float pitch, ref float lpf)
+        void Apply(int param, float v, ref float vol, ref float pitch, ref float lpf)
         {
             switch (param)
             {
+                case 4: hpfAcc += v; break;
                 case 0: case 5: case 6: vol += v; break;
                 case 2: pitch += v; break;
                 case 3: lpf += v; break;

@@ -14,12 +14,12 @@ namespace PortHub.AkPlayer
         float[] sbuf = new float[0]; int sLen; double sp; bool srcEnd; int srcPos;
         float volRand, pitchRand;
         float fade = 1, fadeStep, fadeTarget = 1; bool stopping;
-        float gainL = -1, gainR, ratio = 1, lpfA; float[] z;
+        float gainL = -1, gainR, ratio = 1, lpfA, hpfA; float[] z, hz, hx;
         int tick;
 
         public Voice(PcmSource src, Node node, Instance inst, Engine e)
         {
-            Src = src; Node = node; Inst = inst; C = src.Channels; z = new float[C];
+            Src = src; Node = node; Inst = inst; C = src.Channels; z = new float[C]; hz = new float[C]; hx = new float[C];
         }
 
         public string Describe(Engine e)
@@ -55,8 +55,8 @@ namespace PortHub.AkPlayer
 
         void UpdateParams(Engine e, out float newL, out float newR)
         {
-            float vol, pitch, lpf, pre; uint hb;
-            e.Params(Node.Id, Inst.Go, out vol, out pitch, out lpf, out hb, out pre);
+            float vol, pitch, lpf, pre, hpf; uint hb;
+            e.Params(Node.Id, Inst.Go, out vol, out pitch, out lpf, out hb, out pre, out hpf);
             var sp3 = e.SpatialFor(Node.Id, Inst.Go);
             float own = volRand + ExtraDb + sp3.VolDb;
             HdrBus = hb;
@@ -76,6 +76,10 @@ namespace PortHub.AkPlayer
             lpf = Math.Max(0, Math.Min(100, lpf));
             if (lpf <= 0.5f) lpfA = 0;
             else { double f = 20000 * Math.Pow(2, -lpf / 10.0); lpfA = (float)Math.Exp(-2 * Math.PI * f / e.Rate); }
+            // high-pass: the low-pass scale mirrored (10 -> ~40 Hz, 50 -> ~625 Hz), one pole
+            hpf = Math.Max(0, Math.Min(100, hpf));
+            if (hpf <= 0.5f) hpfA = 0;
+            else { double f = 20000 * Math.Pow(2, -(100 - hpf) / 10.0); hpfA = (float)Math.Exp(-2 * Math.PI * f / e.Rate); }
         }
 
         bool Refill(int ip)
@@ -136,6 +140,7 @@ namespace PortHub.AkPlayer
                 {
                     float s = sbuf[a] + (sbuf[b] - sbuf[a]) * t;
                     if (lpfA > 0) { z[0] += (1 - lpfA) * (s - z[0]); s = z[0]; }
+                    if (hpfA > 0) { float y = hpfA * (hz[0] + s - hx[0]); hx[0] = s; hz[0] = y; s = y; }
                     l = r = s;
                 }
                 else
@@ -143,6 +148,11 @@ namespace PortHub.AkPlayer
                     l = sbuf[a] + (sbuf[b] - sbuf[a]) * t;
                     r = sbuf[a + 1] + (sbuf[b + 1] - sbuf[a + 1]) * t;
                     if (lpfA > 0) { z[0] += (1 - lpfA) * (l - z[0]); l = z[0]; z[1] += (1 - lpfA) * (r - z[1]); r = z[1]; }
+                    if (hpfA > 0)
+                    {
+                        float yl = hpfA * (hz[0] + l - hx[0]); hx[0] = l; hz[0] = yl; l = yl;
+                        float yr = hpfA * (hz[1] + r - hx[1]); hx[1] = r; hz[1] = yr; r = yr;
+                    }
                 }
                 gainL += dL; gainR += dR;
                 outBuf[(off + i) * 2] += l * gainL * fade;

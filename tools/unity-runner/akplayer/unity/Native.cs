@@ -38,6 +38,8 @@ namespace PortHub.AkPlayer
         public static void CSharp_Term() { Mixer.Destroy(); E = null; loaded.Clear(); }
         public static int CSharp_RenderAudio__SWIG_0(bool allowSync) { return Success; }
         public static int CSharp_RenderAudio__SWIG_1() { return Success; }
+        public static int CSharp_StartOutputCapture(string file) { try { Mixer.StartCapture(file); Info("capturing to " + file); } catch (Exception e) { Info("capture failed: " + e.Message); } return Success; }
+        public static int CSharp_StopOutputCapture() { Mixer.StopCapture(); return Success; }
         public static int CSharp_Suspend__SWIG_0(bool render) { Dbg("suspend"); Mixer.Paused = true; return Success; }
         public static int CSharp_Suspend__SWIG_1() { Dbg("suspend"); Mixer.Paused = true; return Success; }
         public static int CSharp_WakeupFromSuspend() { Dbg("wakeup"); Mixer.Paused = false; return Success; }
