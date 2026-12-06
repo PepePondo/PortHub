@@ -506,7 +506,8 @@ static int Shims(ModuleDefinition mod)
         .FirstOrDefault(r => r != null && r.DeclaringType.FullName == type && r.Name == name);
     var getTypes = FindCall("System.Reflection.Assembly", "GetTypes");
     var getRes = FindCall("UnityEngine.Screen", "get_resolutions");
-    if (getTypes == null && getRes == null) return 0;
+    var getSetRes = FindCall("UnityEngine.Screen", "SetResolution");
+    if (getTypes == null && getRes == null && getSetRes == null) return 0;
     var host = new TypeDefinition("", "PortHubShims", TypeAttributes.Public | TypeAttributes.Abstract | TypeAttributes.Sealed | TypeAttributes.BeforeFieldInit, mod.TypeSystem.Object);
     mod.Types.Add(host);
     TypeDefinition Corlib(string ns, string n) => new TypeReference(ns, n, mod, mod.TypeSystem.CoreLibrary).Resolve();
@@ -573,15 +574,60 @@ static int Shims(ModuleDefinition mod)
         var m = new MethodDefinition("Resolutions", MethodAttributes.Public | MethodAttributes.Static | MethodAttributes.HideBySig, resT);
         host.Methods.Add(m);
         var b = m.Body; var v = new VariableDefinition(resT); b.Variables.Add(v);
-        var il = b.GetILProcessor(); var ok = il.Create(OpCodes.Ldloc, v);
+        var il = b.GetILProcessor(); var ok = il.Create(OpCodes.Nop);
         il.Emit(OpCodes.Call, getRes); il.Emit(OpCodes.Stloc, v);
         il.Emit(OpCodes.Ldloc, v); il.Emit(OpCodes.Ldlen); il.Emit(OpCodes.Brtrue, ok);
         il.Emit(OpCodes.Ldc_I4_1); il.Emit(OpCodes.Newarr, ((ArrayType)resT).ElementType); il.Emit(OpCodes.Stloc, v);
         il.Emit(OpCodes.Ldloc, v); il.Emit(OpCodes.Ldc_I4_0); il.Emit(OpCodes.Call, cur); il.Emit(OpCodes.Stelem_Any, ((ArrayType)resT).ElementType);
-        il.Append(ok); il.Emit(OpCodes.Ret);
+        il.Append(ok);
+        // Android reports display modes in the panel's natural orientation: handhelds with portrait panels (Retroid
+        // Pocket 5: 1080x1920) list only portrait sizes, and a game that applies one gets a portrait surface squeezed
+        // into the landscape screen. Turn every entry landscape.
+        var elT = ((ArrayType)resT).ElementType;
+        var resDef = elT.Resolve();
+        var getW = mod.ImportReference(resDef.Methods.First(x => x.Name == "get_width")); var setW = mod.ImportReference(resDef.Methods.First(x => x.Name == "set_width"));
+        var getH = mod.ImportReference(resDef.Methods.First(x => x.Name == "get_height")); var setH = mod.ImportReference(resDef.Methods.First(x => x.Name == "set_height"));
+        var vI = new VariableDefinition(mod.TypeSystem.Int32); var vT = new VariableDefinition(mod.TypeSystem.Int32);
+        b.Variables.Add(vI); b.Variables.Add(vT); b.InitLocals = true;
+        var cond = il.Create(OpCodes.Ldloc, vI); var body = il.Create(OpCodes.Ldloc, v); var next = il.Create(OpCodes.Ldloc, vI);
+        il.Emit(OpCodes.Ldc_I4_0); il.Emit(OpCodes.Stloc, vI); il.Emit(OpCodes.Br, cond);
+        il.Append(body); il.Emit(OpCodes.Ldloc, vI); il.Emit(OpCodes.Ldelema, elT); il.Emit(OpCodes.Call, getW);
+        il.Emit(OpCodes.Ldloc, v); il.Emit(OpCodes.Ldloc, vI); il.Emit(OpCodes.Ldelema, elT); il.Emit(OpCodes.Call, getH);
+        il.Emit(OpCodes.Bge, next);
+        il.Emit(OpCodes.Ldloc, v); il.Emit(OpCodes.Ldloc, vI); il.Emit(OpCodes.Ldelema, elT); il.Emit(OpCodes.Call, getW); il.Emit(OpCodes.Stloc, vT);
+        il.Emit(OpCodes.Ldloc, v); il.Emit(OpCodes.Ldloc, vI); il.Emit(OpCodes.Ldelema, elT);
+        il.Emit(OpCodes.Ldloc, v); il.Emit(OpCodes.Ldloc, vI); il.Emit(OpCodes.Ldelema, elT); il.Emit(OpCodes.Call, getH); il.Emit(OpCodes.Call, setW);
+        il.Emit(OpCodes.Ldloc, v); il.Emit(OpCodes.Ldloc, vI); il.Emit(OpCodes.Ldelema, elT); il.Emit(OpCodes.Ldloc, vT); il.Emit(OpCodes.Call, setH);
+        il.Append(next); il.Emit(OpCodes.Ldc_I4_1); il.Emit(OpCodes.Add); il.Emit(OpCodes.Stloc, vI);
+        il.Append(cond); il.Emit(OpCodes.Ldloc, v); il.Emit(OpCodes.Ldlen); il.Emit(OpCodes.Conv_I4); il.Emit(OpCodes.Blt, body);
+        il.Emit(OpCodes.Ldloc, v); il.Emit(OpCodes.Ret);
         redirect["UnityEngine.Screen::get_resolutions"] = m;
     }
     int n = 0;
+    // Screen.SetResolution with a portrait size (from that list, or saved in the game's settings): swap it to landscape.
+    var setResCalls = mod.GetTypes().SelectMany(t => t.Methods).Where(x => x.HasBody).SelectMany(x => x.Body.Instructions)
+        .Select(i => i.Operand as MethodReference).Where(r => r != null && r.DeclaringType.FullName == "UnityEngine.Screen" && r.Name == "SetResolution")
+        .GroupBy(r => r!.FullName).Select(g => g.First()!).ToList();
+    var setResShims = new Dictionary<string, MethodDefinition>();
+    foreach (var orig in setResCalls)
+    {
+        var m = new MethodDefinition("SetResolution", MethodAttributes.Public | MethodAttributes.Static | MethodAttributes.HideBySig, mod.TypeSystem.Void);
+        foreach (var p in orig.Parameters) m.Parameters.Add(new ParameterDefinition(p.ParameterType));
+        host.Methods.Add(m);
+        var il = m.Body.GetILProcessor();
+        var swapped = il.Create(OpCodes.Ldarg_1); var plain = il.Create(OpCodes.Ldarg_0); var rest = il.Create(OpCodes.Nop);
+        il.Emit(OpCodes.Ldarg_0); il.Emit(OpCodes.Ldarg_1); il.Emit(OpCodes.Bge, plain);
+        il.Append(swapped); il.Emit(OpCodes.Ldarg_0); il.Emit(OpCodes.Br, rest);
+        il.Append(plain); il.Emit(OpCodes.Ldarg_1);
+        il.Append(rest);
+        for (int k = 2; k < orig.Parameters.Count; k++) il.Emit(OpCodes.Ldarg, m.Parameters[k]);
+        il.Emit(OpCodes.Call, orig); il.Emit(OpCodes.Ret);
+        setResShims[orig.FullName] = m;
+    }
+    if (setResShims.Count > 0)
+        foreach (var t in mod.GetTypes()) if (t != host) foreach (var mm in t.Methods.Where(x => x.HasBody))
+            foreach (var i in mm.Body.Instructions)
+                if (i.Operand is MethodReference r && setResShims.TryGetValue(r.FullName, out var to)) { i.Operand = to; n++; }
     foreach (var t in mod.GetTypes()) if (t != host) foreach (var mm in t.Methods.Where(x => x.HasBody))
         foreach (var i in mm.Body.Instructions)
             if (i.Operand is MethodReference r && redirect.TryGetValue(r.DeclaringType.FullName + "::" + r.Name, out var to) && r.Parameters.Count == 0)
