@@ -8,7 +8,7 @@ using Mono.Cecil.Cil;
 
 var mode = args[0];
 var src = args[1];
-var resolver = new DefaultAssemblyResolver();
+var resolver = new TokenResolver();
 resolver.AddSearchDirectory(src);
 var rp = new ReaderParameters { AssemblyResolver = resolver, ReadingMode = ReadingMode.Immediate };
 var skip = new[] { "mscorlib", "System", "Mono.", "UnityEngine", "Boo.", "UnityScript" };
@@ -19,7 +19,7 @@ if (mode == "survey")
     {
         var n = Path.GetFileNameWithoutExtension(f);
         AssemblyDefinition a;
-        try { a = AssemblyDefinition.ReadAssembly(f, rp); } catch { continue; }
+        try { a = Tokens.Fix(AssemblyDefinition.ReadAssembly(f, rp)); } catch { continue; }
         var mods = new Dictionary<string, int>();
         var cmd = new List<string>();
         foreach (var t in a.MainModule.GetTypes())
@@ -60,7 +60,7 @@ if (mode == "patch")
     if (akFile != null)
     {
         resolver.AddSearchDirectory(Path.GetDirectoryName(Path.GetFullPath(akFile)));
-        akNative = AssemblyDefinition.ReadAssembly(akFile, rp).MainModule.GetType("PortHub.AkPlayer.Native");
+        akNative = Tokens.Fix(AssemblyDefinition.ReadAssembly(akFile, rp)).MainModule.GetType("PortHub.AkPlayer.Native");
         if (akNative == null) throw new Exception("PortHub.AkPlayer.Native not found in " + akFile);
         libs.Remove("AkSoundEngine");
     }
@@ -73,7 +73,7 @@ if (mode == "patch")
         var n = Path.GetFileName(f);
         if (skip.Any(s => n.StartsWith(s))) continue;
         AssemblyDefinition a;
-        try { a = AssemblyDefinition.ReadAssembly(f, rp); } catch { continue; }
+        try { a = Tokens.Fix(AssemblyDefinition.ReadAssembly(f, rp)); } catch { continue; }
         var mod = a.MainModule;
         int stubbed = 0, cmdFixed = 0;
         foreach (var t in mod.GetTypes())
