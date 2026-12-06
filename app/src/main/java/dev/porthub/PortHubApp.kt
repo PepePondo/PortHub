@@ -127,4 +127,5 @@ class Services(app: Application) {
     val systemFiles = dev.porthub.backup.SystemFiles(app, switchConvert).also { appScope.launch { it.rescan() } }
     val jobs = Jobs()
     val actions = Actions(app)
+    val updater = AppUpdater(app, http, installer, appScope).also { it.checkIfDue() }
 }

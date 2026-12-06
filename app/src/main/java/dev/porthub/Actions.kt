@@ -20,8 +20,8 @@ class ConfirmRequest(
     val title: String,
     val text: String,
     val confirm: String,
-    val url: String?,
-    val urlLabel: String?,
+    val url: String? = null,
+    val urlLabel: String? = null,
     val result: CompletableDeferred<Boolean>,
 )
 
@@ -274,11 +274,29 @@ class Actions(private val ctx: Context) {
         }
         val progress: (Float?, String) -> Unit = { p, m -> s.jobs.update(key) { it.copy(progress = p, message = m) } }
         val apk = s.unityBuilder.build(recipe, s.files.dir(game), folderName(game), progress)
+        // The signing key lives in this device's keystore, so a reinstalled PortHub (or one restored to a new device)
+        // signs with a new key, and Android won't update the game app signed with the old one. It has to be
+        // uninstalled first. Saves are in shared storage, so they're kept.
+        val cert = s.unityBuilder.signingCertificate()
+        if (cert != null && s.installer.signedByOtherKey(spec.packageName, cert)) {
+            s.jobs.update(key) { it.copy(progress = null, message = "Waiting for you to remove the old ${game.name} app…") }
+            val answer = CompletableDeferred<Boolean>()
+            _confirmRequest.value = ConfirmRequest(
+                title = "Replace the old ${game.name} app",
+                text = "The ${game.name} app on this device was built by an earlier PortHub install, so Android won't " +
+                    "update it. Uninstall it, then PortHub installs the new one. Saves in " +
+                    "Internal storage/PortHub/${folderName(game)}/Saves are kept.",
+                confirm = "Uninstall the old app",
+                result = answer,
+            )
+            check(answer.await()) { "The old ${game.name} app is still installed, so the new one couldn't be installed" }
+            check(s.installer.uninstall(spec.packageName)) { "The old ${game.name} app wasn't uninstalled" }
+        }
         s.jobs.update(key) { it.copy(progress = null, message = "Confirm the install in Android's dialog…") }
         val pkg = s.installer.install(apk)
         s.installer.rememberPackage(recipe.id, pkg)
         apk.delete()
-        return "Installed ${game.name}. Its bundles are in Internal storage/PortHub/${folderName(game)}"
+        return "Installed ${game.name}. Its bundles and saves are in Internal storage/PortHub/${folderName(game)}"
     }
 
     private fun folderName(game: LibraryGame) =

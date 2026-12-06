@@ -102,6 +102,7 @@ fun AccountsScreen(onSignIn: (Store) -> Unit, onDone: (() -> Unit)?) {
             SystemFilesCard()
             SwitchKeysCard()
             StorageCard()
+            UpdatesCard()
             LastCrashReportCard()
             if (onDone != null) {
                 Button(onClick = onDone, modifier = Modifier.align(Alignment.End)) { Text("Done") }

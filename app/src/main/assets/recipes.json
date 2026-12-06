@@ -3054,6 +3054,10 @@
           "TESV.exe"
         ]
       },
+      "saves": {
+        "cloud": "%WinMyDocuments%My Games/Skyrim/Saves/",
+        "target": "PortHub/Skyrim (Skyrim_Android)/port/save/Documents/My Games/Skyrim/Saves"
+      },
       "experimental": true,
       "notes": "Early port. Needs the 2011 game (final patch 1.9.32.0.8), not Special Edition, plus d3dx9_42.dll and X3DAudio1_7.dll. Choose Internal storage/PortHub/Skyrim.",
       "portSteps": [
@@ -3455,6 +3459,10 @@
       },
       "data": {
         "mode": "unity"
+      },
+      "saves": {
+        "cloud": "%WinAppDataLocalLow%Dodge Roll/Enter the Gungeon/",
+        "target": "PortHub/Enter the Gungeon/Saves"
       },
       "unity": {
         "player": {

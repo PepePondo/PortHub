@@ -136,6 +136,25 @@ from a console release only; their page points to the Consoles tab.
 | `primary` | `true` leads the game page even if Semi-auto, `false` folds a 1-Click installer away. |
 | `experimental`, `unavailable` | A warning badge; or why it can't be set up (shown instead of the steps, with a link). |
 | `backup` | Console ports: `system`, `n64Ids`, `sha1`, `titleIds`, `fileName`. |
+| `saves.cloud`, `saves.target` | Steam Cloud files under `cloud` (with its root token, e.g. `%GameInstall%Save/`) go to `Internal storage/<target>`, the port's save folder. Without it, cloud saves are mirrored to `Internal storage/PortHub/<game>/Steam Cloud/<token>/...`. |
+
+**Steam Cloud saves** (download only, `SteamCloudSaves.kt`). A mapping is only possible when the port keeps saves
+in shared storage in the PC layout; ports that save in their own app folder can't be reached. Debug builds log a
+game's real cloud paths: `adb shell am start -n dev.porthub/.MainActivity --es porthub_cloud_list "<app ids>"`.
+Checked 2026-12-06 against every Steam recipe:
+
+| Game | Cloud files | Port's saves | Status |
+| --- | --- | --- | --- |
+| Selaco (GZSelaco) | `%GameInstall%Save/` | `Selaco/savegames` | Mapped |
+| Enter the Gungeon (Unity runner) | `%WinAppDataLocalLow%Dodge Roll/Enter the Gungeon/` | `PortHub/Enter the Gungeon/Saves` | Mapped |
+| Skyrim (Skyrim_Android) | `%WinMyDocuments%My Games/Skyrim/Saves/` | `<game>/port/save/Documents/My Games/Skyrim/Saves` | Mapped |
+| RimWorld, Valheim (RimDroid, ValDroid) | | | The launchers sync Steam Cloud themselves |
+| Slay the Spire (SlayTheAmethyst) | `%WinAppDataRoaming%SlayTheSpire/preferences` | the launcher's own | The launcher has its own Steam Cloud support |
+| Hollow Knight (dualsouls) | `%WinAppDataLocalLow%Team Cherry/Hollow Knight/` | app folder | Mirror; import with the port's Save Files screen |
+| Alabaster Dawn | `%WinAppDataLocal%Default/`, `Backups/` | a folder you pick | Mirror; pick `Steam Cloud/WinAppDataLocal` as the saves folder |
+| Slay the Spire 2, Axiom Verge, Plants vs. Zombies, FTL | no root token, or a format the port doesn't read | app folder | Mirror only; their PortHub forks would need a save folder in shared storage |
+| Fallout: New Vegas, Oxygen Not Included, R.E.P.O., Skyrim (androidborn) | PC layout | app folder | Mirror only |
+| The other Steam recipes | none (no Steam Cloud, or only settings) | | Nothing to map |
 
 **Credits**: each port page shows its developer, source and donation links from `assets/credits.json` (from
 `FUNDING.yml` and READMEs; refresh with `python3 tools/update_credits.py` and review the diff).
@@ -154,13 +173,18 @@ Needs the Android SDK (platform 36) and JDK 17+ (Android Studio's JBR works). Te
 
 Releases are signed with the same key as earlier builds so they install over them; keep using that key.
 
+PortHub updates itself (`AppUpdater.kt`): on start it checks this repo's latest full release (at most every 6 hours,
+switchable in Accounts) and offers to install it. For each release, raise `versionCode` and `versionName` in
+`app/build.gradle.kts`, tag it `v<versionName>` and attach the APK with `arm64` in its name
+(`PortHub-<version>-arm64.apk`). Drafts and pre-releases aren't offered.
+
 | Path | What it does |
 | --- | --- |
 | `steam/`, `gog/`, `epic/` | Store sign-in, owned games, downloads |
 | `ports/` | Catalog, recipes, offers, setup labels, credits, APK installer, file placement |
 | `backup/` | Console backups: identification, ISO extraction, Switch conversion |
 | `ui/` | Compose screens (library, game page, accounts) |
-| `Actions.kt`, `StepOverlay.kt`, `CrashReports.kt` | Setup flow, floating step card, crash reports |
+| `Actions.kt`, `StepOverlay.kt`, `CrashReports.kt`, `AppUpdater.kt` | Setup flow, floating step card, crash reports, PortHub updates |
 
 ## Notes
 

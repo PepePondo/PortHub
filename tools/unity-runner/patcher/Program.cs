@@ -1,6 +1,6 @@
 ﻿// Patches a Unity Mono game's managed assemblies so the Linux build runs on Unity's Android player.
 // usage: patcher survey <ManagedDir>
-//        env: PATCH_STREAMING=<dir> (required for asset bundles), diagnostics PATCH_NO_OCCLUSION, PATCH_NO_STENCIL,
+//        env: PATCH_STREAMING=<dir> (required for asset bundles), PATCH_PERSISTENT=<dir> (saves), diagnostics PATCH_NO_OCCLUSION, PATCH_NO_STENCIL,
 //             PATCH_KEYLOG, PATCH_TRACE[_ALL]
 //        patcher patch <SrcManagedDir> <DstManagedDir> <nativeLib1,nativeLib2,...>
 //        patcher prepare <GameData> <UnityAndroidSupport> <OutAssets>
@@ -73,7 +73,7 @@ if (mode == "patch")
         if (akNative == null) throw new Exception("PortHub.AkPlayer.Native not found in " + akFile);
         libs.Remove("AkSoundEngine");
     }
-    int akRouted = 0, akStubbed = 0;
+    int akRouted = 0, akStubbed = 0, persistentFixed = 0;
     var missingWwise = new SortedSet<string>();
     Directory.CreateDirectory(dst);
     if (akFile != null) File.Copy(akFile, Path.Combine(dst, "PortHub.AkPlayer.dll"), true);
@@ -126,6 +126,11 @@ if (mode == "patch")
                     var sa = Environment.GetEnvironmentVariable("PATCH_STREAMING");
                     if (sa != null && i.Operand is MethodReference sr && sr.DeclaringType.FullName == "UnityEngine.Application" && sr.Name == "get_streamingAssetsPath")
                     { i.OpCode = OpCodes.Ldstr; i.Operand = sa; cmdFixed++; continue; }
+                    // Saves in shared storage (PATCH_PERSISTENT=<dir>): they then outlive the game's app, so it can be
+                    // reinstalled or re-signed without losing them, and Steam Cloud saves can be put there.
+                    var pd = Environment.GetEnvironmentVariable("PATCH_PERSISTENT");
+                    if (pd != null && i.Operand is MethodReference pr && pr.DeclaringType.FullName == "UnityEngine.Application" && pr.Name == "get_persistentDataPath")
+                    { i.OpCode = OpCodes.Ldstr; i.Operand = pd; cmdFixed++; persistentFixed++; continue; }
                     if (i.Operand is not MethodReference r || r.DeclaringType.FullName != "System.Environment") continue;
                     if (r.Name == "get_CommandLine") { i.OpCode = OpCodes.Ldstr; i.Operand = "EtG.x86_64"; cmdFixed++; }
                     else if (r.Name == "GetCommandLineArgs")
@@ -323,6 +328,7 @@ if (mode == "patch")
         if (stubbed == 0 && cmdFixed == 0) continue;
         a.Write(Path.Combine(dst, n));
         Console.WriteLine($"{n}: stubbed {stubbed} native calls, applied {cmdFixed} fixes");
+        if (persistentFixed > 0) { Console.WriteLine($"  saves: {persistentFixed} uses of persistentDataPath point to {Environment.GetEnvironmentVariable("PATCH_PERSISTENT")}"); persistentFixed = 0; }
         if (akRouted + akStubbed > 0) { Console.WriteLine($"  sound: {akRouted} calls go to PortHub's player, {akStubbed} stubbed"); akRouted = akStubbed = 0; }
         if (missingWwise.Count > 0) { Console.WriteLine($"  Wwise entry points missing from the Android library ({missingWwise.Count}):"); foreach (var e in missingWwise) Console.WriteLine("    " + e); missingWwise.Clear(); }
     }

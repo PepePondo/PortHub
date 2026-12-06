@@ -5,6 +5,7 @@ import dev.porthub.store.Store
 import kotlinx.serialization.Serializable
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -127,12 +128,13 @@ class OffersTest {
     @Test fun `recipes json is well formed`() {
         val all = recipes.all
         assertEquals("duplicate recipe ids", all.size, all.map { it.id }.toSet().size)
-        val modes = setOf("shared", "stage", "saf", "none", "source")
+        val modes = setOf("shared", "stage", "saf", "none", "source", "unity")
         for (r in all) {
             assertTrue("${r.id}: unknown data.mode ${r.data.mode}", r.data.mode in modes)
+            if (r.data.mode == "unity") assertNotNull("${r.id}: unity mode without a unity block", r.unity)
             if (r.data.mode == "shared" || r.data.mode == "stage") assertFalse("${r.id}: no data.target", r.data.target.isNullOrBlank())
             r.unavailable?.let { assertTrue("${r.id}: blank unavailable reason", it.isNotBlank()) }
-            if (r.unavailable == null) assertTrue("${r.id}: no APK source", r.apk.repo != null || r.apk.directUrl != null)
+            if (r.unavailable == null && r.unity == null) assertTrue("${r.id}: no APK source", r.apk.repo != null || r.apk.directUrl != null)  // Unity games are built on the device
             // The app compiles these as Kotlin (Java) regexes; a pattern that only works in Python would crash setup.
             for (p in listOf(r.apk.assetPattern) + r.apk.extraAssets) {
                 runCatching { Regex(p) }.onFailure { throw AssertionError("${r.id}: pattern $p doesn't compile: ${it.message}") }

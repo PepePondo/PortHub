@@ -25,7 +25,7 @@ Prebuilt pieces PortHub ships, all PortHub's own code:
 - `app/src/main/assets/unity/PortHub.AkPlayer.dll`: built by `akplayer/build-dll-stubs.sh` against `akplayer/stubs/` and .NET Framework 2.0/3.5 reference assemblies, so no game or Unity files are needed.
 - The template APK is built with PortHub (Gradle module `:unity-template`). It compiles against a stub `UnityPlayer` (`template/stubs/`).
 
-Because the game is signed with a key in this device's keystore, reinstalling PortHub makes a new key. The game then has to be uninstalled before it can be built again, which deletes its saves.
+The game keeps its saves in `Internal storage/PortHub/<game>/Saves`: the patcher's `PATCH_PERSISTENT` points `Application.persistentDataPath` there, and the template's activity moves saves from the app's own folder there on first launch. The game is signed with a key in this device's keystore, so a reinstalled PortHub makes a new key and Android won't update the old game app. PortHub then asks to uninstall it before installing the new build; the saves are kept.
 
 Nothing here contains game files or Unity files. Both are supplied at build time, and `.gitignore` keeps them out.
 

@@ -459,6 +459,7 @@ fun LibraryScreen(onOpen: (String) -> Unit, onAccounts: () -> Unit) {
             }
             if (loading) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
             else Spacer(Modifier.height(2.dp))
+            UpdateBanner()
 
             val summary = buildString {
                 append(if (shown.size == 1) "1 game" else "${shown.size} games")

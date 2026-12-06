@@ -30,7 +30,8 @@ import kotlin.coroutines.coroutineContext
  * Builds the APK of a Unity game ([Recipe.unity]) on the device, the way tools/unity-runner/README.md does it on a PC:
  *  1. lays out the game's data for Unity's Android player and patches it (libunityprep.so: the unity-runner patcher
  *     built for Android);
- *  2. copies the game's asset bundles to Internal storage/PortHub/<game>/StreamingAssets, where the game reads them;
+ *  2. copies the game's asset bundles to Internal storage/PortHub/<game>/StreamingAssets, where the game reads them
+ *     (its saves go next to them, in Saves);
  *  3. puts PortHub's template APK (its own activity, manifest and resources) together with Unity's player and the
  *     game's data, gives it the game's package name and title, and signs it with a key kept on this device.
  */
@@ -44,6 +45,12 @@ class UnityBuilder(
     /** Where the game reads its bundles: Internal storage/PortHub/<folder>/StreamingAssets. */
     fun streamingDir(folder: String) = File(placer.sharedRoot(), "PortHub/$folder/StreamingAssets")
 
+    /**
+     * Where the game keeps its saves (Application.persistentDataPath): Internal storage/PortHub/<folder>/Saves. Being
+     * outside the game app's own folder, saves survive the app being rebuilt, re-signed or uninstalled.
+     */
+    fun savesDir(folder: String) = File(placer.sharedRoot(), "PortHub/$folder/Saves")
+
     suspend fun build(recipe: Recipe, download: File, folder: String, progress: (Float?, String) -> Unit): File =
         withContext(Dispatchers.IO) {
             val spec = requireNotNull(recipe.unity)
@@ -53,12 +60,14 @@ class UnityBuilder(
             val work = File(context.cacheDir, "unitybuild/${recipe.id}").apply { deleteRecursively(); mkdirs() }
             val assets = File(work, "assets")
             val streaming = streamingDir(folder)
+            val saves = savesDir(folder)
 
             progress(null, "Preparing the game for Android")
             run("prepare", game.path, player.path, assets.path)
             progress(null, "Patching the game")
             val env = buildMap {
                 put("PATCH_STREAMING", streaming.path)
+                put("PATCH_PERSISTENT", saves.path)
                 if (spec.akplayer) put("PATCH_AKPLAYER", akPlayerDll().path)
             }
             run("patch", File(game, "Managed").path, File(assets, "bin/Data/Managed").path, spec.stubLibs.joinToString(","), env = env)
@@ -73,7 +82,7 @@ class UnityBuilder(
 
             progress(null, "Building the game's app")
             val unsigned = File(work, "unsigned.apk")
-            assemble(unsigned, recipe, spec, assets, dex, mapOf(
+            assemble(unsigned, recipe, spec, assets, dex, "saves=${saves.path}\n", mapOf(
                 "libmain.so" to File(player, LIBS + "libmain.so"),
                 "libmono.so" to File(player, "Variations/mono/Release/MonoLibs/armeabi-v7a/libmono.so"),
                 "libunity.so" to libunity,
@@ -154,7 +163,7 @@ class UnityBuilder(
      * player code as classes2.dex, the engine libraries and the game's data. Data and the resource table are
      * stored uncompressed and 4-byte aligned, as the player maps them straight from the APK.
      */
-    private suspend fun assemble(out: File, recipe: Recipe, spec: UnitySpec, assets: File, dex: File, libs: Map<String, File>) {
+    private suspend fun assemble(out: File, recipe: Recipe, spec: UnitySpec, assets: File, dex: File, properties: String, libs: Map<String, File>) {
         val counter = CountingStream(BufferedOutputStream(out.outputStream(), 1 shl 16))
         ZipOutputStream(counter).use { zip ->
             fun put(name: String, bytes: ByteArray, store: Boolean) {
@@ -186,6 +195,8 @@ class UnityBuilder(
                 }
             }
             put("classes2.dex", dex.readBytes(), store = false)
+            // Read by the template's GameActivity (where the saves folder is).
+            put("assets/porthub.properties", properties.toByteArray(Charsets.UTF_8), store = false)
             for ((name, f) in libs) put("lib/armeabi-v7a/$name", f.readBytes(), store = false)
             val root = File(assets, "bin")
             for (f in root.walkTopDown().filter { it.isFile }) {
@@ -216,6 +227,10 @@ class UnityBuilder(
         f.inputStream().use { s -> val b = ByteArray(1 shl 16); while (true) { val n = s.read(b); if (n < 0) break; c.update(b, 0, n) } }
         return c.value
     }
+
+    /** The certificate game apps are signed with, or null before the first build made the key. */
+    fun signingCertificate(): ByteArray? =
+        KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.getCertificate(KEY_ALIAS)?.encoded
 
     /** Signs with PortHub's game-signing key, created in Android's keystore on first use (it never leaves the device). */
     private fun sign(unsigned: File, signed: File) {

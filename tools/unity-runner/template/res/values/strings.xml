@@ -4,5 +4,5 @@
     <string name="app_name">PortHub game title placeholder</string>
     <!-- Unity's player looks this one up by name. -->
     <string name="game_view_content_description">Game view</string>
-    <string name="storage_needed">This game reads its files from Internal storage/PortHub. Allow storage access in the app\'s settings, then open it again.</string>
+    <string name="storage_needed">This game keeps its files and saves in Internal storage/PortHub. Allow storage access in the app\'s settings, then open it again.</string>
 </resources>
