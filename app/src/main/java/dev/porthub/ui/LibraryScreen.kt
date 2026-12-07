@@ -73,6 +73,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -194,7 +196,11 @@ fun LibraryScreen(onOpen: (String) -> Unit, onAccounts: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     LibraryFilters.load(ctx)
-    val library by s.library.collectAsStateWithLifecycle()
+    val owned by s.library.collectAsStateWithLifecycle()
+    val unowned by s.unowned.collectAsStateWithLifecycle()
+    val showUnowned by s.showUnowned.collectAsStateWithLifecycle()
+    // Games you don't own (greyed out) only while the filter is on; empty otherwise.
+    val library = remember(owned, unowned) { if (unowned.isEmpty()) owned else owned + unowned }
     val loading by s.libraryLoading.collectAsStateWithLifecycle()
     val catalogPorts by s.catalog.ports.collectAsStateWithLifecycle()
     val historyVersion by s.history.version.collectAsStateWithLifecycle()
@@ -238,7 +244,7 @@ fun LibraryScreen(onOpen: (String) -> Unit, onAccounts: () -> Unit) {
     // Stamp games and ports seen for the first time (for "Recently added" and the New row), once loading settles.
     LaunchedEffect(rows, loading) {
         if (!loading && rows.isNotEmpty()) withContext(Dispatchers.IO) {
-            s.history.noticeLibrary(rows.filter { !it.game.isPlaceholder || it.ports > 0 }.map { it.game },
+            s.history.noticeLibrary(rows.filter { !it.game.isUnowned && (!it.game.isPlaceholder || it.ports > 0) }.map { it.game },
                 rows.filter { it.ports > 0 }.map { it.game.key }.toSet())
         }
     }
@@ -282,10 +288,10 @@ fun LibraryScreen(onOpen: (String) -> Unit, onAccounts: () -> Unit) {
     val now = System.currentTimeMillis()
     val showSections = query.isBlank() && view != LibView.CAROUSEL
     val continueRow = if (showSections) filtered.filter { it.played > 0 }.sortedByDescending { it.played }.take(12) else emptyList()
-    val newRow = if (showSections) filtered.filter { it.added > 0 && now - it.added < NEW_DAYS * 86_400_000L }
+    val newRow = if (showSections) filtered.filter { !it.game.isUnowned && it.added > 0 && now - it.added < NEW_DAYS * 86_400_000L }
         .sortedByDescending { it.added }.take(12) else emptyList()
     // Installed ports not launched from PortHub yet: one press from playing.
-    val readyRow = if (showSections) filtered.filter { it.installed && it.played == 0L }
+    val readyRow = if (showSections) filtered.filter { !it.game.isUnowned && it.installed && it.played == 0L }
         .sortedWith(compareByDescending<Shown> { it.added }.thenBy { it.game.name.lowercase() }).take(12) else emptyList()
 
     val gridState = LibraryFilters.gridStates.getOrPut(view) { LazyGridState() }
@@ -446,6 +452,7 @@ fun LibraryScreen(onOpen: (String) -> Unit, onAccounts: () -> Unit) {
                         MenuTitle("Show")
                         CheckItem("Has a port", onlyPorts) { onlyPorts = !onlyPorts }
                         CheckItem("Installed", onlyInstalled) { onlyInstalled = !onlyInstalled }
+                        CheckItem("Games you don't own", showUnowned) { s.setShowUnowned(!showUnowned) }
                         HorizontalDivider()
                         MenuTitle("Setup")
                         CheckItem("Any", levelFilter == null) { levelFilter = null }
@@ -472,7 +479,7 @@ fun LibraryScreen(onOpen: (String) -> Unit, onAccounts: () -> Unit) {
                 levelFilter?.let { append(" · ${it.label}") }
                 if (query.isNotBlank()) append(" matching \"$query\"")
                 if (storeFilter == null && !onlyInstalled && levelFilter == null && query.isBlank()) {
-                    append(" · ${rows.count { !it.game.isPlaceholder }} owned · ${catalogPorts.size} ports in catalog")
+                    append(" · ${rows.count { !it.game.isPlaceholder && !it.game.isUnowned }} owned · ${catalogPorts.size} ports in catalog")
                 }
             }
 
@@ -573,6 +580,19 @@ fun LibraryScreen(onOpen: (String) -> Unit, onAccounts: () -> Unit) {
                 )
             )
         }
+    }
+}
+
+private val greyPaint = androidx.compose.ui.graphics.Paint().apply {
+    colorFilter = androidx.compose.ui.graphics.ColorFilter.colorMatrix(androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(0f) })
+}
+
+/** Grey, dimmed drawing for a game the player doesn't own. */
+fun Modifier.greyedOut(on: Boolean): Modifier = if (!on) this else this.alpha(0.55f).drawWithContent {
+    drawIntoCanvas { c ->
+        c.saveLayer(androidx.compose.ui.geometry.Rect(androidx.compose.ui.geometry.Offset.Zero, size), greyPaint)
+        drawContent()
+        c.restore()
     }
 }
 
@@ -736,6 +756,7 @@ private fun Modifier.gameFocus(id: String): Modifier {
 }
 
 private fun infoLine(r: Shown): String = listOfNotNull(
+    "Not owned".takeIf { r.game.isUnowned },
     // Worked out from how the ports are set up, so it moves by itself when one is streamlined.
     r.row.level?.label,
     "${r.row.ports} ports".takeIf { r.row.ports > 1 },
@@ -770,7 +791,7 @@ private fun GridCard(r: Shown, id: String, modifier: Modifier, open: (String, St
     val focused = LibraryFilters.focused.value == id
     Card(
         onClick = { open(id, r.game.key) },
-        modifier = modifier.gameFocus(id).focusRing(RoundedCornerShape(12.dp), scale = 1.03f),
+        modifier = modifier.gameFocus(id).focusRing(RoundedCornerShape(12.dp), scale = 1.03f).greyedOut(r.game.isUnowned),
     ) {
         Box {
             Cover(r.game, Modifier.fillMaxWidth().aspectRatio(460f / 215f))
@@ -795,7 +816,7 @@ private fun ListCard(r: Shown, id: String, open: (String, String) -> Unit) {
     val focused = LibraryFilters.focused.value == id
     Card(
         onClick = { open(id, r.game.key) },
-        modifier = Modifier.fillMaxWidth().gameFocus(id).focusRing(RoundedCornerShape(12.dp)),
+        modifier = Modifier.fillMaxWidth().gameFocus(id).focusRing(RoundedCornerShape(12.dp)).greyedOut(r.game.isUnowned),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box {
@@ -822,7 +843,7 @@ private fun CompactCard(r: Shown, id: String, open: (String, String) -> Unit) {
     Row(
         Modifier.fillMaxWidth().height(40.dp).gameFocus(id).focusRing(RoundedCornerShape(8.dp), width = 2.dp)
             .clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surface)
-            .clickable { open(id, r.game.key) }.padding(horizontal = 10.dp),
+            .clickable { open(id, r.game.key) }.greyedOut(r.game.isUnowned).padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -911,7 +932,7 @@ private fun CoverCard(r: Shown, id: String, open: (String, String) -> Unit) {
     val focused = LibraryFilters.focused.value == id
     Column(
         Modifier.gameFocus(id).focusRing(RoundedCornerShape(10.dp), scale = 1.04f)
-            .clip(RoundedCornerShape(10.dp)).clickable { open(id, r.game.key) },
+            .clip(RoundedCornerShape(10.dp)).clickable { open(id, r.game.key) }.greyedOut(r.game.isUnowned),
     ) {
         Box {
             PortraitCover(r.game, Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)))
@@ -971,7 +992,7 @@ private fun Carousel(shown: List<Shown>, state: LazyListState, summary: String, 
             Box(Modifier.fillMaxWidth().weight(1f)) {
                 AsyncImage(
                     model = current.game.imageUrl, contentDescription = null, contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().greyedOut(current.game.isUnowned),
                 )
                 Box(
                     Modifier.fillMaxSize().background(
@@ -1001,7 +1022,7 @@ private fun Carousel(shown: List<Shown>, state: LazyListState, summary: String, 
                     Card(
                         onClick = { open(id, r.game.key) },
                         modifier = Modifier.fillMaxHeight().aspectRatio(460f / 215f).gameFocus(id)
-                            .focusRing(RoundedCornerShape(12.dp), scale = 1.05f),
+                            .focusRing(RoundedCornerShape(12.dp), scale = 1.05f).greyedOut(r.game.isUnowned),
                     ) {
                         Box(Modifier.fillMaxSize()) {
                             Cover(r.game, Modifier.fillMaxSize())

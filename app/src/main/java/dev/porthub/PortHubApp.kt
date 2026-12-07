@@ -104,6 +104,47 @@ class Services(app: Application) {
             (s.map { it.toLibraryGame() } + g + e + b).distinctBy { it.key }.sortedBy { it.name.lowercase() }
         }.stateIn(appScope, SharingStarted.Eagerly, emptyList())
 
+    private val uiPrefs = app.getSharedPreferences("library_ui", android.content.Context.MODE_PRIVATE)
+    private val _showUnowned = kotlinx.coroutines.flow.MutableStateFlow(uiPrefs.getBoolean("show_unowned", false))
+    /** The library's "Games you don't own" switch. */
+    val showUnowned: StateFlow<Boolean> = _showUnowned
+    fun setShowUnowned(on: Boolean) {
+        uiPrefs.edit().putBoolean("show_unowned", on).apply()
+        _showUnowned.value = on
+    }
+
+    /**
+     * With [showUnowned] on, one entry per PC game PortHub has an installer for that isn't in [library], shown greyed
+     * out. Worked out from the bundled recipes in memory only while the switch is on: nothing is fetched or stored.
+     */
+    val unowned: StateFlow<List<LibraryGame>> =
+        combine(_showUnowned, library) { on, lib -> if (on) unownedGames(lib) else emptyList() }
+            .stateIn(appScope, SharingStarted.Eagerly, emptyList())
+
+    private fun unownedGames(lib: List<LibraryGame>): List<LibraryGame> {
+        val ownedIds = lib.mapNotNull { it.steamAppId }.toSet()
+        val ownedNames = lib.filter { !it.isPlaceholder }.map { it.name }
+        return recipes.all.filter { it.backup == null && it.steamAppIds.isNotEmpty() }
+            .groupBy { it.steamAppIds.first() }
+            .filter { (_, rs) ->
+                rs.none { r -> r.steamAppIds.any { it in ownedIds } } &&
+                    rs.none { r -> (listOfNotNull(r.game) + r.aliases).any { n -> ownedNames.any { Catalog.sameGame(it, n) } } }
+            }
+            .map { (appId, rs) ->
+                // Recipe names carry the port ("Broforce (BroforceAndroid)"); the plainest one names the game.
+                val name = rs.mapNotNull { it.game }.minByOrNull { (if ('(' in it) 1000 else 0) + it.length } ?: rs.first().name
+                LibraryGame(
+                    store = dev.porthub.store.Store.STEAM,
+                    id = appId.toString(),
+                    name = name.substringBefore(" (").trim(),
+                    imageUrl = rs.firstNotNullOfOrNull { it.cover }
+                        ?: "https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/$appId/header.jpg",
+                    meta = mapOf("unowned" to "true"),
+                )
+            }
+            .distinctBy { it.key }
+    }
+
     val libraryLoading: StateFlow<Boolean> =
         combine(steam.libraryLoading, gog.loading, epic.loading, backups.scanning) { a, b, c, d ->
             a || b || c || d

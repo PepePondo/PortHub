@@ -21,6 +21,8 @@ data class LibraryGame(
     val steamAppId: Int? get() = if (store == Store.STEAM) id.toIntOrNull() else null
     /** A supported console port the user hasn't added a backup for yet (see Backups.placeholders). */
     val isPlaceholder: Boolean get() = meta["placeholder"] == "true"
+    /** A game PortHub has an installer for that isn't in the player's libraries (shown greyed out, see Services.unowned). */
+    val isUnowned: Boolean get() = meta["unowned"] == "true"
     /** Card badge: the store, or the console for backups. */
     val badge: String get() = if (store == Store.BACKUP) Systems.label(meta["system"]) else store.label
     val branches: List<String> get() = meta["branches"]?.split(',')?.filter { it.isNotBlank() }.orEmpty()

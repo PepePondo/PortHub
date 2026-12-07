@@ -103,8 +103,10 @@ import dev.porthub.store.LibraryGame
 fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (String) -> Unit) {
     val s = PortHubApp.services
     val library by s.library.collectAsStateWithLifecycle()
+    val unowned by s.unowned.collectAsStateWithLifecycle()
     val catalogPorts by s.catalog.ports.collectAsStateWithLifecycle()
-    val game = library.firstOrNull { it.key == gameKey } ?: run { Text("Game not found in your library."); return }
+    val game = library.firstOrNull { it.key == gameKey } ?: unowned.firstOrNull { it.key == gameKey }
+        ?: run { Text("Game not found in your library."); return }
 
     val offers = remember(game, catalogPorts) { Offers.forGame(game, s.recipes, s.catalog.matchesFor(game.name)) }
     val recipes = remember(offers) { offers.recipes + offers.generic.mapNotNull { Actions.genericRecipe(it, game) } }
@@ -307,7 +309,18 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                     )
                 }
             }
-            if (installedRecipes.isEmpty() && bestRecipe != null) {
+            if (game.isUnowned) {
+                // Not in any library: what PortHub would install, but nothing to set up from.
+                Text(
+                    "Not in your library. Buy it on Steam (or own it on GOG or Epic) and it appears here ready to set up.",
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedButton(
+                    onClick = { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://store.steampowered.com/app/${game.id}/"))) },
+                    modifier = Modifier.fillMaxWidth().height(52.dp).focusRequester(firstAction)
+                        .focusRing(RoundedCornerShape(26.dp), scale = 1.02f),
+                ) { Text("Open the Steam store page") }
+            } else if (installedRecipes.isEmpty() && bestRecipe != null) {
                 val busy = jobs[actions.setupKey(bestRecipe)]?.running == true
                 Button(
                     onClick = { startSetup(bestRecipe) },
@@ -337,7 +350,7 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
 
     val body: @Composable () -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            key(tick) { PermissionsCard() }
+            if (!game.isUnowned) key(tick) { PermissionsCard() }
             if (game.store == dev.porthub.store.Store.BACKUP && !game.isPlaceholder) BackupCard(game, hasRecipe = recipes.any { it.backup != null })
 
             if (recipes.isEmpty()) {
@@ -770,6 +783,10 @@ private fun RecipeCard(
                 mismatch?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary) }
             }
 
+            if (game.isUnowned) {
+                credit?.let { CreditsSection(it) }
+                return@Column
+            }
             recipe.unavailable?.let { why ->
                 Text(why, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                 if (repoUrl != null) OutlinedButton(
