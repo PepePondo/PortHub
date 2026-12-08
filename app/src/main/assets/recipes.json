@@ -69,6 +69,51 @@
       "primary": true
     },
     {
+      "id": "shovel-knight-pc",
+      "name": "Shovel Knight (ShovelKnight-PC)",
+      "game": "Shovel Knight: Treasure Trove",
+      "aliases": [
+        "Shovel Knight"
+      ],
+      "steamAppIds": [
+        250760
+      ],
+      "steam": {
+        "os": "windows",
+        "branches": [
+          "public"
+        ]
+      },
+      "apk": {
+        "repo": "BelmanteGu/ShovelKnight-PC",
+        "tag": "latest",
+        "assetPattern": "^ShovelKnight-PC-.*-android-arm64\\.apk$"
+      },
+      "data": {
+        "mode": "stage",
+        "target": "PortHub/Shovel Knight",
+        "include": [
+          "ShovelKnight.exe",
+          "fmodex.dll",
+          "fmod_event.dll",
+          "data/**"
+        ],
+        "requiredFiles": [
+          "ShovelKnight.exe",
+          "fmodex.dll",
+          "fmod_event.dll",
+          "data/sound.fev"
+        ]
+      },
+      "experimental": true,
+      "notes": "The port only accepts the exact ShovelKnight.exe of GOG build 4.1a and rejects any other. The Steam copy is untested and may be rejected. In the app, tap IMPORTAR ARQUIVOS (import files) and pick Internal storage/PortHub/Shovel Knight. Saves are kept inside the app, so uninstalling it deletes them. arm64, Android 11+.",
+      "portSteps": [
+        "Open Shovel Knight with Launch below.",
+        "Tap IMPORTAR ARQUIVOS and pick Internal storage/PortHub/Shovel Knight.",
+        "When the copy finishes, tap JOGAR (play)."
+      ]
+    },
+    {
       "id": "stardew-cinderbox",
       "catalogId": "stardew-cinderbox",
       "name": "Stardew Valley (Cinderbox)",
@@ -3637,6 +3682,263 @@
       },
       "experimental": true,
       "notes": "Runs the Windows version on Unity's own Android player, with its Direct3D 11 shaders converted to OpenGL ES 3 and PortHub's patches. PortHub builds the game's app on this device: the first time it downloads Unity's Android player (about 530 MB) and reads part of Unity's Linux Editor download for Mono's libraries (about 250 MB). It copies the game's bundles (1.6 GB) to Internal storage/PortHub/Bomb Rush Cyberfunk and converts their shaders, which takes a while the first time. Allow storage access when the game asks. Steam is switched off: no achievements; the cloud button copies your Steam Cloud saves to the device (download only)."
+    },
+    {
+      "id": "ff9recomp",
+      "name": "Final Fantasy IX (FF9Recomp)",
+      "game": "Final Fantasy IX",
+      "steamAppIds": [
+        377840
+      ],
+      "steam": {
+        "os": "windows",
+        "branches": [
+          "public"
+        ]
+      },
+      "apk": {
+        "repo": "bhuiyah/ff9-recomp-android",
+        "tag": "latest",
+        "assetPattern": "^FF9Recomp-.*\\.apk$"
+      },
+      "data": {
+        "mode": "none"
+      },
+      "notes": "FF9Recomp downloads the game from Steam itself (Game files > Download from Steam, signed in with a QR code) and installs Memoria and Moguri. It can also import a game folder."
+    },
+    {
+      "id": "ff8recomp",
+      "name": "Final Fantasy VIII (FF8Recomp)",
+      "game": "Final Fantasy VIII",
+      "aliases": [
+        "FINAL FANTASY VIII - REMASTERED",
+        "Final Fantasy VIII Remastered"
+      ],
+      "steamAppIds": [
+        39150,
+        1026680
+      ],
+      "steam": {
+        "os": "windows",
+        "branches": [
+          "public"
+        ]
+      },
+      "apk": {
+        "repo": "bhuiyah/ff8-recomp-android",
+        "tag": "latest",
+        "assetPattern": "^FF8Recomp-.*\\.apk$"
+      },
+      "data": {
+        "mode": "none"
+      },
+      "notes": "FF8Recomp downloads the game from Steam itself (Game files > Connect to Steam, signed in with a QR code) and builds it on the device. Works with the 2013 release or the Remastered."
+    },
+    {
+      "id": "acb-android",
+      "name": "Assassin's Creed Brotherhood (ACB Recomp)",
+      "game": "Assassin's Creed Brotherhood",
+      "steamAppIds": [
+        48190
+      ],
+      "steam": {
+        "os": "windows",
+        "branches": [
+          "public"
+        ]
+      },
+      "apk": {
+        "repo": "zwaetschge/assassins-creed-brotherhood-android",
+        "tag": "latest",
+        "assetPattern": "^AssassinsCreedBrotherhood-Android-.*\\.apk$"
+      },
+      "data": {
+        "mode": "stage",
+        "target": "PortHub/Assassin's Creed Brotherhood",
+        "include": [
+          "**"
+        ],
+        "requiredFiles": [
+          "ACBSP.exe"
+        ]
+      },
+      "experimental": true,
+      "notes": "Needs the Steam build whose ACBSP.exe matches the README's hash. About 6.5 GB. Android 10+, Vulkan 1.1.",
+      "portSteps": [
+        "Open ACB Recomp with Launch below.",
+        "Tap Import Game Data and pick Internal storage/PortHub/Assassin's Creed Brotherhood."
+      ]
+    },
+    {
+      "id": "protodroid",
+      "name": "Prototype (ProtoDroid)",
+      "game": "Prototype",
+      "steamAppIds": [
+        10150
+      ],
+      "steam": {
+        "os": "windows",
+        "branches": [
+          "public"
+        ]
+      },
+      "apk": {
+        "repo": "Nazatric/ProtoDroid",
+        "tag": "latest",
+        "assetPattern": "^prototype\\.apk$",
+        "packageName": "com.protodroid"
+      },
+      "data": {
+        "mode": "shared",
+        "target": "Prototype",
+        "include": [
+          "prototypeenginef.dll",
+          "proto_uv.dat",
+          "*.rcf",
+          "*.p3d",
+          "art/**",
+          "audio/**",
+          "scripts/**"
+        ],
+        "requiredFiles": [
+          "proto_uv.dat",
+          "prototypeenginef.dll"
+        ]
+      },
+      "experimental": true,
+      "primary": false,
+      "notes": "Another Prototype port, reading the same Internal storage/Prototype folder as proto-re. Built for Steam build 19788432. Allow file access when it asks, then tap Check Again."
+    },
+    {
+      "id": "re5-recomp",
+      "name": "Resident Evil 5 (RE5 Recomp)",
+      "game": "Resident Evil 5",
+      "aliases": [
+        "Resident Evil 5 Gold Edition"
+      ],
+      "steamAppIds": [
+        21690
+      ],
+      "steam": {
+        "os": "windows",
+        "branches": [
+          "public"
+        ]
+      },
+      "apk": {
+        "repo": "PedroCavalcanti-coder/RE5-SteamVersion-RecompAndroid",
+        "tag": "newest",
+        "assetPattern": "^re5_port_.*\\.apk$"
+      },
+      "data": {
+        "mode": "stage",
+        "target": "PortHub/Resident Evil 5",
+        "include": [
+          "nativePC_MT/**",
+          "re5dx9.exe"
+        ],
+        "requiredFiles": [
+          "re5dx9.exe"
+        ]
+      },
+      "experimental": true,
+      "notes": "Early (v0.2). Needs a Windows PC: the port's RE5Builder makes the game code from re5dx9.clean.exe (your exe with Steam's DRM wrapper removed). See the port's README. About 12 GB free. Android 10+, Vulkan.",
+      "portSteps": [
+        "On a Windows PC, run RE5Builder from the port's release with your re5dx9.clean.exe, as the README says.",
+        "Open RE5 Recomp with Launch below and follow its setup, picking Internal storage/PortHub/Resident Evil 5 for the game files."
+      ]
+    },
+    {
+      "id": "singularity-recomp",
+      "name": "Singularity (Singularity-recompiled)",
+      "game": "Singularity",
+      "steamAppIds": [
+        42670
+      ],
+      "steam": {
+        "os": "windows",
+        "branches": [
+          "public"
+        ]
+      },
+      "apk": {
+        "repo": "cosmo-jar/Singularity-recompiled",
+        "tag": "latest",
+        "assetPattern": "^Singularity_.*\\.apk$"
+      },
+      "data": {
+        "mode": "shared",
+        "target": "Games/Singularity",
+        "include": [
+          "Binaries/**",
+          "RvGame/**",
+          "Engine/**"
+        ],
+        "requiredFiles": [
+          "Binaries",
+          "RvGame"
+        ]
+      },
+      "experimental": true,
+      "notes": "Tested with the GOG release; the Steam one is unverified. Grant All files access when it asks."
+    },
+    {
+      "id": "snap64recomp",
+      "name": "Pokémon Snap (Snap64Recomp)",
+      "game": "Pokémon Snap",
+      "apk": {
+        "repo": "JackandBeans/Snap64Recomp",
+        "tag": "latest",
+        "assetPattern": "^Snap64Recomp-.*-android\\.apk$"
+      },
+      "data": {
+        "mode": "stage",
+        "target": "PortHub/Pokemon Snap"
+      },
+      "backup": {
+        "system": "n64",
+        "n64Ids": [
+          "PF"
+        ],
+        "sha1": [
+          "edc7c49cc568c045fe48be0d18011c30f393cbaf"
+        ]
+      },
+      "experimental": true,
+      "notes": "US ROM only. Pick it in Internal storage/PortHub/Pokemon Snap when the port asks.",
+      "portSteps": [
+        "Open Snap64Recomp with Launch below.",
+        "When it asks for your ROM, pick the file in Internal storage/PortHub/Pokemon Snap."
+      ]
+    },
+    {
+      "id": "srw64-marchwind",
+      "name": "Super Robot Wars 64 (Marchwind64)",
+      "game": "Super Robot Wars 64",
+      "aliases": [
+        "Super Robot Taisen 64"
+      ],
+      "apk": {
+        "repo": "dyzz/srw64-recomp",
+        "tag": "newest",
+        "assetPattern": "^Marchwind64-.*-android-arm64\\.apk$"
+      },
+      "data": {
+        "mode": "stage",
+        "target": "PortHub/Super Robot Wars 64"
+      },
+      "backup": {
+        "system": "n64",
+        "n64Ids": [
+          "S4"
+        ]
+      },
+      "experimental": true,
+      "notes": "Japanese ROM, Rev 0 only (other revisions are refused). English translation built in. Pick the ROM in Internal storage/PortHub/Super Robot Wars 64 when the port asks.",
+      "portSteps": [
+        "Open Marchwind64 with Launch below.",
+        "When it asks for your ROM, pick the file in Internal storage/PortHub/Super Robot Wars 64."
+      ]
     }
   ]
 }

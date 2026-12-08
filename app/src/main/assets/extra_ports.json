@@ -2079,6 +2079,518 @@
     "Windows"
    ],
    "notes": "Native Port Of Prototype (2009) For Android Devices "
+  },
+  {
+   "id": "x-gamboozino-ngbrecomp-ninja-gaiden-black",
+   "title": "Ninja Gaiden Black (ngbrecomp)",
+   "game": "Ninja Gaiden Black",
+   "platforms": [
+    "android"
+   ],
+   "status": "beta",
+   "sources": [
+    "https://github.com/gamboozino/ngbrecomp"
+   ],
+   "originalSystems": [
+    "Xbox"
+   ],
+   "notes": "Ninja Gaiden Black (Xbox) statically recompiled to native code."
+  },
+  {
+   "id": "x-imrburn-wwe12-pc-wwe-12",
+   "title": "WWE '12 (wwe12-pc)",
+   "game": "WWE '12",
+   "platforms": [
+    "android"
+   ],
+   "status": "beta",
+   "sources": [
+    "https://github.com/iMrBurn/wwe12-pc"
+   ],
+   "originalSystems": [
+    "Xbox 360"
+   ],
+   "notes": "Static recompilation of WWE '12 (Xbox 360) for Android, drawn with Vulkan."
+  },
+  {
+   "id": "x-yassinsolim-waw-recomp-call-of-duty-world-at-war",
+   "title": "Call of Duty: World at War (waw-recomp)",
+   "game": "Call of Duty: World at War",
+   "platforms": [
+    "android"
+   ],
+   "status": "beta",
+   "sources": [
+    "https://github.com/yassinsolim/waw-recomp"
+   ],
+   "originalSystems": [
+    "Xbox 360"
+   ],
+   "notes": "Call of Duty: World at War (Xbox 360) on Android, built on the device from your disc image."
+  },
+  {
+   "id": "x-yassinsolim-bo3-recomp-call-of-duty-black-ops-iii",
+   "title": "Call of Duty: Black Ops III (bo3-recomp)",
+   "game": "Call of Duty: Black Ops III",
+   "platforms": [
+    "android"
+   ],
+   "status": "beta",
+   "sources": [
+    "https://github.com/yassinsolim/bo3-recomp"
+   ],
+   "originalSystems": [
+    "Xbox 360"
+   ],
+   "notes": "Call of Duty: Black Ops III (Xbox 360) on Android, built on the device from your disc image."
+  },
+  {
+   "id": "x-yassinsolim-ghosts-recomp-call-of-duty-ghosts",
+   "title": "Call of Duty: Ghosts (ghosts-recomp)",
+   "game": "Call of Duty: Ghosts",
+   "platforms": [
+    "android"
+   ],
+   "status": "beta",
+   "sources": [
+    "https://github.com/yassinsolim/ghosts-recomp"
+   ],
+   "originalSystems": [
+    "Xbox 360"
+   ],
+   "notes": "Call of Duty: Ghosts (Xbox 360) on Android, built on the device from your disc images."
+  },
+  {
+   "id": "x-yassinsolim-bo1-recomp-call-of-duty-black-ops",
+   "title": "Call of Duty: Black Ops (bo1-recomp)",
+   "game": "Call of Duty: Black Ops",
+   "platforms": [
+    "android"
+   ],
+   "status": "beta",
+   "sources": [
+    "https://github.com/yassinsolim/bo1-recomp"
+   ],
+   "originalSystems": [
+    "Xbox 360"
+   ],
+   "notes": "Call of Duty: Black Ops (Xbox 360) on Android, built on the device from your disc image."
+  },
+  {
+   "id": "x-camillerobin-bo1-recomp-android-call-of-duty-black-ops",
+   "title": "Call of Duty: Black Ops (bo1-recomp-android)",
+   "game": "Call of Duty: Black Ops",
+   "platforms": [
+    "android"
+   ],
+   "status": "beta",
+   "sources": [
+    "https://github.com/camillerobin/bo1-recomp-android"
+   ],
+   "originalSystems": [
+    "Xbox 360"
+   ],
+   "notes": "Call of Duty: Black Ops (Xbox 360) statically recompiled for Android."
+  },
+  {
+   "id": "x-teton-dev-emblemds-fire-emblem-awakening",
+   "title": "Fire Emblem Awakening (EmblemDS)",
+   "game": "Fire Emblem Awakening",
+   "platforms": [
+    "android"
+   ],
+   "status": "beta",
+   "sources": [
+    "https://github.com/teton-dev/EmblemDS"
+   ],
+   "originalSystems": [
+    "Nintendo 3DS"
+   ],
+   "notes": "Fire Emblem Awakening, Fates and Echoes recompiled for Android in one app."
+  },
+  {
+   "id": "x-teton-dev-emblemds-fire-emblem-fates",
+   "title": "Fire Emblem Fates (EmblemDS)",
+   "game": "Fire Emblem Fates",
+   "platforms": [
+    "android"
+   ],
+   "status": "beta",
+   "sources": [
+    "https://github.com/teton-dev/EmblemDS"
+   ],
+   "originalSystems": [
+    "Nintendo 3DS"
+   ],
+   "notes": "Fire Emblem Awakening, Fates and Echoes recompiled for Android in one app."
+  },
+  {
+   "id": "x-teton-dev-emblemds-fire-emblem-echoes-shadows-of-valentia",
+   "title": "Fire Emblem Echoes: Shadows of Valentia (EmblemDS)",
+   "game": "Fire Emblem Echoes: Shadows of Valentia",
+   "platforms": [
+    "android"
+   ],
+   "status": "beta",
+   "sources": [
+    "https://github.com/teton-dev/EmblemDS"
+   ],
+   "originalSystems": [
+    "Nintendo 3DS"
+   ],
+   "notes": "Fire Emblem Awakening, Fates and Echoes recompiled for Android in one app."
+  },
+  {
+   "id": "x-teton-dev-cerulean-pok-mon-let-s-go-pikachu",
+   "title": "Pokémon: Let's Go, Pikachu! (Cerulean)",
+   "game": "Pokémon: Let's Go, Pikachu!",
+   "platforms": [
+    "android"
+   ],
+   "status": "beta",
+   "sources": [
+    "https://github.com/teton-dev/Cerulean"
+   ],
+   "originalSystems": [
+    "Nintendo Switch"
+   ],
+   "notes": "Pokémon: Let's Go recompiled for Android, with optional traditional wild battles."
+  },
+  {
+   "id": "x-teton-dev-cerulean-pok-mon-let-s-go-eevee",
+   "title": "Pokémon: Let's Go, Eevee! (Cerulean)",
+   "game": "Pokémon: Let's Go, Eevee!",
+   "platforms": [
+    "android"
+   ],
+   "status": "beta",
+   "sources": [
+    "https://github.com/teton-dev/Cerulean"
+   ],
+   "originalSystems": [
+    "Nintendo Switch"
+   ],
+   "notes": "Pokémon: Let's Go recompiled for Android, with optional traditional wild battles."
+  },
+  {
+   "id": "x-cowkillers-letsgo-pikachu-recomp-android-pok-mon-let-s-go-pikachu",
+   "title": "Pokémon: Let's Go, Pikachu! (letsgo-pikachu-recomp-android)",
+   "game": "Pokémon: Let's Go, Pikachu!",
+   "platforms": [
+    "android"
+   ],
+   "status": "beta",
+   "sources": [
+    "https://github.com/CowKillers/letsgo-pikachu-recomp-android"
+   ],
+   "originalSystems": [
+    "Nintendo Switch"
+   ],
+   "notes": "Android port of Pokémon: Let's Go, Pikachu! (letsgo-recomp)."
+  },
+  {
+   "id": "x-retrogameworld-forgottensandsrecomp-android-prince-of-persia-the-forgotten-sands",
+   "title": "Prince of Persia: The Forgotten Sands (ForgottenSandsRecomp-Android)",
+   "game": "Prince of Persia: The Forgotten Sands",
+   "platforms": [
+    "android"
+   ],
+   "status": "beta",
+   "sources": [
+    "https://github.com/retrogameworld/ForgottenSandsRecomp-Android"
+   ],
+   "originalSystems": [
+    "Xbox 360"
+   ],
+   "notes": "Prince of Persia: The Forgotten Sands (Xbox 360) on Android."
+  },
+  {
+   "id": "x-hapqe-ssbu-recomp-super-smash-bros-ultimate",
+   "title": "Super Smash Bros. Ultimate (ssbu-recomp)",
+   "game": "Super Smash Bros. Ultimate",
+   "platforms": [
+    "android"
+   ],
+   "status": "beta",
+   "sources": [
+    "https://github.com/hapqe/ssbu-recomp"
+   ],
+   "originalSystems": [
+    "Nintendo Switch"
+   ],
+   "notes": "Super Smash Bros. Ultimate static recompilation, Android port (pre-release)."
+  },
+  {
+   "id": "x-james2doyle-borderlands-2-android-recomp-borderlands-2",
+   "title": "Borderlands 2 (borderlands-2-android-recomp)",
+   "game": "Borderlands 2",
+   "platforms": [
+    "android"
+   ],
+   "status": "beta",
+   "sources": [
+    "https://github.com/james2doyle/borderlands-2-android-recomp"
+   ],
+   "originalSystems": [
+    "Xbox 360"
+   ],
+   "notes": "Borderlands 2 (Xbox 360) statically recompiled for Android arm64."
+  },
+  {
+   "id": "x-dzepdzep-wwe13-recomp-android-wwe-13",
+   "title": "WWE '13 (wwe13-recomp-android)",
+   "game": "WWE '13",
+   "platforms": [
+    "android"
+   ],
+   "status": "beta",
+   "sources": [
+    "https://github.com/dzepdzep/wwe13-recomp-android"
+   ],
+   "originalSystems": [
+    "Xbox 360"
+   ],
+   "notes": "WWE '13 (Xbox 360) recompiled for Android."
+  },
+  {
+   "id": "x-jhounson77-pokemonx-recompandroid-pok-mon-x",
+   "title": "Pokémon X (PokemonX-RecompAndroid)",
+   "game": "Pokémon X",
+   "platforms": [
+    "android"
+   ],
+   "status": "beta",
+   "sources": [
+    "https://github.com/jhounson77/PokemonX-RecompAndroid"
+   ],
+   "originalSystems": [
+    "Nintendo 3DS"
+   ],
+   "notes": "Experimental Android static recompilation of Pokémon X."
+  },
+  {
+   "id": "x-renaetheraven-brawlrecompiled-android-super-smash-bros-brawl",
+   "title": "Super Smash Bros. Brawl (BrawlRecompiled-Android)",
+   "game": "Super Smash Bros. Brawl",
+   "platforms": [
+    "android"
+   ],
+   "status": "beta",
+   "sources": [
+    "https://github.com/RenaeTheRaven/BrawlRecompiled-Android"
+   ],
+   "originalSystems": [
+    "Wii"
+   ],
+   "notes": "Android build of Brawl Recompiled, made on the device from your disc."
+  },
+  {
+   "id": "x-popzol-heavenfall-recomp-android-monster-hunter-4-ultimate",
+   "title": "Monster Hunter 4 Ultimate (heavenfall-recomp-android)",
+   "game": "Monster Hunter 4 Ultimate",
+   "platforms": [
+    "android"
+   ],
+   "status": "beta",
+   "sources": [
+    "https://github.com/popzol/heavenfall-recomp-android"
+   ],
+   "originalSystems": [
+    "Nintendo 3DS"
+   ],
+   "notes": "Heavenfall: Monster Hunter 4 Ultimate recompiled on the device from your dumps."
+  },
+  {
+   "id": "x-nepotira-smo-recomp-android-super-mario-odyssey",
+   "title": "Super Mario Odyssey (smo-recomp-android)",
+   "game": "Super Mario Odyssey",
+   "platforms": [
+    "android"
+   ],
+   "status": "beta",
+   "sources": [
+    "https://github.com/nepotira/smo-recomp-android"
+   ],
+   "originalSystems": [
+    "Nintendo Switch"
+   ],
+   "notes": "Super Mario Odyssey recompiled for Android."
+  },
+  {
+   "id": "x-dea7hsmiless-sakura-wars-so-long-my-love-rebloom-sakura-wars-so-long-my-love",
+   "title": "Sakura Wars: So Long, My Love (Sakura-Wars-So-Long-My-Love-Rebloom)",
+   "game": "Sakura Wars: So Long, My Love",
+   "platforms": [
+    "android"
+   ],
+   "status": "beta",
+   "sources": [
+    "https://github.com/dea7hsmiless/Sakura-Wars-So-Long-My-Love-Rebloom"
+   ],
+   "originalSystems": [
+    "PlayStation 2"
+   ],
+   "notes": "A native port of Sakura Wars: So Long, My Love (PS2)."
+  },
+  {
+   "id": "x-onederson-the-3rd-birthday-recomp-android-the-3rd-birthday",
+   "title": "The 3rd Birthday (the-3rd-birthday-recomp-android)",
+   "game": "The 3rd Birthday",
+   "platforms": [
+    "android"
+   ],
+   "status": "beta",
+   "sources": [
+    "https://github.com/onederson/the-3rd-birthday-recomp-android"
+   ],
+   "originalSystems": [
+    "PlayStation Portable"
+   ],
+   "notes": "The 3rd Birthday (PSP) running natively on Android through static recompilation."
+  },
+  {
+   "id": "x-luhaouyu-bloodyroarextreme-port-bloody-roar-extreme",
+   "title": "Bloody Roar: Extreme (BloodyRoarExtreme-Port)",
+   "game": "Bloody Roar: Extreme",
+   "platforms": [
+    "android"
+   ],
+   "status": "beta",
+   "sources": [
+    "https://github.com/luhaouyu/BloodyRoarExtreme-Port"
+   ],
+   "originalSystems": [
+    "Xbox"
+   ],
+   "notes": "Native Android port of Bloody Roar: Extreme (Xbox, USA)."
+  },
+  {
+   "id": "x-unknuwprojects-thps4-port-android-tony-hawk-s-pro-skater-4",
+   "title": "Tony Hawk's Pro Skater 4 (THPS4-Port-Android)",
+   "game": "Tony Hawk's Pro Skater 4",
+   "platforms": [
+    "android"
+   ],
+   "status": "beta",
+   "sources": [
+    "https://github.com/UnknuwProjects/THPS4-Port-Android"
+   ],
+   "originalSystems": [
+    "Xbox"
+   ],
+   "notes": "Native Android port of Tony Hawk's Pro Skater 4 (Xbox, USA)."
+  },
+  {
+   "id": "x-manuk-bulan-manuk-mksm-xbox-android-mortal-kombat-shaolin-monks",
+   "title": "Mortal Kombat: Shaolin Monks (MANUK-MKSM-Xbox-Android)",
+   "game": "Mortal Kombat: Shaolin Monks",
+   "platforms": [
+    "android"
+   ],
+   "status": "beta",
+   "sources": [
+    "https://github.com/manuk-bulan/MANUK-MKSM-Xbox-Android"
+   ],
+   "originalSystems": [
+    "Xbox"
+   ],
+   "notes": "Android port of Mortal Kombat: Shaolin Monks (Xbox)."
+  },
+  {
+   "id": "x-camillerobin-wc10-recomp-android-2010-fifa-world-cup-south-africa",
+   "title": "2010 FIFA World Cup South Africa (wc10-recomp-android)",
+   "game": "2010 FIFA World Cup South Africa",
+   "platforms": [
+    "android"
+   ],
+   "status": "beta",
+   "sources": [
+    "https://github.com/camillerobin/wc10-recomp-android"
+   ],
+   "originalSystems": [
+    "Xbox 360"
+   ],
+   "notes": "2010 FIFA World Cup South Africa (Xbox 360) recompiled for Android."
+  },
+  {
+   "id": "x-camillerobin-gct2-recomp-android-grand-slam-tennis-2",
+   "title": "Grand Slam Tennis 2 (gct2-recomp-android)",
+   "game": "Grand Slam Tennis 2",
+   "platforms": [
+    "android"
+   ],
+   "status": "beta",
+   "sources": [
+    "https://github.com/camillerobin/gct2-recomp-android"
+   ],
+   "originalSystems": [
+    "Xbox 360"
+   ],
+   "notes": "Grand Slam Tennis 2 (Xbox 360) recompiled for Android."
+  },
+  {
+   "id": "x-botchan-21-persona2-psp-android-shin-megami-tensei-persona-2-innocent-sin",
+   "title": "Shin Megami Tensei: Persona 2: Innocent Sin (persona2-psp-android)",
+   "game": "Shin Megami Tensei: Persona 2: Innocent Sin",
+   "platforms": [
+    "android"
+   ],
+   "status": "beta",
+   "sources": [
+    "https://github.com/Botchan-21/persona2-psp-android"
+   ],
+   "originalSystems": [
+    "PlayStation Portable"
+   ],
+   "notes": "Persona 2 (PSP) static recompilation for Android."
+  },
+  {
+   "id": "x-botchan-21-persona2-psp-android-persona-2-eternal-punishment",
+   "title": "Persona 2: Eternal Punishment (persona2-psp-android)",
+   "game": "Persona 2: Eternal Punishment",
+   "platforms": [
+    "android"
+   ],
+   "status": "beta",
+   "sources": [
+    "https://github.com/Botchan-21/persona2-psp-android"
+   ],
+   "originalSystems": [
+    "PlayStation Portable"
+   ],
+   "notes": "Persona 2 (PSP) static recompilation for Android."
+  },
+  {
+   "id": "x-sansnope-marathonrecomp-android-sonic-the-hedgehog-2006",
+   "title": "Sonic the Hedgehog (2006) (MarathonRecomp-Android)",
+   "game": "Sonic the Hedgehog (2006)",
+   "platforms": [
+    "android"
+   ],
+   "status": "beta",
+   "sources": [
+    "https://github.com/SansNope/MarathonRecomp-Android"
+   ],
+   "originalSystems": [
+    "Xbox 360"
+   ],
+   "notes": "Android port of MarathonRecomp, Sonic the Hedgehog (2006) for Xbox 360."
+  },
+  {
+   "id": "x-erickgxbriel-littlerecomp-scarface-the-world-is-yours",
+   "title": "Scarface: The World Is Yours (littlerecomp)",
+   "game": "Scarface: The World Is Yours",
+   "platforms": [
+    "android"
+   ],
+   "status": "beta",
+   "sources": [
+    "https://github.com/erickgxbriel/littlerecomp"
+   ],
+   "originalSystems": [
+    "Xbox"
+   ],
+   "notes": "Android port of scarface-recomp (Xbox)."
   }
  ]
 }

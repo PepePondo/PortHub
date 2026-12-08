@@ -98,10 +98,10 @@ trilogy, Kingdoms of Amalur) and ports that only read through a folder-picker pe
 
 ## Console ports from your own backups
 
-The **Consoles** tab lists every console game with an Android port: 18 hand-written recipes (N64 decomps and
-recompilations, four Switch recompilations), every console port in the catalog, and about 130 more from
+The **Consoles** tab lists every console game with an Android port: 20 hand-written recipes (N64 decomps and
+recompilations, four Switch recompilations), every console port in the catalog, and about 160 more from
 `assets/extra_ports.json` that the catalog doesn't list yet. [docs/console-ports.md](docs/console-ports.md) lists
-all 310 by system and by what they want (regenerate with `tools/console_list.py`).
+all 339 by system and by what they want (regenerate with `tools/console_list.py`).
 
 - **What each port wants** (from its README) is in `assets/console_inputs.json`: `file`, `folder`, `either`,
   `manual` (a fixed folder of its own), `pc` (prepared on a computer), `none` or `gone`. Step 1 on the game's page
@@ -120,7 +120,7 @@ Switch `prod.keys` you import, and only for the optional conversion.
 
 ## Recipes
 
-`app/src/main/assets/recipes.json` has 111 hand-written recipes (93 store games, 18 console). Games with a catalog
+`app/src/main/assets/recipes.json` has 125 hand-written recipes (105 store games, 20 console). Games with a catalog
 match but no recipe get a generic one: install the listed APK and copy the game to `Internal storage/PortHub/<game>`.
 Steam games match recipes by app id, GOG and Epic by title (`game`, `aliases`). Store games never get a port made
 from a console release only; their page points to the Consoles tab.

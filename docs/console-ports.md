@@ -4,25 +4,25 @@ Every console port PortHub lists, by original system, with what its README asks 
 
 | System | Ports | Pick a file | File or folder | Extracted folder | Copy by hand | Needs a computer | Other |
 |---|---|---|---|---|---|---|---|
-| Xbox 360 | 57 | 25 | 13 | 10 | 3 | 4 | 2 |
-| Switch | 36 | 4 | 3 | 17 | 0 | 10 | 2 |
+| Xbox 360 | 68 | 36 | 13 | 10 | 3 | 4 | 2 |
+| Switch | 40 | 5 | 4 | 17 | 0 | 12 | 2 |
+| Xbox | 39 | 18 | 5 | 0 | 13 | 3 | 0 |
 | N64 | 34 | 33 | 0 | 0 | 0 | 1 | 0 |
-| Xbox | 34 | 16 | 3 | 0 | 12 | 3 | 0 |
 | PS1 | 17 | 13 | 0 | 1 | 3 | 0 | 0 |
 | GameCube | 16 | 11 | 0 | 0 | 3 | 2 | 0 |
 | GBA | 13 | 11 | 0 | 0 | 1 | 0 | 1 |
+| PSP | 13 | 7 | 0 | 0 | 2 | 4 | 0 |
 | SNES | 13 | 13 | 0 | 0 | 0 | 0 | 0 |
-| PS2 | 11 | 8 | 0 | 1 | 0 | 2 | 0 |
-| PSP | 11 | 6 | 0 | 0 | 2 | 3 | 0 |
-| Wii | 10 | 4 | 1 | 0 | 0 | 4 | 1 |
+| PS2 | 12 | 9 | 0 | 1 | 0 | 2 | 0 |
+| Wii | 11 | 4 | 2 | 0 | 0 | 4 | 1 |
+| 3DS | 9 | 8 | 0 | 1 | 0 | 0 | 0 |
 | Wii U | 7 | 6 | 1 | 0 | 0 | 0 | 0 |
-| 3DS | 7 | 7 | 0 | 0 | 0 | 0 | 0 |
 | Game Boy | 5 | 5 | 0 | 0 | 0 | 0 | 0 |
+| DS | 5 | 5 | 0 | 0 | 0 | 0 | 0 |
 | NES | 5 | 3 | 0 | 0 | 0 | 1 | 1 |
 | Arcade | 5 | 1 | 0 | 1 | 0 | 3 | 0 |
+| Windows | 4 | 1 | 1 | 1 | 1 | 0 | 0 |
 | GBC | 4 | 2 | 0 | 0 | 0 | 2 | 0 |
-| DS | 4 | 4 | 0 | 0 | 0 | 0 | 0 |
-| Windows | 3 | 0 | 1 | 1 | 1 | 0 | 0 |
 | ? | 3 | 3 | 0 | 0 | 0 | 0 | 0 |
 | PS4 | 3 | 1 | 1 | 1 | 0 | 0 | 0 |
 | Mega Drive | 3 | 2 | 0 | 0 | 1 | 0 | 0 |
@@ -31,19 +31,27 @@ Every console port PortHub lists, by original system, with what its README asks 
 | PS Vita | 1 | 0 | 0 | 0 | 0 | 1 | 0 |
 | 32X | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
 | Sega CD / Mega-CD | 1 | 0 | 0 | 0 | 1 | 0 | 0 |
-| **All** | **310** | 182 | 24 | 34 | 27 | 36 | 7 |
+| Macintosh | 1 | 0 | 0 | 1 | 0 | 0 | 0 |
+| **All** | **339** | 201 | 28 | 36 | 28 | 39 | 7 |
 
-## Xbox 360 (57)
+## Xbox 360 (68)
 
 | Port | Repo | Wants | Details |
 |---|---|---|---|
+| 2010 FIFA World Cup South Africa (wc10-recomp-android) | [camillerobin/wc10-recomp-android](https://github.com/camillerobin/wc10-recomp-android) | Pick a file | Your disc image (.iso; the README names the European disc). Read straight from the .iso. |
 | BioShock (bioshock1-native-recomp) | [eddygamedev/bioshock1-native-recomp](https://github.com/eddygamedev/bioshock1-native-recomp) | Pick a file | The World Release ISO (title 545407D8). |
 | Blue Dragon (Android) | [jayeldragon/blue-dragon-android](https://github.com/jayeldragon/blue-dragon-android) | Pick a file | Your disc images; the app installs them disc by disc. |
 | Blue Dragon (BlueDroid) | [redzerogotcha/bluedroid](https://github.com/redzerogotcha/bluedroid) | Pick a file | ISO images of your discs (US/EU release). |
-| Call of Duty 4: Modern Warfare (cod4-recomp) | [yassinsolim/cod4-recomp](https://github.com/yassinsolim/cod4-recomp) | Pick a file | Your disc as an .iso; the game plays from it. |
+| Borderlands 2 (borderlands-2-android-recomp) | [james2doyle/borderlands-2-android-recomp](https://github.com/james2doyle/borderlands-2-android-recomp) | Pick a file | Your Xbox 360 disc image (.iso). |
+| Call of Duty: Advanced Warfare Recomp | [yassinsolim/aw-recomp](https://github.com/yassinsolim/aw-recomp) | Pick a file | Both disc images (.iso): the game disc and the install disc. The port builds the game on the device and plays from them, so keep them where they are. |
+| Call of Duty: Black Ops (bo1-recomp) | [yassinsolim/bo1-recomp](https://github.com/yassinsolim/bo1-recomp) | Pick a file | Your disc image (.iso, 7.8 GB). The port checks it and plays from it, so keep it where it is. |
+| Call of Duty: Black Ops (bo1-recomp-android) | [camillerobin/bo1-recomp-android](https://github.com/camillerobin/bo1-recomp-android) | Pick a file | Your disc image (.iso). The port builds the game on the device. |
+| Call of Duty: Black Ops III (bo3-recomp) | [yassinsolim/bo3-recomp](https://github.com/yassinsolim/bo3-recomp) | Pick a file | Your disc image (.iso, 8.7 GB) plus the title update folder Content\0000000000000000\4156091D copied off your console. |
+| Call of Duty: Ghosts (ghosts-recomp) | [yassinsolim/ghosts-recomp](https://github.com/yassinsolim/ghosts-recomp) | Pick a file | Both disc images (.iso). The port plays from them, so keep them where they are. |
+| Call of Duty: Modern Warfare 2 | [yassinsolim/mw2-recomp](https://github.com/yassinsolim/mw2-recomp) | Pick a file | Your disc as an .iso; the game plays from it. |
 | Call of Duty: Modern Warfare 2 (Android) | [cyberlifeyt/mw2-crossplay](https://github.com/cyberlifeyt/mw2-crossplay) | Pick a file | An .iso (or .7z/.zip of it) of MW2 v1.0.557, USA or Europe. It looks in Download/. |
-| Call of Duty: Modern Warfare 2 (mw2-recomp) | [yassinsolim/mw2-recomp](https://github.com/yassinsolim/mw2-recomp) | Pick a file | Your disc as an .iso; the game plays from it. |
-| Call of Duty: Modern Warfare 3 (mw3-recomp) | [yassinsolim/mw3-recomp](https://github.com/yassinsolim/mw3-recomp) | Pick a file | Your disc as an .iso; the game plays from it. |
+| Call of Duty: Modern Warfare 3 Recomp | [yassinsolim/mw3-recomp](https://github.com/yassinsolim/mw3-recomp) | Pick a file | Your disc as an .iso; the game plays from it. |
+| Call of Duty: World at War (waw-recomp) | [yassinsolim/waw-recomp](https://github.com/yassinsolim/waw-recomp) | Pick a file | Your disc image (.iso). The port checks it's the supported disc (other regions and the Platinum edition are refused) and plays from it, so keep it where it is. |
 | Dark Souls II: Scholar of the First Sin (ds2-sotfs-recomp) | [lazaer-yzy/ds2-sotfs-recomp](https://github.com/lazaer-yzy/ds2-sotfs-recomp) | Pick a file | The disc 1 ISO (extracted, about 5.5 GB), then the disc 2 ISO for the DLC. |
 | DBZ Burst Limit Android | [nahalewski/dbzbl-android-lan](https://github.com/nahalewski/dbzbl-android-lan) | Pick a file | Your USA .iso, or a .zip of the extracted USA game files. |
 | Dragon Age: Origins (Dragon-Age-Origins-Recomp-Android-Duo) | [mabencs/dragon-age-origins-recomp-android-duo](https://github.com/mabencs/dragon-age-origins-recomp-android-duo) | Pick a file | The disc image (.iso, media ID 186A1115), plus the Ultimate Edition disc 2 .iso for Awakening and DLC. |
@@ -52,16 +60,20 @@ Every console port PortHub lists, by original system, with what its README asks 
 | Dragon Ball: Raging Blast 2 (DragonBlast) | [dfdx047/dragonblast](https://github.com/dfdx047/dragonblast) | Pick a file | The USA Rev 1 .iso; the app extracts about 5.4 GB. |
 | FH2 Recompiled | [gabrick75/fh2-recompiled](https://github.com/gabrick75/fh2-recompiled) | Pick a file | Your disc image (.iso). |
 | Forza Horizon 2 (fh2-recompiled-android) | [mpesmpek/fh2-recompiled-android](https://github.com/mpesmpek/fh2-recompiled-android) | Pick a file | Your disc image (.iso). |
+| Grand Slam Tennis 2 (gct2-recomp-android) | [camillerobin/gct2-recomp-android](https://github.com/camillerobin/gct2-recomp-android) | Pick a file | Your disc image (Grand Slam Tennis 2 (USA, Europe) .iso). Read straight from the .iso. |
 | LibertyRecompAndroid | [vaduur/libertyrecompandroid](https://github.com/vaduur/libertyrecompandroid) | Pick a file | The USA (NTSC-U) disc as an .iso. The PAL title update is rejected. |
-| Lightning Returns: Final Fantasy XIII (ff13-lr-recomp) | [lazaer-yzy/ff13-lr-recomp](https://github.com/lazaer-yzy/ff13-lr-recomp) | Pick a file | The USA disc as an .iso. |
+| Lightning Returns: Final Fantasy XIII (Android) | [lazaer-yzy/ff13-lr-recomp](https://github.com/lazaer-yzy/ff13-lr-recomp) | Pick a file | The USA disc as an .iso. |
 | Metal Gear Rising: Revengeance (Zandatsu) | [dfdx047/zandatsu](https://github.com/dfdx047/zandatsu) | Pick a file | The .iso of Metal Gear Rising: Revengeance (USA, Europe). About 8 GB free. |
 | MKVDCU Android | [lemooz/mkvdcu-android](https://github.com/lemooz/mkvdcu-android) | Pick a file | Your game image, picked when the app asks. |
-| Naruto: The Broken Bond (Naruto-The-Broken-Bond-Android-Port) | [1nsec/naruto-the-broken-bond-android-port](https://github.com/1nsec/naruto-the-broken-bond-android-port) | Pick a file | Your disc image (.iso), read in place. |
+| Naruto: The Broken Bond (Naruto: The Broken Bond Android Port) | [1nsec/naruto-the-broken-bond-android-port](https://github.com/1nsec/naruto-the-broken-bond-android-port) | Pick a file | Your disc image (.iso), read in place. |
 | Naughty Bear Restuff Android Port | [deivid22srk/naughtybear-restuff-android](https://github.com/deivid22srk/naughtybear-restuff-android) | Pick a file | The .iso of Naughty Bear Gold Edition, read in place. |
+| Prince of Persia: The Forgotten Sands (ForgottenSandsRecomp-Android) | [retrogameworld/forgottensandsrecomp-android](https://github.com/retrogameworld/forgottensandsrecomp-android) | Pick a file | Your Xbox 360 disc image (.iso). It's unpacked once into the app (about 5 GB; 13 GB free during setup), then the .iso can go. |
 | Project8Recomp | [moddedrounds/thp8-android](https://github.com/moddedrounds/thp8-android) | Pick a file | The .iso of your own disc (no need to extract it). |
 | Skate 3 Android | [andrewnakas/skate3-android](https://github.com/andrewnakas/skate3-android) | Pick a file | Your Skate 3 .iso; the app extracts about 6 GB. |
 | Skate 3 Mobile | [buku313/skate3-mobile](https://github.com/buku313/skate3-mobile) | Pick a file | Your Skate 3 .iso; the app extracts and verifies it. |
 | Skate 3 Port | [darchap/skate3-port](https://github.com/darchap/skate3-port) | Pick a file | Your Skate 3 .iso, then the title update. About 8 GB free. |
+| WWE '12 (wwe12-pc) | [imrburn/wwe12-pc](https://github.com/imrburn/wwe12-pc) | Pick a file | Your WWE '12 disc image (.iso), picked in the app. |
+| WWE '13 (wwe13-recomp-android) | [dzepdzep/wwe13-recomp-android](https://github.com/dzepdzep/wwe13-recomp-android) | Pick a file | Your disc image (.iso) and title update 2.0.1.0; DLC is optional. |
 | Dragon Ball Z: Burst Limit (Android) | [dfdx047/dragon-burst](https://github.com/dfdx047/dragon-burst) | File or folder | Your USA .iso, or the extracted folder (default.xex and LONG2DATA/). |
 | Eternal Sonata: Reprise | [birabittoh/eternalsonatareprise](https://github.com/birabittoh/eternalsonatareprise) | File or folder | Your Xbox 360 or PS3 disc image, or the extracted folder. |
 | Gears of War (GearsRecomp) | [jauidev/gearsrecomp](https://github.com/jauidev/gearsrecomp) | File or folder | The game's ISO or the extracted disc folder. |
@@ -87,7 +99,7 @@ Every console port PortHub lists, by original system, with what its README asks 
 | ReCompiled Steel | [tokeneffortports/recompiledsteel](https://github.com/tokeneffortports/recompiledsteel) | Extracted folder | The folder with your Xbox 360 files: the Xbox Live Arcade game and its title update (required), plus add-on packs. |
 | Destroy All Humans! Path of the Furon (redahm-android) | [deivid22srk/redahm-android](https://github.com/deivid22srk/redahm-android) | Copy by hand (PortHub can extract the ISO) | Your Destroy All Humans! Path of the Furon (USA) disc image (.iso). About 6 GB. |
 | Golden Eye Recomp (Dual Screen) | [jeffory/goldeneye-recomp](https://github.com/jeffory/goldeneye-recomp) | Copy by hand | Your own GoldenEye 007 XBLA game files, put in the app's assets/ folder. |
-| Need for Speed: Most Wanted (Android) | [codepdbh/nfsmw-android](https://github.com/codepdbh/nfsmw-android) | Copy by hand (PortHub can extract the ISO) | The PAL Spain edition, extracted: copy default.xex, NFS/ and Movies/ into Internal storage/nsfmw-androidevolved/ (or pick that folder in the app). |
+| Need for Speed: Most Wanted (Android) | [codepdbh/nfsmw-android](https://github.com/codepdbh/nfsmw-android) | Copy by hand (PortHub can extract the ISO) | Your disc image (.iso) of the PAL Spain edition (Xbox 360); the port is built for that edition's executable. |
 | El Chavo Kart (Android) | [codepdbh/el-chavo-kart-android](https://github.com/codepdbh/el-chavo-kart-android) | Needs a computer | Built on a computer from your extracted copy (default.xex with the hash in the README). |
 | Forza Horizon | [deivid22srk/pinyon-shift-android](https://github.com/deivid22srk/pinyon-shift-android) | Needs a computer | Prepared on a Windows PC: drop your disc's ISO on PinyonShiftLauncher.exe. |
 | Pinyon Shift | [arcanite24/pinyon-shift](https://github.com/arcanite24/pinyon-shift) | Needs a computer | Prepared on a Windows PC: drop your disc's ISO (or an unmodified extracted folder) on PinyonShiftLauncher.exe. |
@@ -95,7 +107,7 @@ Every console port PortHub lists, by original system, with what its README asks 
 | Dante's Inferno Android | [windroid-emu/dantes-inferno-android](https://github.com/windroid-emu/dantes-inferno-android) | Repo gone |  |
 | DishSoap | [hdmaniak/dishsoap](https://github.com/hdmaniak/dishsoap) | Repo gone |  |
 
-## Switch (36)
+## Switch (40)
 
 | Port | Repo | Wants | Details |
 |---|---|---|---|
@@ -103,8 +115,10 @@ Every console port PortHub lists, by original system, with what its README asks 
 | NieR:Automata (Android) | [brandon04gonzalez/nier-android](https://github.com/brandon04gonzalez/nier-android) | Pick a file | Your base game .xci/.nsp, the 1.0.3 update .nsp and prod.keys (title.keys if needed). The port writes about 12 GB. |
 | Persona 5 Royal (Android) | [brandon04gonzalez/p5r-android](https://github.com/brandon04gonzalez/p5r-android) | Pick a file | Your .nsp or .xci of v1.0.0 plus prod.keys (and title.keys if your dump needs it). Read in place. |
 | Pokémon: Let's Go, Eevee! (letsgo-recomp-android) | [cowkillers/letsgo-recomp-android](https://github.com/cowkillers/letsgo-recomp-android) | Pick a file | Your .nsp; the app's importer extracts exefs and romfs from it. |
+| Pokémon: Let's Go, Pikachu! (letsgo-pikachu-recomp-android) | [cowkillers/letsgo-pikachu-recomp-android](https://github.com/cowkillers/letsgo-pikachu-recomp-android) | Pick a file | Your .nsp plus prod.keys; the app imports it. |
 | Dark Souls: Remastered (dsr-native) | [kvse/dsr-native](https://github.com/kvse/dsr-native) | File or folder | Your .nsp/.xci (plus the optional v1.0.3 update) and prod.keys, which the app extracts; or a folder with the extracted romfs and exefs (plus movww and movjp). |
 | Link's Awakening (Switch, Android) | [nycolazs/lasrecomp-android-plus](https://github.com/nycolazs/lasrecomp-android-plus) | File or folder | An .xci or .nsp of v1.0.0 (not .nsz/.xcz) plus your Switch's prod.keys, or the extracted exefs and romfs folders of v1.0.0, 1.0.1 or 1.1.0. Needs about 12 GB free during setup. |
+| Pokémon: Let's Go, Pikachu! (Cerulean) | [teton-dev/cerulean](https://github.com/teton-dev/cerulean) | File or folder | An extracted folder of your game (tested on the device), or its .xci/.nsp with your prod.keys (not tested yet). |
 | Tears of the Kingdom (Android) | [aureliob/totk-android](https://github.com/aureliob/totk-android) | File or folder | v1.4.3, either as a decrypted dump (romfs.bin with the update applied plus the ExeFS folder) or the base 1.0.0 .xci/.nsp, the 1.4.3 update .nsp and prod.keys. |
 | Animal Crossing: New Horizons (ACNHRecomp) | [nycolazs/acnhrecomp](https://github.com/nycolazs/acnhrecomp) | Extracted folder | A folder with the extracted exefs and romfs of your copy with update 3.0.3 applied (in Ryujinx: right-click the game > Extract Data). No .nsp/.xci. |
 | Bayonetta 3 Recomp | [aoxzh/bayo3-recomp](https://github.com/aoxzh/bayo3-recomp) | Extracted folder | A folder with the extracted ExeFS and RomFS of v1.2.0. |
@@ -130,11 +144,57 @@ Every console port PortHub lists, by original system, with what its README asks 
 | I Am Setsuna (Android) | [cowkillers/i-am-setsuna-nx2android](https://github.com/cowkillers/i-am-setsuna-nx2android) | Needs a computer | Built with nx2android on a computer from your .nsp dump; the data pack is then imported in the launcher. |
 | Rhythm Heaven Groove (rhythm-heaven-android) | [todwang96/rhythm-heaven-android](https://github.com/todwang96/rhythm-heaven-android) | Needs a computer | Prepared on a computer: exefs (main, sdk) and a romfs.img extracted from your v0 .xci/.nsp with your keys, packed for the launcher. |
 | Super Mario Bros. Wonder Recomp (Vulkan) | [bluetufiebugado/supermariowonderrecomp](https://github.com/bluetufiebugado/supermariowonderrecomp) | Needs a computer | Built on a computer from your v1.0.0 dump (exefs and romfs extracted with nstool) into an APK and a data zip you copy to the phone. |
+| Super Mario Odyssey (smo-recomp-android) | [nepotira/smo-recomp-android](https://github.com/nepotira/smo-recomp-android) | Needs a computer | Built on a computer from your own v1.4.1 dump (see the port's README). |
 | Super Mario RPG (smrpg-recompiled-android) | [elkiro1311/smrpg-recompiled-android](https://github.com/elkiro1311/smrpg-recompiled-android) | Needs a computer | The extracted exefs and romfs of v1.0.0 plus game code (lasgame.so) built on a computer, copied into Android/data/org.smrpgrecomp.android/files/extracted/. |
+| Super Smash Bros. Ultimate (ssbu-recomp) | [hapqe/ssbu-recomp](https://github.com/hapqe/ssbu-recomp) | Needs a computer | Prepared on a computer: the game's recompiled code is built once on a PC into a .zip. The phone then needs your base .nsp, the 13.0.4 or 13.0.5 update .nsp and prod.keys (about 15 GB unpacked). |
 | The Legend of Zelda: Ocarina of Time (Switch 2, Android) | [p1r4n351/oot-android](https://github.com/p1r4n351/oot-android) | Needs a computer | Your own Switch 2 dump, prepared on a computer (the on-phone setup isn't bundled yet). |
 | Torchlight II (Android) | [desm0nt/torchlight2-port](https://github.com/desm0nt/torchlight2-port) | Needs a computer | Prepared on a computer: put the base game and update v327680 (.nsp/.nsz/.xci/.xcz) and prod.keys in put-game-files-here/, run setup.bat, then copy work/Torchlight2Mobile to the phone's Download folder. |
 | Sky Recomp (Android) | [printffriendo/skyrecomp-android](https://github.com/printffriendo/skyrecomp-android) | Repo gone |  |
 | Super Mario Bros. Wonder Recomp | [belmantegu/supermariowonderrecomp](https://github.com/belmantegu/supermariowonderrecomp) | Repo gone |  |
+
+## Xbox (39)
+
+| Port | Repo | Wants | Details |
+|---|---|---|---|
+| Bloody Roar: Extreme (BloodyRoarExtreme-Port) | [luhaouyu/bloodyroarextreme-port](https://github.com/luhaouyu/bloodyroarextreme-port) | Pick a file | Your Bloody Roar - Extreme (USA).iso (the README lists the default.xbe SHA-1). |
+| BMX XXX (BMX-XXX-Recomp-Android) | [raykafpp/bmx-xxx-recomp-android](https://github.com/raykafpp/bmx-xxx-recomp-android) | Pick a file | Your .iso, or a .zip of the extracted game. |
+| Buffy the Vampire Slayer: Chaos Bleeds (Android) | [kaikoclanworth1/buffy-chaos-bleeds-pc](https://github.com/kaikoclanworth1/buffy-chaos-bleeds-pc) | Pick a file | Your Xbox disc image (.iso or .xiso), PAL or NTSC. |
+| Dead or Alive Xtreme Beach Volleyball · Android | [wannamingo/doaxbv](https://github.com/wannamingo/doaxbv) | Pick a file | The original USA ISO, or a supported ZIP of the game files. |
+| Futurama (Futurama-Android) | [genissonemilio/futurama-android](https://github.com/genissonemilio/futurama-android) | Pick a file | Your Xbox ISO of Futurama, NTSC-U or PAL (not the PS2 one). |
+| Halo 1 Decomp | [cybersecurity/halo-ce-universal](https://github.com/cybersecurity/halo-ce-universal) | Pick a file | Your Halo disc image (.xiso or .iso, any version); it extracts maps/. |
+| Halo 1 Decomp Fork | [thelinkin3000/halo-ce-universal](https://github.com/thelinkin3000/halo-ce-universal) | Pick a file | Your Halo disc image (.xiso or .iso, any region); it unpacks about 1.7 GB. |
+| Halo 1 Touch Control Fork | [thellamanet/halo-ce-android](https://github.com/thellamanet/halo-ce-android) | Pick a file | Your Halo disc image (.xiso or .iso, any version); it extracts maps/. |
+| Halo: Combat Evolved (Android) | [fulgernet/halo-ce-android](https://github.com/fulgernet/halo-ce-android) | Pick a file | Your Halo disc image (.xiso or .iso, any version); it extracts maps/. |
+| Halo: Combat Evolved (Chupathingy) | [chupathingyce/chupathingyce](https://github.com/chupathingyce/chupathingyce) | Pick a file | Your Halo disc image (.iso or .xiso, any region). |
+| Halo: Combat Evolved (halo-ce-universal, bnunu) | [bnunu/halo-ce-universal](https://github.com/bnunu/halo-ce-universal) | Pick a file | Your Halo disc image (.xiso or .iso, any version); it extracts maps/. |
+| Halo: Combat Evolved (halo-ce-universal-fork) | [r0mn-creator/halo-ce-universal-fork](https://github.com/r0mn-creator/halo-ce-universal-fork) | Pick a file | Your Halo disc image (.xiso or .iso, any version); it extracts maps/. |
+| Halo: Combat Evolved (HaloCE-DecompRemix-VR-PC-Android) | [moistman42069/haloce-decompremix-vr-pc-android](https://github.com/moistman42069/haloce-decompremix-vr-pc-android) | Pick a file | Your Halo ISO/XISO, imported under Game Data. |
+| Halo: Combat Evolved Universal | [opencommunityedition/opence](https://github.com/opencommunityedition/opence) | Pick a file | Your Halo disc image (.xiso or .iso, any version); it extracts maps/. |
+| Need for Speed: Most Wanted (MostWanted-Android) | [bang-ijall/mostwanted-android](https://github.com/bang-ijall/mostwanted-android) | Pick a file | Your Xbox ISO (Redump or XISO); it's copied into the app. |
+| Panzer Dragoon Orta (Orta-Recompiled-Android) | [almost-drowned-rat/orta-recompiled-android](https://github.com/almost-drowned-rat/orta-recompiled-android) | Pick a file | Your Panzer Dragoon Orta (Europe) .iso. About 7 GB free during the first start. |
+| Tony Hawk's Pro Skater 2x (THPS2X-Recompiled-Android) | [almost-drowned-rat/thps2x-recompiled-android](https://github.com/almost-drowned-rat/thps2x-recompiled-android) | Pick a file | Your Tony Hawk's Pro Skater 2X (USA) .iso. About 3 GB free during the first start. |
+| Tony Hawk's Pro Skater 4 (THPS4-Port-Android) | [unknuwprojects/thps4-port-android](https://github.com/unknuwprojects/thps4-port-android) | Pick a file | Your USA disc image (title ID 41560017). See the port's README. |
+| Jet Set Radio Future Unleashed | [jumatt/jetsetradiofuture-unleashed](https://github.com/jumatt/jetsetradiofuture-unleashed) | File or folder | Your game files or a disc image (.iso), which it unpacks once. |
+| Ninja Gaiden Black Recompiled | [gamboozino/ngbrecomp](https://github.com/gamboozino/ngbrecomp) | File or folder | The USA disc (NTSC-U, title ID 5443000D) as an .iso (or the .7z/.zip it came in), or a folder of its extracted files with default.xbe. |
+| Prince of Persia: The Sands of Time (Android) | [fulgernet/repop](https://github.com/fulgernet/repop) | File or folder | A game folder, or your ISO to install. |
+| Scarface: The World Is Yours (littlerecomp) | [erickgxbriel/littlerecomp](https://github.com/erickgxbriel/littlerecomp) | File or folder | Your Xbox .iso/.xiso, or an extracted folder with default.xbe (USA/Europe). The PS2 and PC versions don't work. |
+| Soulcalibur II (soulcalibur2-recomp) | [tmcleroy/soulcalibur2-recomp](https://github.com/tmcleroy/soulcalibur2-recomp) | File or folder | Your Soulcalibur II (USA) Xbox .iso, or the Default.xbe among the extracted files. |
+| BLACK (Android) | [ranggacasper/black-android](https://github.com/ranggacasper/black-android) | Copy by hand (PortHub can extract the ISO) | Your Black disc image (.iso), USA or Europe. |
+| BLACK (Black-Continue) | [unknuwprojects/black-continue](https://github.com/unknuwprojects/black-continue) | Copy by hand (PortHub can extract the ISO) | Your Black disc image (.iso), USA or Europe. |
+| Conflict: Global Terror (CGT-XBERecomp) | [potatorecomp/cgt-xberecomp](https://github.com/potatorecomp/cgt-xberecomp) | Copy by hand (PortHub can extract the ISO) | Your USA disc image (.iso). |
+| Def Jam: Fight for NY (Def-Jam-Android-Native-Port) | [contatg/def-jam-android-native-port](https://github.com/contatg/def-jam-android-native-port) | Copy by hand (PortHub can extract the ISO) | Your Def Jam: Fight for NY disc image (.iso); the port wants all of the disc's files, which extracting gives it. |
+| Def Jam: Fight for NY (DefJam-FFNY-Android) | [potatorecomp/defjam-ffny-android](https://github.com/potatorecomp/defjam-ffny-android) | Copy by hand (PortHub can extract the ISO) | Your Def Jam: Fight for NY (USA) disc image (.iso). |
+| Dynasty Warriors 5 (DW5-Android) | [datfooldive/dw5-android](https://github.com/datfooldive/dw5-android) | Copy by hand (PortHub can extract the ISO) | Your Dynasty Warriors 5 (USA) disc image (.iso). |
+| Genma Onimusha (genma-recomp-android) | [ekosaputro14/genma-recomp-android](https://github.com/ekosaputro14/genma-recomp-android) | Copy by hand (PortHub can extract the ISO) | Your Genma Onimusha disc image (.iso or .xiso). |
+| Mortal Kombat: Shaolin Monks (Android) | [ranggacasper/shaolinmonks-android](https://github.com/ranggacasper/shaolinmonks-android) | Copy by hand (PortHub can extract the ISO) | Your Shaolin Monks disc image (.iso), USA or Europe. |
+| Mortal Kombat: Shaolin Monks (MANUK-MKSM-Xbox-Android) | [manuk-bulan/manuk-mksm-xbox-android](https://github.com/manuk-bulan/manuk-mksm-xbox-android) | Copy by hand | Your .iso (or default.xbe with the rest of the disc) copied into ManukShaolinMonks/Game on internal storage or the SD card. |
+| Need for Speed: Carbon (Carbon-Android) | [chizuui/carbon-android](https://github.com/chizuui/carbon-android) | Copy by hand (PortHub can extract the ISO) | Your Need for Speed: Carbon (Xbox) disc image (.iso). |
+| Need for Speed: Most Wanted (MostWanted-Android) | [ranggacasper/mostwanted-android](https://github.com/ranggacasper/mostwanted-android) | Copy by hand (PortHub can extract the ISO) | Your Need for Speed: Most Wanted Black Edition (USA) disc image (.iso). |
+| Need for Speed: Underground 2 (Underground-2-Android) | [potatorecomp/underground-2-android](https://github.com/potatorecomp/underground-2-android) | Copy by hand (PortHub can extract the ISO) | Your Need for Speed: Underground 2 (USA) disc image (.iso). |
+| Tony Hawk's Pro Skater 4 (Android) | [unknuwprojects/thps4-android-releases](https://github.com/unknuwprojects/thps4-android-releases) | Copy by hand (PortHub can extract the ISO) | Your Tony Hawk's Pro Skater 4 disc image (.iso). |
+| 007: From Russia with Love (Android) | [m1lt0n3r2431/007-project-russia](https://github.com/m1lt0n3r2431/007-project-russia) | Needs a computer | Built on a computer from default.xbe and its data folders (or the .iso), USA or Europe. |
+| Conker: Live & Reloaded (Switch) | [rashevskyv/conker-lr-recomp](https://github.com/rashevskyv/conker-lr-recomp) | Needs a computer | Built on a computer from your disc, extracted with extract-xiso. |
+| Darkwatch (Android) | [cowkillers/darkwatch-android](https://github.com/cowkillers/darkwatch-android) | Needs a computer | Built on a computer from the default.xbe in your Darkwatch (USA) ISO. |
 
 ## N64 (34)
 
@@ -175,45 +235,6 @@ Every console port PortHub lists, by original system, with what its README asks 
 | Zelda64 Recompiled (Android) | [linkzenic/zelda64recomp-android](https://github.com/linkzenic/zelda64recomp-android) | Pick a file | The North American Majora's Mask ROM. |
 | StarCraft 64 Recompiled | [n0madic/starcraft64-recomp](https://github.com/n0madic/starcraft64-recomp) | Needs a computer | You build the app yourself on a computer from your StarCraft 64 (USA) ROM; there are no prebuilt APKs. |
 
-## Xbox (34)
-
-| Port | Repo | Wants | Details |
-|---|---|---|---|
-| BMX XXX (BMX-XXX-Recomp-Android) | [raykafpp/bmx-xxx-recomp-android](https://github.com/raykafpp/bmx-xxx-recomp-android) | Pick a file | Your .iso, or a .zip of the extracted game. |
-| Buffy the Vampire Slayer: Chaos Bleeds (Android) | [kaikoclanworth1/buffy-chaos-bleeds-pc](https://github.com/kaikoclanworth1/buffy-chaos-bleeds-pc) | Pick a file | Your Xbox disc image (.iso or .xiso), PAL or NTSC. |
-| Dead or Alive Xtreme Beach Volleyball · Android | [wannamingo/doaxbv](https://github.com/wannamingo/doaxbv) | Pick a file | The original USA ISO, or a supported ZIP of the game files. |
-| Futurama (Futurama-Android) | [genissonemilio/futurama-android](https://github.com/genissonemilio/futurama-android) | Pick a file | Your Xbox ISO of Futurama, NTSC-U or PAL (not the PS2 one). |
-| Halo 1 Decomp | [cybersecurity/halo-ce-universal](https://github.com/cybersecurity/halo-ce-universal) | Pick a file | Your Halo disc image (.xiso or .iso, any version); it extracts maps/. |
-| Halo 1 Decomp Fork | [thelinkin3000/halo-ce-universal](https://github.com/thelinkin3000/halo-ce-universal) | Pick a file | Your Halo disc image (.xiso or .iso, any region); it unpacks about 1.7 GB. |
-| Halo 1 Touch Control Fork | [thellamanet/halo-ce-android](https://github.com/thellamanet/halo-ce-android) | Pick a file | Your Halo disc image (.xiso or .iso, any version); it extracts maps/. |
-| Halo: Combat Evolved (Android) | [fulgernet/halo-ce-android](https://github.com/fulgernet/halo-ce-android) | Pick a file | Your Halo disc image (.xiso or .iso, any version); it extracts maps/. |
-| Halo: Combat Evolved (Chupathingy) | [chupathingyce/chupathingyce](https://github.com/chupathingyce/chupathingyce) | Pick a file | Your Halo disc image (.iso or .xiso, any region). |
-| Halo: Combat Evolved (halo-ce-universal, bnunu) | [bnunu/halo-ce-universal](https://github.com/bnunu/halo-ce-universal) | Pick a file | Your Halo disc image (.xiso or .iso, any version); it extracts maps/. |
-| Halo: Combat Evolved (halo-ce-universal-fork) | [r0mn-creator/halo-ce-universal-fork](https://github.com/r0mn-creator/halo-ce-universal-fork) | Pick a file | Your Halo disc image (.xiso or .iso, any version); it extracts maps/. |
-| Halo: Combat Evolved (HaloCE-DecompRemix-VR-PC-Android) | [moistman42069/haloce-decompremix-vr-pc-android](https://github.com/moistman42069/haloce-decompremix-vr-pc-android) | Pick a file | Your Halo ISO/XISO, imported under Game Data. |
-| Halo: Combat Evolved Universal | [opencommunityedition/opence](https://github.com/opencommunityedition/opence) | Pick a file | Your Halo disc image (.xiso or .iso, any version); it extracts maps/. |
-| Need for Speed: Most Wanted (MostWanted-Android) | [bang-ijall/mostwanted-android](https://github.com/bang-ijall/mostwanted-android) | Pick a file | Your Xbox ISO (Redump or XISO); it's copied into the app. |
-| Panzer Dragoon Orta (Orta-Recompiled-Android) | [almost-drowned-rat/orta-recompiled-android](https://github.com/almost-drowned-rat/orta-recompiled-android) | Pick a file | Your Panzer Dragoon Orta (Europe) .iso. About 7 GB free during the first start. |
-| Tony Hawk's Pro Skater 2x (THPS2X-Recompiled-Android) | [almost-drowned-rat/thps2x-recompiled-android](https://github.com/almost-drowned-rat/thps2x-recompiled-android) | Pick a file | Your Tony Hawk's Pro Skater 2X (USA) .iso. About 3 GB free during the first start. |
-| Jet Set Radio Future Unleashed | [jumatt/jetsetradiofuture-unleashed](https://github.com/jumatt/jetsetradiofuture-unleashed) | File or folder | Your game files or a disc image (.iso), which it unpacks once. |
-| Prince of Persia: The Sands of Time (Android) | [fulgernet/repop](https://github.com/fulgernet/repop) | File or folder | A game folder, or your ISO to install. |
-| Soulcalibur II (soulcalibur2-recomp) | [tmcleroy/soulcalibur2-recomp](https://github.com/tmcleroy/soulcalibur2-recomp) | File or folder | Your Soulcalibur II (USA) Xbox .iso, or the Default.xbe among the extracted files. |
-| BLACK (Android) | [ranggacasper/black-android](https://github.com/ranggacasper/black-android) | Copy by hand (PortHub can extract the ISO) | Your Black disc image (.iso), USA or Europe. |
-| BLACK (Black-Continue) | [unknuwprojects/black-continue](https://github.com/unknuwprojects/black-continue) | Copy by hand (PortHub can extract the ISO) | Your Black disc image (.iso), USA or Europe. |
-| Conflict: Global Terror (CGT-XBERecomp) | [potatorecomp/cgt-xberecomp](https://github.com/potatorecomp/cgt-xberecomp) | Copy by hand (PortHub can extract the ISO) | Your USA disc image (.iso). |
-| Def Jam: Fight for NY (Def-Jam-Android-Native-Port) | [contatg/def-jam-android-native-port](https://github.com/contatg/def-jam-android-native-port) | Copy by hand (PortHub can extract the ISO) | Your Def Jam: Fight for NY disc image (.iso); the port wants all of the disc's files, which extracting gives it. |
-| Def Jam: Fight for NY (DefJam-FFNY-Android) | [potatorecomp/defjam-ffny-android](https://github.com/potatorecomp/defjam-ffny-android) | Copy by hand (PortHub can extract the ISO) | Your Def Jam: Fight for NY (USA) disc image (.iso). |
-| Dynasty Warriors 5 (DW5-Android) | [datfooldive/dw5-android](https://github.com/datfooldive/dw5-android) | Copy by hand (PortHub can extract the ISO) | Your Dynasty Warriors 5 (USA) disc image (.iso). |
-| Genma Onimusha (genma-recomp-android) | [ekosaputro14/genma-recomp-android](https://github.com/ekosaputro14/genma-recomp-android) | Copy by hand (PortHub can extract the ISO) | Your Genma Onimusha disc image (.iso or .xiso). |
-| Mortal Kombat: Shaolin Monks (Android) | [ranggacasper/shaolinmonks-android](https://github.com/ranggacasper/shaolinmonks-android) | Copy by hand (PortHub can extract the ISO) | Your Shaolin Monks disc image (.iso), USA or Europe. |
-| Need for Speed: Carbon (Carbon-Android) | [chizuui/carbon-android](https://github.com/chizuui/carbon-android) | Copy by hand (PortHub can extract the ISO) | Your Need for Speed: Carbon (Xbox) disc image (.iso). |
-| Need for Speed: Most Wanted (MostWanted-Android) | [ranggacasper/mostwanted-android](https://github.com/ranggacasper/mostwanted-android) | Copy by hand (PortHub can extract the ISO) | Your Need for Speed: Most Wanted Black Edition (USA) disc image (.iso). |
-| Need for Speed: Underground 2 (Underground-2-Android) | [potatorecomp/underground-2-android](https://github.com/potatorecomp/underground-2-android) | Copy by hand (PortHub can extract the ISO) | Your Need for Speed: Underground 2 (USA) disc image (.iso). |
-| Tony Hawk's Pro Skater 4 (Android) | [unknuwprojects/thps4-android-releases](https://github.com/unknuwprojects/thps4-android-releases) | Copy by hand (PortHub can extract the ISO) | Your Tony Hawk's Pro Skater 4 disc image (.iso). |
-| 007: From Russia with Love (Android) | [m1lt0n3r2431/007-project-russia](https://github.com/m1lt0n3r2431/007-project-russia) | Needs a computer | Built on a computer from default.xbe and its data folders (or the .iso), USA or Europe. |
-| Conker: Live & Reloaded (Switch) | [rashevskyv/conker-lr-recomp](https://github.com/rashevskyv/conker-lr-recomp) | Needs a computer | Built on a computer from your disc, extracted with extract-xiso. |
-| Darkwatch (Android) | [cowkillers/darkwatch-android](https://github.com/cowkillers/darkwatch-android) | Needs a computer | Built on a computer from the default.xbe in your Darkwatch (USA) ISO. |
-
 ## PS1 (17)
 
 | Port | Repo | Wants | Details |
@@ -247,7 +268,7 @@ Every console port PortHub lists, by original system, with what its README asks 
 | Open Nectar (Pikmin) | [ssunnking/open-nectar---pikmin-native-pc-mobile-port](https://github.com/ssunnking/open-nectar---pikmin-native-pc-mobile-port) | Pick a file | Your Pikmin disc image; it's verified and extracted (about 1 GB). |
 | Paper Cut (The Thousand-Year Door) | [llcoolt/paper-cut](https://github.com/llcoolt/paper-cut) | Pick a file | Your disc image (.iso, .gcm or .rvz). |
 | Project Tandem (Android) | [slex2jf/project-tandem--android](https://github.com/slex2jf/project-tandem--android) | Pick a file | Your disc image (.iso). |
-| Resident Evil 4 (Resident-Evil-4-Native-Port) | [st4rwhx/resident-evil-4-native-port](https://github.com/st4rwhx/resident-evil-4-native-port) | Pick a file | Your GameCube disc image (.iso, .gcm or .rvz). |
+| Resident Evil 4 (Nightjar) | [st4rwhx/resident-evil-4-native-port](https://github.com/st4rwhx/resident-evil-4-native-port) | Pick a file | Your GameCube disc image (.iso, .gcm or .rvz). |
 | Shipwright Android | [please-be-nice/shipwright-android](https://github.com/please-be-nice/shipwright-android) | Pick a file | A supported Ocarina of Time (GameCube) ROM. |
 | Shipwright Android (Outdated) | [waterdish/shipwright-android](https://github.com/waterdish/shipwright-android) | Pick a file | A supported Ocarina of Time ROM. |
 | Twilight Princess (Dusklight Dual Screen) | [igawa6/dusklight](https://github.com/igawa6/dusklight) | Pick a file | Your Twilight Princess disc image (.iso). |
@@ -275,6 +296,24 @@ Every console port PortHub lists, by original system, with what its README asks 
 | Golden Sun (Android) | [wootbeer/gsrandroid](https://github.com/wootbeer/gsrandroid) | Copy by hand | Your Golden Sun ROMs in a folder the app can reach. |
 | Apotris (Android) | [sangraphic/apotris-android](https://github.com/sangraphic/apotris-android) | No game files |  |
 
+## PSP (13)
+
+| Port | Repo | Wants | Details |
+|---|---|---|---|
+| God of War: Chains of Olympus (gow-chains-of-olympus-pc) | [arnaldolima1/gow-chains-of-olympus-pc](https://github.com/arnaldolima1/gow-chains-of-olympus-pc) | Pick a file | The European release (UCES-00842, 1.00) as an uncompressed .iso. About 2 GB free. |
+| Grand Theft Auto: Liberty City Stories (gta-stories-recompiled) | [batinium/gta-stories-recompiled](https://github.com/batinium/gta-stories-recompiled) | Pick a file | The PS2 .iso of Liberty City Stories (SLUS-21423) and/or Vice City Stories (SLUS-21590), USA. PSP versions won't work. |
+| Holy Invasion of Privacy, Badman! (badman_recompiled) | [k11mch1/badman_recompiled](https://github.com/k11mch1/badman_recompiled) | Pick a file | Your ISO (North America ULUS10456, v1.01); the launcher checks and extracts it. |
+| Monster Hunter Freedom Unite (Monster Hunter: Freedom Unite Recomp) | [pateeerq/freedomuniterecomp](https://github.com/pateeerq/freedomuniterecomp) | Pick a file | Your ISO (the FUComplete translation plays as it is). |
+| Tekken 6 (Android, experimental) | [zxyandreay/azazel6](https://github.com/zxyandreay/azazel6) | Pick a file | Your Tekken 6 ISO. |
+| The 3rd Birthday (the-3rd-birthday-recomp-android) | [onederson/the-3rd-birthday-recomp-android](https://github.com/onederson/the-3rd-birthday-recomp-android) | Pick a file | Your ULUS10567 .iso. The phone builds the game from it once (about 10 minutes). |
+| Yakumo (Monster Hunter Portable 3rd HD) | [teamgdb/yakumo](https://github.com/teamgdb/yakumo) | Pick a file | Your Monster Hunter Portable 3rd HD dump. |
+| PSPRecomp · Liberty City Stories | [codepdbh/psprecomp-lcs-android](https://github.com/codepdbh/psprecomp-lcs-android) | Copy by hand | Your disc's PSP_GAME folder in Internal storage/LCS, with the decrypted EBOOT (from PPSSPP) as PSP_GAME/SYSDIR/EBOOT_DECRYPTED.ELF. |
+| PSPRecomp · Vice City Stories | [codepdbh/psprecomp-vcs-android](https://github.com/codepdbh/psprecomp-vcs-android) | Copy by hand | Your disc's PSP_GAME folder in Internal storage/VCS, with the decrypted EBOOT (from PPSSPP) as PSP_GAME/SYSDIR/EBOOT_DECRYPTED.ELF. |
+| Phantasy Star Portable 2 Infinity (PSP2I_Recomp) | [zmbkilla/psp2i_recomp](https://github.com/zmbkilla/psp2i_recomp) | Needs a computer | Built on a computer from your game's EBOOT.BIN. |
+| Saru Get You: Saru Saru Daisakusen (bigmission-recomp) | [jackgllghr/bigmission-recomp](https://github.com/jackgllghr/bigmission-recomp) | Needs a computer | Built on a computer from your disc's ISO. |
+| Shin Megami Tensei: Persona 2: Innocent Sin (persona2-psp-android) | [botchan-21/persona2-psp-android](https://github.com/botchan-21/persona2-psp-android) | Needs a computer | Prepared on a computer: a script builds a game pack .zip from your ULUS-10584 ISO; pick the .zip in the app. |
+| The 3rd Birthday (3PErecomp) | [gemfinja/3perecomp](https://github.com/gemfinja/3perecomp) | Needs a computer | Built on a computer from your ULUS10567.iso. |
+
 ## SNES (13)
 
 | Port | Repo | Wants | Details |
@@ -293,7 +332,7 @@ Every console port PortHub lists, by original system, with what its README asks 
 | Zelda3 (Android) | [samyost1/zelda3-android](https://github.com/samyost1/zelda3-android) | Pick a file | Your A Link to the Past ROM; the app extracts the assets once. |
 | Zelda3Launcher | [waterdish/zelda3-android](https://github.com/waterdish/zelda3-android) | Pick a file | Your A Link to the Past ROM, or a zelda3_assets.dat made from it. |
 
-## PS2 (11)
+## PS2 (12)
 
 | Port | Repo | Wants | Details |
 |---|---|---|---|
@@ -303,42 +342,42 @@ Every console port PortHub lists, by original system, with what its README asks 
 | Jak and Daxter: The Precursor Legacy (Precursor) | [thebardockgames/precursor](https://github.com/thebardockgames/precursor) | Pick a file | Your disc's ISO for each Jak game. |
 | Need for Speed: Underground (Android) | [codepdbh/nfsu1-recompiled](https://github.com/codepdbh/nfsu1-recompiled) | Pick a file | Your own NFS Underground disc image. |
 | Road Trip (Android) | [silentsudin/roadtripadventure-recomp](https://github.com/silentsudin/roadtripadventure-recomp) | Pick a file | Road Trip (USA, SLUS-20398) as .cue/.bin, .iso or .chd. About 2 GB free. |
+| Sakura Wars: So Long, My Love (Sakura-Wars-So-Long-My-Love-Rebloom) | [dea7hsmiless/sakura-wars-so-long-my-love-rebloom](https://github.com/dea7hsmiless/sakura-wars-so-long-my-love-rebloom) | Pick a file | Your Disc 1 ISO (SLUS_219.27); add Disc 2 (SLUS_219.30) for Japanese voices. The ISO is copied into the app. |
 | Tenkaichi3Decomp Android | [dfdx047/tenkaichi3decompandroid](https://github.com/dfdx047/tenkaichi3decompandroid) | Pick a file | Each game's .iso (USA BT3 SLUS-21678 and the others the README lists). |
 | Zone of the Enders (ZOE-Recompiled-Android) | [almost-drowned-rat/zoe-recompiled-android](https://github.com/almost-drowned-rat/zoe-recompiled-android) | Pick a file | Your Zone of the Enders (USA, SLUS-20148) .iso. |
 | The SpongeBob SquarePants Movie (multi-platform) | [aidp2/tssm-ports](https://github.com/aidp2/tssm-ports) | Extracted folder | The game files from your disc (Xbox, or a GameCube disc's files folder extracted with Dolphin). |
 | Gran Turismo 4 (Switch / Android, ARM) | [do-nda/arm-turismo4](https://github.com/do-nda/arm-turismo4) | Needs a computer | Built on a computer from your game.iso. |
 | Rampage: Total Destruction (RampageRE) | [jjmhalew/rampagere](https://github.com/jjmhalew/rampagere) | Needs a computer | Built on a computer from your Europe .iso (build.ps1 -Iso). |
 
-## PSP (11)
-
-| Port | Repo | Wants | Details |
-|---|---|---|---|
-| God of War: Chains of Olympus (gow-chains-of-olympus-pc) | [arnaldolima1/gow-chains-of-olympus-pc](https://github.com/arnaldolima1/gow-chains-of-olympus-pc) | Pick a file | The European release (UCES-00842, 1.00) as an uncompressed .iso. About 2 GB free. |
-| Grand Theft Auto: Liberty City Stories (gta-stories-recompiled) | [batinium/gta-stories-recompiled](https://github.com/batinium/gta-stories-recompiled) | Pick a file | The PS2 .iso of Liberty City Stories (SLUS-21423) and/or Vice City Stories (SLUS-21590), USA. PSP versions won't work. |
-| Holy Invasion of Privacy, Badman! (badman_recompiled) | [k11mch1/badman_recompiled](https://github.com/k11mch1/badman_recompiled) | Pick a file | Your ISO (North America ULUS10456, v1.01); the launcher checks and extracts it. |
-| Monster Hunter Freedom Unite (FreedomUniteRecomp) | [pateeerq/freedomuniterecomp](https://github.com/pateeerq/freedomuniterecomp) | Pick a file | Your ISO (the FUComplete translation plays as it is). |
-| Tekken 6 (Android, experimental) | [zxyandreay/azazel6](https://github.com/zxyandreay/azazel6) | Pick a file | Your Tekken 6 ISO. |
-| Yakumo (Monster Hunter Portable 3rd HD) | [teamgdb/yakumo](https://github.com/teamgdb/yakumo) | Pick a file | Your Monster Hunter Portable 3rd HD dump. |
-| PSPRecomp · Liberty City Stories | [codepdbh/psprecomp-lcs-android](https://github.com/codepdbh/psprecomp-lcs-android) | Copy by hand | Your disc's PSP_GAME folder in Internal storage/LCS, with the decrypted EBOOT (from PPSSPP) as PSP_GAME/SYSDIR/EBOOT_DECRYPTED.ELF. |
-| PSPRecomp · Vice City Stories | [codepdbh/psprecomp-vcs-android](https://github.com/codepdbh/psprecomp-vcs-android) | Copy by hand | Your disc's PSP_GAME folder in Internal storage/VCS, with the decrypted EBOOT (from PPSSPP) as PSP_GAME/SYSDIR/EBOOT_DECRYPTED.ELF. |
-| Phantasy Star Portable 2 Infinity (PSP2I_Recomp) | [zmbkilla/psp2i_recomp](https://github.com/zmbkilla/psp2i_recomp) | Needs a computer | Built on a computer from your game's EBOOT.BIN. |
-| Saru Get You: Saru Saru Daisakusen (bigmission-recomp) | [jackgllghr/bigmission-recomp](https://github.com/jackgllghr/bigmission-recomp) | Needs a computer | Built on a computer from your disc's ISO. |
-| The 3rd Birthday (3PErecomp) | [gemfinja/3perecomp](https://github.com/gemfinja/3perecomp) | Needs a computer | Built on a computer from your ULUS10567.iso. |
-
-## Wii (10)
+## Wii (11)
 
 | Port | Repo | Wants | Details |
 |---|---|---|---|
 | DriftDroid | [dorpxp/driftdroid](https://github.com/dorpxp/driftdroid) | Pick a file | The PAL disc (RMCP01); the app verifies and extracts it (a few GB). |
-| PokéPark 2: Wonders Beyond (PokePark-2-Wiicompiled) | [mildrain479/pokepark-2-wiicompiled](https://github.com/mildrain479/pokepark-2-wiicompiled) | Pick a file | Your disc image (ISO, RVZ, WBFS, WIA or CISO), read in place. |
+| PokéPark 2: Wonders Beyond (PokePark 2 Wiicompiled) | [mildrain479/pokepark-2-wiicompiled](https://github.com/mildrain479/pokepark-2-wiicompiled) | Pick a file | Your disc image (ISO, RVZ, WBFS, WIA or CISO), read in place. |
 | Resident Evil 4 (RE4Wii-Android) | [potatorecomp/re4wii-android](https://github.com/potatorecomp/re4wii-android) | Pick a file | Your disc image (.iso or .rvz, Wii NTSC-U RB4E08). |
 | Sengoku Basara 2 Heroes (Android) | [potatorecomp/b2hwii-android](https://github.com/potatorecomp/b2hwii-android) | Pick a file | Your disc image (.iso or .rvz, Wii NTSC-J RBSJ08). |
 | KartPad (Mario Kart Wii) | [chrissotraidis/kartpad](https://github.com/chrissotraidis/kartpad) | File or folder | An extracted folder (Dolphin: Extract Entire Disc, keep the DATA folder) or your .iso. |
-| Harvest Moon: Animal Parade (HarvestMoonAnimalParadeRecomp) | [rodoly/harvestmoonanimalparaderecomp](https://github.com/rodoly/harvestmoonanimalparaderecomp) | Needs a computer | Built on a PC with play.cmd from your USA (RBIEE9) rev 1 disc image. |
+| Super Smash Bros. Brawl (BrawlRecompiled-Android) | [renaetheraven/brawlrecompiled-android](https://github.com/renaetheraven/brawlrecompiled-android) | File or folder | The USA disc (RSBE01) as a .wbfs, a plain .iso or a folder from Dolphin's Extract Entire Disc (convert .rvz/.wia/.ciso to .iso in Dolphin first). The builder app makes the game app on the device. |
+| Harvest Moon: Animal Parade (PC) | [rodoly/harvestmoonanimalparaderecomp](https://github.com/rodoly/harvestmoonanimalparaderecomp) | Needs a computer | Built on a PC with play.cmd from your USA (RBIEE9) rev 1 disc image. |
 | New Super Mario Bros. Wii (NSMB-Wii-Recompilation) | [witherblitz/nsmb-wii-recompilation](https://github.com/witherblitz/nsmb-wii-recompilation) | Needs a computer | Your disc (revision 1), extracted with Dolphin on a computer. |
 | New Super Mario Bros. Wii Recompiled | [witherblitz/nsmb-wii-multiplayer-recompilation](https://github.com/witherblitz/nsmb-wii-multiplayer-recompilation) | Needs a computer | Your disc (revision 1), extracted with Dolphin on a computer. |
-| PokéPark 2: Wonders Beyond (WondersBeyondRecomp) | [eliasm4r/wondersbeyondrecomp](https://github.com/eliasm4r/wondersbeyondrecomp) | Needs a computer | Built on a PC from your European (S2LP01) disc image (.iso, .rvz or .wbfs). |
+| PokéPark 2: Wonders Beyond (PC) | [eliasm4r/wondersbeyondrecomp](https://github.com/eliasm4r/wondersbeyondrecomp) | Needs a computer | Built on a PC from your European (S2LP01) disc image (.iso, .rvz or .wbfs). |
 | Galaxy Android | [openport-labs/galaxy-android](https://github.com/openport-labs/galaxy-android) | Repo gone |  |
+
+## 3DS (9)
+
+| Port | Repo | Wants | Details |
+|---|---|---|---|
+| Fire Emblem Awakening (EmblemDS) | [teton-dev/emblemds](https://github.com/teton-dev/emblemds) | Pick a file | A decrypted .3ds/.cci or .cia of the US release (Awakening's European release works too). |
+| Majora ReMasked | [otpr26/dekui-fork](https://github.com/otpr26/dekui-fork) | Pick a file | A decrypted Majora's Mask 3D ROM as .3ds or .cci. |
+| Metroid: Samus Returns PC | [gminustwo/msr2ds](https://github.com/gminustwo/msr2ds) | Pick a file | A decrypted Metroid: Samus Returns (USA) as .3ds, .cci or .cxi. |
+| Monster Hunter 3 Ultimate (3u-native) | [khorne-hub/3u-native](https://github.com/khorne-hub/3u-native) | Pick a file | A decrypted Monster Hunter 3 Ultimate (USA) as .3ds or .cci. |
+| Monster Hunter 4 Ultimate (4u-native) | [khorne-hub/4u-native](https://github.com/khorne-hub/4u-native) | Pick a file | A decrypted Monster Hunter 4 Ultimate (USA) as .3ds or .cci, plus its update. |
+| Ocarina ReTuned | [otpr26/ocarina-retuned](https://github.com/otpr26/ocarina-retuned) | Pick a file | A decrypted USA or European ROM as .3ds or .cci. |
+| Pokémon X (PokemonX-RecompAndroid) | [jhounson77/pokemonx-recompandroid](https://github.com/jhounson77/pokemonx-recompandroid) | Pick a file | Your own copy of the game (.cia), imported in Settings > Game and files. |
+| Zelda 3DS Android (TriAevum) | [windroid-emu/recomp-zelda-3ds-android](https://github.com/windroid-emu/recomp-zelda-3ds-android) | Pick a file | A decrypted EUR or USA ROM as .3ds or .cci. |
+| Monster Hunter 4 Ultimate (heavenfall-recomp-android) | [popzol/heavenfall-recomp-android](https://github.com/popzol/heavenfall-recomp-android) | Extracted folder | A folder with your decrypted US game (.3ds, .cci or .cxi) and its decrypted 1.1 update (.cia). Encrypted dumps are refused. |
 
 ## Wii U (7)
 
@@ -352,18 +391,6 @@ Every console port PortHub lists, by original system, with what its README asks 
 | ZeldaWWHDRecompAndroid (GreenNaugahyde) | [greennaugahyde/zeldawwhdrecompandroid](https://github.com/greennaugahyde/zeldawwhdrecompandroid) | Pick a file | Your Wii U disc image (.wud/.wux with its keys) or a Cemu .wua archive. |
 | Super Mario 3D World (3dWorldRecomp) | [belmantegu/3dworldrecomp](https://github.com/belmantegu/3dworldrecomp) | File or folder | Your EUR Rev 1 dump: .wux/.wud with keys.txt, a .wua, or a folder. |
 
-## 3DS (7)
-
-| Port | Repo | Wants | Details |
-|---|---|---|---|
-| Fire Emblem Awakening (ExaltDS) | [teton-dev/exaltds](https://github.com/teton-dev/exaltds) | Pick a file | A decrypted Fire Emblem Awakening (US) as .3ds, .cci or .cia (DLC .cia optional). |
-| Majora ReMasked | [otpr26/dekui-fork](https://github.com/otpr26/dekui-fork) | Pick a file | A decrypted Majora's Mask 3D ROM as .3ds or .cci. |
-| Metroid: Samus Returns PC | [gminustwo/msr2ds](https://github.com/gminustwo/msr2ds) | Pick a file | A decrypted Metroid: Samus Returns (USA) as .3ds, .cci or .cxi. |
-| Monster Hunter 3 Ultimate (3u-native) | [khorne-hub/3u-native](https://github.com/khorne-hub/3u-native) | Pick a file | A decrypted Monster Hunter 3 Ultimate (USA) as .3ds or .cci. |
-| Monster Hunter 4 Ultimate (4u-native) | [khorne-hub/4u-native](https://github.com/khorne-hub/4u-native) | Pick a file | A decrypted Monster Hunter 4 Ultimate (USA) as .3ds or .cci, plus its update. |
-| Ocarina ReTuned | [otpr26/ocarina-retuned](https://github.com/otpr26/ocarina-retuned) | Pick a file | A decrypted USA or European ROM as .3ds or .cci. |
-| Zelda 3DS Android (TriAevum) | [windroid-emu/recomp-zelda-3ds-android](https://github.com/windroid-emu/recomp-zelda-3ds-android) | Pick a file | A decrypted EUR or USA ROM as .3ds or .cci. |
-
 ## Game Boy (5)
 
 | Port | Repo | Wants | Details |
@@ -373,6 +400,16 @@ Every console port PortHub lists, by original system, with what its README asks 
 | Gen2Recomp (Pokémon Gold) | [underdecoded/gen2recomped](https://github.com/underdecoded/gen2recomped) | Pick a file | Your .gb, .gbc, .gba or .nds. |
 | Resident Evil Gaiden (Android) | [sergiomanzur/regaiden-recomp](https://github.com/sergiomanzur/regaiden-recomp) | Pick a file | Your Ninja Gaiden Shadow ROM. |
 | Super Mario Land 2: 6 Golden Coins (Recomp) | [mstan/supermarioland2recomp](https://github.com/mstan/supermarioland2recomp) | Pick a file | Super Mario Land 2 (UE) (V1.0) .gb. |
+
+## DS (5)
+
+| Port | Repo | Wants | Details |
+|---|---|---|---|
+| Fire Emblem Awakening (ExaltDS) | [teton-dev/exaltds](https://github.com/teton-dev/exaltds) | Pick a file | A decrypted Fire Emblem Awakening (US) as .3ds, .cci or .cia (DLC .cia optional). |
+| Hunters Recomp (Dual Screen) | [aabrole/huntersrecomp](https://github.com/aabrole/huntersrecomp) | Pick a file | Metroid Prime Hunters USA rev 0 (AMHE, 64 MiB) .nds. |
+| Kingdom Hearts 358/2 Days (khdays-358-android) | [sonofskywalker3/khdays-358-android](https://github.com/sonofskywalker3/khdays-358-android) | Pick a file | The .nds of your European or North American cartridge. |
+| Mario Kart DS (Android) | [ronyxdumb/mkds-android](https://github.com/ronyxdumb/mkds-android) | Pick a file | Your Mario Kart DS .nds. |
+| Phantom Hourglass Recompiled | [dguillot-gh/phantom-hourglass-recomp](https://github.com/dguillot-gh/phantom-hourglass-recomp) | Pick a file | A supported Phantom Hourglass .nds (the README lists the SHA-1s). |
 
 ## NES (5)
 
@@ -394,6 +431,15 @@ Every console port PortHub lists, by original system, with what its README asks 
 | The Simpsons Arcade (Switch/Android) | [cheviman/simpsons-port](https://github.com/cheviman/simpsons-port) | Needs a computer | Built on a computer from MAME's simpsons.zip ROM set (4 Players World, set 1). |
 | Vs. Super Mario Bros. (vs-smb-recomp) | [jsp244/vs-smb-recomp](https://github.com/jsp244/vs-smb-recomp) | Needs a computer | Built on a computer from your VS. Super Mario Bros. dump. |
 
+## Windows (4)
+
+| Port | Repo | Wants | Details |
+|---|---|---|---|
+| Call of Duty 4: Modern Warfare | [yassinsolim/cod4-recomp](https://github.com/yassinsolim/cod4-recomp) | Pick a file | Your disc as an .iso; the game plays from it. |
+| Road Rash (Native Port) | [arkits/road-rash](https://github.com/arkits/road-rash) | File or folder | The 1997 Windows rerelease disc: ISO or the extracted ROADRASH folder. |
+| Heart of Darkness (SDL port) | [maximlopez/heartofdarkness-sdl](https://github.com/maximlopez/heartofdarkness-sdl) | Extracted folder | The data files from the Windows release (demo or CD). PS1 data partly works. |
+| Colin McRae: DiRT 2 (dirt2-android-arm64) | [poglyadyi/dirt2-android-arm64](https://github.com/poglyadyi/dirt2-android-arm64) | Copy by hand | The PC version: copy your Dirt 2 folder (with dirt2_game.exe) into the app's files/Dirt 2. |
+
 ## GBC (4)
 
 | Port | Repo | Wants | Details |
@@ -402,23 +448,6 @@ Every console port PortHub lists, by original system, with what its README asks 
 | The Oracles Project | [thibautbus/top](https://github.com/thibautbus/top) | Pick a file | Your Oracle of Ages or Oracle of Seasons ROM. |
 | Oracle of Ages (Godot) | [shoegazessb/ooa-godot](https://github.com/shoegazessb/ooa-godot) | Needs a computer | Imported on a computer from your ages.gbc. |
 | Wario Land 3 (Recomp) | [gabrielnnk/bigodao](https://github.com/gabrielnnk/bigodao) | Needs a computer | Built on a computer from your Wario Land 3 .gb. |
-
-## DS (4)
-
-| Port | Repo | Wants | Details |
-|---|---|---|---|
-| Hunters Recomp (Dual Screen) | [aabrole/huntersrecomp](https://github.com/aabrole/huntersrecomp) | Pick a file | Metroid Prime Hunters USA rev 0 (AMHE, 64 MiB) .nds. |
-| Kingdom Hearts 358/2 Days (khdays-358-android) | [sonofskywalker3/khdays-358-android](https://github.com/sonofskywalker3/khdays-358-android) | Pick a file | The .nds of your European or North American cartridge. |
-| Mario Kart DS (Android) | [ronyxdumb/mkds-android](https://github.com/ronyxdumb/mkds-android) | Pick a file | Your Mario Kart DS .nds. |
-| Phantom Hourglass Recompiled | [dguillot-gh/phantom-hourglass-recomp](https://github.com/dguillot-gh/phantom-hourglass-recomp) | Pick a file | A supported Phantom Hourglass .nds (the README lists the SHA-1s). |
-
-## Windows (3)
-
-| Port | Repo | Wants | Details |
-|---|---|---|---|
-| Road Rash (Native Port) | [arkits/road-rash](https://github.com/arkits/road-rash) | File or folder | The 1997 Windows rerelease disc: ISO or the extracted ROADRASH folder. |
-| Heart of Darkness (SDL port) | [maximlopez/heartofdarkness-sdl](https://github.com/maximlopez/heartofdarkness-sdl) | Extracted folder | The data files from the Windows release (demo or CD). PS1 data partly works. |
-| Colin McRae: DiRT 2 (dirt2-android-arm64) | [poglyadyi/dirt2-android-arm64](https://github.com/poglyadyi/dirt2-android-arm64) | Copy by hand | The PC version: copy your Dirt 2 folder (with dirt2_game.exe) into the app's files/Dirt 2. |
 
 ## ? (3)
 
@@ -448,7 +477,7 @@ Every console port PortHub lists, by original system, with what its README asks 
 
 | Port | Repo | Wants | Details |
 |---|---|---|---|
-| Fighters Megamix (fighters-megamix-recomp) | [tmcleroy/fighters-megamix-recomp](https://github.com/tmcleroy/fighters-megamix-recomp) | Pick a file | Your Fighters Megamix (USA) disc image (.chd or .cue). |
+| Fighters Megamix Recomp | [tmcleroy/fighters-megamix-recomp](https://github.com/tmcleroy/fighters-megamix-recomp) | Pick a file | Your Fighters Megamix (USA) disc image (.chd or .cue). |
 | Fighting Vipers (fighting-vipers-recomp) | [tmcleroy/fighting-vipers-recomp](https://github.com/tmcleroy/fighting-vipers-recomp) | Pick a file | Your Fighting Vipers disc image (.chd or .cue). |
 | Sonic R (Android) | [zinexda/sonic-r-android](https://github.com/zinexda/sonic-r-android) | Extracted folder | Your retail Sonic R PC folder. |
 
@@ -477,3 +506,9 @@ Every console port PortHub lists, by original system, with what its README asks 
 | Port | Repo | Wants | Details |
 |---|---|---|---|
 | Sonic CD Decompilation | [rsdkmodding/rsdkv3-decompilation](https://github.com/rsdkmodding/rsdkv3-decompilation) | Copy by hand | The Data.rsdk from an official Sonic CD release (Steam, Sonic Origins or mobile), placed where the README says. |
+
+## Macintosh (1)
+
+| Port | Repo | Wants | Details |
+|---|---|---|---|
+| Marathon (Android, MarathonRecomp) | [sansnope/marathonrecomp-android](https://github.com/sansnope/marathonrecomp-android) | Extracted folder (PortHub can extract the ISO) | The extracted Xbox 360 game folder with default.xex and xenon/, or a ZIP of it (Game files > Install game / DLC). |

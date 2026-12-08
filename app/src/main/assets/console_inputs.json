@@ -1288,5 +1288,128 @@
   "requires": [
    "gba-bios"
   ]
+ },
+ "gamboozino/ngbrecomp": {
+  "pick": "either",
+  "needs": "The USA disc (NTSC-U, title ID 5443000D) as an .iso (or the .7z/.zip it came in), or a folder of its extracted files with default.xbe."
+ },
+ "imrburn/wwe12-pc": {
+  "pick": "file",
+  "needs": "Your WWE '12 disc image (.iso), picked in the app."
+ },
+ "yassinsolim/aw-recomp": {
+  "pick": "file",
+  "needs": "Both disc images (.iso): the game disc and the install disc. The port builds the game on the device and plays from them, so keep them where they are."
+ },
+ "yassinsolim/waw-recomp": {
+  "pick": "file",
+  "needs": "Your disc image (.iso). The port checks it's the supported disc (other regions and the Platinum edition are refused) and plays from it, so keep it where it is."
+ },
+ "yassinsolim/bo3-recomp": {
+  "pick": "file",
+  "needs": "Your disc image (.iso, 8.7 GB) plus the title update folder Content\\0000000000000000\\4156091D copied off your console."
+ },
+ "yassinsolim/ghosts-recomp": {
+  "pick": "file",
+  "needs": "Both disc images (.iso). The port plays from them, so keep them where they are."
+ },
+ "yassinsolim/bo1-recomp": {
+  "pick": "file",
+  "needs": "Your disc image (.iso, 7.8 GB). The port checks it and plays from it, so keep it where it is."
+ },
+ "camillerobin/bo1-recomp-android": {
+  "pick": "file",
+  "needs": "Your disc image (.iso). The port builds the game on the device."
+ },
+ "teton-dev/emblemds": {
+  "pick": "file",
+  "needs": "A decrypted .3ds/.cci or .cia of the US release (Awakening's European release works too)."
+ },
+ "teton-dev/cerulean": {
+  "pick": "either",
+  "needs": "An extracted folder of your game (tested on the device), or its .xci/.nsp with your prod.keys (not tested yet)."
+ },
+ "cowkillers/letsgo-pikachu-recomp-android": {
+  "pick": "file",
+  "needs": "Your .nsp plus prod.keys; the app imports it.",
+  "requires": [
+   "switch-prod-keys"
+  ]
+ },
+ "retrogameworld/forgottensandsrecomp-android": {
+  "pick": "file",
+  "needs": "Your Xbox 360 disc image (.iso). It's unpacked once into the app (about 5 GB; 13 GB free during setup), then the .iso can go."
+ },
+ "hapqe/ssbu-recomp": {
+  "pick": "pc",
+  "needs": "Prepared on a computer: the game's recompiled code is built once on a PC into a .zip. The phone then needs your base .nsp, the 13.0.4 or 13.0.5 update .nsp and prod.keys (about 15 GB unpacked).",
+  "requires": [
+   "switch-prod-keys"
+  ]
+ },
+ "james2doyle/borderlands-2-android-recomp": {
+  "pick": "file",
+  "needs": "Your Xbox 360 disc image (.iso)."
+ },
+ "dzepdzep/wwe13-recomp-android": {
+  "pick": "file",
+  "needs": "Your disc image (.iso) and title update 2.0.1.0; DLC is optional."
+ },
+ "jhounson77/pokemonx-recompandroid": {
+  "pick": "file",
+  "needs": "Your own copy of the game (.cia), imported in Settings > Game and files."
+ },
+ "renaetheraven/brawlrecompiled-android": {
+  "pick": "either",
+  "needs": "The USA disc (RSBE01) as a .wbfs, a plain .iso or a folder from Dolphin's Extract Entire Disc (convert .rvz/.wia/.ciso to .iso in Dolphin first). The builder app makes the game app on the device."
+ },
+ "popzol/heavenfall-recomp-android": {
+  "pick": "folder",
+  "needs": "A folder with your decrypted US game (.3ds, .cci or .cxi) and its decrypted 1.1 update (.cia). Encrypted dumps are refused."
+ },
+ "nepotira/smo-recomp-android": {
+  "pick": "pc",
+  "needs": "Built on a computer from your own v1.4.1 dump (see the port's README)."
+ },
+ "dea7hsmiless/sakura-wars-so-long-my-love-rebloom": {
+  "pick": "file",
+  "needs": "Your Disc 1 ISO (SLUS_219.27); add Disc 2 (SLUS_219.30) for Japanese voices. The ISO is copied into the app."
+ },
+ "onederson/the-3rd-birthday-recomp-android": {
+  "pick": "file",
+  "needs": "Your ULUS10567 .iso. The phone builds the game from it once (about 10 minutes)."
+ },
+ "luhaouyu/bloodyroarextreme-port": {
+  "pick": "file",
+  "needs": "Your Bloody Roar - Extreme (USA).iso (the README lists the default.xbe SHA-1)."
+ },
+ "unknuwprojects/thps4-port-android": {
+  "pick": "file",
+  "needs": "Your USA disc image (title ID 41560017). See the port's README."
+ },
+ "manuk-bulan/manuk-mksm-xbox-android": {
+  "pick": "manual",
+  "needs": "Your .iso (or default.xbe with the rest of the disc) copied into ManukShaolinMonks/Game on internal storage or the SD card."
+ },
+ "camillerobin/wc10-recomp-android": {
+  "pick": "file",
+  "needs": "Your disc image (.iso; the README names the European disc). Read straight from the .iso."
+ },
+ "camillerobin/gct2-recomp-android": {
+  "pick": "file",
+  "needs": "Your disc image (Grand Slam Tennis 2 (USA, Europe) .iso). Read straight from the .iso."
+ },
+ "botchan-21/persona2-psp-android": {
+  "pick": "pc",
+  "needs": "Prepared on a computer: a script builds a game pack .zip from your ULUS-10584 ISO; pick the .zip in the app."
+ },
+ "sansnope/marathonrecomp-android": {
+  "pick": "folder",
+  "needs": "The extracted Xbox 360 game folder with default.xex and xenon/, or a ZIP of it (Game files > Install game / DLC).",
+  "iso": true
+ },
+ "erickgxbriel/littlerecomp": {
+  "pick": "either",
+  "needs": "Your Xbox .iso/.xiso, or an extracted folder with default.xbe (USA/Europe). The PS2 and PC versions don't work."
  }
 }

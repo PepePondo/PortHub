@@ -82,9 +82,11 @@ class Catalog(private val context: Context, private val http: OkHttpClient) {
 
     private fun parse(text: String) {
         val all = PortJson.decodeFromString(CatalogFile.serializer(), text).ports
-        val listed = all.mapNotNull { it.githubRepo?.lowercase() }.toSet()
-        // Once the catalog lists a repo, its own entry wins.
-        val android = all.filter { "android" in it.platforms } + extras.filter { it.githubRepo?.lowercase() !in listed }
+        val catalogAndroid = all.filter { "android" in it.platforms }
+        val listed = catalogAndroid.mapNotNull { it.githubRepo?.lowercase() }.toSet()
+        // Once the catalog lists a repo as an Android port, its own entry wins. A repo it lists only for PC (e.g. a
+        // recomp whose Android build came later) keeps the extra entry.
+        val android = catalogAndroid + extras.filter { it.githubRepo?.lowercase() !in listed }
         _ports.value = android
         index = CatalogIndex(android)
     }
