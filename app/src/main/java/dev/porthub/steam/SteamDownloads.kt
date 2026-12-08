@@ -34,11 +34,22 @@ class SteamDownloads(private val steam: SteamManager) {
         // chunks land, so an interrupted run leaves zero-filled files that later runs trust (its
         // `verify` flag is an unimplemented TODO). Without that install record it falls back to
         // checking every existing file chunk-by-chunk and re-fetching bad chunks, so drop it, unless
-        // PortHub saw the last run finish ([previousRunCompleted]). Then the record is right, and
-        // keeping it lets an unchanged game skip the check: re-checking gigabytes reads every chunk
-        // into memory (hundreds of MB of garbage a second) and, on files that are no longer there,
-        // downloads the whole game again.
-        if (!previousRunCompleted) File(dir, ".DepotDownloader").deleteRecursively()
+        // the files are known to match it. Then keeping it lets an unchanged game skip the check:
+        // re-checking gigabytes reads every chunk into memory (hundreds of MB of garbage a second)
+        // and, on files that are no longer there, downloads the whole game again.
+        //
+        // Each run also marks the record invalid as it starts and only writes it back when it
+        // finishes, so a run that Steam cut off leaves none even when it changed nothing. PortHub
+        // keeps its own copy of the record from the last finished run ([goodRecord]), drops that
+        // copy as soon as a run writes a chunk, and puts it back before every run that starts.
+        val record = File(dir, ".DepotDownloader/depot.config")
+        val goodRecord = File(dir, GOOD_RECORD)
+        if (previousRunCompleted && !goodRecord.exists() && record.exists()) record.copyTo(goodRecord)
+        fun restoreRecord() {
+            // Keeps the folder (its manifests) only with the copy: without one, nothing in it can be trusted.
+            if (goodRecord.exists()) goodRecord.copyTo(record, overwrite = true)
+            else File(dir, ".DepotDownloader").deleteRecursively()
+        }
 
         // DepotDownloader reports depot progress as a 0..1 fraction (100 = percent only on its
         // validation path) and cumulative compressed bytes per depot.
@@ -71,6 +82,8 @@ class SteamDownloads(private val steam: SteamManager) {
             }
 
             override fun onChunkCompleted(depotId: Int, depotPercentComplete: Float, compressedBytes: Long, uncompressedBytes: Long) {
+                // A file changed, so the last finished run's record no longer describes what's here.
+                if (compressedBytes > 0) goodRecord.delete()
                 depotFraction[depotId] = asFraction(depotPercentComplete)
                 depotBytes[depotId] = compressedBytes
                 report()
@@ -108,6 +121,7 @@ class SteamDownloads(private val steam: SteamManager) {
         // DepotDownloader then reports that it found no depots; asking again moments later works.
         for (attempt in 1..DEPOT_LIST_ATTEMPTS) {
         failure = null
+        restoreRecord()
         DepotDownloader(
             steamClient = steam.client,
             licenses = steam.licenses,
@@ -175,6 +189,7 @@ class SteamDownloads(private val steam: SteamManager) {
             }
             throw error
         }
+        if (record.exists()) record.copyTo(goodRecord, overwrite = true)
         onProgress(1f, "Download complete")
     }
 
@@ -188,5 +203,7 @@ class SteamDownloads(private val steam: SteamManager) {
         private const val TAG = "SteamDownloads"
         private const val DEPOT_LIST_ATTEMPTS = 3
         private const val STALL_MS = 120_000L
+        /** PortHub's copy of DepotDownloader's install record from the last run that finished. */
+        private const val GOOD_RECORD = ".DepotDownloader/porthub-good-depot.config"
     }
 }
