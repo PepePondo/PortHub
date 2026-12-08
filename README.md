@@ -99,9 +99,9 @@ trilogy, Kingdoms of Amalur) and ports that only read through a folder-picker pe
 ## Console ports from your own backups
 
 The **Consoles** tab lists every console game with an Android port: 20 hand-written recipes (N64 decomps and
-recompilations, four Switch recompilations), every console port in the catalog, and about 160 more from
+recompilations, four Switch recompilations), every console port in the catalog, and about 440 more from
 `assets/extra_ports.json` that the catalog doesn't list yet. [docs/console-ports.md](docs/console-ports.md) lists
-all 339 by system and by what they want (regenerate with `tools/console_list.py`).
+the 339 whose README needs are recorded, by system and by what they want (regenerate with `tools/console_list.py`).
 
 - **What each port wants** (from its README) is in `assets/console_inputs.json`: `file`, `folder`, `either`,
   `manual` (a fixed folder of its own), `pc` (prepared on a computer), `none` or `gone`. Step 1 on the game's page
