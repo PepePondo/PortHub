@@ -187,6 +187,9 @@ public class GameActivity extends Activity {
     private Boolean noPadFallback;
 
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
+        if (noPadFallback == null) noPadFallback = "off".equals(property("padFallback"));
+        if (noPadFallback) android.util.Log.d("PortHub keys", KeyEvent.keyCodeToString(e.getKeyCode()) + " action " + e.getAction()
+            + " flags 0x" + Integer.toHexString(e.getFlags()) + " source 0x" + Integer.toHexString(e.getSource()));
         if ((e.getFlags() & KeyEvent.FLAG_FALLBACK) != 0 && (e.getSource() & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD) {
             if (noPadFallback == null) noPadFallback = "off".equals(property("padFallback"));
             if (noPadFallback) return true;
