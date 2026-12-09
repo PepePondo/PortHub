@@ -301,7 +301,7 @@ if (args[0] == "decodeall")
     foreach (var path in Directory.GetFiles(args[1], "*.bnk"))
     {
         var bk = Bank.Load(path);
-        foreach (var kv in bk.Media) One(Path.GetFileName(path) + "/" + kv.Key, bk.Data, kv.Value.Key, kv.Value.Value);
+        foreach (var kv in bk.Media) { int mo; var md = bk.ReadMedia(kv.Key, out mo); One(Path.GetFileName(path) + "/" + kv.Key, md, mo, kv.Value.Value); }
     }
     foreach (var path in Directory.GetFiles(args[1], "*.wem", SearchOption.AllDirectories)) { var d = File.ReadAllBytes(path); One(Path.GetFileName(path), d, 0, d.Length); }
     Console.WriteLine($"decoded {n} ({secs / 60:F0} min of audio in {sw.Elapsed.TotalSeconds:F0} s), {failed} failed, {shortN} short; codecs {string.Join(", ", codecs.Select(c => c.Key + " " + c.Value))}");
@@ -367,7 +367,8 @@ if (args[0] == "wav")
     foreach (var id in ids)
     {
         var m = bank.Media[id];
-        var w = Wem.Parse(bank.Data, m.Key, m.Value);
+        int mo; var md = bank.ReadMedia(id, out mo);
+        var w = Wem.Parse(md, mo, m.Value);
         if (all && w.Codec != want) continue;
         float[] pcm;
         if (w.Codec == WemCodec.ImaAdpcm) pcm = ImaAdpcm.DecodeAll(w);
