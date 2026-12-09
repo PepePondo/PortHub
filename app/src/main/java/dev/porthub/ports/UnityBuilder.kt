@@ -111,7 +111,8 @@ class UnityBuilder(
 
             progress(null, "Building the game's app")
             val unsigned = File(work, "unsigned.apk")
-            assemble(unsigned, recipe, spec, assets, dex, icon, "saves=${saves.path}\nargs=${spec.unityArgs}\n" + (if (spec.noPadFallbackKeys) "padFallback=off\n" else ""), engine)
+            assemble(unsigned, recipe, spec, assets, dex, icon, "saves=${saves.path}\nargs=${spec.unityArgs}\n" + (if (spec.noPadFallbackKeys) "padFallback=off\n" else "") +
+                (if (spec.env.isNotEmpty()) "env=${spec.env.joinToString(";")}\n" else ""), engine)
             progress(null, "Signing the game's app")
             val signed = File(context.cacheDir, "unitybuild/${recipe.id}.apk")
             sign(unsigned, signed)

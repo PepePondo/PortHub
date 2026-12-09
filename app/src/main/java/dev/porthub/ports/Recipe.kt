@@ -255,6 +255,11 @@ data class UnitySpec(
      * 2 opens its chat box, and with it the on-screen keyboard.
      */
     val noPadFallbackKeys: Boolean = false,
+    /**
+     * Environment variables set before Unity's player starts, as "NAME=value". Risk of Rain 2 sets
+     * GC_FREE_SPACE_DIVISOR=1: Mono's collector (incremental mode crashes it) then pauses the game a third as often.
+     */
+    val env: List<String> = emptyList(),
 )
 
 /** Unity's Android Support package for one Unity version (the macOS .pkg: xar + gzip cpio). */

@@ -75,6 +75,12 @@ public class GameActivity extends Activity {
         // Unity's player reads its command-line options (e.g. -force-gles30) from the "unity" extra.
         String args = property("args");
         if (args != null && !args.isEmpty() && getIntent().getStringExtra("unity") == null) getIntent().putExtra("unity", args);
+        // "env=NAME=value;NAME=value": set before the player loads Mono, which reads e.g. its GC settings at start.
+        String env = property("env");
+        if (env != null) for (String kv : env.split(";")) {
+            int eq = kv.indexOf('=');
+            if (eq > 0) try { android.system.Os.setenv(kv.substring(0, eq).trim(), kv.substring(eq + 1).trim(), true); } catch (Exception ignored) { }
+        }
         try { UnityPlayer.class.getMethod("start"); } catch (NoSuchMethodException e) { modern = true; }
         player = new UnityPlayer(this);
         setContentView(player);

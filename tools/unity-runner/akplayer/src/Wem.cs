@@ -13,6 +13,7 @@ namespace PortHub.AkPlayer
         public int FmtOffset, FmtSize;     // fmt chunk body
         public int DataOffset, DataSize;   // data chunk body
         public int LoopStart = -1, LoopEnd = -1;  // in samples, from the smpl chunk
+        public VorbisSetup Setup;   // parsed once, shared by every decoder of this sound
         public int[] HdrPos; public float[] HdrDb;  // HDR loudness envelope from the akd chunk: sample position, dB
 
         public static Wem Parse(byte[] buf, int off, int size)

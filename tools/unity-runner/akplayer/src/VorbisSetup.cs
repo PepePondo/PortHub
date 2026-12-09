@@ -17,6 +17,17 @@ namespace PortHub.AkPlayer
         int[] tree;                // pairs of children: >0 node index, <0 ~entry, 0 none
         int single = -1;
 
+        // Codebooks never change once built: one per library entry, shared by every decoder.
+        static readonly Dictionary<byte[], Codebook> shared = new Dictionary<byte[], Codebook>();
+        public static Codebook Shared(byte[] packed)
+        {
+            Codebook cb;
+            lock (shared) if (shared.TryGetValue(packed, out cb)) return cb;
+            cb = FromCompact(packed);
+            lock (shared) shared[packed] = cb;
+            return cb;
+        }
+
         public static Codebook FromCompact(byte[] packed)
         {
             var br = new BitReader(packed, 0, packed.Length);
@@ -177,7 +188,7 @@ namespace PortHub.AkPlayer
             {
                 int id = (int)br.Read(10);
                 if (id >= library.Count) throw new FormatException("codebook " + id + " not in library");
-                s.Books[i] = Codebook.FromCompact(library[id]);
+                s.Books[i] = Codebook.Shared(library[id]);
             }
             int nf = (int)br.Read(6) + 1;
             s.Floors = new Floor1[nf];
