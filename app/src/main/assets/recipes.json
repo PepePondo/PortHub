@@ -3481,6 +3481,50 @@
       "notes": "Runs on PortHub's build of Rotating Art Launcher. Allow All files access when asked. No Steam achievements, leaderboards or cloud saves; saves stay on the device. Has on-screen controls. Installs alongside the original app. arm64."
     },
     {
+      "id": "cobalt-core-ral",
+      "name": "Cobalt Core (Rotating Art Launcher)",
+      "game": "Cobalt Core",
+      "steamAppIds": [
+        2179850
+      ],
+      "apk": {
+        "repo": "PepePondo/RotatingartLauncher",
+        "tag": "latest",
+        "assetPattern": "^rotating-art-launcher-porthub\\.apk$",
+        "packageName": "com.app.ralaunch.porthub"
+      },
+      "steam": {
+        "os": "windows",
+        "branches": [
+          "public"
+        ]
+      },
+      "data": {
+        "mode": "shared",
+        "target": "PortHub/Cobalt Core",
+        "include": [
+          "CobaltCore.exe",
+          "fmod.dll",
+          "Data/**"
+        ],
+        "requiredFiles": [
+          "CobaltCore.exe",
+          "Data/FmodBank/Master.bank"
+        ],
+        "zipAs": "Cobalt Core.zip"
+      },
+      "saves": {
+        "cloud": "%WinAppDataRoaming%CobaltCore/",
+        "target": "PortHub/Cobalt Core/Saves"
+      },
+      "launch": {
+        "activity": "com.app.ralaunch.feature.installer.PortHubLaunchActivity",
+        "gamePath": "PortHub/Cobalt Core/Cobalt Core.zip"
+      },
+      "experimental": true,
+      "notes": "Runs on PortHub's build of Rotating Art Launcher, on its .NET. Allow All files access when asked. The first launch downloads the FMOD sound engine (about 2 MB). Saves are in PortHub/Cobalt Core/Saves; Steam Cloud saves can be brought in. No Steam achievements or leaderboards. Installs alongside the original app. arm64."
+    },
+    {
       "id": "etg-unity",
       "name": "Enter the Gungeon (PortHub Unity runner)",
       "game": "Enter the Gungeon",
