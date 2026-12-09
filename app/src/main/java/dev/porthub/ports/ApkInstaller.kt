@@ -53,7 +53,7 @@ class ApkInstaller(private val context: Context, private val http: OkHttpClient)
                 kotlinx.serialization.builtins.ListSerializer(GhRelease.serializer()),
                 getJson("https://api.github.com/repos/$repo/releases?per_page=20", repo),
             )
-            return all.firstOrNull { rel -> rel.assets.any { rx.containsMatchIn(it.name) } }
+            return all.firstOrNull { rel -> rel.assets.any { rx.containsMatchIn(it.name) || zipFallback(src.assetPattern, it.name) } }
                 ?: error("No release of $repo has an asset matching ${src.assetPattern}")
         }
         val api = if (src.tag == "latest") "https://api.github.com/repos/$repo/releases/latest"
@@ -64,6 +64,7 @@ class ApkInstaller(private val context: Context, private val http: OkHttpClient)
     private fun pick(release: GhRelease, pattern: String, repo: String?): ResolvedApk {
         val rx = Regex(pattern, RegexOption.IGNORE_CASE)
         val candidates = release.assets.filter { rx.containsMatchIn(it.name) }
+            .ifEmpty { release.assets.filter { zipFallback(pattern, it.name) } }
         val asset = candidates.firstOrNull { "arm64" in it.name.lowercase() }
             ?: candidates.firstOrNull { "universal" in it.name.lowercase() }
             ?: candidates.firstOrNull()
@@ -117,7 +118,29 @@ class ApkInstaller(private val context: Context, private val http: OkHttpClient)
         }
         out.delete()
         tmp.renameTo(out)
-        out
+        if (out.name.endsWith(".zip", ignoreCase = true)) unzipApk(out) else out
+    }
+
+    /**
+     * Some ports publish their Android build only as a zip with the APK inside (e.g. GR2port). With the default
+     * pattern, such a zip counts when its name says Android.
+     */
+    private fun zipFallback(pattern: String, name: String): Boolean =
+        pattern == DEFAULT_APK_PATTERN && name.endsWith(".zip", ignoreCase = true) && "android" in name.lowercase()
+
+    /** Takes the one APK out of a downloaded zip and deletes the zip. */
+    private fun unzipApk(zip: File): File {
+        val dir = zip.parentFile!!
+        java.util.zip.ZipFile(zip).use { zf ->
+            val apks = zf.entries().asSequence().filter { !it.isDirectory && it.name.endsWith(".apk", ignoreCase = true) }.toList()
+            val entry = apks.singleOrNull() ?: error(
+                if (apks.isEmpty()) "${zip.name} has no APK inside" else "${zip.name} has ${apks.size} APKs inside; install one yourself")
+            // Only the file name, so an entry like ../x.apk can't write outside the folder.
+            val out = File(dir, entry.name.substringAfterLast('/').replace(Regex("[^A-Za-z0-9._ -]"), "").ifBlank { "port.apk" })
+            zf.getInputStream(entry).use { input -> out.outputStream().use { input.copyTo(it, 256 * 1024) } }
+            zip.delete()
+            return out
+        }
     }
 
     private fun insecure(url: String) =

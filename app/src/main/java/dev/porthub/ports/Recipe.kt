@@ -137,13 +137,15 @@ data class SteamSpec(
     val depots: List<Int> = emptyList(),
 )
 
+const val DEFAULT_APK_PATTERN = """\.apk$"""
+
 @Serializable
 data class ApkSource(
     /** GitHub "owner/repo". */
     val repo: String? = null,
     /** "latest", or a tag such as "continuous". */
     val tag: String = "latest",
-    val assetPattern: String = """\.apk$""",
+    val assetPattern: String = DEFAULT_APK_PATTERN,
     /** Used when the APK isn't on GitHub releases (e.g. a catalog download URL). */
     val directUrl: String? = null,
     val packageName: String? = null,

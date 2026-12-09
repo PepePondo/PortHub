@@ -1411,5 +1411,9 @@
  "erickgxbriel/littlerecomp": {
   "pick": "either",
   "needs": "Your Xbox .iso/.xiso, or an extracted folder with default.xbe (USA/Europe). The PS2 and PC versions don't work."
+ },
+ "junminlee2004/gr2port": {
+  "pick": "folder",
+  "needs": "Your PS4 dump of Gravity Rush 2 with update 1.11 (any region): the game folder, or the extracted archives. Set it in the port's launcher under Setup > Paths, which can also verify the files."
  }
 }

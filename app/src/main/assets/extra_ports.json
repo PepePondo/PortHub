@@ -7023,6 +7023,22 @@
     "Nintendo 3DS"
    ],
    "notes": "Super Mario 3D Land made to play on a single screen: the touch screen is never shown or needed. Widescreen and ultrawide, up to 4K and 144 FPS."
+  },
+  {
+   "id": "x-junminlee2004-gr2port-gravity-rush-2",
+   "title": "Gravity Rush 2 (GR2port)",
+   "game": "Gravity Rush 2",
+   "platforms": [
+    "android"
+   ],
+   "status": "beta",
+   "sources": [
+    "https://github.com/junminlee2004/GR2port"
+   ],
+   "originalSystems": [
+    "PlayStation 4"
+   ],
+   "notes": "Native port of Gravity Rush 2 (PS4) with a rewritten Vulkan renderer. Needs Android 11+, Vulkan 1.3 and your own v1.11 dump. No game files included."
   }
  ]
 }
