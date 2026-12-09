@@ -1,4 +1,4 @@
-using System.Buffers.Binary;
+﻿using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
@@ -16,7 +16,7 @@ using L = System.Collections.Generic.List<object?>;
 /// (RDEF) from its DXBC; it is rebuilt here from Unity's parameter tables. Files are rewritten in place.
 /// Kept in step with the Python script: same variants, same order, same rewrites.
 /// </summary>
-static class Gles3
+static partial class Gles3
 {
     const int VERSION = 202012090, D3D11 = 4, GLES3 = 9, GLES3_TYPE = 4, MAX_PAIRS = 4096;
     static readonly int[] VS_TYPES = [15, 16], PS_TYPES = [17, 18];   // DX11VertexSM40/50, DX11PixelSM40/50
@@ -140,6 +140,7 @@ static class Gles3
     /// <summary>Adds GLES3 programs to a file's shaders and turns GPU instancing off on its materials.</summary>
     static (bool changed, string summary) ConvertFile(string exe, string work, UnityFile uf, string tag)
     {
+        if (uf.UnityVersion.StartsWith("5.")) return ConvertFile53(exe, work, uf, tag);
         var jobs = new List<string>();
         var sj = new List<ShaderJob>();
         int uninstanced = 0;

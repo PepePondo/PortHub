@@ -55,6 +55,9 @@ class UnityBuilder(
      */
     fun savesDir(folder: String) = File(placer.sharedRoot(), "PortHub/$folder/Saves")
 
+    /** Where [UnitySpec.dataZips] games keep their data: Internal storage/PortHub/<folder>/Data/data<n>.zip. */
+    fun dataDir(folder: String) = File(placer.sharedRoot(), "PortHub/$folder/Data")
+
     suspend fun build(recipe: Recipe, download: File, folder: String, progress: (Float?, String) -> Unit): File =
         withContext(Dispatchers.IO) {
             val spec = requireNotNull(recipe.unity)
@@ -72,6 +75,10 @@ class UnityBuilder(
 
             progress(null, "Preparing the game for Android")
             run("prepare", game.path, player.path, assets.path, *listOfNotNull(libs?.path).toTypedArray())
+            // Unity 5's player won't start without its settings.xml and splash.png in the APK's assets/bin/Data.
+            File(player, "Apk/assets/bin/Data").listFiles()?.filter { it.isFile }?.forEach { f ->
+                File(assets, "bin/Data/${f.name}").takeUnless { it.exists() }?.let { f.copyTo(it) }
+            }
             if (spec.bootConfigRemove.isNotEmpty()) File(assets, "bin/Data/boot.config").takeIf { it.isFile }?.let { f ->
                 f.writeText(f.readLines().filterNot { l -> l.substringBefore('=') in spec.bootConfigRemove }.joinToString("\n", postfix = "\n"))
             }
@@ -81,12 +88,13 @@ class UnityBuilder(
                 put("PATCH_PERSISTENT", saves.path)
                 if (spec.akplayer) put("PATCH_AKPLAYER", assetFile("PortHub.AkPlayer.dll").path)
                 if (spec.androidInput) put("PATCH_ANDROID_INPUT", assetFile("PortHub.AndroidInput.dll").path)
+                if (spec.replace.isNotEmpty()) put("PATCH_REPLACE", spec.replace.joinToString(",") { assetFile(it).path })
             }
             run("patch", File(game, "Managed").path, File(assets, "bin/Data/Managed").path, spec.stubLibs.joinToString(","), env = env)
             if (spec.settings.isNotEmpty()) run("settings", File(assets, "bin/Data/globalgamemanagers").path, *spec.settings.toTypedArray())
             if (spec.gles3.isNotEmpty()) {
                 val data = File(assets, "bin/Data")
-                convertShaders(spec.gles3.map { File(data, it) }.filter { it.isFile }, File(work, "shaders"), "Converting the game's shaders", progress)
+                convertShaders(gles3Files(data, spec.gles3), File(work, "shaders"), "Converting the game's shaders", progress)
             }
             val engine = spec.player.libs.associate { File(it).name to File(player, it) }.toMutableMap()
             if (spec.player.patchLibunity) {
@@ -95,12 +103,14 @@ class UnityBuilder(
                 engine["libunity.so"] = libunity
             }
 
-            val fresh = copyStreaming(game, streaming, spec, progress)
+            val fresh = if (spec.streaming) copyStreaming(game, streaming, spec, progress) else emptyList()
             if (spec.gles3Bundles) {
                 val bundles = fresh.filter(::isBundle)
                 if (bundles.isNotEmpty()) convertShaders(bundles, File(work, "shaders"), "Converting the game's bundles", progress)
                 markConverted(streaming, game, bundles)
             }
+
+            val zips = if (spec.dataZips) writeDataZips(File(assets, "bin/Data"), dataDir(folder), progress) else emptyList()
 
             progress(null, "Converting Unity's player code")
             val dex = unityDex(player)
@@ -110,7 +120,8 @@ class UnityBuilder(
 
             progress(null, "Building the game's app")
             val unsigned = File(work, "unsigned.apk")
-            assemble(unsigned, recipe, spec, assets, dex, icon, "saves=${saves.path}\nargs=${spec.unityArgs}\n", engine)
+            val data = if (zips.isEmpty()) "" else "data=" + zips.joinToString("|") { it.path } + "\n"
+            assemble(unsigned, recipe, spec, assets, dex, icon, "saves=${saves.path}\nargs=${spec.unityArgs}\n$data", engine)
             progress(null, "Signing the game's app")
             val signed = File(context.cacheDir, "unitybuild/${recipe.id}.apk")
             sign(unsigned, signed)
@@ -122,6 +133,19 @@ class UnityBuilder(
                 throw t
             }
         }
+
+    /**
+     * The files [patterns] name under [data]: paths relative to it, where "*" stands for any run of characters other
+     * than "/" (Ori and the Blind Forest has 300 levels, each with its own shaders: "level*", "sharedassets*.assets").
+     */
+    private fun gles3Files(data: File, patterns: List<String>): List<File> = patterns.flatMap { p ->
+        if ('*' !in p) listOf(File(data, p)).filter { it.isFile }
+        else {
+            val re = Regex(p.split('*').joinToString("[^/]*") { Regex.escape(it) })
+            data.walkTopDown().filter { it.isFile && re.matches(it.relativeTo(data).invariantSeparatorsPath) }
+                .sortedBy { it.relativeTo(data).invariantSeparatorsPath }.toList()
+        }
+    }.distinct()
 
     /** The shallowest folder named [name] inside the download. */
     private fun findDataDir(root: File, name: String): File? {
@@ -327,6 +351,54 @@ class UnityBuilder(
         if (pad > 0) e.extra = ByteArray(pad)
     }
 
+    /**
+     * Moves the game's data (all of [data] but the player's own settings.xml and splash.png, which stay for the APK)
+     * into uncompressed zips in [dest], entries under assets/bin/Data/ and each zip under 2 GB, as Unity 5's player
+     * mounts them. Each file is deleted once zipped, so the work folder shrinks as the zips grow. Returns the zips in
+     * order (the player takes its data path from the last).
+     */
+    private suspend fun writeDataZips(data: File, dest: File, progress: (Float?, String) -> Unit): List<File> {
+        val keep = setOf("settings.xml", "splash.png")
+        val files = data.walkTopDown().filter { it.isFile && !(it.parentFile == data && it.name in keep) }
+            .sortedBy { it.relativeTo(data).invariantSeparatorsPath }.toList()
+        val total = files.sumOf { it.length() }
+        dest.mkdirs()
+        dest.listFiles()?.filter { it.name.startsWith("data") && (it.name.endsWith(".zip") || it.name.endsWith(".part")) }?.forEach { it.delete() }
+        val free = dest.usableSpace
+        check(free > total + (64L shl 20)) {
+            "Not enough space in Internal storage for the game's data: it needs ${total / (1L shl 30) + 1} GB, " +
+                "and ${free / (1L shl 30)} GB is free"
+        }
+        val parts = mutableListOf(mutableListOf<File>())
+        var size = 0L
+        for (f in files) {
+            if (size > 0 && size + f.length() + 512 > ZIP_LIMIT) { parts += mutableListOf<File>(); size = 0 }
+            parts.last() += f; size += f.length() + 512
+        }
+        var done = 0L
+        return parts.mapIndexed { i, part ->
+            val out = File(dest, "data${i + 1}.zip")
+            val tmp = File(dest, "data${i + 1}.part")
+            val counter = CountingStream(BufferedOutputStream(tmp.outputStream(), 1 shl 16))
+            ZipOutputStream(counter).use { zip ->
+                for (f in part) {
+                    coroutineContext.ensureActive()
+                    val name = "assets/bin/Data/" + f.relativeTo(data).invariantSeparatorsPath
+                    val e = ZipEntry(name)
+                    storedEntry(e, f.length(), crc(f), counter.count, name)
+                    zip.putNextEntry(e)
+                    f.inputStream().use { it.copyTo(zip, 1 shl 16) }
+                    zip.closeEntry()
+                    done += f.length()
+                    f.delete()
+                    progress(done.toFloat() / total, "Storing the game's data: ${done / (1L shl 20)} of ${total / (1L shl 20)} MB")
+                }
+            }
+            check(tmp.renameTo(out)) { "Couldn't write $out" }
+            out
+        }
+    }
+
     private fun crc(f: File): Long {
         val c = CRC32()
         f.inputStream().use { s -> val b = ByteArray(1 shl 16); while (true) { val n = s.read(b); if (n < 0) break; c.update(b, 0, n) } }
@@ -375,6 +447,8 @@ class UnityBuilder(
 
     companion object {
         private const val LIBS = "Variations/mono/Release/Libs/armeabi-v7a/"
+        /** Largest data zip: tested with Unity 5.3's player up to 2.1 GB, and well clear of the zip format's 4 GB. */
+        private const val ZIP_LIMIT = 2_000_000_000L
         /** Names the bundle converter in .porthub-converted; raise it when the conversion changes, so bundles are converted again. */
         private const val CONVERTER = "gles3 1"
         private const val KEY_ALIAS = "porthub-game-signing"

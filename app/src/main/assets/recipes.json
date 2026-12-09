@@ -3684,6 +3684,72 @@
       "notes": "Runs the Windows version on Unity's own Android player, with its Direct3D 11 shaders converted to OpenGL ES 3 and PortHub's patches. PortHub builds the game's app on this device: the first time it downloads Unity's Android player (about 530 MB) and reads part of Unity's Linux Editor download for Mono's libraries (about 250 MB). It copies the game's bundles (1.6 GB) to Internal storage/PortHub/Bomb Rush Cyberfunk and converts their shaders, which takes a while the first time. Allow storage access when the game asks. Steam is switched off: no achievements; the cloud button copies your Steam Cloud saves to the device (download only)."
     },
     {
+      "id": "ori-de-unity",
+      "name": "Ori and the Blind Forest: Definitive Edition (PortHub Unity runner)",
+      "game": "Ori and the Blind Forest: Definitive Edition",
+      "steamAppIds": [
+        387290
+      ],
+      "steam": {
+        "os": "windows",
+        "branches": [
+          "public"
+        ]
+      },
+      "apk": {
+        "packageName": "dev.porthub.ori"
+      },
+      "data": {
+        "mode": "unity"
+      },
+      "saves": {
+        "cloud": "",
+        "target": "PortHub/Ori and the Blind Forest Definitive Edition/Saves/Ori and the Blind Forest DE"
+      },
+      "unity": {
+        "player": {
+          "version": "5.3.2f1",
+          "url": "https://download.unity3d.com/download_unity/e87ab445ead0/MacEditorTargetInstaller/UnitySetup-Android-Support-for-Editor-5.3.2f1.pkg",
+          "sha256": "fd0345dae257347c42c928a8638cffeaac137ead66655664b3012487825ba3d0",
+          "size": 99278820,
+          "libs": [
+            "Variations/mono/Release/Libs/armeabi-v7a/libmain.so",
+            "Variations/mono/Release/Libs/armeabi-v7a/libmono.so",
+            "Variations/mono/Release/Libs/armeabi-v7a/libunity.so"
+          ],
+          "patchLibunity": false
+        },
+        "dataDir": "oriDE_Data",
+        "packageName": "dev.porthub.ori",
+        "stubLibs": [
+          "AVProWindowsMedia",
+          "user32",
+          "kernel32",
+          "xinput9_1_0",
+          "SteamworksNative",
+          "sdkencryptedappticket"
+        ],
+        "settings": [
+          "use32BitDisplayBuffer=true"
+        ],
+        "gles3": [
+          "globalgamemanagers",
+          "globalgamemanagers.assets",
+          "resources.assets",
+          "Resources/unity_builtin_extra",
+          "level*",
+          "sharedassets*.assets"
+        ],
+        "replace": [
+          "J2i.Net.XInputWrapper.dll"
+        ],
+        "dataZips": true,
+        "streaming": false
+      },
+      "experimental": true,
+      "notes": "Runs the Windows version on Unity's own Android player (Unity 5.3), with PortHub's patches and its own controller support. PortHub builds the game's app on this device: the first time it downloads Unity's Android player from Unity (about 95 MB). Setting up converts all of the game's shaders, which takes a while. The game's data (about 9 GB) goes to Internal storage/PortHub/<game>/Data, so it needs that much free space there besides the download. Allow storage access when the game asks. The first start takes about 2 minutes while the GPU compiles shaders; later starts are faster. The extras' videos don't play. No Steam achievements or cloud saves. arm64."
+    },
+    {
       "id": "ff9recomp",
       "name": "Final Fantasy IX (FF9Recomp)",
       "game": "Final Fantasy IX",

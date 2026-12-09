@@ -98,6 +98,7 @@ class UnityPlayerFiles(private val context: Context, private val http: OkHttpCli
             "Variations/mono/Release/Classes/classes.jar",
             "Variations/mono/Managed/",
             "Data/unity default resources",
+            "Apk/assets/bin/Data/",   // Unity 5's player also needs its settings.xml and splash.png in the APK
         )
 
         private fun wanted(keep: List<String>, path: String) =

@@ -145,7 +145,7 @@ static class Prep
         var d = File.ReadAllBytes(path);
         if (BinaryPrimitives.ReadUInt32BigEndian(d.AsSpan(8)) >= 22) { Settings2022(path, d, edits); return; }
         var objects = ReadObjects(d);
-        using var layouts = JsonDocument.Parse(Layouts());
+        using var layouts = JsonDocument.Parse(Layouts(d));
         foreach (var e in edits)
         {
             var (key, value) = (e[..e.IndexOf('=')], e[(e.IndexOf('=') + 1)..]);
@@ -218,9 +218,10 @@ static class Prep
 
     static string Show(object? v) => v is List<object?> l ? "[" + string.Join(",", l) + "]" : v is bool b ? (b ? "true" : "false") : v?.ToString() ?? "null";
 
-    static string Layouts() => LayoutsText("layouts-2017.4.json");
+    /// <summary>Layouts for a format 14–21 file: Unity 5 files (version string "5.") get layouts-5.3.json, later ones 2017.4's.</summary>
+    static string Layouts(byte[] d) => LayoutsText(d[20] == (byte)'5' && d[21] == (byte)'.' ? "layouts-5.3.json" : "layouts-2017.4.json");
 
-    /// <summary>A layouts file embedded in the patcher (layouts-2017.4.json, layouts-2022.3.json).</summary>
+    /// <summary>A layouts file embedded in the patcher (layouts-5.3.json, layouts-2017.4.json, layouts-2022.3.json).</summary>
     public static string LayoutsText(string name)
     {
         using var s = typeof(Prep).Assembly.GetManifestResourceStream(name) ?? throw new Exception(name + " missing from the patcher");
@@ -267,9 +268,9 @@ static class Prep
         for (int i = 0; i < typeCount; i++)
         {
             int cls = BitConverter.ToInt32(d, p); p += 4;
-            p += 1;                // stripped
-            p += 2;                // script type index
-            if (cls == 114) p += 16; // script id
+            if (ver >= 16) p += 1; // stripped
+            if (ver >= 17) p += 2; // script type index
+            if (ver >= 16 ? cls == 114 : cls < 0) p += 16; // script id
             p += 16;               // type hash
             classOf[i] = cls;
         }
@@ -281,8 +282,9 @@ static class Prep
             p += 8;                // path id
             int start = BitConverter.ToInt32(d, p), size = BitConverter.ToInt32(d, p + 4), typeIndex = BitConverter.ToInt32(d, p + 8);
             p += 12;
-            if (ver < 16) p += 4;  // class id + isDestroyed (older formats)
-            var cls = ver >= 16 ? classOf[typeIndex] : typeIndex;
+            int cls;
+            if (ver < 16) { cls = BitConverter.ToInt16(d, p); p += ver == 15 ? 5 : 4; }  // class id, isDestroyed (+ stripped in 15)
+            else { cls = classOf[typeIndex]; if (ver == 16) p += 3; }                  // script index + stripped (16)
             result.TryAdd(cls, (dataOffset + start, size));
         }
         return result;

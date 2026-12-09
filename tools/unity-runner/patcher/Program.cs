@@ -1,12 +1,12 @@
 ﻿// Patches a Unity Mono game's managed assemblies so the Linux build runs on Unity's Android player.
 // usage: patcher survey <ManagedDir>
 //        env: PATCH_STREAMING=<dir> (required for asset bundles), PATCH_PERSISTENT=<dir> (saves), diagnostics PATCH_NO_OCCLUSION, PATCH_NO_STENCIL,
-//             PATCH_KEYLOG, PATCH_TRACE[_ALL]; add-ons PATCH_AKPLAYER=<dll>, PATCH_ANDROID_INPUT=<dll>
+//             PATCH_KEYLOG, PATCH_TRACE[_ALL]; add-ons PATCH_AKPLAYER=<dll>, PATCH_ANDROID_INPUT=<dll>, PATCH_REPLACE=<dll>[,<dll>]
 //        patcher patch <SrcManagedDir> <DstManagedDir> <nativeLib1,nativeLib2,...>
 //        patcher prepare <GameData> <UnityAndroidSupport> <OutAssets> [<ClassLibs>]
 //        patcher settings <globalgamemanagers> key=value ...   (AudioManager.key / BuildSettings.key for those)
 //        patcher libunity <in libunity.so> <out libunity.so>
-//        patcher gles3 <shaderxlat> <work dir> <serialized file>...   (OpenGL ES 3 shaders for D3D11-only Unity 2022 shaders)
+//        patcher gles3 <shaderxlat> <work dir> <serialized file>...   (OpenGL ES 3 shaders for D3D11-only Unity 5.3, 2021 and 2022 shaders)
 //        patcher roundtrip <layouts.json> <serialized file>...   (check: re-writes every object with a layout)
 using Mono.Cecil;
 using Mono.Cecil.Cil;
@@ -96,10 +96,20 @@ if (mode == "patch")
         if (inputRegister == null) throw new Exception("PortHub.AndroidInput.AndroidGamepad.Register not found in " + inputFile);
         File.Copy(inputFile, Path.Combine(dst, "PortHub.AndroidInput.dll"), true);
     }
+    // Replacement assemblies: PATCH_REPLACE=<dll>[,<dll>...] are copied over the game's assemblies of the same file
+    // name, which are then left alone (Ori and the Blind Forest: PortHub's J2i.Net.XInputWrapper reads the Android
+    // controller instead of Windows XInput).
+    var replaced = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    foreach (var r in (Environment.GetEnvironmentVariable("PATCH_REPLACE") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries))
+    {
+        File.Copy(r, Path.Combine(dst, Path.GetFileName(r)), true);
+        replaced.Add(Path.GetFileName(r));
+        Console.WriteLine($"{Path.GetFileName(r)}: replaced by PortHub's");
+    }
     foreach (var f in Directory.GetFiles(src, "*.dll"))
     {
         var n = Path.GetFileName(f);
-        if (skip.Any(s => n.StartsWith(s))) continue;
+        if (skip.Any(s => n.StartsWith(s)) || replaced.Contains(n)) continue;
         AssemblyDefinition a;
         try { a = Tokens.Fix(AssemblyDefinition.ReadAssembly(f, rp)); } catch { continue; }
         var mod = a.MainModule;
@@ -183,6 +193,17 @@ if (mode == "patch")
                     il.InsertBefore(x, il.Create(OpCodes.Pop));
                     cmdFixed++;
                 }
+        }
+        // Ori and the Blind Forest keeps its saves in %LocalAppData%, or else the current directory ("/" on Android):
+        // OutputFolder.get_AppData returns the saves folder (PATCH_PERSISTENT) instead.
+        var appData = mod.GetType("OutputFolder")?.Methods.FirstOrDefault(m => m.Name == "get_AppData" && m.HasBody);
+        var persistent = Environment.GetEnvironmentVariable("PATCH_PERSISTENT");
+        if (appData != null && persistent != null)
+        {
+            appData.Body.Instructions.Clear(); appData.Body.ExceptionHandlers.Clear();
+            var il = appData.Body.GetILProcessor();
+            il.Emit(OpCodes.Ldstr, persistent); il.Emit(OpCodes.Ret);
+            cmdFixed++;
         }
         // Enter the Gungeon: the foyer loader waits for the Wwise bank callback, which a stub never makes.
         // AttemptSoundEngineInitializationAsync becomes "AUDIO_ENABLED = true; return".
@@ -695,7 +716,7 @@ static int Shims(ModuleDefinition mod)
     return n;
 }
 
-static string StripExt(string s) { s = s.EndsWith(".dll") || s.EndsWith(".so") ? Path.GetFileNameWithoutExtension(s) : s; return s.StartsWith("lib") ? s[3..] : s; }
+static string StripExt(string s) { s = s.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) || s.EndsWith(".so", StringComparison.OrdinalIgnoreCase) ? Path.GetFileNameWithoutExtension(s) : s; return s.StartsWith("lib", StringComparison.OrdinalIgnoreCase) ? s[3..] : s; }
 
 // Turns an extern P/Invoke into a managed method that returns a default value
 // (AKRESULT methods return AK_Success, so Wwise setup code believes it worked).
