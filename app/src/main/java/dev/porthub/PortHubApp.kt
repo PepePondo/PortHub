@@ -169,6 +169,8 @@ class Services(app: Application) {
     val unityPlayer = dev.porthub.ports.UnityPlayerFiles(app, http)
     val unityClassLibs = dev.porthub.ports.UnityClassLibs(app, http)
     val unityBuilder = dev.porthub.ports.UnityBuilder(app, unityPlayer, unityClassLibs, placer, dev.porthub.ports.GameIcon(steam, http))
+    val homeApps = dev.porthub.ports.HomeApps(app, unityBuilder, dev.porthub.ports.GameIcon(steam, http))
+    val embedBuilder = dev.porthub.ports.EmbedBuilder(app, unityBuilder)
     val switchConvert = dev.porthub.backup.SwitchConvert(app)
     val systemFiles = dev.porthub.backup.SystemFiles(app, switchConvert).also { appScope.launch { it.rescan() } }
     val jobs = Jobs()

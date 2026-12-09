@@ -309,6 +309,47 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                     )
                 }
             }
+            // Games played inside a shared runner have no app of their own until PortHub makes one.
+            installedRecipes.filter { it.launch != null }.forEach { r ->
+                val home = jobs[actions.homeKey(r)]
+                if (home?.running == true || !actions.hasHomeApp(r)) {
+                    OutlinedButton(
+                        onClick = { actions.addToHomeScreen(game, r) },
+                        enabled = home?.running != true,
+                        modifier = Modifier.fillMaxWidth().height(52.dp).focusRing(RoundedCornerShape(26.dp), scale = 1.02f),
+                    ) {
+                        Text(
+                            when {
+                                home?.running == true -> home.message.ifEmpty { "Adding to the home screen…" }
+                                home?.error != null -> "Add to home screen (try again)"
+                                else -> "Add to home screen"
+                            },
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+            // Ports built with the game inside their app: once the port has imported it, that copy can go.
+            installedRecipes.filter { it.embed != null }.forEach { r ->
+                val slim = jobs[actions.slimKey(r)]
+                val bytes = remember(r.id, slim?.running, slim?.error) { actions.embeddedBytes(r) }
+                if (slim?.running == true || bytes > 0) {
+                    OutlinedButton(
+                        onClick = { actions.removeEmbeddedCopy(r) },
+                        enabled = slim?.running != true,
+                        modifier = Modifier.fillMaxWidth().height(52.dp).focusRing(RoundedCornerShape(26.dp), scale = 1.02f),
+                    ) {
+                        Text(
+                            when {
+                                slim?.running == true -> slim.message.ifEmpty { "Freeing space…" }
+                                else -> "Free up %.1f GB".format(bytes / 1e9) +
+                                    if (slim?.error != null) " — try again" else ""
+                            },
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
             if (game.isUnowned) {
                 // Not in any library: what PortHub would install, but nothing to set up from.
                 Text(

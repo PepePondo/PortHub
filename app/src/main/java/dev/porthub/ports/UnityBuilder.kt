@@ -343,7 +343,7 @@ class UnityBuilder(
     }
 
     /** Makes [e] a stored entry whose data starts on a 4-byte boundary (padding goes in the extra field). */
-    private fun storedEntry(e: ZipEntry, size: Long, crc: Long, offset: Long, name: String) {
+    internal fun storedEntry(e: ZipEntry, size: Long, crc: Long, offset: Long, name: String) {
         e.method = ZipEntry.STORED
         e.size = size
         e.compressedSize = size
@@ -412,7 +412,7 @@ class UnityBuilder(
         KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.getCertificate(KEY_ALIAS)?.encoded
 
     /** Signs with PortHub's game-signing key, created in Android's keystore on first use (it never leaves the device). */
-    private fun sign(unsigned: File, signed: File) {
+    internal fun sign(unsigned: File, signed: File) {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         if (!ks.containsAlias(KEY_ALIAS)) {
             KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_RSA, "AndroidKeyStore").apply {
@@ -441,7 +441,7 @@ class UnityBuilder(
             .sign()
     }
 
-    private class CountingStream(out: OutputStream) : FilterOutputStream(out) {
+    internal class CountingStream(out: OutputStream) : FilterOutputStream(out) {
         var count = 0L
         override fun write(b: Int) { out.write(b); count++ }
         override fun write(b: ByteArray, off: Int, len: Int) { out.write(b, off, len); count += len }

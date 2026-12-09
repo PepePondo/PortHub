@@ -3,7 +3,9 @@ package dev.porthub
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import dev.porthub.ports.LaunchSpec
 import dev.porthub.ports.ApkSource
+import dev.porthub.ports.DEFAULT_APK_PATTERN
 import dev.porthub.ports.CatalogPort
 import dev.porthub.ports.DataSpec
 import dev.porthub.ports.Recipe
@@ -52,6 +54,7 @@ class Actions(private val ctx: Context) {
     fun apkKey(recipe: Recipe) = "apk:${recipe.id}"
     fun dataKey(recipe: Recipe) = "data:${recipe.id}"
     fun setupKey(recipe: Recipe) = "setup:${recipe.id}"
+    fun homeKey(recipe: Recipe) = "home:${recipe.id}"
     fun isoKey(recipe: Recipe) = "iso:${recipe.id}"
     fun cloudKey(game: LibraryGame) = "cloud:${game.key}"
 
@@ -149,7 +152,7 @@ class Actions(private val ctx: Context) {
         launchJob(key, "Setting up ${recipe.name}") {
             if (recipe.needsGameFiles) {
                 val step1 = if (game.store == Store.BACKUP) "importing your backup" else "downloading from ${game.store.label}"
-                val steps = if (recipe.unity != null) 2 else 3
+                val steps = if (recipe.unity != null || recipe.embed != null) 2 else 3
                 s.jobs.update(key) { it.copy(message = "Step 1 of $steps: $step1") }
                 track(downloadKey(game), "Downloading ${game.name}") { doDownload(game, recipe, it) }
             }
@@ -157,18 +160,29 @@ class Actions(private val ctx: Context) {
                 // Unity games: PortHub builds the game's own app on the device (and copies its bundles).
                 s.jobs.update(key) { it.copy(message = "Step 2 of 2: building ${game.name} for Android") }
                 track(apkKey(recipe), "Building ${game.name}") { doUnityBuild(game, recipe, it) }
+            } else if (recipe.embed != null) {
+                // Ports that import a game built into their APK: the game goes into the port's app, nothing is copied.
+                s.jobs.update(key) { it.copy(message = "Step 2 of 2: adding ${game.name} to the port's app") }
+                track(apkKey(recipe), "Building ${recipe.name}") { doEmbedBuild(game, recipe, it) }
             } else if (!s.installer.isInstalled(s.installer.knownPackage(recipe))) {
                 s.jobs.update(key) { it.copy(message = "Step 2 of 3: installing the port") }
                 track(apkKey(recipe), "Installing ${recipe.name}") { doInstall(recipe, it) }
             }
-            if (recipe.needsGameFiles && recipe.unity == null) {
+            if (recipe.needsGameFiles && recipe.unity == null && recipe.embed == null) {
                 s.jobs.update(key) { it.copy(message = "Step 3 of 3: copying game files") }
                 track(dataKey(recipe), "Copying game files") { doPlace(game, recipe, it) }
             }
+            // Games played inside a shared runner get an app of their own, so they show on the home screen.
+            // Declining Android's install dialog only skips that; the game page offers it again.
+            if (recipe.launch != null && !hasHomeApp(recipe)) {
+                s.jobs.update(key) { it.copy(message = "Adding ${game.name} to the home screen") }
+                runCatching { track(homeKey(recipe), "Adding ${game.name} to the home screen") { doHomeApp(game, recipe, it) } }
+            }
             launchPort(recipe, game)
-            "Ready" + when (recipe.data.mode) {
-                "stage" -> " — now follow the steps under \"Finish in the port\""
-                "source" -> " — pick ${game.meta["path"]} when the port asks for your game"
+            "Ready" + when {
+                recipe.embed != null -> " — the port imports the game the first time it opens"
+                recipe.data.mode == "stage" -> " — now follow the steps under \"Finish in the port\""
+                recipe.data.mode == "source" -> " — pick ${game.meta["path"]} when the port asks for your game"
                 else -> ""
             }
         }
@@ -180,8 +194,7 @@ class Actions(private val ctx: Context) {
         // Runners (PortHub's LÖVE build) are started with the path of the game PortHub prepared.
         val intent = recipe.launch?.let { l ->
             Intent().setClassName(pkg, l.activity)
-                .putExtra("porthub_game_path", java.io.File(s.placer.sharedRoot(), l.gamePath).path)
-                .apply { l.touch?.let { putExtra("porthub_touch", it) } }
+                .apply { launchExtras(l).forEach { (k, v) -> putExtra(k, v) } }
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         } ?: s.installer.launchIntent(pkg)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) ?: return false
         ctx.startActivity(intent)
@@ -189,6 +202,39 @@ class Actions(private val ctx: Context) {
         // Semi-automatic: float the steps left to do inside the port over it (when the player turned that on).
         if (!recipe.automatic) StepOverlay.show(ctx, recipe.name, StepOverlay.overlaySteps(recipe.stepsInPort()))
         return true
+    }
+
+    /** What a runner is started with: the path of the game PortHub prepared, and on-screen controls. */
+    private fun launchExtras(l: LaunchSpec): Map<String, String> = buildMap {
+        put("porthub_game_path", java.io.File(s.placer.sharedRoot(), l.gamePath).path)
+        l.touch?.let { put("porthub_touch", it) }
+    }
+
+    /** True when [recipe] is played in a shared runner and its home-screen app is installed. */
+    fun hasHomeApp(recipe: Recipe) = recipe.launch != null && s.installer.isInstalled(s.homeApps.packageName(recipe))
+
+    /** Makes and installs the home-screen app for a game played in a shared runner ([HomeApps]). */
+    fun addToHomeScreen(game: LibraryGame, recipe: Recipe) =
+        launchJob(homeKey(recipe), "Adding ${game.name} to the home screen") { doHomeApp(game, recipe, it) }
+
+    private suspend fun doHomeApp(game: LibraryGame, recipe: Recipe, key: String): String {
+        val launch = requireNotNull(recipe.launch) { "${recipe.name} has its own app" }
+        val runner = s.installer.knownPackage(recipe) ?: error("Install ${recipe.name} first")
+        s.jobs.update(key) { it.copy(progress = null, message = "Making the ${game.name} app") }
+        val apk = s.homeApps.build(recipe, game.name, runner, launch, launchExtras(launch))
+        try {
+            val pkg = s.homeApps.packageName(recipe)
+            // Made by an earlier PortHub install (another signing key): Android only replaces it after an uninstall.
+            val cert = s.unityBuilder.signingCertificate()
+            if (cert != null && s.installer.signedByOtherKey(pkg, cert)) check(s.installer.uninstall(pkg)) {
+                "The old ${game.name} home-screen app wasn't uninstalled"
+            }
+            s.jobs.update(key) { it.copy(message = "Confirm the install in Android's dialog…") }
+            s.installer.install(apk)
+        } finally {
+            apk.delete()
+        }
+        return "${game.name} is on the home screen"
     }
 
     // ------------------------------------------------------------- single steps
@@ -315,6 +361,91 @@ class Actions(private val ctx: Context) {
         return "Installed ${game.name}. Its bundles and saves are in Internal storage/PortHub/${folderName(game)}"
     }
 
+    // ------------------------------------------------------------ embedded game
+
+    fun slimKey(recipe: Recipe) = "slim:${recipe.id}"
+    private val embedPrefs get() = ctx.getSharedPreferences("embedded", android.content.Context.MODE_PRIVATE)
+
+    /** Bytes of game inside [recipe]'s installed port app (PortHub's build with the game embedded), or 0. */
+    fun embeddedBytes(recipe: Recipe): Long {
+        if (recipe.embed == null) return 0
+        val pkg = s.installer.knownPackage(recipe) ?: return 0
+        val cert = s.unityBuilder.signingCertificate() ?: return 0
+        if (!s.installer.isInstalled(pkg) || s.installer.signedByOtherKey(pkg, cert)) return 0
+        return embedPrefs.getLong(recipe.id, 0)
+    }
+
+    /** Replaces the port app with the same app minus the embedded game ([dev.porthub.ports.EmbedBuilder]); its data stays. */
+    fun removeEmbeddedCopy(recipe: Recipe) =
+        launchJob(slimKey(recipe), "Freeing space in ${recipe.name}") { key ->
+            val progress: (Float?, String) -> Unit = { p, m -> s.jobs.update(key) { it.copy(progress = p, message = m) } }
+            if (!s.embedBuilder.baseApk(recipe).isFile) downloadBaseApk(recipe, key)
+            val apk = s.embedBuilder.build(recipe, emptyList(), progress)
+            try {
+                s.jobs.update(key) { it.copy(progress = null, message = "Confirm the update in Android's dialog…") }
+                s.installer.install(apk)
+            } finally {
+                apk.delete()
+            }
+            embedPrefs.edit().remove(recipe.id).apply()
+            "Removed the game copy inside ${recipe.name}; the game it imported and your saves are kept"
+        }
+
+    private suspend fun downloadBaseApk(recipe: Recipe, key: String) {
+        val apk = s.installer.resolve(recipe.apk)
+        s.jobs.update(key) { it.copy(progress = null, message = "Downloading ${apk.fileName} ${apk.version}") }
+        val file = s.installer.download(apk) { p -> s.jobs.update(key) { it.copy(progress = p) } }
+        val base = s.embedBuilder.baseApk(recipe)
+        file.copyTo(base, overwrite = true)
+        file.delete()
+    }
+
+    /**
+     * Builds [recipe]'s port app with [game] inside ([dev.porthub.ports.EmbedBuilder]) and installs it; the port
+     * imports the game the first time it opens. An install of the port signed by someone else (its own release)
+     * has to be uninstalled first, which deletes its data, so the player is asked.
+     */
+    private suspend fun doEmbedBuild(game: LibraryGame, recipe: Recipe, key: String): String {
+        val spec = requireNotNull(recipe.embed)
+        val plan = s.placer.plan(s.files.dir(game), recipe.data)
+        check(plan.missing.isEmpty()) { "Missing ${plan.missing.joinToString()}. Is the download complete?" }
+        val files = s.embedBuilder.embedded(plan, spec)
+        val bytes = files.sumOf { it.first.length() }
+        // The unsigned build and the signed copy exist together for a moment.
+        val free = ctx.cacheDir.usableSpace
+        check(free > bytes * 2 + (200L shl 20)) {
+            "Needs about ${(bytes * 2) shr 30} GB free to build ${recipe.name}; there's ${free shr 30} GB"
+        }
+        downloadBaseApk(recipe, key)
+        val pkg = requireNotNull(s.installer.packageNameOf(s.embedBuilder.baseApk(recipe))) { "Not a valid APK" }
+        val progress: (Float?, String) -> Unit = { p, m -> s.jobs.update(key) { it.copy(progress = p, message = m) } }
+        val apk = s.embedBuilder.build(recipe, files, progress)
+        try {
+            val cert = s.unityBuilder.signingCertificate()
+            if (cert != null && s.installer.signedByOtherKey(pkg, cert)) {
+                s.jobs.update(key) { it.copy(progress = null, message = "Waiting for you to replace ${recipe.name}…") }
+                val answer = CompletableDeferred<Boolean>()
+                _confirmRequest.value = ConfirmRequest(
+                    title = "Replace ${recipe.name}",
+                    text = "${recipe.name} is already installed from its own release, so Android won't let PortHub's " +
+                        "build replace it until it's uninstalled. Uninstalling deletes its saves: if you've played, " +
+                        "cancel, open it and use Backup saves first, then Import PC saves after setup.",
+                    confirm = "Uninstall and continue",
+                    result = answer,
+                )
+                check(answer.await()) { "${recipe.name} is still installed, so PortHub's build couldn't be installed" }
+                check(s.installer.uninstall(pkg)) { "${recipe.name} wasn't uninstalled" }
+            }
+            s.jobs.update(key) { it.copy(progress = null, message = "Confirm the install in Android's dialog…") }
+            s.installer.install(apk)
+            s.installer.rememberPackage(recipe.id, pkg)
+            embedPrefs.edit().putLong(recipe.id, bytes).apply()
+        } finally {
+            apk.delete()
+        }
+        return "Installed ${recipe.name} with ${game.name} inside; it imports the game the first time it opens" + afterPlaced(game)
+    }
+
     fun folderName(game: LibraryGame) =
         game.name.replace(Regex("[^A-Za-z0-9 ._-]"), "").trim().ifEmpty { "Game${game.id}" }
 
@@ -435,7 +566,7 @@ class Actions(private val ctx: Context) {
             // The catalog's own APK link, or else the latest release of the port's GitHub repo.
             val apk = port.apkUrl?.let { ApkSource(directUrl = it) }
                 // "newest": many ports only publish pre-releases, which GitHub's "latest" skips.
-                ?: port.githubRepo?.let { ApkSource(repo = it, tag = "newest") }
+                ?: port.githubRepo?.let { ApkSource(repo = it, tag = "newest", assetPattern = port.apkPattern ?: DEFAULT_APK_PATTERN) }
                 ?: return null
             val folder = game.name.replace(Regex("[^A-Za-z0-9 ._-]"), "").trim().ifEmpty { "Game${game.id}" }
             val backup = game.store == Store.BACKUP

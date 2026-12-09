@@ -49,6 +49,8 @@ data class Recipe(
     val launch: LaunchSpec? = null,
     /** Set for games PortHub runs on Unity's own Android player: it builds the game's APK on the device. */
     val unity: UnitySpec? = null,
+    /** Set for ports that import a game built into their own APK: PortHub adds the game to the port's APK on the device. */
+    val embed: EmbedSpec? = null,
 ) {
     /** "none" recipes are launchers that fetch the game from Steam themselves. */
     val needsGameFiles: Boolean get() = data.mode != "none"
@@ -58,7 +60,8 @@ data class Recipe(
      * fork, or a port that searches a fixed folder), so nothing has to be picked inside the port.
      * A shared-folder port that still lists [portSteps] (a notice to accept, a tap to add the game) isn't.
      */
-    val automatic: Boolean get() = (data.mode == "shared" || unity != null) && unavailable == null && portSteps.isEmpty()
+    val automatic: Boolean get() =
+        (data.mode == "shared" || unity != null || embed != null) && unavailable == null && portSteps.isEmpty()
 
     /** The steps to finish inside the port: [portSteps], or generic ones for a staged or picked folder. */
     fun stepsInPort(): List<String> = portSteps.ifEmpty {
@@ -191,6 +194,18 @@ data class LoveSpec(
     val patches: Map<String, List<List<String>>> = emptyMap(),
     val drop: List<String> = emptyList(),
     val glslEs: List<String> = emptyList(),
+)
+
+/**
+ * A port that imports a game built into its own APK (CelesteAndroid's "personal APK"): PortHub adds the player's
+ * game files to the port's release APK under assets/[assetsDir] and signs it on the device ([EmbedBuilder]).
+ */
+@Serializable
+data class EmbedSpec(
+    /** Folder under the APK's assets/ that the port imports from on first start (CelesteAndroid: "game"). */
+    val assetsDir: String,
+    /** Globs (relative to the game folder) left out of the APK, such as installers the port never reads. */
+    val exclude: List<String> = emptyList(),
 )
 
 /**

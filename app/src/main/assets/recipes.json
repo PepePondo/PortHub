@@ -47,7 +47,8 @@
       "apk": {
         "repo": "BelmanteGu/CelesteAndroid",
         "tag": "latest",
-        "assetPattern": "^CelesteAndroid-.*\\.apk$"
+        "assetPattern": "^CelesteAndroid-.*\\.apk$",
+        "packageName": "org.celesteandroid.celeste"
       },
       "data": {
         "mode": "stage",
@@ -60,12 +61,13 @@
           "FNA.dll"
         ]
       },
-      "notes": "Needs the FNA build (a Steam beta branch). In CelesteAndroid, tap 'Select game files' and pick Internal storage/PortHub/Celeste. arm64, Android 8+.",
-      "portSteps": [
-        "Open CelesteAndroid with Launch below.",
-        "Tap 'Select game files'.",
-        "Pick Internal storage/PortHub/Celeste and tap 'Use this folder'."
-      ],
+      "embed": {
+        "assetsDir": "game",
+        "exclude": [
+          "_CommonRedist/**"
+        ]
+      },
+      "notes": "Uses the FNA build (a Steam beta branch). PortHub builds CelesteAndroid with your game inside on this device; it imports the game the first time it opens. Afterwards, Free up space on this page removes the copy inside the app (about 1 GB). Replaces an existing CelesteAndroid install from its own release (back up its saves first). Saves stay in the app; Steam Cloud saves can be brought in with Import PC saves. arm64, Android 8+.",
       "primary": true
     },
     {
@@ -3264,7 +3266,7 @@
         "zipAs": "Celeste.zip"
       },
       "experimental": true,
-      "notes": "Uses the Linux build (1.4.0.0). PortHub's launcher build adds it by itself once it has All files access. Needs room for the game twice while it unpacks. Installs alongside the original app. arm64.",
+      "notes": "Uses the Linux build (1.4.0.0). Doesn't start on some devices yet (it closes right after launch on a Retroid Pocket 5); use CelesteAndroid there. PortHub's launcher build adds it by itself once it has All files access. Needs room for the game twice while it unpacks. Installs alongside the original app. arm64.",
       "primary": false,
       "portSteps": [
         "Open Rotating Art Launcher with Launch below and accept its notice.",
@@ -3475,10 +3477,6 @@
         "activity": "com.app.ralaunch.feature.installer.PortHubLaunchActivity",
         "gamePath": "PortHub/Axiom Verge/Axiom Verge.zip"
       },
-      "portSteps": [
-        "Tap Launch: Rotating Art Launcher opens. The first time, accept its notice and allow All files access.",
-        "It adds Axiom Verge from PortHub's Axiom Verge.zip and starts it by itself; later launches go straight in."
-      ],
       "experimental": true,
       "notes": "Runs on PortHub's build of Rotating Art Launcher. Allow All files access when asked. No Steam achievements, leaderboards or cloud saves; saves stay on the device. Has on-screen controls. Installs alongside the original app. arm64."
     },
