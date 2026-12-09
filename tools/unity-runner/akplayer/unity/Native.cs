@@ -36,6 +36,27 @@ namespace PortHub.AkPlayer
             return Success;
         }
         public static int CSharp_Init(IntPtr settings) { return CSharp_Init(IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, 0); }  // 2022
+        // 2022: Wwise's own setup code builds its settings objects natively and fills them in before Init. Each gets a
+        // zeroed block (fields read as 0, writes are stubbed), so setup reaches Init instead of a null reference.
+        // Getters answer only for a real block: in other games these objects stay null, as before.
+        static IntPtr blank;
+        static IntPtr Blank() { if (blank == IntPtr.Zero) { blank = System.Runtime.InteropServices.Marshal.AllocHGlobal(4096); for (int i = 0; i < 4096; i += 4) System.Runtime.InteropServices.Marshal.WriteInt32(blank, i, 0); } return blank; }
+        static IntPtr Sub(IntPtr p) { return p != IntPtr.Zero ? Blank() : IntPtr.Zero; }
+        public static IntPtr CSharp_new_AkInitializationSettings() { return Blank(); }
+        public static IntPtr CSharp_AkInitializationSettings_initSettings_get(IntPtr p) { return Sub(p); }
+        public static IntPtr CSharp_AkInitializationSettings_platformSettings_get(IntPtr p) { return Sub(p); }
+        public static IntPtr CSharp_AkInitializationSettings_musicSettings_get(IntPtr p) { return Sub(p); }
+        public static IntPtr CSharp_AkInitializationSettings_streamMgrSettings_get(IntPtr p) { return Sub(p); }
+        public static IntPtr CSharp_AkInitializationSettings_deviceSettings_get(IntPtr p) { return Sub(p); }
+        public static IntPtr CSharp_AkInitializationSettings_unityPlatformSpecificSettings_get(IntPtr p) { return Sub(p); }
+        public static IntPtr CSharp_AkInitSettings_settingsMainOutput_get(IntPtr p) { return Sub(p); }
+        public static IntPtr CSharp_AkInitSettings_szPluginDLLPath_get(IntPtr p) { return Sub(p); }
+        public static IntPtr CSharp_AkOutputSettings_channelConfig_get(IntPtr p) { return Sub(p); }
+        public static IntPtr CSharp_AkDeviceSettings_threadProperties_get(IntPtr p) { return Sub(p); }
+        public static IntPtr CSharp_AkPlatformInitSettings_threadBankManager_get(IntPtr p) { return Sub(p); }
+        public static IntPtr CSharp_AkPlatformInitSettings_threadLEngine_get(IntPtr p) { return Sub(p); }
+        public static IntPtr CSharp_AkPlatformInitSettings_threadMonitor_get(IntPtr p) { return Sub(p); }
+        public static IntPtr CSharp_AkPlatformInitSettings_threadOutputMgr_get(IntPtr p) { return Sub(p); }
         public static bool CSharp_IsInitialized() { return E != null; }
         public static void CSharp_Term() { Mixer.Destroy(); E = null; loaded.Clear(); }
         public static int CSharp_RenderAudio__SWIG_0(bool allowSync) { return Success; }
@@ -132,6 +153,18 @@ namespace PortHub.AkPlayer
             return r;
         }
         public static int CSharp_LoadBank__SWIG_1(string name, out uint id) { return Load(name, out id); }  // 2022
+        // 2022 async loads: the game waits for the bank callback. With no engine, fail at once (the game then
+        // completes the load itself) instead of reporting success with a callback that never comes.
+        static int LoadAsync(string name, IntPtr cookie, out uint id)
+        {
+            id = 0;
+            if (E == null) return Fail;
+            int r = Load(name, out id);
+            if (cookie != IntPtr.Zero) lock (pending) pending.Add(new Callback { Type = CbBank, Cookie = (int)cookie, BankId = id, Result = r });
+            return r == Success ? Success : r;
+        }
+        public static int CSharp_LoadBank__SWIG_6(string name, IntPtr cb, IntPtr cookie, out uint id, uint type) { return LoadAsync(name, cookie, out id); }  // 2022
+        public static int CSharp_LoadBank__SWIG_7(string name, IntPtr cb, IntPtr cookie, out uint id) { return LoadAsync(name, cookie, out id); }  // 2022
         // 2022: a bank the game read into memory itself
         public static int CSharp_LoadBankMemoryView__SWIG_1(IntPtr mem, uint size, out uint id, out uint type)
         {
