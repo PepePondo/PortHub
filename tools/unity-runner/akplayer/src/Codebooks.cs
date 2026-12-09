@@ -57,6 +57,63 @@ namespace PortHub.AkPlayer
             return best;
         }
 
+        /// <summary>The game's Linux (ELF) or Windows (PE) build of the Wwise sound engine, whichever this is.</summary>
+        public static List<byte[]> Find(byte[] lib)
+        {
+            if (lib.Length > 2 && lib[0] == (byte)'M' && lib[1] == (byte)'Z') return FindInPe64(lib);
+            return FindInElf64(lib);
+        }
+
+        /// <summary>
+        /// Finds the codebook library in a 64-bit Windows AkSoundEngine.dll (Risk of Rain 2 ships only that one).
+        /// The pointer array is the same; in a DLL its slots are IMAGE_REL_BASED_DIR64 base relocations, and each
+        /// slot holds the codebook's address at the preferred image base.
+        /// </summary>
+        public static List<byte[]> FindInPe64(byte[] lib)
+        {
+            int pe = BitConverter.ToInt32(lib, 0x3C);
+            if (BitConverter.ToUInt32(lib, pe) != 0x00004550) throw new FormatException("not a PE file");
+            int nsec = BitConverter.ToUInt16(lib, pe + 6), optSize = BitConverter.ToUInt16(lib, pe + 20), opt = pe + 24;
+            if (BitConverter.ToUInt16(lib, opt) != 0x20B) throw new FormatException("not a 64-bit PE");
+            long imageBase = BitConverter.ToInt64(lib, opt + 24);
+            int relocRva = BitConverter.ToInt32(lib, opt + 112 + 5 * 8), relocSize = BitConverter.ToInt32(lib, opt + 112 + 5 * 8 + 4);
+            var secs = new List<long[]>();   // rva, virtual size, raw offset, raw size
+            for (int i = 0; i < nsec; i++)
+            {
+                int sh = opt + optSize + i * 40;
+                secs.Add(new long[] { BitConverter.ToUInt32(lib, sh + 12), BitConverter.ToUInt32(lib, sh + 8), BitConverter.ToUInt32(lib, sh + 20), BitConverter.ToUInt32(lib, sh + 16) });
+            }
+            Func<long, long> rvaToFile = a => { foreach (var s in secs) if (a >= s[0] && a < s[0] + Math.Max(s[1], s[3]) && a - s[0] < s[3]) return a - s[0] + s[2]; return -1; };
+            var relocs = new SortedDictionary<long, long>();  // slot rva -> target rva
+            long ro = rvaToFile(relocRva);
+            if (ro < 0) throw new FormatException("no base relocations");
+            for (long blk = ro; blk + 8 <= ro + relocSize;)
+            {
+                uint page = BitConverter.ToUInt32(lib, (int)blk); int size = BitConverter.ToInt32(lib, (int)blk + 4);
+                if (size < 8) break;
+                for (long e = blk + 8; e + 2 <= blk + size; e += 2)
+                {
+                    int entry = BitConverter.ToUInt16(lib, (int)e);
+                    if ((entry >> 12) != 10) continue;   // IMAGE_REL_BASED_DIR64
+                    long slot = page + (entry & 0xFFF), fo = rvaToFile(slot);
+                    if (fo < 0 || fo + 8 > lib.Length) continue;
+                    relocs[slot] = BitConverter.ToInt64(lib, (int)fo) - imageBase;
+                }
+                blk += size;
+            }
+            List<byte[]> best = null;
+            var run = new List<long>(); long prevSlot = long.MinValue;
+            foreach (var kv in relocs)
+            {
+                if (kv.Key == prevSlot + 8 && run.Count > 0 && kv.Value > run[run.Count - 1] && kv.Value - run[run.Count - 1] < 8192) run.Add(kv.Value);
+                else { best = Better(best, run, lib, rvaToFile); run = new List<long> { kv.Value }; }
+                prevSlot = kv.Key;
+            }
+            best = Better(best, run, lib, rvaToFile);
+            if (best == null) throw new FormatException("codebook table not found");
+            return best;
+        }
+
         static List<byte[]> Better(List<byte[]> best, List<long> run, byte[] lib, Func<long, long> toFile)
         {
             if (run.Count < 100 || (best != null && run.Count - 1 <= best.Count)) return best;

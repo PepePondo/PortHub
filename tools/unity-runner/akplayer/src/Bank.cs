@@ -1,4 +1,4 @@
-// PortHub's own reader for Wwise SoundBanks (bank version 128, Wwise 2017.2).
+// PortHub's own reader for Wwise SoundBanks (bank versions 128, Wwise 2017.2, and 150, Wwise 2022.1).
 // Written from the file layout only; no Audiokinetic code. Kept to C# that builds against .NET 3.5 (Unity 2017 Mono).
 using System;
 using System.Collections.Generic;
@@ -21,6 +21,7 @@ namespace PortHub.AkPlayer
         public byte[] Data;   // whole bank buffer
         public int Offset;    // start of the body, just after the 4-byte id
         public int Length;    // body length (without the id)
+        public uint Version;  // the bank's version: object layouts differ between 128 and 150
     }
 
     public sealed class StateGroupInfo
@@ -82,6 +83,7 @@ namespace PortHub.AkPlayer
         void ReadStmg(int o, int size)
         {
             var r = new Reader(Data, o);
+            if (Version > 140) r.U16();                // filter behavior
             r.F32(); r.U16(); r.U16();                 // volume threshold, max voices, max virtual voices
             uint n = r.U32();
             for (uint i = 0; i < n; i++)
@@ -109,7 +111,7 @@ namespace PortHub.AkPlayer
             {
                 var t = (HircType)Data[i];
                 int size = BitConverter.ToInt32(Data, i + 1);
-                var obj = new HircObject { Type = t, Id = BitConverter.ToUInt32(Data, i + 5), Data = Data, Offset = i + 9, Length = size - 4 };
+                var obj = new HircObject { Type = t, Id = BitConverter.ToUInt32(Data, i + 5), Data = Data, Offset = i + 9, Length = size - 4, Version = Version };
                 Objects[obj.Id] = obj;   // ids are unique per bank; a later bank may replace one
                 i += 5 + size;
             }
@@ -131,5 +133,9 @@ namespace PortHub.AkPlayer
         public float F32() { var v = BitConverter.ToSingle(D, P); P += 4; return v; }
         public double F64() { var v = BitConverter.ToDouble(D, P); P += 8; return v; }
         public void Skip(int n) { P += n; }
+        /// <summary>Variable-length count or id: 7 bits per byte, high bit set on all but the last, most significant first.</summary>
+        public uint Var() { uint v = 0; byte b; int guard = 0; do { b = D[P++]; v = (v << 7) | (uint)(b & 0x7F); } while ((b & 0x80) != 0 && ++guard < 5); return v; }
+        /// <summary>Zero-terminated string (skipped).</summary>
+        public void SkipStz() { while (D[P++] != 0) { } }
     }
 }

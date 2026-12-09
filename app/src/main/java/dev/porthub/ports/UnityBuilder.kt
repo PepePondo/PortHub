@@ -122,7 +122,8 @@ class UnityBuilder(
             progress(null, "Building the game's app")
             val unsigned = File(work, "unsigned.apk")
             val data = if (zips.isEmpty()) "" else "data=" + zips.joinToString("|") { it.path } + "\n"
-            assemble(unsigned, recipe, spec, assets, dex, icon, "saves=${saves.path}\nargs=${spec.unityArgs}\n$data", engine)
+            val pad = if (spec.noPadFallbackKeys) "padFallback=off\n" else ""
+            assemble(unsigned, recipe, spec, assets, dex, icon, "saves=${saves.path}\nargs=${spec.unityArgs}\n$data$pad", engine)
             progress(null, "Signing the game's app")
             val signed = File(context.cacheDir, "unitybuild/${recipe.id}.apk")
             sign(unsigned, signed)
