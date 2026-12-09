@@ -205,6 +205,16 @@ if (args[0] == "gcstat")
     for (int f = 0; f < frames; f += 1024) { if (f % 12000 == 0) eng.PostEvent(few[rnd.Next(few.Count)].id, 1, 0, 0); eng.Render(buf, 1024); }
     long a3 = GC.GetAllocatedBytesForCurrentThread();
     Console.WriteLine($"repeat events (4/s, cached): {(a3 - a2) / 10 / 1024} KB per second");
+    long inPost = 0, inRender = 0;
+    for (int f = 0; f < frames; f += 1024)
+    {
+        long q0 = GC.GetAllocatedBytesForCurrentThread();
+        if (f % 12000 == 0) eng.PostEvent(few[rnd.Next(few.Count)].id, 1, 0, 0);
+        long q1 = GC.GetAllocatedBytesForCurrentThread();
+        eng.Render(buf, 1024);
+        inPost += q1 - q0; inRender += GC.GetAllocatedBytesForCurrentThread() - q1;
+    }
+    Console.WriteLine($"  of which PostEvent {inPost / 10 / 1024} KB/s, Render {inRender / 10 / 1024} KB/s");
     for (int f = 0; f < frames; f += 1024) eng.Render(buf, 1024);
     Console.WriteLine($"mixing only: {(GC.GetAllocatedBytesForCurrentThread() - a3) / 10 / 1024} KB per second");
     return;

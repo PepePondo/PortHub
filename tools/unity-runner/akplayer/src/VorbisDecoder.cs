@@ -40,9 +40,9 @@ namespace PortHub.AkPlayer
             int setupOff = BitConverter.ToInt32(b, vorb + 0x10), audioOff = BitConverter.ToInt32(b, vorb + 0x14);
             bs0 = 1 << b[vorb + 0x28]; bs1 = 1 << b[vorb + 0x29];
             int sp = w.DataOffset + setupOff;
-            s = VorbisSetup.Parse(b, sp + 2, BitConverter.ToUInt16(b, sp), Channels, library);
+            s = w.Setup ?? (w.Setup = VorbisSetup.Parse(b, sp + 2, BitConverter.ToUInt16(b, sp), Channels, library));
             firstPacket = w.DataOffset + audioOff; dataEnd = w.DataOffset + w.DataSize;
-            mdct0 = new Mdct(bs0); mdct1 = new Mdct(bs1);
+            mdct0 = Mdct.Shared(bs0); mdct1 = Mdct.Shared(bs1);
             slope0 = Slope(bs0 / 2); slope1 = Slope(bs1 / 2);
             spec = new float[Channels][]; prev = new float[Channels][]; floorCurve = new int[Channels][]; classes = new int[Channels][];
             for (int c = 0; c < Channels; c++) { spec[c] = new float[bs1 / 2]; prev[c] = new float[bs1]; floorCurve[c] = new int[bs1 / 2]; classes[c] = new int[bs1 / 2 + 64]; }
@@ -53,7 +53,16 @@ namespace PortHub.AkPlayer
             Reset();
         }
 
+        static readonly Dictionary<int, float[]> slopes = new Dictionary<int, float[]>();
         static float[] Slope(int len)
+        {
+            float[] t;
+            lock (slopes) if (slopes.TryGetValue(len, out t)) return t;
+            t = MakeSlope(len);
+            lock (slopes) slopes[len] = t;
+            return t;
+        }
+        static float[] MakeSlope(int len)
         {
             var t = new float[len];
             for (int i = 0; i < len; i++) { double x = Math.Sin((i + 0.5) / len * Math.PI / 2); t[i] = (float)Math.Sin(Math.PI / 2 * x * x); }

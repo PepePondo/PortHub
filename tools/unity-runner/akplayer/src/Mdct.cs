@@ -13,6 +13,17 @@ namespace PortHub.AkPlayer
         readonly float[] preC, preS, postC, postS, fftC, fftS, w, re, im;
         readonly int[] rev;
 
+        // Tables depend only on the block size; the scratch buffers make one instance usable by one thread at a time,
+        // so decoders share one per size and thread.
+        [ThreadStatic] static System.Collections.Generic.Dictionary<int, Mdct> perThread;
+        public static Mdct Shared(int blocksize)
+        {
+            if (perThread == null) perThread = new System.Collections.Generic.Dictionary<int, Mdct>();
+            Mdct m;
+            if (!perThread.TryGetValue(blocksize, out m)) perThread[blocksize] = m = new Mdct(blocksize);
+            return m;
+        }
+
         public Mdct(int blocksize)
         {
             n = blocksize; m = n / 2; h = m / 2;
