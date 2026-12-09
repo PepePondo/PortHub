@@ -283,6 +283,18 @@ if (mode == "patch")
             }
             else Console.WriteLine("  warning: PostProcessLayer.ApplyFlip not as expected, left alone");
         }
+        // Risk of Rain 2: Unity's Android player reports the pad's Start as Enter too, and Enter opens the chat box
+        // (and with it the on-screen keyboard). There is no chat without Steam: Enter no longer opens it.
+        var chatUpdate = mod.GetType("RoR2.UI.ChatBox")?.Methods.FirstOrDefault(m => m.Name == "Update" && m.HasBody);
+        if (chatUpdate != null)
+        {
+            int enterChecks = 0;
+            foreach (var x in chatUpdate.Body.Instructions.ToList())
+                if (x.OpCode == OpCodes.Call && x.Operand is MethodReference q && q.DeclaringType.FullName == "UnityEngine.Input" && q.Name == "GetKeyDown"
+                    && x.Previous != null && (x.Previous.OpCode == OpCodes.Ldc_I4_S && Convert.ToInt32(x.Previous.Operand) == 13 || x.Previous.OpCode == OpCodes.Ldc_I4 && (int)x.Previous.Operand == 271))
+                { x.Previous.OpCode = OpCodes.Nop; x.Previous.Operand = null; x.OpCode = OpCodes.Ldc_I4_0; x.Operand = null; enterChecks++; }
+            if (enterChecks == 2) cmdFixed++; else Console.WriteLine($"  warning: ChatBox.Update not as expected ({enterChecks} Enter checks)");
+        }
         // UImGui (Dear ImGui debug overlay, e.g. Stacklands): with cimgui stubbed its components throw every frame.
         // Their Unity messages (OnEnable, Update...) return at once instead.
         if (libs.Contains("cimgui"))

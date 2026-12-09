@@ -65,7 +65,30 @@ namespace PortHub.AkPlayer
 
         public static void Destroy() { if (host != null) UnityEngine.Object.Destroy(host); host = null; }
 
+        // Stall watch: a game frame or a mix block that takes over 250 ms is logged, with the garbage collections
+        // in between and the slowest mix block, to tell sound-side stalls from the game's own.
+        static readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
+        long lastFrame = -1; int lastGc; static volatile int slowestMix; int stalls;
+        void Update()
+        {
+            long now = clock.ElapsedMilliseconds; int gc = GC.CollectionCount(0);
+            if (lastFrame >= 0 && now - lastFrame > 250 && stalls < 200)
+            {
+                stalls++;
+                Debug.Log("PortHub audio: frame took " + (now - lastFrame) + " ms, " + (gc - lastGc) + " GCs, slowest mix " + slowestMix + " ms, heap " + (GC.GetTotalMemory(false) >> 20) + " MB");
+            }
+            if (lastFrame < 0 || now - lastFrame > 250) slowestMix = 0;
+            lastFrame = now; lastGc = gc;
+        }
+
         void OnAudioFilterRead(float[] data, int channels)
+        {
+            long t0 = clock.ElapsedMilliseconds;
+            try { Mix(data, channels); }
+            finally { int d = (int)(clock.ElapsedMilliseconds - t0); if (d > slowestMix) slowestMix = d; if (d > 250) Debug.Log("PortHub audio: mix block took " + d + " ms"); }
+        }
+
+        void Mix(float[] data, int channels)
         {
             var e = engine;
             if (e == null || failed || Paused) { Array.Clear(data, 0, data.Length); return; }
