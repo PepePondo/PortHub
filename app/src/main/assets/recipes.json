@@ -4123,9 +4123,6 @@
           "sharedassets0.assets"
         ],
         "gles3Bundles": true,
-        "bootConfigRemove": [
-          "gc-max-time-slice"
-        ],
         "unityArgs": "-force-gles30",
         "dataPathInShared": true,
         "noPadFallbackKeys": true,
