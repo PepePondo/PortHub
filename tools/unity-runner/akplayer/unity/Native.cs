@@ -133,6 +133,7 @@ namespace PortHub.AkPlayer
             if (E == null) return Fail;
             if (loaded.TryGetValue(name, out id)) return Success;
             string path = basePath != null ? Path.Combine(basePath, name) : name;
+            if (!File.Exists(path) && Path.GetExtension(path) == "") path += ".bnk";  // Wwise 2022 asks by bank name
             if (!File.Exists(path)) { Info("bank not found: " + path); return FileNotFound; }
             try
             {
