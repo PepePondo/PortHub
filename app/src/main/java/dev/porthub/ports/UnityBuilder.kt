@@ -81,6 +81,7 @@ class UnityBuilder(
                 put("PATCH_PERSISTENT", saves.path)
                 if (spec.akplayer) put("PATCH_AKPLAYER", assetFile("PortHub.AkPlayer.dll").path)
                 if (spec.androidInput) put("PATCH_ANDROID_INPUT", assetFile("PortHub.AndroidInput.dll").path)
+                if (spec.dataPathInShared) put("PATCH_DATAPATH", streaming.parentFile!!.path)
             }
             run("patch", File(game, "Managed").path, File(assets, "bin/Data/Managed").path, spec.stubLibs.joinToString(","), env = env)
             if (spec.settings.isNotEmpty()) run("settings", File(assets, "bin/Data/globalgamemanagers").path, *spec.settings.toTypedArray())
@@ -210,7 +211,8 @@ class UnityBuilder(
      */
     private suspend fun copyStreaming(game: File, dest: File, spec: UnitySpec, progress: (Float?, String) -> Unit): List<File> {
         val src = File(game, "StreamingAssets")
-        val files = if (src.isDirectory) src.walkTopDown().filter { it.isFile }.toList() else emptyList()
+        val skip = spec.streamingSkip.map { File(src, it) }
+        val files = if (src.isDirectory) src.walkTopDown().onEnter { d -> skip.none { it == d } }.filter { it.isFile }.toList() else emptyList()
         val extras = spec.streamingExtras.map { (from, to) ->
             val f = File(game.parentFile, from).takeIf { it.isFile } ?: File(game, from)
             check(f.isFile) { "$from not found in the download" }
