@@ -2,9 +2,11 @@ package dev.porthub.unityrunner;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.os.Bundle;
+import android.view.InputDevice;
 import android.view.InputEvent;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -47,8 +49,12 @@ public class GameActivity extends Activity {
     @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
         if (code != REQUEST_STORAGE) return;
         if (granted()) {
-            startPlayer();
-            if (resumed) { player.resume(); player.windowFocusChanged(true); }
+            // Start over in a new process rather than starting the player in this one. Android changes how this
+            // process sees shared storage after the grant, and Unity then finds bundles it had open "modified" and
+            // stops reading them (Risk of Rain 2's first launch: hundreds of "Archive file was modified" errors,
+            // missing models). A restart only happens on the first launch.
+            startActivity(new Intent(getIntent()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
+            android.os.Process.killProcess(android.os.Process.myPid());
         } else {
             TextView t = new TextView(this);
             t.setPadding(48, 48, 48, 48);
@@ -142,7 +148,14 @@ public class GameActivity extends Activity {
 
     private boolean inject(InputEvent e) { return player != null && player.injectEvent(e); }
 
+    /** "padFallback=off": drop the keys Android makes from gamepad buttons the player didn't take (Start → Enter). */
+    private Boolean noPadFallback;
+
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
+        if ((e.getFlags() & KeyEvent.FLAG_FALLBACK) != 0 && (e.getSource() & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD) {
+            if (noPadFallback == null) noPadFallback = "off".equals(property("padFallback"));
+            if (noPadFallback) return true;
+        }
         if (e.getAction() == KeyEvent.ACTION_MULTIPLE) return inject(e);
         return super.dispatchKeyEvent(e);
     }

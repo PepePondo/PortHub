@@ -249,6 +249,12 @@ data class UnitySpec(
      * there (Risk of Rain 2 keeps its user profiles, mods list and config in it).
      */
     val dataPathInShared: Boolean = false,
+    /**
+     * Drop the keys Android adds for gamepad buttons an app doesn't take (Start and A become Enter, Select becomes
+     * Menu). The game still sees the buttons themselves. For games where Enter does something unwanted: Risk of Rain
+     * 2 opens its chat box, and with it the on-screen keyboard.
+     */
+    val noPadFallbackKeys: Boolean = false,
 )
 
 /** Unity's Android Support package for one Unity version (the macOS .pkg: xar + gzip cpio). */
