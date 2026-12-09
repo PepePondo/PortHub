@@ -594,8 +594,9 @@ namespace PortHub.AkPlayer
             for (int k = 0; k < sg.States.Length; k++)
                 if (sg.States[k] == state)
                 {
-                    var st = Get<StateObj>(sg.StateObjs[k]);
-                    if (st != null) foreach (var kv in st.Props) Apply(kv.Key, kv.Value * weight, ref vol, ref pitch, ref lpf);
+                    var props = sg.Inline != null ? sg.Inline[k] : null;
+                    if (props == null) { var st = Get<StateObj>(sg.StateObjs[k]); if (st != null) props = st.Props; }
+                    if (props != null) foreach (var kv in props) Apply(kv.Key, kv.Value * weight, ref vol, ref pitch, ref lpf);
                     return;
                 }
         }

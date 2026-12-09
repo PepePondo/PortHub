@@ -119,7 +119,7 @@ if (mode == "patch")
                 {
                     var entry = m.PInvokeInfo.EntryPoint ?? m.Name;
                     var target = akNative.Methods.FirstOrDefault(x => x.Name == entry && x.IsStatic && x.IsPublic &&
-                        x.ReturnType.FullName == m.ReturnType.FullName && x.Parameters.Count == m.Parameters.Count &&
+                        SameReturn(x.ReturnType.FullName, m.ReturnType.FullName) && x.Parameters.Count == m.Parameters.Count &&
                         x.Parameters.Select(q => q.ParameterType.FullName).SequenceEqual(m.Parameters.Select(q => q.ParameterType.FullName)));
                     if (target != null) { RouteMethod(m, mod.ImportReference(target)); akRouted++; }
                     else
@@ -826,6 +826,8 @@ static int Shims(ModuleDefinition mod)
     return n;
 }
 
+// Int32 and UInt32 returns are the same bits: Wwise 2022 made some getters unsigned that PortHub's bridge returns as int.
+static bool SameReturn(string a, string b) { return a == b || (a == "System.Int32" && b == "System.UInt32") || (a == "System.UInt32" && b == "System.Int32"); }
 static string StripExt(string s) { s = s.EndsWith(".dll") || s.EndsWith(".so") ? Path.GetFileNameWithoutExtension(s) : s; return s.StartsWith("lib") ? s[3..] : s; }
 
 // Turns an extern P/Invoke into a managed method that returns a default value
