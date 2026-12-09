@@ -229,6 +229,8 @@ data class UnitySpec(
     val settings: List<String> = emptyList(),
     /** Files from the download copied next to the bundles: download path -> path under StreamingAssets. */
     val streamingExtras: Map<String, String> = emptyMap(),
+    /** Folders under StreamingAssets left out of the copy, e.g. "Audio" while the game's sound isn't supported. */
+    val streamingSkip: List<String> = emptyList(),
     /** Windows builds of Unity 2018+: the Linux Mono class libraries, from Unity's Linux Editor. */
     val classLibs: UnityClassLibsSpec? = null,
     /** Serialized files (under the data folder) whose Direct3D 11-only shaders get OpenGL ES 3 programs; "*" matches within a name ("level*"). */
@@ -253,6 +255,11 @@ data class UnitySpec(
     val dataZips: Boolean = false,
     /** Copy the game's StreamingAssets to shared storage. Off for games whose StreamingAssets the player can't use. */
     val streaming: Boolean = true,
+    /**
+     * Application.dataPath and the working folder become Internal storage/PortHub/<folder>, for games that write
+     * there (Risk of Rain 2 keeps its user profiles, mods list and config in it).
+     */
+    val dataPathInShared: Boolean = false,
 )
 
 /** Unity's Android Support package for one Unity version (the macOS .pkg: xar + gzip cpio). */

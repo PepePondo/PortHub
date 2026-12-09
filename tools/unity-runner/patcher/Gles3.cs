@@ -687,9 +687,10 @@ static partial class Gles3
 
     // Unity's Post Processing package flips texture coordinates in its full-screen passes when compiled for D3D
     // (UNITY_UV_STARTS_AT_TOP), which turns the picture upside down on GL. Flipping the output position in the
-    // vertex stage as well makes every pass consistent again. FLIP_Y_SHADERS (a regex) overrides which shaders.
+    // vertex stage as well makes every pass consistent again. Effects games add to it (RoR2's
+    // Hidden/PostProcess/RampFog) share that vertex code. FLIP_Y_SHADERS (a regex) overrides which shaders.
     // Passes that take their flip from _UVTransform (Uber, FinalPass) get it from the running player.
-    static readonly Regex FlipY = new(Environment.GetEnvironmentVariable("FLIP_Y_SHADERS") ?? "^Hidden/PostProcessing/");
+    static readonly Regex FlipY = new(Environment.GetEnvironmentVariable("FLIP_Y_SHADERS") ?? "^Hidden/PostProcess(ing)?/");
 
     static byte[] FlipYFix(byte[] glsl)
     {
