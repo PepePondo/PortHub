@@ -223,6 +223,26 @@ Bomb Rush Cyberfunk (Steam app 1353230) is a Windows build of Unity 2021.3.20f1 
 
 **Known gaps:** the instanced variants and the storage-buffer variants of `Particles/Standard` and the post-processing debug shaders are still untranslated. Materials no longer ask for the first, and GLES 3.0 never picks the second. Scripts that call `Graphics.DrawMeshInstanced` would still miss them. To test with adb, send buttons with `input gamepad keyevent`: plain `input keyevent` arrives as a new controller rather than as a button press.
 
+## Ori and the Blind Forest: Definitive Edition (Windows, Unity 5.3)
+
+Ori DE (Steam app 387290) is a Windows build of Unity 5.3.2f1 (Mono, .NET 2.0 profile). Its 8.9 GB of data is too big for an APK, and Unity 5's player differs from 2017's in several ways. The `ori-de-unity` recipe does all of the following on the device.
+
+**Status (2026-12-09):** plays on the Retroid Pocket 5, tested by the user, with the Release player: controls, the glow effects, and saving all work. The first start takes about 2 minutes while the Adreno driver compiles the game's shader prewarm list. Later starts are much faster (driver cache).
+
+**What you need:** Unity 5.3.2f1's Android Support, the Mac package (`download_unity/e87ab445ead0/MacEditorTargetInstaller/UnitySetup-Android-Support-for-Editor-5.3.2f1.pkg`, 95 MB, armeabi-v7a only). Mono's class libraries come with the game (`Managed/`), so no Editor download is needed.
+
+**What's different:**
+- **Unity 5's player:** `UnityPlayer(ContextWrapper)` has no `start/stop/lowMemory/destroy`. `GameActivity` detects this and drives it the Unity 5 way. The APK needs the package's `Apk/assets/bin/Data/settings.xml` and `splash.png`: without `splash.png` the player crashes in its first frame.
+- **Data in zips:** Unity 5's player won't read its data from a plain folder. It reads uncompressed zips with entries under `assets/bin/Data/`, mounted through `UnityPlayer.nativeFile`. Several can be mounted: lookups go through all of them, and the data path comes from the last. With `dataZips`, `UnityBuilder` moves the prepared data into zips under 2 GB each, in `Internal storage/PortHub/<game>/Data/data<n>.zip`, and writes `data=<zip>|<zip>...` into `porthub.properties`.
+- **Unity 5.3 shaders:** these have no parameter tables: the player finds uniforms and attributes by name when it links the program. `scripts/unity53_gles3.py` (and `patcher/Gles53.cs`, used by `gles3` for 5.x files) translates the D3D11 programs with HLSLcc, turns its `hlslcc_mtx4x4` arrays into `mat4`, and rebuilds the serialized file itself, because UnityPy can't write format 15. All 3823 shaders translate (4077 variants). Recipe `gles3` entries may use `*`, as in `level*` or `sharedassets*.assets`.
+- **Serialized format 14–16:** `UnityFile.cs` and the settings reader handle the older type and object entries. `layouts-5.3.json` has the 5.3 settings layouts.
+- **32-bit display:** the build asks for a 16-bit (RGB565) display with no alpha. This gives a striped dither that looks like CRT scanlines, and glow effects come out far too bright without destination alpha. Fix with `use32BitDisplayBuffer=true`.
+- **Controller:** the game reads Xbox pads through `J2i.Net.XInputWrapper` (XInput P/Invoke). `xinput/XboxController.cs` is a stand-in with the same API that reads Unity's joystick axes and buttons (Android order). The patcher puts it in place of the game's DLL (`PATCH_REPLACE`). Build it with `xinput/build-dll-stubs.sh <.NET 2.0 framework dir> <out.dll>`, with no game or Unity files.
+- **Saves:** `OutputFolder.get_AppData` returns `PATCH_PERSISTENT`, and the game adds `Ori and the Blind Forest DE/`.
+- **Libraries to stub:** `AVProWindowsMedia,user32,kernel32,xinput9_1_0,SteamworksNative,sdkencryptedappticket`. `StreamingAssets` holds only the extras' trailers (`.avi`, which Unity's Android player can't play), so the recipe doesn't copy it.
+
+**Known gaps:** the extras' videos; no Steam achievements; `PerformanceTestManager` logs a harmless `IOException`.
+
 ## Sound player (`akplayer/`)
 
 A managed C# replacement for Wwise, compiled for .NET 2.0 so it runs on the game's own Mono.

@@ -26,7 +26,8 @@ import com.unity3d.player.UnityPlayer;
  * activity's lifecycle and input. The game's asset bundles and saves live in shared storage (Internal storage/PortHub/...),
  * so the player is only started once storage access is granted. Keeping saves there means they outlive this app: it
  * can be rebuilt, re-signed or reinstalled without losing them, and PortHub can put Steam Cloud saves there.
- * Works with Unity 2017's player and with 2019+ players, which dropped start()/stop() and take input through the
+ * Works with Unity 5's player (no start()/stop()/lowMemory(), built with a ContextWrapper), Unity 2017's, and 2019+
+ * players, which dropped start()/stop() and take input through the
  * view's own key and motion handlers.
  */
 public class GameActivity extends Activity {
@@ -36,6 +37,8 @@ public class GameActivity extends Activity {
     private boolean resumed;
     /** Unity 2019+ player: no start()/stop(), destroy() instead of quit(). */
     private boolean modern;
+    /** Unity 5's player: no start()/stop() and no lowMemory(), but still quit() and injectEvent(). */
+    private boolean legacy5;
 
     @Override protected void onCreate(Bundle state) {
         requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -70,9 +73,41 @@ public class GameActivity extends Activity {
         String args = property("args");
         if (args != null && !args.isEmpty() && getIntent().getStringExtra("unity") == null) getIntent().putExtra("unity", args);
         try { UnityPlayer.class.getMethod("start"); } catch (NoSuchMethodException e) { modern = true; }
-        player = new UnityPlayer(this);
+        if (modern) try { UnityPlayer.class.getMethod("destroy"); } catch (NoSuchMethodException e) { modern = false; legacy5 = true; }
+        player = newPlayer();
+        String data = property("data");
+        if (data != null && !data.isEmpty()) for (String archive : data.split("\\|")) addArchive(archive.trim());
         setContentView(player);
         player.requestFocus();
+    }
+
+    /**
+     * "data=<zip>|<zip>...": Unity 5's player reads assets/bin/Data from these archives instead of from the APK, for
+     * games too big for an APK (Ori's data is 9 GB). They are uncompressed zips, each under 4 GB, holding
+     * assets/bin/Data/... the way an APK expansion (.obb) file does. The player looks files up in every archive it
+     * has been given (the APK first, from its constructor) and takes its data path from the last one. A plain folder
+     * does not work: Mono then can't open its assemblies.
+     */
+    private void addArchive(String path) {
+        try {
+            java.lang.reflect.Method m = UnityPlayer.class.getDeclaredMethod("nativeFile", String.class);
+            m.setAccessible(true);
+            m.invoke(player, path);
+        } catch (ReflectiveOperationException e) {
+            android.util.Log.w("PortHub", "could not give Unity the archive " + path, e);
+        }
+    }
+
+    /** Unity 5's constructor takes a ContextWrapper; later players take a Context. */
+    private UnityPlayer newPlayer() {
+        try {
+            try { return UnityPlayer.class.getConstructor(android.content.Context.class).newInstance(this); }
+            catch (NoSuchMethodException e) { return UnityPlayer.class.getConstructor(android.content.ContextWrapper.class).newInstance(this); }
+        } catch (java.lang.reflect.InvocationTargetException e) {
+            throw new RuntimeException(e.getCause());
+        } catch (ReflectiveOperationException e) {
+            throw new RuntimeException(e);
+        }
     }
 
     /** A value PortHub wrote into assets/porthub.properties ("saves=<path>", "args=<Unity options>"), or null. */
@@ -121,13 +156,13 @@ public class GameActivity extends Activity {
     }
     @Override protected void onPause() { super.onPause(); resumed = false; if (player != null) player.pause(); }
     @Override protected void onResume() { super.onResume(); resumed = true; if (player != null) player.resume(); }
-    @Override protected void onStart() { super.onStart(); if (player != null && !modern) player.start(); }
-    @Override protected void onStop() { super.onStop(); if (player != null && !modern) player.stop(); }
-    @Override public void onLowMemory() { super.onLowMemory(); if (player != null) player.lowMemory(); }
+    @Override protected void onStart() { super.onStart(); if (player != null && !modern && !legacy5) player.start(); }
+    @Override protected void onStop() { super.onStop(); if (player != null && !modern && !legacy5) player.stop(); }
+    @Override public void onLowMemory() { super.onLowMemory(); if (player != null && !legacy5) player.lowMemory(); }
 
     @Override public void onTrimMemory(int level) {
         super.onTrimMemory(level);
-        if (level == TRIM_MEMORY_RUNNING_CRITICAL && player != null) player.lowMemory();
+        if (level == TRIM_MEMORY_RUNNING_CRITICAL && player != null && !legacy5) player.lowMemory();
     }
 
     @Override public void onConfigurationChanged(Configuration c) {

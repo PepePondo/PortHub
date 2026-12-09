@@ -229,7 +229,7 @@ data class UnitySpec(
     val streamingExtras: Map<String, String> = emptyMap(),
     /** Windows builds of Unity 2018+: the Linux Mono class libraries, from Unity's Linux Editor. */
     val classLibs: UnityClassLibsSpec? = null,
-    /** Serialized files (under the data folder) whose Direct3D 11-only shaders get OpenGL ES 3 programs. */
+    /** Serialized files (under the data folder) whose Direct3D 11-only shaders get OpenGL ES 3 programs; "*" matches within a name ("level*"). */
     val gles3: List<String> = emptyList(),
     /**
      * The asset bundles in StreamingAssets get the same treatment once copied to shared storage (GLES3 programs,
@@ -242,6 +242,15 @@ data class UnitySpec(
     val unityArgs: String = "",
     /** Gamepads for desktop builds of the Input System package (PortHub.AndroidInput, tools/unity-runner/androidinput). */
     val androidInput: Boolean = false,
+    /** PortHub's own assemblies (app assets unity/<name>) that replace the game's of the same name (patcher PATCH_REPLACE). */
+    val replace: List<String> = emptyList(),
+    /**
+     * Unity 5 games too big for an APK (over 4 GB): the data goes to uncompressed zips in Internal
+     * storage/PortHub/<game>/Data, which the player mounts (porthub.properties "data="), instead of into the APK.
+     */
+    val dataZips: Boolean = false,
+    /** Copy the game's StreamingAssets to shared storage. Off for games whose StreamingAssets the player can't use. */
+    val streaming: Boolean = true,
 )
 
 /** Unity's Android Support package for one Unity version (the macOS .pkg: xar + gzip cpio). */
