@@ -180,6 +180,35 @@ if (args[0] == "list3d")
     Console.WriteLine($"{n3} play actions are 3D");
     return;
 }
+if (args[0] == "gcstat")
+{
+    // akdump gcstat: heap after loading every bank (AKBANKS) and bytes allocated per second of mixing busy events
+    var folder = Environment.GetEnvironmentVariable("AKBANKS");
+    long m0 = GC.GetTotalMemory(true);
+    var eng = new Engine(48000);
+    eng.Media.Codebooks = Codebooks.Find(File.ReadAllBytes(Environment.GetEnvironmentVariable("AKLIB")));
+    LoadBanks(eng, folder);
+    long m1 = GC.GetTotalMemory(true);
+    Console.WriteLine($"banks: {(m1 - m0) / 1048576} MB managed after load");
+    var names = EventNames(folder).Where(n => n.name.StartsWith("Play_")).ToList();
+    var rnd = new Random(1); var buf = new float[1024 * 2];
+    for (int i = 0; i < 40; i++) eng.PostEvent(names[rnd.Next(names.Count)].id, (ulong)(i % 8 + 1), 0, 0);
+    long a0 = GC.GetAllocatedBytesForCurrentThread(); int g0 = GC.CollectionCount(0);
+    int frames = 48000 * 10;
+    for (int f = 0; f < frames; f += 1024) { if (f % 48000 == 0) for (int i = 0; i < 4; i++) eng.PostEvent(names[rnd.Next(names.Count)].id, (ulong)(i + 1), 0, 0); eng.Render(buf, 1024); }
+    long a1 = GC.GetAllocatedBytesForCurrentThread();
+    Console.WriteLine($"mixing: {(a1 - a0) / 10 / 1024} KB allocated per second, {GC.CollectionCount(0) - g0} gen0 GCs in 10 s");
+    // steady state: the same few events again (sources cached), and a mix with no new events
+    var few = names.Take(20).ToList();
+    for (int f = 0; f < frames; f += 1024) { if (f % 12000 == 0) eng.PostEvent(few[rnd.Next(few.Count)].id, 1, 0, 0); eng.Render(buf, 1024); }
+    long a2 = GC.GetAllocatedBytesForCurrentThread();
+    for (int f = 0; f < frames; f += 1024) { if (f % 12000 == 0) eng.PostEvent(few[rnd.Next(few.Count)].id, 1, 0, 0); eng.Render(buf, 1024); }
+    long a3 = GC.GetAllocatedBytesForCurrentThread();
+    Console.WriteLine($"repeat events (4/s, cached): {(a3 - a2) / 10 / 1024} KB per second");
+    for (int f = 0; f < frames; f += 1024) eng.Render(buf, 1024);
+    Console.WriteLine($"mixing only: {(GC.GetAllocatedBytesForCurrentThread() - a3) / 10 / 1024} KB per second");
+    return;
+}
 if (args[0] == "allevents")
 {
     var folder = Environment.GetEnvironmentVariable("AKBANKS");
