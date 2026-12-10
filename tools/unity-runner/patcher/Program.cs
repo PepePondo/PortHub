@@ -266,6 +266,20 @@ if (mode == "patch")
                 if (x.OpCode == OpCodes.Stfld && x.Operand is FieldReference pf && pf.Name == "platform" && pf.FieldType.Name == "Platform"
                     && x.Previous.OpCode.Code is Code.Ldc_I4_1 or Code.Ldc_I4_4 or Code.Ldc_I4_6)
                 { x.Previous.OpCode = OpCodes.Ldc_I4_7; cmdFixed++; }
+        // MonoMod (used by Harmony, which Stacklands' mod loader creates for every mod) finds the OS by reading
+        // /proc/sys/kernel/ostype. Android's SELinux hides that file from apps, so the platform stays Unknown, and the
+        // next step's Is(Linux) asks for the platform again: endless recursion, a stack overflow as soon as a mod
+        // loads (Samsung S23+). Starting from Linux (137) instead of Unknown gives what a readable file would: Linux,
+        // then Android from /data and /system/build.prop.
+        var monoModPlatform = mod.GetType("MonoMod.Utils.PlatformHelper")?.Methods.FirstOrDefault(m => m.Name == "DeterminePlatform" && m.HasBody);
+        if (monoModPlatform != null)
+        {
+            var ins0 = monoModPlatform.Body.Instructions;
+            if (ins0.Count > 1 && ins0[0].OpCode == OpCodes.Ldc_I4_S && Convert.ToInt32(ins0[0].Operand) == 17
+                && ins0[1].OpCode == OpCodes.Stsfld && ins0[1].Operand is FieldReference cf && cf.Name == "_current")
+            { ins0[0].OpCode = OpCodes.Ldc_I4; ins0[0].Operand = 137; cmdFixed++; }
+            else Console.Error.WriteLine("  warning: MonoMod's PlatformHelper.DeterminePlatform not as expected; left alone");
+        }
         var pluginInit = inputRegister == null ? null : mod.GetType("UnityEngine.InputSystem.InputSystem")?.Methods.FirstOrDefault(m => m.Name == "PerformDefaultPluginInitialization" && m.HasBody);
         if (pluginInit != null)
         {
