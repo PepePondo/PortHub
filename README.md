@@ -320,6 +320,62 @@ switchable in Accounts) and offers to install it. For each release, raise `versi
 | `ui/` | Compose screens (library, game page, accounts) |
 | `Actions.kt`, `StepOverlay.kt`, `CrashReports.kt`, `AppUpdater.kt` | Setup flow, floating step card, crash reports, PortHub updates |
 
+## Reporting bugs
+
+Good reports get fixed faster, and they're still useful months later when someone hits the same thing. Open an
+[issue](https://github.com/PepePondo/PortHub/issues) and keep it to **one bug per issue**, so it can be closed when
+that bug is fixed.
+
+### Is it a PortHub bug?
+
+| What went wrong | Where to report |
+| --- | --- |
+| Sign-in, the library, downloads, Set up, files in the wrong place, the PortHub app itself | Here |
+| A game on a PortHub fork, the Unity runner or an embed build (see [What we built](#what-we-built-or-changed-for-1-click)) | Here |
+| A community port crashes or misbehaves after it starts | The port's developer (linked on its page in PortHub). If you think PortHub put the files in the wrong place, report it here too. |
+
+### Before you post
+
+- Update to the latest [release](https://github.com/PepePondo/PortHub/releases) and try again.
+- Search the issues for the game's name. If someone already reported it, add your details there instead of opening
+  a new one.
+
+### What to include
+
+- **Title:** the game, what went wrong, and when. For example: "Stacklands: black screen after the logo (Unity
+  runner)" or "Hollow Knight: Set up stops at step 3".
+- **PortHub version:** at the top of any crash report, or in Android Settings > Apps > PortHub.
+- **Device:** model, chipset (Snapdragon 865, Dimensity 9300...) and Android version.
+- **Game:** store (Steam, GOG or Epic), and the beta branch if you picked one.
+- **Installer:** its name and label as the game page shows them, e.g. "Celeste (CelesteAndroid), 1-Click Setup".
+- **Where it broke:** downloading, installing the port, placing the files, launching, or in the game. Copy any
+  message PortHub showed word for word.
+- **Steps:** what you tapped from the start, and whether it happens every time.
+- **What changed:** if it used to work, which PortHub version, game update or Android update it broke after.
+- **Logs:**
+  - PortHub crashes: PortHub shows a crash report the next time it opens. You can also copy it later from
+    Accounts > Last crash report > Copy report. Paste it in a code block.
+  - Unity runner games write `Internal storage/PortHub/<game>/last-run.log` every time they run. Attach it.
+  - With a computer: reproduce the bug, then run `adb logcat -d > log.txt` and attach the file.
+- **Screenshots or a short video** for anything visual (black screens, broken graphics, wrong controls).
+
+Never post passwords, Steam Guard or 2FA codes, or sign-in tokens. PortHub's crash reports contain only the device
+model, Android version and the error. Check logs from other apps for account names before you attach them.
+
+### Template
+
+````
+**Game / store / installer:** Stacklands / Steam / Stacklands (PortHub Unity runner), 1-Click Setup
+**PortHub version:** 0.3.7
+**Device:** Retroid Pocket 5, Snapdragon 865, Android 13
+**Where it broke:** launching (after the Unity logo)
+**Message:** (copy it exactly)
+**Steps:** 1. Set up  2. Launch  3. ...
+**Every time?** yes
+**Worked before?** yes, on 0.3.5
+**Logs:** (crash report in a code block, last-run.log attached)
+````
+
 ## Notes
 
 - Tested on a Retroid Pocket 5 (Steam, GOG). Epic is untested; many recipes are marked experimental.
