@@ -84,6 +84,7 @@ public class GameActivity extends Activity {
             int eq = kv.indexOf('=');
             if (eq > 0) try { android.system.Os.setenv(kv.substring(0, eq).trim(), kv.substring(eq + 1).trim(), true); } catch (Exception ignored) { }
         }
+        if ("on".equals(property("fmod"))) loadFmod();
         try { UnityPlayer.class.getMethod("start"); } catch (NoSuchMethodException e) { modern = true; }
         if (modern) try { UnityPlayer.class.getMethod("destroy"); } catch (NoSuchMethodException e) { modern = false; legacy5 = true; }
         player = newPlayer();
@@ -107,6 +108,23 @@ public class GameActivity extends Activity {
             m.invoke(player, path);
         } catch (ReflectiveOperationException e) {
             android.util.Log.w("PortHub", "could not give Unity the archive " + path, e);
+        }
+    }
+
+    /**
+     * "fmod=on": the game is a Windows build run through PortHub's IL2CPP loader and uses FMOD. FMOD's arm64 libraries
+     * (in this APK, or in files/fmod) are loaded here, from Java, so their JNI_OnLoad finds org.fmod; the loader then
+     * hands the game's FMOD calls to them. Without them the loader answers FMOD calls silently.
+     */
+    private void loadFmod() {
+        try {
+            File d = new File(getFilesDir(), "fmod");
+            File core = new File(d, "libfmod.so"), studio = new File(d, "libfmodstudio.so");
+            org.fmod.FMOD.init(this);
+            if (core.isFile() && studio.isFile()) { System.load(core.getAbsolutePath()); System.load(studio.getAbsolutePath()); }
+            else { System.loadLibrary("fmod"); System.loadLibrary("fmodstudio"); }
+        } catch (Throwable t) {
+            android.util.Log.w("PortHub", "FMOD not loaded: the game runs without sound", t);
         }
     }
 
@@ -203,5 +221,25 @@ public class GameActivity extends Activity {
     @Override public boolean onKeyUp(int code, KeyEvent e) { return modern ? player != null && player.onKeyUp(code, e) : inject(e); }
     @Override public boolean onKeyDown(int code, KeyEvent e) { return modern ? player != null && player.onKeyDown(code, e) : inject(e); }
     @Override public boolean onTouchEvent(MotionEvent e) { return modern ? player != null && player.onTouchEvent(e) : inject(e); }
+    /**
+     * "hatDpad=on": pads whose D-pad reports a hat axis (the Retroid's) also send D-pad key presses. Unity's Android
+     * gamepad state carries the D-pad as key codes, which is what the IL2CPP loader's gamepad layout reads.
+     */
+    private Boolean hatDpad;
+    private int hatX, hatY;
+    @Override public boolean dispatchGenericMotionEvent(MotionEvent e) {
+        if (hatDpad == null) hatDpad = "on".equals(property("hatDpad"));
+        if (hatDpad && (e.getSource() & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK && e.getAction() == MotionEvent.ACTION_MOVE) {
+            int x = Math.round(e.getAxisValue(MotionEvent.AXIS_HAT_X)), y = Math.round(e.getAxisValue(MotionEvent.AXIS_HAT_Y));
+            if (x != hatX) { hatKey(e, hatX, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, x); hatX = x; }
+            if (y != hatY) { hatKey(e, hatY, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, y); hatY = y; }
+        }
+        return super.dispatchGenericMotionEvent(e);
+    }
+    private void hatKey(MotionEvent e, int old, int neg, int pos, int now) {
+        long t = e.getEventTime();
+        if (old != 0) dispatchKeyEvent(new KeyEvent(t, t, KeyEvent.ACTION_UP, old < 0 ? neg : pos, 0, 0, e.getDeviceId(), 0, 0, InputDevice.SOURCE_GAMEPAD));
+        if (now != 0) dispatchKeyEvent(new KeyEvent(t, t, KeyEvent.ACTION_DOWN, now < 0 ? neg : pos, 0, 0, e.getDeviceId(), 0, 0, InputDevice.SOURCE_GAMEPAD));
+    }
     @Override public boolean onGenericMotionEvent(MotionEvent e) { return modern ? player != null && player.onGenericMotionEvent(e) : inject(e); }
 }
