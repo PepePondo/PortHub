@@ -132,7 +132,7 @@ class UnityBuilder(
             val data = if (zips.isEmpty()) "" else "data=" + zips.joinToString("|") { it.path } + "\n"
             val pad = if (spec.noPadFallbackKeys) "padFallback=off\n" else ""
             val envLine = if (spec.env.isNotEmpty()) "env=${spec.env.joinToString(";")}\n" else ""
-            assemble(unsigned, recipe, spec, assets, dex, icon, "saves=${saves.path}\nargs=${spec.unityArgs}\n$data$pad$envLine", engine)
+            assemble(unsigned, recipe, spec, assets, dex, icon, "saves=${saves.path}\nargs=${spec.unityArgs}\n$data$pad$envLine${prefsLine(spec)}", engine)
             progress(null, "Signing the game's app")
             val signed = File(context.cacheDir, "unitybuild/${recipe.id}.apk")
             sign(unsigned, signed)
@@ -215,7 +215,7 @@ class UnityBuilder(
                 val env = if (spec.env.isNotEmpty()) "env=${spec.env.joinToString(";")}\n" else ""
                 val props = "saves=${saves.path}\nargs=${spec.unityArgs}\nil2cppRoot=${gameDir.path}\n$env" +
                     (if (fmodLibs.isNotEmpty()) "fmod=on\n" else "") + (if (il.hatDpad) "hatDpad=on\n" else "") +
-                    (if (spec.noPadFallbackKeys) "padFallback=off\n" else "")
+                    (if (spec.noPadFallbackKeys) "padFallback=off\n" else "") + prefsLine(spec)
                 val unsigned = File(work, "unsigned.apk")
                 assemble(unsigned, recipe, spec, assets, dex, icon, props, engine)
                 progress(null, "Signing the game's app")
@@ -565,4 +565,9 @@ class UnityBuilder(
         /** Minutes since 1970: each build of a game app gets a higher versionCode than the last. */
         private fun buildVersionCode(): Int = (System.currentTimeMillis() / 60_000).toInt()
     }
+
+/** GameActivity's "prefs=KEY=value;..." line: PlayerPrefs defaults seeded on the game's first start. */
+private fun prefsLine(spec: UnitySpec): String =
+    if (spec.playerPrefs.isEmpty()) "" else "prefs=" + spec.playerPrefs.entries.joinToString(";") { "${it.key}=${it.value}" } + "\n"
+
 }

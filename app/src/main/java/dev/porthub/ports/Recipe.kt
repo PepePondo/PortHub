@@ -282,6 +282,12 @@ data class UnitySpec(
      */
     val noPadFallbackKeys: Boolean = false,
     /**
+     * Unity PlayerPrefs integers set the first time the game starts (keys the game hasn't saved yet), for settings
+     * that suit the device better than the game's own defaults. TUNIC: SSAO and depth of field off, which keeps
+     * 1080p at 60 fps on the Retroid. Players can still change them in the game's options.
+     */
+    val playerPrefs: Map<String, Int> = emptyMap(),
+    /**
      * Environment variables set before Unity's player starts, as "NAME=value". Risk of Rain 2 sets
      * GC_FREE_SPACE_DIVISOR=1: Mono's collector (incremental mode crashes it) then pauses the game a third as often.
      */

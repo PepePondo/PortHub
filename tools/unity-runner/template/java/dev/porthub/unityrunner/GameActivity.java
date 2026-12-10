@@ -94,6 +94,7 @@ public class GameActivity extends Activity {
             int eq = kv.indexOf('=');
             if (eq > 0) try { android.system.Os.setenv(kv.substring(0, eq).trim(), kv.substring(eq + 1).trim(), true); } catch (Exception ignored) { }
         }
+        seedPlayerPrefs(property("prefs"));
         if ("on".equals(property("fmod"))) loadFmod();
         player23 = newPlayer2023();
         if (player23 != null) {
@@ -199,6 +200,26 @@ public class GameActivity extends Activity {
     }
 
     /** A value PortHub wrote into assets/porthub.properties ("saves=<path>", "args=<Unity options>"), or null. */
+    /**
+     * "prefs=KEY=int;KEY=int": PlayerPrefs defaults PortHub picked for this device, written before Unity reads them and
+     * only for keys the game hasn't saved yet, so the player's own choices win. Unity keeps Android PlayerPrefs in the
+     * shared preferences "<package>.v2.playerprefs", with URL-encoded keys.
+     */
+    private void seedPlayerPrefs(String prefs) {
+        if (prefs == null || prefs.isEmpty()) return;
+        android.content.SharedPreferences sp = getSharedPreferences(getPackageName() + ".v2.playerprefs", MODE_PRIVATE);
+        android.content.SharedPreferences.Editor ed = sp.edit();
+        boolean changed = false;
+        for (String kv : prefs.split(";")) {
+            int eq = kv.indexOf('=');
+            if (eq <= 0) continue;
+            String key = android.net.Uri.encode(kv.substring(0, eq).trim());
+            if (sp.contains(key)) continue;
+            try { ed.putInt(key, Integer.parseInt(kv.substring(eq + 1).trim())); changed = true; } catch (NumberFormatException ignored) { }
+        }
+        if (changed) ed.commit();
+    }
+
     private String property(String key) {
         try (InputStream in = getAssets().open("porthub.properties");
              BufferedReader r = new BufferedReader(new InputStreamReader(in, "UTF-8"))) {

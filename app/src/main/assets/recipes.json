@@ -3617,6 +3617,7 @@
           "Resources/unity_builtin_extra"
         ],
         "unityArgs": "-force-gles30",
+        "playerPrefs": { "SSAO": 0, "DoF": 0 },
         "il2cpp": {
           "pad": "incontrol",
           "fmod": {
