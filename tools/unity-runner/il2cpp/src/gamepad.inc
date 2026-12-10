@@ -176,6 +176,7 @@ static void log_devices(void)
 
 EXPORT void* il2cpp_runtime_invoke(void* m, void* obj, void** params, void** exc)
 {
+    if (!m) { if (exc) *exc = NULL; return NULL; }   // stripped Android-only engine callback
     u64 r = fwd(I_il2cpp_runtime_invoke, (u64)m, (u64)obj, (u64)params, (u64)exc, 0, 0, 0, 0);
     static int done, calls;
     static int dbg = -1; if (done && dbg < 0) dbg = loader_trace("input", NULL, 0);

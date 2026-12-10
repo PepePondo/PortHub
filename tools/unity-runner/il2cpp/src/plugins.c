@@ -241,9 +241,14 @@ static void steam_handler(void* emu, void* data)
     if (!s->logged) { s->logged = 1; LOG("[steamstub] %s", n); }
     static char dummy[4096] __attribute__((aligned(16)));
     u64 ret = 0;
-    if (!strcmp(n, "SteamAPI_Init") || !strcmp(n, "SteamAPI_InitSafe") || strstr(n, "IsSteamRunning") ||
+    // SteamInternal_SteamAPI_Init (SDK 1.58+) returns ESteamAPIInitResult, where 0 means OK.
+    if (!strcmp(n, "SteamInternal_SteamAPI_Init")) ret = 0;
+    // The player's SteamID64 (PortHub writes it from the signed-in account): games name save folders after it.
+    else if (strstr(n, "GetSteamID") && strstr(n, "User")) { const char* id = loader_cfg("steamid"); ret = id ? strtoull(id, NULL, 10) : 0; }
+    else if (!strcmp(n, "SteamAPI_GetHSteamUser") || !strcmp(n, "SteamAPI_GetHSteamPipe")) ret = 1;
+    else if (!strcmp(n, "SteamAPI_Init") || !strcmp(n, "SteamAPI_InitSafe") || strstr(n, "IsSteamRunning") ||
         strstr(n, "RequestCurrentStats") || strstr(n, "BLoggedOn") || strstr(n, "BIsSubscribed")) ret = 1;
-    else if (!strncmp(n, "SteamAPI_Steam", 14) || !strncmp(n, "SteamInternal_", 14) || !strcmp(n, "SteamClient")) ret = (u64)dummy;
+    else if (!strncmp(n, "SteamAPI_Steam", 14) || !strncmp(n, "SteamInternal_", 14) || !strcmp(n, "SteamClient") || strstr(n, "_GetISteam")) ret = (u64)dummy;
     else if (strstr(n, "Language")) ret = (u64)"english";
     else if (strstr(n, "PersonaName")) ret = (u64)"Player";
     else if (strstr(n, "Name")) ret = (u64)"";

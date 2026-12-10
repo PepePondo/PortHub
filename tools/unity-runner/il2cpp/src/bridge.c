@@ -62,9 +62,20 @@ static void find_root(void)
     int fd = open("/proc/self/cmdline", O_RDONLY);
     if (fd >= 0) { ssize_t n = read(fd, pkg, sizeof pkg - 1); if (n > 0) pkg[n] = 0; close(fd); }
     char* colon = strchr(pkg, ':'); if (colon) *colon = 0;
+    // The game folder: PORTHUB_IL2CPP_ROOT, else the file files/il2cpp_root that PortHub's GameActivity writes
+    // (il2cppRoot= in porthub.properties; a file rather than setenv from Java, which moves environ onto the heap
+    // where the player's own setenv calls race with Box64 reading it), else Android/data/<pkg>/files/game.
     const char* env = getenv("PORTHUB_IL2CPP_ROOT");
+    char file[300]; snprintf(file, sizeof file, "/data/data/%s/files/il2cpp_root", pkg);
+    int rf = env ? -1 : open(file, O_RDONLY);
     if (env) snprintf(root, sizeof root, "%s", env);
-    else snprintf(root, sizeof root, "/storage/emulated/0/Android/data/%s/files/game", pkg);
+    else if (rf >= 0)
+    {
+        ssize_t n = read(rf, root, sizeof root - 1); close(rf);
+        root[n > 0 ? n : 0] = 0;
+        root[strcspn(root, "\r\n")] = 0;
+    }
+    if (!root[0]) snprintf(root, sizeof root, "/storage/emulated/0/Android/data/%s/files/game", pkg);
 }
 
 // il2cpp.properties in the game folder, written by PortHub at set-up. Keys:
@@ -195,6 +206,54 @@ static void* find_vfs_mount(void)
     }
     return NULL;
 }
+
+// Unity 2023.2.22f1: AudioSettings.Mobile (Android-only managed class) is missing from Windows builds, and libunity
+// calls its mute callbacks through table slots that stay NULL. Make the two engine-side wrappers return at once:
+// "stop audio output on mute" = false, mute-state change = ignored. Each patch checks the function's first words.
+static void patch_libunity(void)
+{
+    static const struct { uint64_t va; uint32_t expect[4]; uint32_t code[2]; int n; const char* what; } patches[] = {
+        {0x944350, {0xd10583ff, 0xf900a3fd, 0xa9154ffe, 0xaa0003f3}, {0x52800000, 0xd65f03c0}, 2, "AudioSettings.Mobile.InvokeIsStopAudioOutputOnMuteEnabled"},
+        {0x9443ac, {0xd10583ff, 0xa9147bfd, 0xa9154ff4, 0xaa0103f3}, {0xd65f03c0, 0}, 1, "AudioSettings.Mobile.InvokeOnMuteStateChanged"},
+    };
+    void* h = dlopen("libunity.so", RTLD_NOW | RTLD_NOLOAD);
+    void* s = h ? dlsym(h, "JNI_OnLoad") : NULL;
+    Dl_info di;
+    if (!s || !dladdr(s, &di)) return;
+    uint8_t* base = di.dli_fbase;
+    for (size_t i = 0; i < sizeof patches / sizeof *patches; i++)
+    {
+        uint32_t* p = (uint32_t*)(base + patches[i].va);
+        if (memcmp(p, patches[i].expect, 16)) { LOG("libunity patch %s: code differs, skipped", patches[i].what); continue; }
+        uintptr_t pg = (uintptr_t)p & ~0xfffull;
+        mprotect((void*)pg, 0x2000, PROT_READ | PROT_WRITE | PROT_EXEC);
+        for (int k = 0; k < patches[i].n; k++) p[k] = patches[i].code[k];
+        __builtin___clear_cache((char*)p, (char*)(p + 2));
+        mprotect((void*)pg, 0x2000, PROT_READ | PROT_EXEC);
+        LOG("libunity patch %s applied", patches[i].what);
+    }
+}
+// il2cpp.properties: patch=<rva>:<old hex>:<new hex>[;...] changes GameAssembly code bytes before anything runs,
+// each only if the old bytes match (so a game update skips it instead of breaking).
+static void apply_patches(uint8_t* base, size_t size)
+{
+    const char* v = loader_cfg("patch");
+    if (!v) return;
+    char buf[512]; snprintf(buf, sizeof buf, "%s", v);
+    for (char* tok = strtok(buf, ";"); tok; tok = strtok(NULL, ";"))
+    {
+        unsigned long long rva = 0; char oh[128] = "", nh[128] = "";
+        if (sscanf(tok, "%llx:%127[0-9a-fA-F]:%127[0-9a-fA-F]", &rva, oh, nh) != 3 || strlen(oh) != strlen(nh) || strlen(oh) % 2)
+        { LOG("patch '%s': bad format", tok); continue; }
+        size_t n = strlen(oh) / 2; uint8_t o[64], w[64];
+        for (size_t i = 0; i < n; i++) { sscanf(oh + 2 * i, "%2hhx", &o[i]); sscanf(nh + 2 * i, "%2hhx", &w[i]); }
+        if (rva + n > size || memcmp(base + rva, o, n)) { LOG("patch %llx: bytes differ, skipped", rva); continue; }
+        uintptr_t pg = (uintptr_t)(base + rva) & ~0xfffull;
+        mprotect((void*)pg, ((uintptr_t)(base + rva + n) - pg + 0xfff) & ~0xfffull, PROT_READ | PROT_WRITE | PROT_EXEC);
+        memcpy(base + rva, w, n);
+        LOG("patch %llx applied (%zu bytes)", rva, n);
+    }
+}
 static void mount_obbs(void)
 {
     int (*mount)(const char*) = (int (*)(const char*))find_vfs_mount();
@@ -223,6 +282,7 @@ static void do_init(void)
     find_root();
     load_config();
     mount_obbs();
+    patch_libunity();
     redirect_stderr();
     bx_trace_imports = 0;
     plugins_install();
@@ -253,6 +313,7 @@ static void do_init(void)
     seh_set_image(&img);
     LOG("seh ready");
     LOG("GameAssembly mapped at %p", img.base);
+    apply_patches((uint8_t*)img.base, img.size);
     shim_thread_attach(1);     // this thread got Box64's main emulator in bx_init
     call_tls(1);
     LOG("TLS callbacks done");
@@ -318,6 +379,13 @@ EXPORT u64 il2cpp_unity_liveness_calculation_begin(u64 a, u64 b, u64 c, u64 d, u
     return fwd(I_il2cpp_unity_liveness_calculation_begin, a, b, (u64)cb((void*)c, "liveness_register"), d,
                (u64)cb((void*)e, "liveness_world_started"), (u64)cb((void*)f, "liveness_world_stopped"), 0, 0);
 }
+// Unity 2021.2+: liveness state is allocated once (filter, max, register_cb, userdata, reallocate_cb)
+EXPORT u64 il2cpp_unity_liveness_allocate_struct(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f)
+{
+    return fwd(I_il2cpp_unity_liveness_allocate_struct, a, b, (u64)cb((void*)c, "liveness_register"), d,
+               (u64)cb((void*)e, "liveness_reallocate"), f, 0, 0);
+}
+CB1(il2cpp_unity_set_android_network_up_state_func, 0)
 // not needed offline / kept on GameAssembly's side
 EXPORT void il2cpp_set_memory_callbacks(void* cbs) { LOG("il2cpp_set_memory_callbacks ignored (GameAssembly keeps its CRT heap)"); }
 EXPORT void il2cpp_unity_install_unitytls_interface(void* i) { LOG("unitytls interface ignored (no TLS for the translated runtime yet)"); }
@@ -452,6 +520,63 @@ static u64 find_class(const char* full)
     }
     return k;
 }
+// Android-only engine callbacks the Windows build stripped: libunity invokes the looked-up method without a NULL
+// check, so hand it a harmless managed method of the same shape.
+static const struct { const char* name; const char* cls; const char* sub; int argc; } stand_ins[] = {
+    {"InvokeIsStopAudioOutputOnMuteEnabled", "System.Diagnostics.Debugger", "get_IsAttached", 0},   // static bool (): false
+    {"InvokeOnMuteStateChanged", "System.Environment", "set_ExitCode", 1},                        // static void (one value)
+};
+EXPORT u64 il2cpp_class_get_method_from_name(u64 k, u64 name, u64 argc, u64 d, u64 e, u64 f, u64 g, u64 h)
+{
+    u64 r = fwd(I_il2cpp_class_get_method_from_name, k, name, argc, d, e, f, g, h);
+    if (r || !name) return r;
+    for (size_t i = 0; i < sizeof stand_ins / sizeof *stand_ins; i++)
+        if (!strcmp((const char*)name, stand_ins[i].name))
+        {
+            u64 c = find_class(stand_ins[i].cls);
+            r = c ? fwd(I_il2cpp_class_get_method_from_name, c, (u64)stand_ins[i].sub, stand_ins[i].argc, 0, 0, 0, 0, 0) : 0;
+            LOG("%s missing: stand-in %s.%s = %p", (const char*)name, stand_ins[i].cls, stand_ins[i].sub, (void*)r);
+            return r;
+        }
+    return r;
+}
+// libunity builds its table of engine callbacks by walking each class's methods (il2cpp_class_get_methods) and
+// matching names. For the stripped ones, append renamed copies of the stand-ins at the end of the walk.
+static u64 stand_in_copy(int i)
+{
+    static u64 made[sizeof stand_ins / sizeof *stand_ins];
+    if (made[i]) return made[i];
+    u64 c = find_class(stand_ins[i].cls);
+    u64 m = c ? fwd(I_il2cpp_class_get_method_from_name, c, (u64)stand_ins[i].sub, stand_ins[i].argc, 0, 0, 0, 0, 0) : 0;
+    if (!m) { LOG("stand-in %s.%s not found", stand_ins[i].cls, stand_ins[i].sub); return 0; }
+    uint8_t* copy = malloc(0x50); memcpy(copy, (void*)m, 0x50);
+    *(const char**)(copy + 0x18) = stand_ins[i].name;   // MethodInfo.name
+    LOG("stand-in for %s: %s.%s", stand_ins[i].name, stand_ins[i].cls, stand_ins[i].sub);
+    return made[i] = (u64)copy;
+}
+EXPORT u64 il2cpp_class_get_methods(u64 k, u64 iter, u64 c_, u64 d, u64 e, u64 f, u64 g, u64 h)
+{
+    static __thread u64 cur_iter; static __thread int extra;
+    if (iter && !*(u64*)iter && iter != cur_iter) { cur_iter = iter; extra = -1; }
+    if (iter == cur_iter && extra >= 0) goto extras;
+    u64 r = fwd(I_il2cpp_class_get_methods, k, iter, c_, d, e, f, g, h);
+    if (r || !k) return r;
+    {
+        const char* n = (const char*)C(il2cpp_class_get_name, 1, k);
+        u64 decl = C(il2cpp_class_get_declaring_type, 1, k);
+        if (!n || strcmp(n, "Mobile") || !decl || strcmp((const char*)C(il2cpp_class_get_name, 1, decl), "AudioSettings")) return 0;
+        cur_iter = iter; extra = 0;
+    }
+extras:
+    while (extra < (int)(sizeof stand_ins / sizeof *stand_ins))
+    {
+        int i = extra++;
+        u64 m = stand_in_copy(i);
+        if (m) return m;
+    }
+    cur_iter = 0; extra = -1;
+    return 0;
+}
 static int resolve(icall_t* ic)
 {
     char buf[1024]; snprintf(buf, sizeof buf, "%s", ic->name);
@@ -488,12 +613,13 @@ static int resolve(icall_t* ic)
             if (tn) C(il2cpp_free, 1, (u64)tn);
         }
         cands++;
-        if (!match) { if (!pick) pick = m; continue; }
+        if (!match) { if (!pick || (C(il2cpp_method_is_generic, 1, pick) & 0xFF)) pick = m; continue; }
         // without a signature, overloads are told apart by which one is the internal call
         if (want < 0)
         {
             uint32_t iflags = 0; C(il2cpp_method_get_flags, 2, m, (u64)&iflags);
-            if (!(iflags & 0x1000)) { if (!pick) pick = m; continue; }
+            // Unity 2023: some extern bindings aren't flagged; a generic overload (IsBlittable<T>()) is never the icall
+            if (!(iflags & 0x1000)) { if (!pick || (C(il2cpp_method_is_generic, 1, pick) & 0xFF)) pick = m; continue; }
         }
         pick = m; break;
     }
@@ -659,6 +785,170 @@ static void icall_handler(void* emu, void* data)
     }
 }
 
+
+// ---------------- ComputeBuffer on GLES 3.0 (computeBuffers=cpu) ----------------
+// GLES 3.0 has no storage or indirect-argument buffers. A game that keeps per-instance data in a ComputeBuffer and
+// draws with DrawMeshInstancedIndirect (Megabonk's grass) gets buffers kept in memory here instead. At the draw, the
+// buffer bound to the material is copied into a float texture (_InstanceTex, 1024 RGBA32F texels per row, 16 bytes
+// each) and the draw becomes DrawMeshInstancedProcedural with the instance count from the arguments buffer. The
+// shader's hand-written GLES program reads its instance data from _InstanceTex by gl_InstanceID.
+typedef struct { uint32_t magic; int count, stride, type; uint32_t version; uint8_t* data; } fakebuf_t;
+#define FB_MAGIC 0x46425546u
+static fakebuf_t* fb_of(u64 p) { fakebuf_t* b = (fakebuf_t*)p; return b && b->magic == FB_MAGIC ? b : NULL; }
+static u64 fb_init(int count, int stride, int type, int usage)
+{
+    (void)usage;
+    fakebuf_t* b = calloc(1, sizeof *b);
+    b->magic = FB_MAGIC; b->count = count > 0 ? count : 0; b->stride = stride > 0 ? stride : 0; b->type = type;
+    b->data = calloc((size_t)b->count * b->stride + 16, 1);
+    LOG("[cbuf] new %llx: %d x %d, type %d", (unsigned long long)(u64)b, b->count, b->stride, type);
+    return (u64)b;
+}
+static int fb_trace;   // log the steps of the next draws (set when a buffer goes away)
+static void fb_unbind_buf(u64 buf);
+static void fb_destroy(u64 p)
+{
+    // The header is kept (magic cleared) so a stale pointer still reads as "not a buffer".
+    fakebuf_t* b = fb_of(p); if (!b) return;
+    LOG("[cbuf] destroy %llx (%d x %d)", (unsigned long long)p, b->count, b->stride);
+    fb_unbind_buf(p);
+    b->magic = 0; free(b->data); b->data = NULL; b->count = 0;
+    fb_trace = 20;
+}
+static int fb_count(u64 p) { fakebuf_t* b = fb_of(p); return b ? b->count : 0; }
+static void fb_copy(fakebuf_t* b, const uint8_t* src, int dst, int count, int elem)
+{
+    if (!b || !src || dst < 0 || count <= 0 || elem <= 0) return;
+    size_t at = (size_t)dst * elem, n = (size_t)count * elem, cap = (size_t)b->count * b->stride;
+    if (at >= cap) return; if (at + n > cap) n = cap - at;
+    memcpy(b->data + at, src, n); b->version++;
+}
+static void fb_set_native(u64 p, u64 data, int srcStart, int dstStart, int count, int elem)
+{ fb_copy(fb_of(p), data ? (const uint8_t*)data + (size_t)srcStart * elem : NULL, dstStart, count, elem); }
+static void fb_set_data(u64 p, u64 arr, int srcStart, int dstStart, int count, int elem)
+{ fb_copy(fb_of(p), arr ? (const uint8_t*)arr + 0x20 + (size_t)srcStart * elem : NULL, dstStart, count, elem); }
+
+// material or property block -> buffer last bound to it
+#define NBINDS 64
+static struct { u64 owner, buf; } fb_binds[NBINDS]; static int n_fb_binds, fb_next;
+static void fb_bind(u64 owner, int name, u64 buf)
+{
+    (void)name;
+    static int nlog; if (nlog < 6) { nlog++; LOG("[cbuf] bind %llx -> %llx", (unsigned long long)owner, (unsigned long long)buf); }
+    if (!fb_of(buf)) return;
+    for (int i = 0; i < n_fb_binds; i++) if (fb_binds[i].owner == owner) { fb_binds[i].buf = buf; return; }
+    int i = n_fb_binds < NBINDS ? n_fb_binds++ : (fb_next++ % NBINDS);   // full: replace the oldest
+    fb_binds[i].owner = owner; fb_binds[i].buf = buf;
+}
+static void fb_unbind_buf(u64 buf) { for (int i = 0; i < n_fb_binds; i++) if (fb_binds[i].buf == buf) fb_binds[i].buf = 0; }
+static fakebuf_t* fb_bound(u64 owner)
+{
+    for (int i = 0; i < n_fb_binds; i++) if (fb_binds[i].owner == owner) return fb_of(fb_binds[i].buf);
+    return NULL;
+}
+
+// libunity functions called directly
+static void* n_procedural; static void* n_settex; static void* n_loadraw; static void* n_apply;
+typedef void (*procedural_fn)(u64 mesh, int sub, u64 mat, u64 bounds, int count, u64 props, int cast, int recv, int layer, u64 cam, int lpu, u64 lppv);
+static struct { u64 obj, native; uint32_t gc; int rows; fakebuf_t* src; uint32_t version; } itex;
+static int itex_id = -1;
+static u64 invoke_static(const char* cls, const char* m, int n, void** params)
+{
+    u64 k = find_class(cls), mm = k ? fwd(I_il2cpp_class_get_method_from_name, k, (u64)m, n, 0, 0, 0, 0, 0) : 0, exc = 0;
+    u64 r = mm ? C(il2cpp_runtime_invoke, 4, mm, 0, (u64)params, (u64)&exc) : 0;
+    return exc ? 0 : r;
+}
+static int instance_texture(fakebuf_t* g)
+{
+    size_t bytes = (size_t)g->count * g->stride; int rows = (int)((bytes + 16383) / 16384); if (rows < 1) rows = 1;
+    // Unity clears m_CachedPtr when it destroys an object; a texture lost that way is made again.
+    if (itex.obj && *(u64*)(itex.obj + 0x10) != itex.native) { LOG("[cbuf] instance texture was destroyed"); itex.native = 0; }
+    if (itex.native && itex.src == g && itex.version == g->version && rows <= itex.rows) return 1;
+    if (itex_id < 0)
+    {
+        void* a[1] = { (void*)C(il2cpp_string_new, 1, (u64)"_InstanceTex") };
+        u64 r = invoke_static("UnityEngine.Shader", "PropertyToID", 1, a);
+        if (!r) { LOG("[cbuf] Shader.PropertyToID failed"); return 0; }
+        itex_id = *(int32_t*)(r + 0x10);
+    }
+    if (!itex.native || rows > itex.rows)
+    {
+        int cap = 1; while (cap < rows) cap <<= 1;
+        u64 k = find_class("UnityEngine.Texture2D");
+        u64 ctor = k ? fwd(I_il2cpp_class_get_method_from_name, k, (u64)".ctor", 4, 0, 0, 0, 0, 0) : 0;
+        if (!ctor) { LOG("[cbuf] Texture2D(w, h, format, mipChain) missing"); return 0; }
+        u64 obj = C(il2cpp_object_new, 1, k), exc = 0;
+        int32_t w = 1024, h = cap, fmt = 20 /* RGBAFloat */; uint8_t mip = 0;
+        void* a[4] = { &w, &h, &fmt, &mip };
+        C(il2cpp_runtime_invoke, 4, ctor, obj, (u64)a, (u64)&exc);
+        if (exc || !*(u64*)(obj + 0x10)) { LOG("[cbuf] new Texture2D(1024, %d, RGBAFloat) failed", cap); return 0; }
+        if (itex.gc) C(il2cpp_gchandle_free, 1, itex.gc);
+        itex.gc = (uint32_t)C(il2cpp_gchandle_new, 2, obj, 0);
+        itex.obj = obj; itex.native = *(u64*)(obj + 0x10); itex.rows = cap;
+        // HideFlags.DontUnloadUnusedAsset: loading a scene unloads assets nothing in the scene uses, this one included.
+        u64 ok = find_class("UnityEngine.Object");
+        u64 shf = ok ? fwd(I_il2cpp_class_get_method_from_name, ok, (u64)"set_hideFlags", 1, 0, 0, 0, 0, 0) : 0;
+        int32_t flags = 32; void* fa[1] = { &flags }; exc = 0;
+        if (shf) C(il2cpp_runtime_invoke, 4, shf, obj, (u64)fa, (u64)&exc);
+        if (!shf || exc) LOG("[cbuf] could not set hideFlags on the instance texture");
+        LOG("[cbuf] instance texture 1024x%d", cap);
+    }
+    size_t sz = (size_t)itex.rows * 16384;
+    uint8_t* tmp = calloc(sz, 1); memcpy(tmp, g->data, bytes < sz ? bytes : sz);
+    ((int (*)(u64, u64, uint64_t))n_loadraw)(itex.native, (u64)tmp, sz);
+    ((void (*)(u64, int, int))n_apply)(itex.native, 0, 0);
+    free(tmp);
+    itex.src = g; itex.version = g->version;
+    return 1;
+}
+static void draw_indirect(u64 mesh, int sub, u64 mat, u64 bounds, u64 args, int argsOff, u64 props, int cast, int recv, int layer, u64 cam, int lpu, u64 lppv)
+{
+    fakebuf_t* a = fb_of(args);
+    if (!a || argsOff < 0 || (size_t)argsOff + 8 > (size_t)a->count * a->stride) return;
+    int count = (int)*(uint32_t*)(a->data + argsOff + 4);
+    fakebuf_t* g = fb_bound(props); if (!g) g = fb_bound(mat);
+    if (!g || count <= 0 || !n_procedural || !n_settex || !n_loadraw || !n_apply) return;
+    if (count > g->count && g->stride == 64) count = g->count;
+    if (fb_trace) LOG("[cbuf] trace %d: buffer %p (%d x %d) v%u, texture %s", fb_trace, (void*)g, g->count, g->stride, g->version, itex.src == g && itex.version == g->version ? "current" : "upload");
+    if (!instance_texture(g)) return;
+    static int ndraw; if (ndraw < 400 && (++ndraw <= 3 || ndraw % 100 == 0))
+        LOG("[cbuf] draw %d: mesh %llx mat %llx props %llx cam %llx count %d tex %llx", ndraw, (unsigned long long)mesh, (unsigned long long)mat, (unsigned long long)props, (unsigned long long)cam, count, (unsigned long long)itex.native);
+    if (fb_trace) LOG("[cbuf] trace %d: settex mat %llx tex %llx", fb_trace, (unsigned long long)mat, (unsigned long long)itex.native);
+    ((void (*)(u64, int, u64))n_settex)(mat, itex_id, itex.native);
+    if (fb_trace) LOG("[cbuf] trace %d: procedural mesh %llx props %llx count %d", fb_trace, (unsigned long long)mesh, (unsigned long long)props, count);
+    static int logged; if (!logged) { logged = 1; LOG("[cbuf] DrawMeshInstancedIndirect -> procedural, %d instances", count); }
+    ((procedural_fn)n_procedural)(mesh, sub, mat, bounds, count, props, cast, recv, layer, cam, lpu, lppv);
+    if (fb_trace) { LOG("[cbuf] trace %d: done", fb_trace); fb_trace--; }
+}
+static int cbuf_yes(void) { return 1; }
+static int cbuf_cpu = -1;
+// Returns the function to register in place of libunity's, or NULL to keep it; records libunity functions used above.
+static void* cbuf_override(const char* name, void* fn)
+{
+    if (!strncmp(name, "UnityEngine.Graphics::Internal_DrawMeshInstanced", 48) || strstr(name, "Material::SetTextureImpl_Injected") ||
+        strstr(name, "Texture2D::LoadRawTextureDataImpl_Injected") || strstr(name, "Texture2D::ApplyImpl_Injected"))
+    { Dl_info di; if (dladdr(fn, &di)) LOG("[cbuf] %s at %s+0x%lx", name, di.dli_fname ? strrchr(di.dli_fname, '/') + 1 : "?", (unsigned long)((char*)fn - (char*)di.dli_fbase)); }
+    if (!strcmp(name, "UnityEngine.Graphics::Internal_DrawMeshInstancedProcedural_Injected")) n_procedural = fn;
+    else if (!strcmp(name, "UnityEngine.Material::SetTextureImpl_Injected")) n_settex = fn;
+    else if (!strcmp(name, "UnityEngine.Texture2D::LoadRawTextureDataImpl_Injected")) n_loadraw = fn;
+    else if (!strcmp(name, "UnityEngine.Texture2D::ApplyImpl_Injected")) n_apply = fn;
+    if (cbuf_cpu < 0) { const char* v = loader_cfg("computeBuffers"); cbuf_cpu = v && !strcmp(v, "cpu"); }
+    if (!cbuf_cpu || strncmp(name, "UnityEngine.", 12)) return NULL;
+    static const struct { const char* n; void* f; } t[] = {
+        { "ComputeBuffer::InitBuffer", (void*)fb_init },
+        { "ComputeBuffer::DestroyBuffer_Injected", (void*)fb_destroy },
+        { "ComputeBuffer::get_count_Injected", (void*)fb_count },
+        { "ComputeBuffer::InternalSetNativeData_Injected", (void*)fb_set_native },
+        { "ComputeBuffer::InternalSetData_Injected", (void*)fb_set_data },
+        { "Material::SetBufferImpl_Injected", (void*)fb_bind },
+        { "MaterialPropertyBlock::SetBufferImpl_Injected", (void*)fb_bind },
+        { "Graphics::Internal_DrawMeshInstancedIndirect_Injected", (void*)draw_indirect },
+        { "SystemInfo::SupportsIndirectArgumentsBuffer", (void*)cbuf_yes },   // checked before the draw above
+    };
+    for (size_t i = 0; i < sizeof t / sizeof *t; i++) if (!strcmp(name + 12, t[i].n)) return t[i].f;
+    return NULL;
+}
+
 static pthread_mutex_t icall_lock = PTHREAD_MUTEX_INITIALIZER;
 static int n_icalls;
 EXPORT void il2cpp_add_internal_call(const char* name, void* fn)
@@ -666,6 +956,7 @@ EXPORT void il2cpp_add_internal_call(const char* name, void* fn)
     ensure();
     icall_t* ic = calloc(1, sizeof *ic);
     ic->name = strdup(name); ic->fn = fn;
+    { void* o = cbuf_override(name, fn); if (o) ic->fn = o; }
     // The arm64 engine's GammaToLinearSpace returns tiny negatives (-1.6e-6) for black where the x86 one gives 0.
     // LinearColor.Convert then throws for every light with a black channel, and scenes lose their lights for GI.
     ic->clamp0 = !strcmp(name, "UnityEngine.Mathf::GammaToLinearSpace");
@@ -747,6 +1038,39 @@ const char* bridge_pinvoke_sig(const char* ns, const char* name)
 
 #include "gamepad.inc"
 
+// Screen.GetDisplayLayout is a Windows/macOS engine call the Android player lacks; games that list monitors (a
+// "Target Monitor" setting) get MissingMethodException and lose the rest of their settings code. Report one display:
+// the screen, at 60 Hz. Field offsets are DisplayInfo's (Unity 2022-2023): handle, width, height, refreshRate, workArea, name.
+static u64 screen_int(const char* getter)
+{
+    u64 k = find_class("UnityEngine.Screen");
+    u64 m = k ? fwd(I_il2cpp_class_get_method_from_name, k, (u64)getter, 0, 0, 0, 0, 0, 0) : 0;
+    u64 exc = 0, r = m ? C(il2cpp_runtime_invoke, 4, m, 0, 0, (u64)&exc) : 0;
+    return r && !exc ? *(int32_t*)(r + 0x10) : 0;
+}
+static void fill_display(uint8_t* d)
+{
+    int32_t w = (int32_t)screen_int("get_width"), h = (int32_t)screen_int("get_height");
+    memset(d, 0, 0x28);
+    *(uint64_t*)(d + 0x0) = 1;
+    *(int32_t*)(d + 0x8) = w; *(int32_t*)(d + 0xC) = h;
+    *(uint32_t*)(d + 0x10) = 60; *(uint32_t*)(d + 0x14) = 1;
+    *(int32_t*)(d + 0x20) = w; *(int32_t*)(d + 0x24) = h;
+    *(u64*)(d + 0x28) = C(il2cpp_string_new, 1, (u64)"Display");
+}
+static void display_layout(u64 list)
+{
+    if (!list) return;
+    u64 k = find_class("UnityEngine.DisplayInfo");
+    u64 add = fwd(I_il2cpp_class_get_method_from_name, C(il2cpp_object_get_class, 1, list), (u64)"Add", 1, 0, 0, 0, 0, 0);
+    if (!k || !add) { LOG("GetDisplayLayout: DisplayInfo or List.Add missing"); return; }
+    uint8_t d[0x30] = {0};
+    fill_display(d);
+    void* params[1] = { d }; u64 exc = 0;
+    C(il2cpp_runtime_invoke, 4, add, list, (u64)params, (u64)&exc);
+    LOG("GetDisplayLayout: one display %dx%d%s", *(int32_t*)(d + 8), *(int32_t*)(d + 12), exc ? " (Add threw)" : "");
+}
+static void main_window_display(u64 out) { if (out) fill_display((uint8_t*)out); }
 EXPORT int il2cpp_init(const char* domain)
 {
     ensure();
@@ -763,6 +1087,8 @@ EXPORT int il2cpp_init(const char* domain)
     }
     int r = (int)fwd(I_il2cpp_init, (u64)domain, 0, 0, 0, 0, 0, 0, 0);
     LOG("il2cpp_init returned %d", r);
+    if (r) il2cpp_add_internal_call("UnityEngine.Screen::GetDisplayLayoutImpl", (void*)display_layout);
+    if (r) il2cpp_add_internal_call("UnityEngine.Screen::GetMainWindowDisplayInfo_Injected", (void*)main_window_display);
     trace_api = loader_trace("api", NULL, 0) ? 1000000 : 0;
     return r;
 }

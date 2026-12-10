@@ -100,4 +100,4 @@ WCHAR16* u2w_dup(const char* s);
 char* map_path(const WCHAR16* wpath);              // Windows path -> Android path (malloc'd)
 
 // tables
-extern bx_import_t shim_core_table[], shim_misc_table[], shim_seh_table[];
+extern bx_import_t shim_core_table[], shim_misc_table[], shim_seh_table[], shim_extra_table[];

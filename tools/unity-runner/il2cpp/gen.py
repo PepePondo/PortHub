@@ -12,7 +12,7 @@ field_has_attribute field_is_literal gc_has_strict_wbarriers gc_is_disabled gc_i
 method_has_attribute method_is_generic method_is_inflated method_is_instance monitor_try_enter monitor_try_wait string_is_interned
 type_equals type_is_byref type_is_pointer_type type_is_static thread_get_frame_at thread_get_top_frame current_thread_get_top_frame
 current_thread_get_frame_at'''.split())
-api = sorted(set(names) | {'il2cpp_gc_is_incremental'})
+api = sorted(set(names) | special | {'il2cpp_gc_is_incremental'})
 with open('src/bridge_names.inc', 'w') as f:
     f.write('enum {\n' + ''.join(f'    I_{n},\n' for n in api) + '    NAPI\n};\n')
     f.write('static const char* ga_names[NAPI] = {\n' + ''.join(f'    "{n}",\n' for n in api) + '};\n')
@@ -20,6 +20,10 @@ with open('src/bridge_fwd.inc', 'w') as f:
     for n in api:
         if n in special or n not in names: continue
         if n[7:] in boolret: f.write(f'EXPORT u64 {n}(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {{ return fwd(I_{n}, a, b, c, d, e, f, g, h) & 0xFF; }}\n')
+        elif n.startswith('il2cpp_method_'):
+            # libunity looks up Android-only engine methods the Windows build stripped (AudioSettings.Mobile callbacks)
+            # and calls getters on the NULL result: answer 0 instead of crashing in the translated runtime
+            f.write(f'EXPORT u64 {n}(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {{ if (!a) return 0; return fwd(I_{n}, a, b, c, d, e, f, g, h); }}\n')
         else: f.write(f'FWD({n})\n')
 print(len(api), 'names,', len(special), 'special:', ' '.join(sorted(special)))
 missing = [n for n in names if n not in api]

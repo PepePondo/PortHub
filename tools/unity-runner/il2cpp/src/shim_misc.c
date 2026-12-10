@@ -681,6 +681,55 @@ W(SysStringLen)(u64 p) { return p ? *(u32*)(p - 4) / 2 : 0; }
 
 #define E(n) {"KERNEL32.dll", #n, (void*)n, 0}
 #define D(dll, n) {dll, #n, (void*)n, 0}
+
+// ---------------- file moves and copies (Unity 2023 / .NET 8 File.Move, File.Replace, File.Copy) ----------------
+static int copy_file(const char* src, const char* dst, int fail_if_exists)
+{
+    int in = open(src, O_RDONLY); if (in < 0) { errno_to_last(); return 0; }
+    int out = open(dst, O_WRONLY | O_CREAT | O_TRUNC | (fail_if_exists ? O_EXCL : 0), 0644);
+    if (out < 0) { errno_to_last(); close(in); return 0; }
+    char buf[65536]; ssize_t n; int ok = 1;
+    while ((n = read(in, buf, sizeof buf)) > 0) if (write(out, buf, n) != n) { ok = 0; errno_to_last(); break; }
+    close(in); close(out); return ok;
+}
+W(MoveFileExW)(u64 a, u64 b, u64 fl)
+{
+    char* s = map_path((WCHAR16*)a); char* d = map_path((WCHAR16*)b); int ok;
+    struct stat st;
+    if (!((u32)fl & 1) && stat(d, &st) == 0) { set_last_error(ERROR_ALREADY_EXISTS); ok = 0; }
+    else if (rename(s, d) == 0) ok = 1;
+    else if (errno == EXDEV && ((u32)fl & 2)) { ok = copy_file(s, d, 0); if (ok) unlink(s); }
+    else { errno_to_last(); ok = 0; }
+    free(s); free(d); return ok;
+}
+W(ReplaceFileW)(u64 replaced, u64 replacement, u64 backup, u64 fl, u64 x, u64 y)
+{
+    char* r = map_path((WCHAR16*)replaced); char* n = map_path((WCHAR16*)replacement); char* b = backup ? map_path((WCHAR16*)backup) : NULL;
+    int ok = 1;
+    if (b && rename(r, b) != 0 && errno != ENOENT) { errno_to_last(); ok = 0; }
+    if (ok && rename(n, r) != 0) { errno_to_last(); ok = 0; }
+    free(r); free(n); free(b); return ok;
+}
+W(CopyFileExW)(u64 a, u64 b, u64 prog, u64 data, u64 cancel, u64 fl)
+{
+    char* s = map_path((WCHAR16*)a); char* d = map_path((WCHAR16*)b);
+    int ok = copy_file(s, d, (u32)fl & 1); free(s); free(d); return ok;
+}
+W(CopyFile2)(u64 a, u64 b, u64 params)
+{
+    u32 fl = params ? *(u32*)(params + 4) : 0;
+    char* s = map_path((WCHAR16*)a); char* d = map_path((WCHAR16*)b);
+    int ok = copy_file(s, d, fl & 1); free(s); free(d);
+    return ok ? 0 : 0x80070000u | (cur_teb()->last_error & 0xFFFF);
+}
+W(SetFileAttributesW)(u64 name, u64 attr) { char* p = map_path((WCHAR16*)name); struct stat st; int ok = stat(p, &st) == 0; if (!ok) errno_to_last(); free(p); return ok; }
+W(SetFileInformationByHandle)(u64 h, u64 cls, u64 info, u64 n)
+{
+    int fd = hfd(h); if (fd < 0) { set_last_error(ERROR_INVALID_HANDLE); return 0; }
+    if ((u32)cls == 6) return ftruncate(fd, *(int64_t*)info) == 0;   // FileEndOfFileInfo
+    return 1;                                                         // basic info (times), allocation, disposition: accepted
+}
+
 bx_import_t shim_misc_table[] = {
     E(VirtualAlloc), E(VirtualFree), E(VirtualQuery),
     E(GetProcessHeap), E(HeapAlloc), E(HeapFree), E(HeapReAlloc), E(HeapSize), E(HeapQueryInformation), E(GlobalAlloc), E(GlobalFree),
@@ -698,6 +747,7 @@ bx_import_t shim_misc_table[] = {
     E(GetACP), E(GetOEMCP), E(IsValidCodePage), E(GetCPInfo), E(MultiByteToWideChar), E(WideCharToMultiByte),
     E(GetUserDefaultLCID), E(GetThreadLocale), E(IsValidLocale), E(EnumSystemLocalesW), E(GetLocaleInfoW), E(LCMapStringW), E(LCMapStringEx),
     E(CompareStringW), E(GetStringTypeW),
+    E(MoveFileExW), E(ReplaceFileW), E(CopyFileExW), E(CopyFile2), E(SetFileAttributesW), E(SetFileInformationByHandle),
     E(RtlPcToFileHeader), E(SetUnhandledExceptionFilter), E(UnhandledExceptionFilter),
     D("USER32.dll", MessageBoxA), D("ADVAPI32.dll", CryptAcquireContextW), D("ADVAPI32.dll", CryptReleaseContext), D("ADVAPI32.dll", CryptGenRandom),
     D("ole32.dll", CoInitializeEx), D("ole32.dll", CoUninitialize), D("ole32.dll", CoTaskMemAlloc), D("ole32.dll", CoTaskMemFree),
@@ -715,8 +765,8 @@ bx_import_t shim_misc_table[] = {
 static bx_import_t dyn[MAXDYN]; static int ndyn;
 bx_import_t* shim_lookup(const char* dll, const char* name)
 {
-    bx_import_t* tabs[] = {shim_seh_table, shim_core_table, shim_misc_table};
-    for (int t = 0; t < 3; t++)
+    bx_import_t* tabs[] = {shim_seh_table, shim_core_table, shim_misc_table, shim_extra_table};
+    for (int t = 0; t < 4; t++)
         for (bx_import_t* e = tabs[t]; e->name; e++)
             if (!strcmp(e->name, name) && !strcasecmp(e->dll, dll)) return e;
     for (int i = 0; i < ndyn; i++) if (!strcmp(dyn[i].name, name) && !strcasecmp(dyn[i].dll, dll)) return &dyn[i];
@@ -729,8 +779,8 @@ static void* dyn_proc(const char* name)
 {
     static struct { const char* name; void* br; } cache[256]; static int nc;
     for (int i = 0; i < nc; i++) if (!strcmp(cache[i].name, name)) return cache[i].br;
-    bx_import_t* tabs[] = {shim_seh_table, shim_core_table, shim_misc_table};
-    for (int t = 0; t < 3; t++)
+    bx_import_t* tabs[] = {shim_seh_table, shim_core_table, shim_misc_table, shim_extra_table};
+    for (int t = 0; t < 4; t++)
         for (bx_import_t* e = tabs[t]; e->name; e++)
             if (!strcmp(e->name, name))
             {

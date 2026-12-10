@@ -34,7 +34,16 @@ banks=/path             FMOD banks folder (default: <game folder>/<data>/Streami
 obbVersion=1            version code in the OBB names (main.<v>.<package>.obb, patch.<v>.<package>.obb)
 fmodVersion=0x00020203  FMOD version the silent stand-in reports
 trace=icalls[:Name],api,input,fmod,mb   debug logging (logcat tag porthub-il2cpp)
+steamid=7656119...      SteamID64 the Steam stand-in reports (games name save folders after it)
+persistent=/path        Application.persistentDataPath
+patch=<rva>:<old hex>:<new hex>[;...]   byte patches to GameAssembly.dll, applied only where the old bytes match
+computeBuffers=cpu      keep ComputeBuffers in memory and draw DrawMeshInstancedIndirect as a procedural draw
 ```
+
+`computeBuffers=cpu` is for GLES 3.0, which has no storage or indirect-argument buffers. At each indirect draw the
+buffer bound to the material is copied into `_InstanceTex` (RGBA32F, 1024 texels a row) and the draw becomes
+DrawMeshInstancedProcedural; the shader needs a GLES program that reads its instances from there (the patcher's
+`GlesOverrides.cs`).
 
 The game folder also holds `GameAssembly.dll`, `<data>/il2cpp_data` and `stub-x64`. The engine's data goes in the
 OBB files.
@@ -53,8 +62,13 @@ Box64 is the unmodified v0.4.4 release. `build.sh` configures it the first time 
 
 ## Unity versions
 
-Tested with Unity 2020.3.17f1 (TUNIC). The forwarded API comes from `api-<version>.txt`. Another Unity version
-needs its own list, taken from that version's libunity imports.
+Tested with Unity 2020.3.17f1 (TUNIC) and 2023.2.22f1 (Megabonk: `UNITY_API=api-2023.2.txt ./build.sh`). The
+forwarded API comes from `api-<version>.txt`. Another Unity version needs its own list, taken from that version's
+libunity imports.
+
+For Unity 2023 the loader also patches libunity's AudioSettings.Mobile mute callbacks, which Windows builds strip
+(each patch checks the expected bytes first), and answers Screen.GetDisplayLayout / GetMainWindowDisplayInfo, which
+the Android player lacks, with the one screen.
 
 libunity mounts OBB files too late for the engine's first data reads, so the loader mounts them itself. It finds
 libunity's internal zip-mount function by scanning for the code that logs "Unable to open/read zip file!", so no

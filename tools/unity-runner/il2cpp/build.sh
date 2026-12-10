@@ -21,12 +21,12 @@ INC="-I$BOX64/src/include -I$BOX64/src -I$BOX64/src/wrapped/generated"
 DEF="-DANDROID -DARM64 -DCONFIG_64BIT -DDYNAREC"
 CF="$TGT -O2 -g -fPIC -fvisibility=hidden"
 "$CC" $TGT $DEF $INC -O1 -g -fPIC -fvisibility=hidden -std=gnu11 -c src/embed.c -o $OUT/embed.o
-for f in peload shim_core shim_misc seh bridge plugins; do "$CC" $CF -Wno-unused-parameter -Isrc -c src/$f.c -o $OUT/$f.o; done
+for f in peload shim_core shim_misc shim_extra seh bridge plugins; do "$CC" $CF -Wno-unused-parameter -Isrc -c src/$f.c -o $OUT/$f.o; done
 "$CC" $TGT -c src/ncall.S -o $OUT/ncall.o
 find "$BLD/CMakeFiles/mainobj.dir" "$BLD/CMakeFiles/interpreter.dir" -name "*.o" ! -name "main.c.o" > $OUT/objs.txt
 case "$HOST" in windows*) while read o; do cygpath -m "$o"; done < $OUT/objs.txt > $OUT/objs.rsp;; *) cp $OUT/objs.txt $OUT/objs.rsp;; esac
 "$CC" $TGT -shared -fuse-ld=lld -Wl,--gc-sections -Wl,--exclude-libs,ALL -Wl,-soname,libil2cpp.so -o $OUT/libil2cpp.debug.so \
-  $OUT/bridge.o $OUT/plugins.o $OUT/ncall.o $OUT/embed.o $OUT/peload.o $OUT/shim_core.o $OUT/shim_misc.o $OUT/seh.o @$OUT/objs.rsp "$BLD/libdynarec.a" -lm -ldl -llog
+  $OUT/bridge.o $OUT/plugins.o $OUT/ncall.o $OUT/embed.o $OUT/peload.o $OUT/shim_core.o $OUT/shim_misc.o $OUT/shim_extra.o $OUT/seh.o @$OUT/objs.rsp "$BLD/libdynarec.a" -lm -ldl -llog
 "$BIN/llvm-strip$EXE" -o $OUT/libil2cpp.so $OUT/libil2cpp.debug.so
 "$CC" --target=x86_64-linux-gnu -O2 -nostdlib -static -fuse-ld=lld -Wl,-e,_start src/stub.c -o $OUT/stub-x64
 echo "il2cpp exports: $("$BIN/llvm-nm$EXE" -D --defined-only $OUT/libil2cpp.so | grep -c ' il2cpp_')"

@@ -76,7 +76,8 @@ int pe_load(const char* path, pe_image_t* img)
             else name = (const char*)base + (uint32_t)t + 2;
             bx_import_t* im = shim_lookup(dll, name);
             if (!im->fn) { nmissing++; if (getenv("M1_LIST_MISSING")) fprintf(stderr, "[pe] missing %s!%s\n", im->dll, im->name); }
-            U64(base + iat + k * 8) = (uint64_t)bx_import_bridge(im);
+            // MSVC-mangled variables ("@@3") are data imports: the IAT holds the variable's address
+            U64(base + iat + k * 8) = (im->fn && strstr(name, "@@3")) ? (uint64_t)im->fn : (uint64_t)bx_import_bridge(im);
             nimp++;
         }
     }

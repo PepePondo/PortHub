@@ -20,6 +20,7 @@ switch (mode)
     case "settings": Prep.Settings(args[1], args.Skip(2)); return;
     case "libunity": Prep.Libunity(args[1], args[2]); return;
     case "gles3": Gles3.Run(args[1], args[2], args.Skip(3)); return;
+    case "dumpgles": Gles3.Dump(args[1], args[2], args.Length > 3 ? int.Parse(args[3]) : 6); return;
     case "roundtrip": Prep.Roundtrip(args[1], args.Skip(2)); return;
 }
 var src = args[1];
