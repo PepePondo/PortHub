@@ -131,7 +131,7 @@ static partial class Gles3
 
     public static JsonElement? StrippedLayout(UnityFile uf, string cls)
     {
-        var name = uf.UnityVersion.StartsWith("2021.") ? "layouts-2021.3.json" : uf.UnityVersion.StartsWith("2022.") ? "layouts-2022.3.json" : null;
+        var name = uf.UnityVersion.StartsWith("2020.") ? "layouts-2020.3.json" : uf.UnityVersion.StartsWith("2021.") ? "layouts-2021.3.json" : uf.UnityVersion.StartsWith("2022.") ? "layouts-2022.3.json" : null;
         if (name == null) throw new Exception($"no type layouts for Unity {uf.UnityVersion}");
         if (!layoutDocs.TryGetValue(name, out var doc)) layoutDocs[name] = doc = JsonDocument.Parse(Prep.LayoutsText(name));
         return doc.RootElement.TryGetProperty(cls, out var e) ? e : null;
@@ -142,7 +142,7 @@ static partial class Gles3
     {
         if (uf.UnityVersion.StartsWith("5.")) return ConvertFile53(exe, work, uf, tag);
         var jobs = new List<string>();
-        var sj = new List<ShaderJob>();
+        var sj = new List<IShaderJob>();
         int uninstanced = 0;
         for (int oi = 0; oi < uf.Objects.Count; oi++)
         {
@@ -159,7 +159,8 @@ static partial class Gles3
             }
             if (o.ClassId != 48) continue;
             var layout = o.Layout ?? StrippedLayout(uf, "Shader") ?? throw new Exception("no Shader layout");
-            var j = new ShaderJob(o, layout, work, $"{tag}_{oi}_{o.PathId & 0xffffffff:x}");
+            var jtag = $"{tag}_{oi}_{o.PathId & 0xffffffff:x}";
+            IShaderJob j = uf.UnityVersion.StartsWith("2020.") ? new ShaderJob2020(o, layout, work, jtag) : new ShaderJob(o, layout, work, jtag);
             if (j.Plan(jobs)) sj.Add(j);
         }
         string mats = uninstanced > 0 ? $", {uninstanced} materials without GPU instancing" : "";
@@ -498,7 +499,7 @@ static partial class Gles3
 
     sealed record Combo(int[] Eff, D V, D F, (int, int, long, long) Key);
 
-    sealed class ShaderJob(UnityFile.Obj obj, JsonElement layout, string work, string tag)
+    sealed class ShaderJob(UnityFile.Obj obj, JsonElement layout, string work, string tag) : IShaderJob
     {
         readonly D t = TypeTree.Read(obj.Data, layout);
         readonly Dictionary<(int, int, long, long), string> pairs = new();   // (vs blob, ps blob, pass key) -> job prefix

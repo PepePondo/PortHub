@@ -71,7 +71,9 @@ static void find_root(void)
 //   data=Game_Data          the game's data folder (default: the folder in the game root ending in _Data)
 //   pad=gamepad|incontrol   gamepad layout for the Unity Input System (see gamepad.inc)
 //   banks=/path             FMOD banks folder (default: <root>/<data>/StreamingAssets)
+//   zips=/a.zip|/b.zip      the game's data as zips (entries assets/bin/Data/...), mounted in place of OBB files
 //   obbVersion=1            the version code in the OBB file names
+//   persistent=/path        Application.persistentDataPath (where the game keeps its saves)
 //   trace=icalls[:filter],api,input,fmod,mb   debug logging
 static struct { char key[32], val[480]; } cfg[16]; static int ncfg;
 const char* loader_root(void) { return root; }
@@ -197,6 +199,13 @@ static void mount_obbs(void)
 {
     int (*mount)(const char*) = (int (*)(const char*))find_vfs_mount();
     if (!mount) { LOG("libunity's VFS mount not found: OBBs left to libunity"); return; }
+    const char* zips = loader_cfg("zips");
+    if (zips)
+    {
+        char list[480]; snprintf(list, sizeof list, "%s", zips);
+        for (char* z = strtok(list, "|"); z; z = strtok(NULL, "|")) LOG("mount %s -> %d", z, mount(z));
+        return;
+    }
     const char* ver = loader_cfg("obbVersion"); if (!ver) ver = "1";
     static const char* kind[] = {"main", "patch"};
     for (int i = 0; i < 2; i++)
@@ -349,6 +358,7 @@ typedef struct icall {
     int nargs; argd_t a[20]; argd_t ret;
     int clamp0;     // float result clamped at 0 (see il2cpp_add_internal_call)
     int morres;     // Screen.resolutions: add scaled-down modes (see more_resolutions)
+    int persist;    // Application.persistentDataPath: persistent= from il2cpp.properties
 } icall_t;
 
 #define API(n) ga_fn[I_##n]
@@ -625,6 +635,7 @@ static void icall_handler(void* emu, void* data)
     icall_top = fr.prev;
     if (TRACE_IC(ic)) LOG("  -> x0 %llx d0 %g", (unsigned long long)ret[0], *(double*)&ret[2]);
     if (ic->morres) ret[0] = more_resolutions(ret[0]);
+    if (ic->persist) ret[0] = C(il2cpp_string_new, 1, (u64)loader_cfg("persistent"));
     argd_t* r = &ic->ret;
     u64* G = bx_emu_gpr(emu); uint8_t* X = bx_emu_xmm(emu);
     if (ic->state == 2 || r->kind <= K_U32) G[0] = ret[0];
@@ -659,6 +670,7 @@ EXPORT void il2cpp_add_internal_call(const char* name, void* fn)
     // LinearColor.Convert then throws for every light with a black channel, and scenes lose their lights for GI.
     ic->clamp0 = !strcmp(name, "UnityEngine.Mathf::GammaToLinearSpace");
     ic->morres = !strcmp(name, "UnityEngine.Screen::get_resolutions");
+    ic->persist = !strcmp(name, "UnityEngine.Application::get_persistentDataPath") && loader_cfg("persistent");
     void* br = bx_bridge_cb(icall_handler, ic, ic->name);
     pthread_mutex_lock(&icall_lock); n_icalls++; pthread_mutex_unlock(&icall_lock);
     fwd(I_il2cpp_add_internal_call, (u64)name, (u64)br, 0, 0, 0, 0, 0, 0);

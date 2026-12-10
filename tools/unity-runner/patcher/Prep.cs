@@ -100,6 +100,71 @@ static class Prep
     }
 
     /// <summary>
+    /// Lays out a Windows IL2CPP build's data folder as the Android IL2CPP player's assets/bin/Data in [outAssets],
+    /// for PortHub's IL2CPP loader (tools/unity-runner/il2cpp): the game's own code stays in GameAssembly.dll and
+    /// il2cpp_data, which the loader reads from the game folder. data.unity3d (a standalone build's packed data) is
+    /// unpacked; il2cpp_data also goes to Managed, where the player looks for the metadata; the player's built-in
+    /// resources are added; serialized files are retargeted to Android. Enlighten realtime-GI data is precomputed per
+    /// SIMD flavour: the Windows build ships .sse, the arm64 player asks for .neo, and both are 4-wide little-endian,
+    /// so the SSE data goes under the NEON name. StreamingAssets and Plugins are left out.
+    /// </summary>
+    public static void PrepareIl2cpp(string game, string unity, string outAssets)
+    {
+        var data = Path.Combine(outAssets, "bin", "Data");
+        if (Directory.Exists(data)) Directory.Delete(data, true);
+        Directory.CreateDirectory(data);
+        var packed = Path.Combine(game, "data.unity3d");
+        int unpacked = 0;
+        if (File.Exists(packed))
+        {
+            using var b = new BundleFile(packed);
+            foreach (var n in b.Nodes)
+            {
+                var rel = n.Path.Replace('\\', '/');
+                if (rel.StartsWith("GI/") && rel.EndsWith(".sse")) rel = rel[..^4] + ".neo";
+                var dst = Path.Combine(data, rel);
+                Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
+                using var o = File.Create(dst);
+                for (long at = 0; at < n.Size; at += 64 << 20) o.Write(b.Read(n.Offset + at, Math.Min(64 << 20, n.Size - at)));
+                unpacked++;
+            }
+            Console.WriteLine($"unpacked {unpacked} files from data.unity3d");
+        }
+        var skipTop = new HashSet<string>(StringComparer.Ordinal) { "Plugins", "StreamingAssets", "il2cpp_data" };
+        int copied = 0;
+        foreach (var f in Directory.EnumerateFiles(game, "*", SearchOption.AllDirectories))
+        {
+            var rel = Path.GetRelativePath(game, f).Replace('\\', '/');
+            var top = rel.Split('/')[0];
+            if ((top != rel && skipTop.Contains(top)) || rel == "data.unity3d" || rel.EndsWith(".pdb")) continue;
+            if (rel.StartsWith("GI/") && rel.EndsWith(".sse")) rel = rel[..^4] + ".neo";
+            var dst = Path.Combine(data, rel);
+            Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
+            File.Copy(f, dst, true);
+            copied++;
+        }
+        Console.WriteLine($"copied {copied} files");
+        var il2cppData = Path.Combine(game, "il2cpp_data");
+        foreach (var f in Directory.EnumerateFiles(il2cppData, "*", SearchOption.AllDirectories))
+        {
+            var dst = Path.Combine(data, "Managed", Path.GetRelativePath(il2cppData, f));
+            Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
+            File.Copy(f, dst, true);
+        }
+        File.Copy(Path.Combine(unity, "Data", "unity default resources"), Path.Combine(data, "unity default resources"), true);
+        var inResources = Path.Combine(data, "Resources", "unity default resources");
+        if (File.Exists(inResources)) File.Delete(inResources);
+        foreach (var f in Directory.EnumerateFiles(data, "*", SearchOption.AllDirectories))
+        {
+            var top = Path.GetRelativePath(data, f).Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)[0];
+            if (top == "Managed" || top == "GI") continue;
+            var name = Path.GetFileName(f);
+            if (name == "unity default resources" || new[] { ".resS", ".resource", ".json", ".config", ".info" }.Any(name.EndsWith)) continue;
+            Retarget(f, data);
+        }
+    }
+
+    /// <summary>
     /// Sets a serialized file's build target (the int after the version string) to Android (13). Format 9–21: 20-byte
     /// header, then the version string; format 22+: 48-byte header (64-bit sizes), endianness still at byte 16.
     /// Files that don't look like serialized files of a desktop target are left alone.
@@ -143,7 +208,8 @@ static class Prep
     public static void Settings(string path, IEnumerable<string> edits)
     {
         var d = File.ReadAllBytes(path);
-        if (BinaryPrimitives.ReadUInt32BigEndian(d.AsSpan(8)) >= 22) { Settings2022(path, d, edits); return; }
+        // Unity 2020.3 (format 21) is read whole too, by layouts-2020.3.json
+        if (BinaryPrimitives.ReadUInt32BigEndian(d.AsSpan(8)) >= 22 || Encoding.ASCII.GetString(d, 20, 5) == "2020.") { Settings2022(path, d, edits); return; }
         var objects = ReadObjects(d);
         using var layouts = JsonDocument.Parse(Layouts(d));
         foreach (var e in edits)
