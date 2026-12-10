@@ -11,6 +11,7 @@
 #include <unistd.h>
 #include <pthread.h>
 #include <setjmp.h>
+#include <signal.h>
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <sys/mman.h>
@@ -147,6 +148,9 @@ int loader_trace(const char* what, char* filter, size_t fcap)
     return 0;
 }
 
+#include <signal.h>
+static struct sigaction old_fault[2];
+static void native_fault(int sig, siginfo_t* si, void* uc_);
 #include "bridge_names.inc"     // static const char* ga_names[]; enum I_...; NFWD
 static void* ga_fn[NAPI];
 
@@ -304,6 +308,17 @@ static void do_init(void)
     setenv("BOX64_SHOWSEGV", "1", 0);
     LOG("bx_init(%s)", stub);
     if (bx_init(stub)) { LOG("Box64 init failed"); abort(); }
+    // Box64's SIGSEGV/SIGBUS handler runs on the faulting stack; on a stack overflow that kills the process silently.
+    // A fault in native library code (libc, libunity) also gets its ARM caller logged first: Box64's report only shows x86.
+    for (int sg = SIGSEGV, k = 0; k < 2; sg = SIGBUS, k++)
+    {
+        struct sigaction sa;
+        if (sigaction(sg, NULL, &sa)) continue;
+        sa.sa_flags |= SA_ONSTACK;
+        old_fault[k] = sa;
+        struct sigaction mine = sa; mine.sa_sigaction = native_fault; mine.sa_flags |= SA_SIGINFO | SA_ONSTACK;
+        sigaction(sg, &mine, NULL);
+    }
     LOG("Box64 ready");
     char path[600]; snprintf(path, sizeof path, "%s/GameAssembly.dll", root);
     if (pe_load(path, &img)) { LOG("cannot load %s", path); abort(); }
@@ -344,6 +359,38 @@ static u64 fwd(int i, u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h)
     return r;
 }
 #define FWD(name) EXPORT u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) { return fwd(I_##name, a, b, c, d, e, f, g, h); }
+
+#include <ucontext.h>
+static int native_fault_logged;
+static const char* lib_of(uintptr_t a, uintptr_t* off)
+{
+    Dl_info di;
+    if (!dladdr((void*)a, &di) || !di.dli_fname) return NULL;
+    *off = a - (uintptr_t)di.dli_fbase;
+    const char* b = strrchr(di.dli_fname, '/');
+    return b ? b + 1 : di.dli_fname;
+}
+static void native_fault(int sig, siginfo_t* si, void* uc_)
+{
+    ucontext_t* uc = uc_;
+    uintptr_t pc = uc->uc_mcontext.pc, lr = uc->uc_mcontext.regs[30], sp = uc->uc_mcontext.sp, off;
+    const char* lib = lib_of(pc, &off);
+    if (lib && native_fault_logged < 8 && (strstr(lib, "libc.so") || strstr(lib, "libunity") || strstr(lib, "libmain")))
+    {
+        native_fault_logged++;
+        LOG("native fault %d at %s+0x%lx, address %p", sig, lib, (unsigned long)off, si->si_addr);
+        uintptr_t o2; const char* l2 = lib_of(lr, &o2);
+        LOG("  lr %s+0x%lx  x0 %llx x1 %llx x2 %llx", l2 ? l2 : "?", (unsigned long)o2,
+            (unsigned long long)uc->uc_mcontext.regs[0], (unsigned long long)uc->uc_mcontext.regs[1], (unsigned long long)uc->uc_mcontext.regs[2]);
+        int n = 0;
+        for (uintptr_t* p = (uintptr_t*)sp; p < (uintptr_t*)sp + 512 && n < 16; p++)
+        { const char* l3 = lib_of(*p, &o2); if (l3 && strstr(l3, "libunity")) { LOG("  stack %s+0x%lx", l3, (unsigned long)o2); n++; } }
+    }
+    struct sigaction* o = &old_fault[sig == SIGBUS];
+    if (o->sa_flags & SA_SIGINFO) o->sa_sigaction(sig, si, uc_);
+    else if (o->sa_handler != SIG_DFL && o->sa_handler != SIG_IGN) o->sa_handler(sig);
+    else { signal(sig, SIG_DFL); raise(sig); }
+}
 #include "bridge_fwd.inc"
 
 // ---------------- native callbacks handed to x86 code (integer arguments only) ----------------
@@ -641,6 +688,70 @@ static __thread icall_frame_t* icall_top;
 static int icall_trace; static char icall_filter[128];
 #define TRACE_IC(ic) (icall_trace && (!icall_filter[0] || strstr((ic)->name, icall_filter)))
 
+// trace=ring: the last 4096 internal calls go to <game>/icall-ring.bin, a shared file mapping that outlives a crash.
+// Each 128-byte slot: u32 sequence, u32 thread id, u64 first argument, u32 free native stack in KB, pad, then the name.
+#define RING_N 4096
+static char* icall_ring; static unsigned ring_seq;
+static void ring_open(void)
+{
+    if (!loader_trace("ring", NULL, 0)) return;
+    char p[600]; snprintf(p, sizeof p, "%s/icall-ring.bin", loader_root());
+    int fd = open(p, O_RDWR | O_CREAT | O_TRUNC, 0644);
+    if (fd < 0 || ftruncate(fd, RING_N * 128)) { LOG("ring: cannot create %s", p); if (fd >= 0) close(fd); return; }
+    void* m = mmap(NULL, RING_N * 128, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    close(fd);
+    if (m != MAP_FAILED) { icall_ring = m; LOG("ring: recording internal calls in %s", p); }
+}
+static void ring_put(const char* name, u64 a0, unsigned free_kb)
+{
+    unsigned s = __atomic_add_fetch(&ring_seq, 1, __ATOMIC_RELAXED);
+    char* e = icall_ring + (s % RING_N) * 128;
+    *(uint32_t*)(e + 4) = (uint32_t)gettid(); *(u64*)(e + 8) = a0; *(uint32_t*)(e + 16) = free_kb;
+    strncpy(e + 24, name, 103); e[127] = 0;
+    __atomic_store_n((uint32_t*)e, s, __ATOMIC_RELEASE);
+}
+
+// Native stack room. Unity's main thread is a Java thread with about 1 MB of stack, and the translated game's calls
+// into Unity nest deeper than on Windows (Box64 and bridge frames sit between each level). An icall that starts
+// with little room left runs on a second, 8 MB stack of its own thread instead, so it cannot overflow the first one.
+// (An overflow is silent: Box64's SIGSEGV handler needs stack to run, so nothing is logged and no tombstone is written.)
+#define LOW_STACK (128u << 10)   // last resort only: Unity misbehaves when its calls run off the thread's own stack
+#define ALT_STACK (8u << 20)
+static __thread uintptr_t th_lo, th_hi, alt_lo;
+static size_t stack_free(void)
+{
+    uintptr_t sp = (uintptr_t)__builtin_frame_address(0);
+    if (!th_hi)
+    {
+        pthread_attr_t a; void* lo; size_t sz;
+        if (!pthread_getattr_np(pthread_self(), &a)) { pthread_attr_getstack(&a, &lo, &sz); pthread_attr_destroy(&a); th_lo = (uintptr_t)lo; th_hi = th_lo + sz; }
+        else th_hi = 1;
+        // a roomy signal stack too, so a crash on this thread still gets Box64's report (see box64_onstack below)
+        void* ss = mmap(NULL, 256 << 10, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+        if (ss != MAP_FAILED) { stack_t st = { .ss_sp = ss, .ss_size = 256 << 10, .ss_flags = 0 }; sigaltstack(&st, NULL); }
+    }
+    if (alt_lo && sp > alt_lo && sp <= alt_lo + ALT_STACK) return sp - alt_lo;
+    if (sp > th_lo && sp <= th_hi) return sp - th_lo;
+    return (size_t)-1;      // not a stack we know (e.g. a shared-stack x86 thread's native part): leave it alone
+}
+uint64_t bx_ncall_on(void* top, void* fn, const u64* x, const u64* v, const u64* stk, size_t nstk, u64* ret);
+static void ncall_roomy(const char* name, void* fn, const u64* x, const u64* v, const u64* stk, size_t ns, u64* ret)
+{
+    size_t f = stack_free();
+    uintptr_t sp = (uintptr_t)__builtin_frame_address(0);
+    int on_alt = alt_lo && sp > alt_lo && sp <= alt_lo + ALT_STACK;
+    if (f >= LOW_STACK || on_alt) { bx_ncall(fn, x, v, stk, ns, ret); return; }
+    if (!alt_lo)
+    {
+        void* m = mmap(NULL, ALT_STACK + 65536, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+        if (m == MAP_FAILED) { bx_ncall(fn, x, v, stk, ns, ret); return; }
+        mprotect(m, 65536, PROT_NONE);        // guard page below
+        alt_lo = (uintptr_t)m + 65536;
+        LOG("thread %d: %zu KB of native stack left at %s, moving deep calls to an 8 MB stack", (int)gettid(), f >> 10, name);
+    }
+    bx_ncall_on((void*)(alt_lo + ALT_STACK), fn, x, v, stk, ns, ret);
+}
+
 static u64 ext(int kind, u64 v)
 {
     switch (kind)
@@ -683,6 +794,7 @@ static void icall_handler(void* emu, void* data)
     // resolving runs translated code on this thread, which clobbers the volatile registers: copy the arguments first
     u64 g[16]; uint8_t xmm[64];
     memcpy(g, bx_emu_gpr(emu), sizeof g); memcpy(xmm, bx_emu_xmm(emu), sizeof xmm);
+    if (icall_ring) { size_t f = stack_free(); ring_put(ic->name, g[1], f == (size_t)-1 ? 0xFFFFFFFFu : (unsigned)(f >> 10)); }
     if (TRACE_IC(ic)) LOG("icall > %s (rcx %llx rdx %llx r8 %llx r9 %llx)", ic->name, (unsigned long long)g[1], (unsigned long long)g[2], (unsigned long long)g[8], (unsigned long long)g[9]);
     if (ic->state == 0)
     {
@@ -757,7 +869,7 @@ static void icall_handler(void* emu, void* data)
         abort();
     }
     if (TRACE_IC(ic)) LOG("  native %p x0 %llx x1 %llx x2 %llx x3 %llx", ic->fn, (unsigned long long)x[0], (unsigned long long)x[1], (unsigned long long)x[2], (unsigned long long)x[3]);
-    bx_ncall(ic->fn, x, v, stk, ns, ret);
+    ncall_roomy(ic->name, ic->fn, x, v, stk, ns, ret);
     icall_top = fr.prev;
     if (TRACE_IC(ic)) LOG("  -> x0 %llx d0 %g", (unsigned long long)ret[0], *(double*)&ret[2]);
     if (ic->morres) ret[0] = more_resolutions(ret[0]);
@@ -1075,6 +1187,7 @@ EXPORT int il2cpp_init(const char* domain)
 {
     ensure();
     icall_trace = loader_trace("icalls", icall_filter, sizeof icall_filter);   // trace=icalls:Name only logs matching ones
+    ring_open();
     LOG("il2cpp_init(%s): %d internal calls registered so far", domain, n_icalls);
     // Something during il2cpp_init frees and reuses the heap block holding the environ array (cause not found).
     // A read-only copy keeps getenv working for both runtimes.
