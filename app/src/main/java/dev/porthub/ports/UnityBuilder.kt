@@ -92,6 +92,7 @@ class UnityBuilder(
                 if (spec.dataPathInShared) put("PATCH_DATAPATH", streaming.parentFile!!.path)
             }
             run("patch", File(game, "Managed").path, File(assets, "bin/Data/Managed").path, spec.stubLibs.joinToString(","), env = env)
+            if (spec.mods.isNotEmpty()) installMods(spec.mods, File(saves, "Mods"))
             if (spec.settings.isNotEmpty()) run("settings", File(assets, "bin/Data/globalgamemanagers").path, *spec.settings.toTypedArray())
             if (spec.gles3.isNotEmpty()) {
                 val data = File(assets, "bin/Data")
@@ -221,6 +222,18 @@ class UnityBuilder(
             map[rel] = stamp(File(src, rel))
         }
         convertedFile(dest).writeText((listOf(CONVERTER) + map.map { (k, v) -> "$k\t$v" }).joinToString("\n", postfix = "\n"))
+    }
+
+    /**
+     * Copies PortHub's mods for the game ([UnitySpec.mods], folders in assets/unity/mods) to [dest], the Mods folder
+     * the game's own mod loader reads, replacing older copies.
+     */
+    private fun installMods(mods: List<String>, dest: File) {
+        for (mod in mods) {
+            val out = File(dest, mod).apply { deleteRecursively(); mkdirs() }
+            for (name in context.assets.list("unity/mods/$mod").orEmpty())
+                context.assets.open("unity/mods/$mod/$name").use { i -> File(out, name).outputStream().use { i.copyTo(it) } }
+        }
     }
 
     /** One of PortHub's own unity-runner add-ons (akplayer, androidinput), shipped in PortHub's assets. */

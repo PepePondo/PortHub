@@ -3645,10 +3645,11 @@
           "sharedassets1.assets"
         ],
         "unityArgs": "-force-gles30",
-        "androidInput": true
+        "androidInput": true,
+        "mods": ["porthub_touch"]
       },
       "experimental": true,
-      "notes": "Runs the Windows version on Unity's own Android player, with its Direct3D shaders converted to OpenGL ES and PortHub's patches. PortHub builds the game's app on this device: the first time it downloads Unity's Android player (about 630 MB) and reads part of Unity's Linux Editor download for Mono's libraries (about 700 MB). Converting the shaders takes a few minutes. Allow storage access when the game asks. Steam is switched off: no achievements; the cloud button copies your Steam Cloud save to the device (download only). The Spirits DLC isn't supported yet."
+      "notes": "Runs the Windows version on Unity's own Android player, with its Direct3D shaders converted to OpenGL ES and PortHub's patches. PortHub builds the game's app on this device: the first time it downloads Unity's Android player (about 630 MB) and reads part of Unity's Linux Editor download for Mono's libraries (about 700 MB). Converting the shaders takes a few minutes. Allow storage access when the game asks. Steam is switched off: no achievements; the cloud button copies your Steam Cloud save to the device (download only). PortHub adds touch buttons under the time bar for the pause menu, pausing time and snapping cards to the grid (a mod in the game's Mods folder). The Spirits DLC isn't supported yet."
     },
     {
       "id": "bomb-rush-cyberfunk-unity",
