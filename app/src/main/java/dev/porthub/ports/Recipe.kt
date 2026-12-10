@@ -286,7 +286,30 @@ data class UnitySpec(
      * GC_FREE_SPACE_DIVISOR=1: Mono's collector (incremental mode crashes it) then pauses the game a third as often.
      */
     val env: List<String> = emptyList(),
+    /**
+     * Windows IL2CPP builds: the game's code (GameAssembly.dll) runs translated on Unity's arm64 IL2CPP player through
+     * PortHub's IL2CPP loader (tools/unity-runner/il2cpp) instead of being patched for Mono.
+     */
+    val il2cpp: Il2cppSpec? = null,
 )
+
+/**
+ * How PortHub's IL2CPP loader runs the game. The game's code and il2cpp_data go to Internal storage/PortHub/<game>/Game,
+ * its data to uncompressed zips in Data, FMOD banks (StreamingAssets) to StreamingAssets, saves to Saves.
+ */
+@Serializable
+data class Il2cppSpec(
+    /** Gamepad face buttons: "gamepad" (A is buttonSouth) or "incontrol" (rotated for games that read InControl's actions). */
+    val pad: String = "gamepad",
+    /** The Retroid's D-pad reports a hat axis: also send it as D-pad keys (GameActivity hatDpad=on). */
+    val hatDpad: Boolean = true,
+    /** FMOD's arm64 libraries, for games that use FMOD (fetched on the device, pinned). */
+    val fmod: FmodSpec? = null,
+)
+
+/** FMOD's Android libraries inside a public zip ([url]): entry -> SHA-256. Read by HTTP range requests, not downloaded whole. */
+@Serializable
+data class FmodSpec(val url: String, val files: Map<String, String>)
 
 /** Unity's Android Support package for one Unity version (the macOS .pkg: xar + gzip cpio). */
 @Serializable
@@ -303,6 +326,10 @@ data class UnityPlayerSpec(
     ),
     /** Apply the unity-runner's libunity.so patches (Unity 2017.4.27f1's player only). */
     val patchLibunity: Boolean = true,
+    /** The player's Java classes in the package (the IL2CPP player's are under Variations/il2cpp). */
+    val classes: String = "Variations/mono/Release/Classes/classes.jar",
+    /** The APK folder the engine libraries go to: armeabi-v7a (Mono players) or arm64-v8a (IL2CPP). */
+    val abi: String = "armeabi-v7a",
 )
 
 /**

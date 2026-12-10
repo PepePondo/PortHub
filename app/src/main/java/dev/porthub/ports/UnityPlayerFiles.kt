@@ -95,7 +95,7 @@ class UnityPlayerFiles(private val context: Context, private val http: OkHttpCli
     companion object {
         /** What the build uses, as paths inside the package's payload (a folder ends with "/"). */
         fun keep(spec: UnityPlayerSpec) = spec.libs + listOf(
-            "Variations/mono/Release/Classes/classes.jar",
+            spec.classes,
             "Variations/mono/Managed/",
             "Data/unity default resources",
             "Apk/assets/bin/Data/",   // Unity 5's player also needs its settings.xml and splash.png in the APK

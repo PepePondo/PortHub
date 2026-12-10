@@ -42,3 +42,25 @@ bx_ncall:
     ldp x29, x30, [sp], #48
     ret
     .size bx_ncall, . - bx_ncall
+
+// uint64 bx_ncall_on(void* stack_top, fn, x, v, stk, nstk, ret): bx_ncall on another stack (16-aligned top)
+    .globl bx_ncall_on
+    .type bx_ncall_on, %function
+bx_ncall_on:
+    stp x29, x30, [sp, #-32]!
+    mov x29, sp
+    str x19, [sp, #16]
+    mov x19, sp
+    mov sp, x0
+    mov x0, x1
+    mov x1, x2
+    mov x2, x3
+    mov x3, x4
+    mov x4, x5
+    mov x5, x6
+    bl bx_ncall
+    mov sp, x19
+    ldr x19, [sp, #16]
+    ldp x29, x30, [sp], #32
+    ret
+    .size bx_ncall_on, . - bx_ncall_on

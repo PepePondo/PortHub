@@ -78,6 +78,11 @@ public class GameActivity extends Activity {
         // Unity's player reads its command-line options (e.g. -force-gles30) from the "unity" extra.
         String args = property("args");
         if (args != null && !args.isEmpty() && getIntent().getStringExtra("unity") == null) getIntent().putExtra("unity", args);
+        // "il2cppRoot=/path": the game folder for PortHub's IL2CPP loader, which reads it from files/il2cpp_root.
+        String il2cppRoot = property("il2cppRoot");
+        if (il2cppRoot != null) try (java.io.FileOutputStream out = new java.io.FileOutputStream(new java.io.File(getFilesDir(), "il2cpp_root"))) {
+            out.write(il2cppRoot.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        } catch (java.io.IOException ignored) { }
         // "env=NAME=value;NAME=value": set before the player loads Mono, which reads e.g. its GC settings at start.
         String env = property("env");
         if (env != null) for (String kv : env.split(";")) {
