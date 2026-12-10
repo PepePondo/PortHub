@@ -245,10 +245,12 @@ static void steam_handler(void* emu, void* data)
     if (!strcmp(n, "SteamInternal_SteamAPI_Init")) ret = 0;
     // The player's SteamID64 (PortHub writes it from the signed-in account): games name save folders after it.
     else if (strstr(n, "GetSteamID") && strstr(n, "User")) { const char* id = loader_cfg("steamid"); ret = id ? strtoull(id, NULL, 10) : 0; }
-    else if (!strcmp(n, "SteamAPI_GetHSteamUser") || !strcmp(n, "SteamAPI_GetHSteamPipe")) ret = 1;
+    // Only games that ask for the SteamID get a live-looking Steam user. For the others the user and pipe handles stay 0,
+    // so Steamworks.NET leaves Steam alone: with live handles TUNIC goes on to achievements and then spins forever.
+    else if (!strcmp(n, "SteamAPI_GetHSteamUser") || !strcmp(n, "SteamAPI_GetHSteamPipe")) ret = loader_cfg("steamid") ? 1 : 0;
     else if (!strcmp(n, "SteamAPI_Init") || !strcmp(n, "SteamAPI_InitSafe") || strstr(n, "IsSteamRunning") ||
         strstr(n, "RequestCurrentStats") || strstr(n, "BLoggedOn") || strstr(n, "BIsSubscribed")) ret = 1;
-    else if (!strncmp(n, "SteamAPI_Steam", 14) || !strncmp(n, "SteamInternal_", 14) || !strcmp(n, "SteamClient") || strstr(n, "_GetISteam")) ret = (u64)dummy;
+    else if (!strncmp(n, "SteamAPI_Steam", 14) || !strncmp(n, "SteamInternal_", 14) || !strcmp(n, "SteamClient") || (strstr(n, "_GetISteam") && loader_cfg("steamid"))) ret = (u64)dummy;
     else if (strstr(n, "Language")) ret = (u64)"english";
     else if (strstr(n, "PersonaName")) ret = (u64)"Player";
     else if (strstr(n, "Name")) ret = (u64)"";

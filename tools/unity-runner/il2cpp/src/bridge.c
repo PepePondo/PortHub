@@ -10,6 +10,8 @@
 #include <stdint.h>
 #include <unistd.h>
 #include <pthread.h>
+#include <sys/syscall.h>
+#include <time.h>
 #include <setjmp.h>
 #include <signal.h>
 #include <fcntl.h>
@@ -151,6 +153,9 @@ int loader_trace(const char* what, char* filter, size_t fcap)
 #include <signal.h>
 static struct sigaction old_fault[2];
 static void native_fault(int sig, siginfo_t* si, void* uc_);
+static void fault_watch_start(void);
+static void log_addr(const char* what, uintptr_t a);
+static void log_maps_near(uintptr_t a);
 #include "bridge_names.inc"     // static const char* ga_names[]; enum I_...; NFWD
 static void* ga_fn[NAPI];
 
@@ -319,6 +324,7 @@ static void do_init(void)
         struct sigaction mine = sa; mine.sa_sigaction = native_fault; mine.sa_flags |= SA_SIGINFO | SA_ONSTACK;
         sigaction(sg, &mine, NULL);
     }
+    fault_watch_start();
     LOG("Box64 ready");
     char path[600]; snprintf(path, sizeof path, "%s/GameAssembly.dll", root);
     if (pe_load(path, &img)) { LOG("cannot load %s", path); abort(); }
@@ -361,7 +367,6 @@ static u64 fwd(int i, u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h)
 #define FWD(name) EXPORT u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) { return fwd(I_##name, a, b, c, d, e, f, g, h); }
 
 #include <ucontext.h>
-static int native_fault_logged;
 static const char* lib_of(uintptr_t a, uintptr_t* off)
 {
     Dl_info di;
@@ -370,26 +375,191 @@ static const char* lib_of(uintptr_t a, uintptr_t* off)
     const char* b = strrchr(di.dli_fname, '/');
     return b ? b + 1 : di.dli_fname;
 }
+// Every thread's crash handling runs on a roomy stack. Box64's SIGSEGV/SIGBUS handler needs far more than the
+// small signal stack bionic gives each thread (and Unity, FMOD and the game start threads we never see), so a
+// fault on such a thread used to kill the process silently. Here the handler only borrows the signal stack long
+// enough to switch: each thread gets its own 512 KB fault stack (lock-free table, no TLS: this runs in a handler).
+uint64_t bx_ncall_on(void* top, void* fn, const uint64_t* x, const uint64_t* v, const uint64_t* stk, size_t nstk, uint64_t* ret);
+#define FAULT_STACK (512u << 10)
+#define FAULT_SLOTS 256
+// Each slot also records the fault being handled, so the watchdog can report a thread stuck in a handler
+// (a fault that repeats forever, or Box64's handler waiting on a lock its own thread holds).
+static struct { int tid; uintptr_t lo; volatile uint64_t since_ns; uintptr_t pc, addr; int code, sig; volatile unsigned count; } fault_stk[FAULT_SLOTS];
+static uint64_t now_ns(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (uint64_t)t.tv_sec * 1000000000u + t.tv_nsec; }
+static int fault_slot(int tid)
+{
+    unsigned h = (unsigned)tid % FAULT_SLOTS;
+    for (unsigned i = 0; i < FAULT_SLOTS; i++)
+    {
+        unsigned k = (h + i) % FAULT_SLOTS; int t = __atomic_load_n(&fault_stk[k].tid, __ATOMIC_ACQUIRE);
+        if (t == tid) return (int)k;
+        if (t == 0) return -1;
+    }
+    return -1;
+}
+static uintptr_t fault_stack_for(int tid)
+{
+    unsigned h = (unsigned)tid % FAULT_SLOTS;
+    for (unsigned i = 0; i < FAULT_SLOTS; i++)
+    {
+        unsigned k = (h + i) % FAULT_SLOTS;
+        int t = __atomic_load_n(&fault_stk[k].tid, __ATOMIC_ACQUIRE);
+        if (t == tid) return __atomic_load_n(&fault_stk[k].lo, __ATOMIC_ACQUIRE);
+        if (t == 0)
+        {
+            // claim the free slot, then give it a stack (a full table falls back to the thread's own signal stack)
+            if (!__atomic_compare_exchange_n(&fault_stk[k].tid, &t, tid, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) continue;
+            uintptr_t lo = __atomic_load_n(&fault_stk[k].lo, __ATOMIC_ACQUIRE);
+            if (!lo)
+            {
+                void* m = mmap(NULL, FAULT_STACK, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+                if (m == MAP_FAILED) { __atomic_store_n(&fault_stk[k].tid, 0, __ATOMIC_RELEASE); return 0; }
+                lo = (uintptr_t)m; __atomic_store_n(&fault_stk[k].lo, lo, __ATOMIC_RELEASE);
+            }
+            return lo;
+        }
+    }
+    return 0;
+}
+static void log_thread_name(int tid)
+{
+    char path[48], name[32] = "?";
+    snprintf(path, sizeof path, "/proc/self/task/%d/comm", tid);
+    int fd = open(path, O_RDONLY);
+    if (fd >= 0) { ssize_t n = read(fd, name, sizeof name - 1); close(fd); if (n > 0) name[n - (name[n - 1] == '\n')] = 0; }
+    LOG("  thread %d (%s)", tid, name);
+}
+static int native_fault_logged;
 static void native_fault(int sig, siginfo_t* si, void* uc_)
 {
     ucontext_t* uc = uc_;
     uintptr_t pc = uc->uc_mcontext.pc, lr = uc->uc_mcontext.regs[30], sp = uc->uc_mcontext.sp, off;
     const char* lib = lib_of(pc, &off);
-    if (lib && native_fault_logged < 8 && (strstr(lib, "libc.so") || strstr(lib, "libunity") || strstr(lib, "libmain")))
+    // faults inside native libraries (not Box64's own, which recovers from its expected faults) get their ARM caller logged
+    if (lib && !strstr(lib, "libil2cpp") && __atomic_fetch_add(&native_fault_logged, 1, __ATOMIC_RELAXED) < 16)
     {
-        native_fault_logged++;
         LOG("native fault %d at %s+0x%lx, address %p", sig, lib, (unsigned long)off, si->si_addr);
+        log_thread_name(gettid());
         uintptr_t o2; const char* l2 = lib_of(lr, &o2);
         LOG("  lr %s+0x%lx  x0 %llx x1 %llx x2 %llx", l2 ? l2 : "?", (unsigned long)o2,
             (unsigned long long)uc->uc_mcontext.regs[0], (unsigned long long)uc->uc_mcontext.regs[1], (unsigned long long)uc->uc_mcontext.regs[2]);
         int n = 0;
         for (uintptr_t* p = (uintptr_t*)sp; p < (uintptr_t*)sp + 512 && n < 16; p++)
-        { const char* l3 = lib_of(*p, &o2); if (l3 && strstr(l3, "libunity")) { LOG("  stack %s+0x%lx", l3, (unsigned long)o2); n++; } }
+        { const char* l3 = lib_of(*p, &o2); if (l3 && !strstr(l3, "libil2cpp") && !strstr(l3, "libc.so")) { LOG("  stack %s+0x%lx", l3, (unsigned long)o2); n++; } }
     }
     struct sigaction* o = &old_fault[sig == SIGBUS];
-    if (o->sa_flags & SA_SIGINFO) o->sa_sigaction(sig, si, uc_);
+    if (o->sa_flags & SA_SIGINFO)
+    {
+        int tid = gettid();
+        uintptr_t here = (uintptr_t)__builtin_frame_address(0), lo = fault_stack_for(tid);
+        int k = fault_slot(tid), outer = 0;
+        if (k >= 0)
+        {
+            if (fault_stk[k].pc == pc && fault_stk[k].addr == (uintptr_t)si->si_addr) fault_stk[k].count++;
+            else { fault_stk[k].pc = pc; fault_stk[k].addr = (uintptr_t)si->si_addr; fault_stk[k].code = si->si_code; fault_stk[k].sig = sig; fault_stk[k].count = 1; }
+            if (!fault_stk[k].since_ns) { fault_stk[k].since_ns = now_ns(); outer = 1; }
+            // Box64 retries a fault at an address it believes is mapped forever ("multi-task glitch"), which freezes
+            // the game. A fault that comes back this often is real: report it and crash instead.
+            if (fault_stk[k].count == 200)
+            {
+                LOG("thread %d: the same fault 200 times (signal %d code %d, address %p): giving up", tid, sig, si->si_code, si->si_addr);
+                log_thread_name(tid);
+                log_addr("pc", pc); log_addr("lr", lr);
+                log_maps_near((uintptr_t)si->si_addr);
+                uintptr_t o3; int n = 0;
+                for (uintptr_t* p = (uintptr_t*)sp; p < (uintptr_t*)sp + 4096 && n < 48; p++)
+                { const char* l = lib_of(*p, &o3); if (l) { LOG("  stack+%lx %s+0x%lx", (unsigned long)((uintptr_t)p - sp), l, (unsigned long)o3); n++; } }
+                signal(SIGABRT, SIG_DFL); abort();
+            }
+        }
+        if (!lo || (here > lo && here <= lo + FAULT_STACK)) o->sa_sigaction(sig, si, uc_);   // already on it (nested fault)
+        else
+        {
+            uint64_t x[9] = { (uint64_t)sig, (uint64_t)(uintptr_t)si, (uint64_t)(uintptr_t)uc_ }, v[8] = { 0 }, ret[6];
+            bx_ncall_on((void*)(lo + FAULT_STACK), (void*)o->sa_sigaction, x, v, NULL, 0, ret);
+        }
+        // a handler that returns ends this fault; one that longjmps away leaves since_ns set until the next fault
+        if (k >= 0 && outer) fault_stk[k].since_ns = 0;
+    }
     else if (o->sa_handler != SIG_DFL && o->sa_handler != SIG_IGN) o->sa_handler(sig);
     else { signal(sig, SIG_DFL); raise(sig); }
+}
+
+static void log_addr(const char* what, uintptr_t a)
+{
+    uintptr_t off; const char* l = lib_of(a, &off);
+    if (l) LOG("  %s %s+0x%lx", what, l, (unsigned long)off); else LOG("  %s %p", what, (void*)a);
+}
+static void log_maps_near(uintptr_t a)
+{
+    FILE* f = fopen("/proc/self/maps", "r"); char line[512];
+    if (!f) return;
+    while (fgets(line, sizeof line, f))
+    {
+        unsigned long lo, hi;
+        if (sscanf(line, "%lx-%lx", &lo, &hi) == 2 && hi + 0x10000 > a && lo < a + 0x10000) { line[strcspn(line, "\n")] = 0; LOG("  map %s", line); }
+    }
+    fclose(f);
+}
+// SIGINT is the one signal Box64's handler leaves unblocked that nobody else uses: the watchdog sends it to a stuck
+// thread, which logs where it is (pc, lr and the library return addresses on its stack) and carries on.
+// Box64's handler may also longjmp out of a fault, so a set since_ns alone proves nothing: the dump first checks that
+// the interrupted code is really running on this thread's fault stack.
+static volatile int stuck_dump_tid, stuck_result;     // 1 = stuck and dumped, 2 = not in a handler
+static void stuck_dump(int sig, siginfo_t* si, void* uc_)
+{
+    (void)sig; (void)si;
+    int tid = gettid(), k = fault_slot(tid);
+    if (tid != stuck_dump_tid || k < 0) return;
+    ucontext_t* uc = uc_;
+    uintptr_t lo = fault_stk[k].lo, sp0 = uc->uc_mcontext.sp;
+    if (!(lo && sp0 > lo && sp0 <= lo + FAULT_STACK)) { fault_stk[k].since_ns = 0; stuck_result = 2; stuck_dump_tid = 0; return; }
+    LOG("watchdog: thread %d is stuck in the crash handler: signal %d code %d, address %p, same fault %u times",
+        tid, fault_stk[k].sig, fault_stk[k].code, (void*)fault_stk[k].addr, fault_stk[k].count);
+    log_thread_name(tid);
+    log_addr("fault pc", fault_stk[k].pc);
+    log_maps_near(fault_stk[k].addr);
+    log_addr("pc", uc->uc_mcontext.pc); log_addr("lr", uc->uc_mcontext.regs[30]);
+    uintptr_t off; int n = 0;
+    for (uintptr_t* p = (uintptr_t*)uc->uc_mcontext.sp; p < (uintptr_t*)uc->uc_mcontext.sp + 4096 && n < 48; p++)
+    { const char* l = lib_of(*p, &off); if (l) { LOG("  stack+%lx %s+0x%lx", (unsigned long)((uintptr_t)p - uc->uc_mcontext.sp), l, (unsigned long)off); n++; } }
+    stuck_result = 1; stuck_dump_tid = 0;
+}
+static void* fault_watch(void* arg)
+{
+    (void)arg;
+    for (;;)
+    {
+        sleep(1);
+        uint64_t now = now_ns();
+        for (int k = 0; k < FAULT_SLOTS; k++)
+        {
+            uint64_t t0 = fault_stk[k].since_ns;
+            if (!t0 || now - t0 < 3000000000ull || !fault_stk[k].tid) continue;
+            int tid = fault_stk[k].tid;
+            stuck_result = 0; stuck_dump_tid = tid;
+            syscall(SYS_tgkill, getpid(), tid, SIGINT);
+            for (int i = 0; i < 20 && stuck_dump_tid; i++) usleep(50000);
+            if (stuck_result == 2) continue;
+            if (stuck_result == 0)
+            {
+                stuck_dump_tid = 0; fault_stk[k].since_ns = 0;
+                LOG("watchdog: thread %d may be stuck after signal %d at %p (address %p, %u times) but did not answer",
+                    tid, fault_stk[k].sig, (void*)fault_stk[k].pc, (void*)fault_stk[k].addr, fault_stk[k].count);
+                continue;
+            }
+            LOG("watchdog: stopping the game so it doesn't stay frozen");
+            signal(SIGABRT, SIG_DFL); abort();
+        }
+    }
+    return NULL;
+}
+static void fault_watch_start(void)
+{
+    struct sigaction sa = { 0 };
+    sa.sa_sigaction = stuck_dump; sa.sa_flags = SA_SIGINFO | SA_ONSTACK | SA_RESTART;
+    sigaction(SIGINT, &sa, NULL);
+    pthread_t th; pthread_create(&th, NULL, fault_watch, NULL); pthread_detach(th);
 }
 #include "bridge_fwd.inc"
 
@@ -468,9 +638,12 @@ EXPORT void il2cpp_gc_wbarrier_set_field(void* obj, void** slot, void* value)
 // managed method in the metadata and records how each argument travels (Windows x64 -> AAPCS64).
 enum { K_INT, K_I8, K_U8, K_I16, K_U16, K_I32, K_U32, K_F32, K_F64, K_STRUCT, K_VOID };
 typedef struct { uint8_t kind, hfa, hfan; uint32_t size; } argd_t;
+// Unity's widest internal calls take 23 arguments (TextGenerator.Populate_Internal_Injected, last one an out
+// pointer Unity writes to): every argument must be passed, or Unity writes through whatever was left in its slot.
+#define MAX_ICALL_ARGS 40
 typedef struct icall {
     char* name; void* fn; volatile int state;     // 0 unresolved, 1 resolved, 2 fallback (all integer)
-    int nargs; argd_t a[20]; argd_t ret;
+    int nargs; argd_t a[MAX_ICALL_ARGS]; argd_t ret;
     int clamp0;     // float result clamped at 0 (see il2cpp_add_internal_call)
     int morres;     // Screen.resolutions: add scaled-down modes (see more_resolutions)
     int persist;    // Application.persistentDataPath: persistent= from il2cpp.properties
@@ -674,7 +847,8 @@ static int resolve(icall_t* ic)
     int n = 0;
     if ((int)C(il2cpp_method_is_instance, 1, pick) & 1) ic->a[n++] = (argd_t){K_INT, 0, 0, 8};
     int pc = (int)C(il2cpp_method_get_param_count, 1, pick);
-    for (int i = 0; i < pc && n < 20; i++) ic->a[n++] = classify(C(il2cpp_method_get_param, 2, pick, (u64)i));
+    if (n + pc > MAX_ICALL_ARGS) { LOG("icall %s: %d arguments, more than the %d supported", ic->name, n + pc, MAX_ICALL_ARGS); return 0; }
+    for (int i = 0; i < pc; i++) ic->a[n++] = classify(C(il2cpp_method_get_param, 2, pick, (u64)i));
     ic->nargs = n;
     ic->ret = classify(C(il2cpp_method_get_return_type, 1, pick));
     return 1;
@@ -804,9 +978,9 @@ static void icall_handler(void* emu, void* data)
     }
     u64* sp = (u64*)g[4];
     static const int wreg[4] = {1, 2, 8, 9};   // rcx, rdx, r8, r9
-    u64 x[9] = {0}, v[8] = {0}, stk[32]; size_t ns = 0;
+    u64 x[9] = {0}, v[8] = {0}, stk[2 * MAX_ICALL_ARGS] = {0}; size_t ns = 0;
     int ngrn = 0, nsrn = 0;
-    uint8_t tmp[20][16];
+    uint8_t tmp[MAX_ICALL_ARGS][16];
     if (ic->state == 2)
     {
         for (int j = 0; j < 4; j++) x[j] = g[wreg[j]];
@@ -852,7 +1026,7 @@ static void icall_handler(void* emu, void* data)
                 u64 val = ext(d->kind, raw);
                 if (ngrn < 8) x[ngrn++] = val; else stk[ns++] = val;
             }
-            if (ns >= 30) break;
+            if (ns > 2 * MAX_ICALL_ARGS - 2) { LOG("icall %s: too many stack arguments", ic->name); abort(); }
         }
         if (hidden) x[8] = g[1];     // Windows hidden return buffer (rcx) -> x8 (used if > 16 bytes)
     }
