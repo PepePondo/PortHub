@@ -194,6 +194,10 @@ with an embed build.
 
 ## Console ports from your own backups
 
+Console ports are in, but they're not what we're working on right now. The focus is games you can set up straight
+from your Steam, GOG or Epic library, since dumping your own discs or cartridges is a lot more hassle. New console
+recipes and fixes still land, just less often.
+
 The **Consoles** tab lists every console game with an Android port: 20 hand-written recipes (N64 decomps and
 recompilations, four Switch recompilations), every console port in the catalog, and about 440 more from
 `assets/extra_ports.json` that the catalog doesn't list yet. [docs/console-ports.md](docs/console-ports.md) lists
