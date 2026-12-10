@@ -333,3 +333,10 @@ switchable in Accounts) and offers to install it. For each release, raise `versi
 - Needs "Install unknown apps" and "All files access"; the app links to both.
 - Catalog data © OpenPortsGames contributors, CC BY 4.0. Console covers from libretro-thumbnails and the Nintendo
   eShop CDN (`cover`, `assets/console_covers.json`).
+
+## License
+
+PortHub is licensed under the [GNU General Public License v3.0](LICENSE). If you share a modified version, share
+its source under the same licence. The libraries PortHub bundles keep their own licences; see
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Ports that PortHub installs, including PortHub forks, are separate
+apps under their own licences.
