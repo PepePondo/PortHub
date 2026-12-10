@@ -30,7 +30,9 @@ import com.unity3d.player.UnityPlayer;
  * can be rebuilt, re-signed or reinstalled without losing them, and PortHub can put Steam Cloud saves there.
  * Works with Unity 5's player (no start()/stop()/lowMemory(), built with a ContextWrapper), Unity 2017's, and 2019+
  * players, which dropped start()/stop() and take input through the
- * view's own key and motion handlers.
+ * view's own key and motion handlers, and Unity 2023's, where the player (UnityPlayerForActivityOrService) is no longer
+ * a view but holds one (getFrameLayout()); that player is driven through reflection, since the template compiles
+ * against the older classes.
  */
 public class GameActivity extends Activity {
     private static final int REQUEST_STORAGE = 1;
@@ -41,6 +43,9 @@ public class GameActivity extends Activity {
     private boolean modern;
     /** Unity 5's player: no start()/stop() and no lowMemory(), but still quit() and injectEvent(). */
     private boolean legacy5;
+    /** Unity 2023's player (UnityPlayerForActivityOrService), or null; [view] is its frame layout. */
+    private Object player23;
+    private android.view.View view;
 
     @Override protected void onCreate(Bundle state) {
         requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -79,19 +84,74 @@ public class GameActivity extends Activity {
         // Unity's player reads its command-line options (e.g. -force-gles30) from the "unity" extra.
         String args = property("args");
         if (args != null && !args.isEmpty() && getIntent().getStringExtra("unity") == null) getIntent().putExtra("unity", args);
+        // "il2cppRoot=/path": the game folder for PortHub's IL2CPP loader, which reads it from files/il2cpp_root.
+        String il2cppRoot = property("il2cppRoot");
+        if (il2cppRoot != null) try (java.io.FileOutputStream out = new java.io.FileOutputStream(new java.io.File(getFilesDir(), "il2cpp_root"))) {
+            out.write(il2cppRoot.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        } catch (java.io.IOException ignored) { }
         // "env=NAME=value;NAME=value": set before the player loads Mono, which reads e.g. its GC settings at start.
         String env = property("env");
         if (env != null) for (String kv : env.split(";")) {
             int eq = kv.indexOf('=');
             if (eq > 0) try { android.system.Os.setenv(kv.substring(0, eq).trim(), kv.substring(eq + 1).trim(), true); } catch (Exception ignored) { }
         }
-        try { UnityPlayer.class.getMethod("start"); } catch (NoSuchMethodException e) { modern = true; }
-        if (modern) try { UnityPlayer.class.getMethod("destroy"); } catch (NoSuchMethodException e) { modern = false; legacy5 = true; }
-        player = newPlayer();
-        String data = property("data");
-        if (data != null && !data.isEmpty()) for (String archive : data.split("\\|")) addArchive(archive.trim());
-        setContentView(player);
-        player.requestFocus();
+        seedPlayerPrefs(property("prefs"));
+        if ("on".equals(property("fmod"))) loadFmod();
+        player23 = newPlayer2023();
+        if (player23 != null) {
+            modern = true;
+            view = (android.view.View) call23("getFrameLayout", new Class<?>[0]);
+        } else {
+            try { UnityPlayer.class.getMethod("start"); } catch (NoSuchMethodException e) { modern = true; }
+            if (modern) try { UnityPlayer.class.getMethod("destroy"); } catch (NoSuchMethodException e) { modern = false; legacy5 = true; }
+            player = newPlayer();
+            String data = property("data");
+            if (data != null && !data.isEmpty()) for (String archive : data.split("\\|")) addArchive(archive.trim());
+            view = (android.view.View) (Object) player;
+        }
+        setContentView(view);
+        view.requestFocus();
+    }
+
+    /** Unity 2023's player, built with a lifecycle listener that sends the app to the background when Unity unloads. */
+    private Object newPlayer2023() {
+        Class<?> c;
+        try { c = Class.forName("com.unity3d.player.UnityPlayerForActivityOrService"); } catch (ClassNotFoundException e) { return null; }
+        try {
+            Class<?> events = Class.forName("com.unity3d.player.IUnityPlayerLifecycleEvents");
+            Object listener = java.lang.reflect.Proxy.newProxyInstance(getClassLoader(), new Class<?>[] { events },
+                new java.lang.reflect.InvocationHandler() {
+                    @Override public Object invoke(Object proxy, java.lang.reflect.Method m, Object[] a) {
+                        if ("onUnityPlayerUnloaded".equals(m.getName())) moveTaskToBack(true);
+                        return null;
+                    }
+                });
+            return c.getConstructor(android.content.Context.class, events).newInstance(this, listener);
+        } catch (java.lang.reflect.InvocationTargetException e) {
+            throw new RuntimeException(e.getCause());
+        } catch (ReflectiveOperationException e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    /** Calls a method of Unity 2023's player. */
+    private Object call23(String name, Class<?>[] types, Object... args) {
+        try {
+            return player23.getClass().getMethod(name, types).invoke(player23, args);
+        } catch (java.lang.reflect.InvocationTargetException e) {
+            throw new RuntimeException(e.getCause());
+        } catch (ReflectiveOperationException e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    /** Unity 2023: onTrimMemory(MemoryUsage.<level>). */
+    @SuppressWarnings({ "unchecked", "rawtypes" })
+    private void trim23(String level) {
+        try {
+            Class e = Class.forName("com.unity3d.player.UnityPlayerForActivityOrService$MemoryUsage");
+            call23("onTrimMemory", new Class<?>[] { e }, Enum.valueOf(e, level));
+        } catch (ClassNotFoundException ignored) { }
     }
 
     /**
@@ -111,6 +171,23 @@ public class GameActivity extends Activity {
         }
     }
 
+    /**
+     * "fmod=on": the game is a Windows build run through PortHub's IL2CPP loader and uses FMOD. FMOD's arm64 libraries
+     * (in this APK, or in files/fmod) are loaded here, from Java, so their JNI_OnLoad finds org.fmod; the loader then
+     * hands the game's FMOD calls to them. Without them the loader answers FMOD calls silently.
+     */
+    private void loadFmod() {
+        try {
+            File d = new File(getFilesDir(), "fmod");
+            File core = new File(d, "libfmod.so"), studio = new File(d, "libfmodstudio.so");
+            org.fmod.FMOD.init(this);
+            if (core.isFile() && studio.isFile()) { System.load(core.getAbsolutePath()); System.load(studio.getAbsolutePath()); }
+            else { System.loadLibrary("fmod"); System.loadLibrary("fmodstudio"); }
+        } catch (Throwable t) {
+            android.util.Log.w("PortHub", "FMOD not loaded: the game runs without sound", t);
+        }
+    }
+
     /** Unity 5's constructor takes a ContextWrapper; later players take a Context. */
     private UnityPlayer newPlayer() {
         try {
@@ -124,6 +201,26 @@ public class GameActivity extends Activity {
     }
 
     /** A value PortHub wrote into assets/porthub.properties ("saves=<path>", "args=<Unity options>"), or null. */
+    /**
+     * "prefs=KEY=int;KEY=int": PlayerPrefs defaults PortHub picked for this device, written before Unity reads them and
+     * only for keys the game hasn't saved yet, so the player's own choices win. Unity keeps Android PlayerPrefs in the
+     * shared preferences "<package>.v2.playerprefs", with URL-encoded keys.
+     */
+    private void seedPlayerPrefs(String prefs) {
+        if (prefs == null || prefs.isEmpty()) return;
+        android.content.SharedPreferences sp = getSharedPreferences(getPackageName() + ".v2.playerprefs", MODE_PRIVATE);
+        android.content.SharedPreferences.Editor ed = sp.edit();
+        boolean changed = false;
+        for (String kv : prefs.split(";")) {
+            int eq = kv.indexOf('=');
+            if (eq <= 0) continue;
+            String key = android.net.Uri.encode(kv.substring(0, eq).trim());
+            if (sp.contains(key)) continue;
+            try { ed.putInt(key, Integer.parseInt(kv.substring(eq + 1).trim())); changed = true; } catch (NumberFormatException ignored) { }
+        }
+        if (changed) ed.commit();
+    }
+
     private String property(String key) {
         try (InputStream in = getAssets().open("porthub.properties");
              BufferedReader r = new BufferedReader(new InputStreamReader(in, "UTF-8"))) {
@@ -187,31 +284,50 @@ public class GameActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
-        if (player != null) { if (modern) player.destroy(); else player.quit(); }
+        if (player23 != null) call23("destroy", new Class<?>[0]);
+        else if (player != null) { if (modern) player.destroy(); else player.quit(); }
         super.onDestroy();
     }
-    @Override protected void onPause() { super.onPause(); resumed = false; if (player != null) player.pause(); }
-    @Override protected void onResume() { super.onResume(); resumed = true; if (player != null) player.resume(); }
+    @Override protected void onPause() {
+        super.onPause(); resumed = false;
+        if (player23 != null) call23("pause", new Class<?>[0]); else if (player != null) player.pause();
+    }
+    @Override protected void onResume() {
+        super.onResume(); resumed = true;
+        if (player23 != null) call23("resume", new Class<?>[0]); else if (player != null) player.resume();
+    }
     @Override protected void onStart() { super.onStart(); if (player != null && !modern && !legacy5) player.start(); }
     @Override protected void onStop() { super.onStop(); if (player != null && !modern && !legacy5) player.stop(); }
-    @Override public void onLowMemory() { super.onLowMemory(); if (player != null && !legacy5) player.lowMemory(); }
+    @Override public void onLowMemory() {
+        super.onLowMemory();
+        if (player23 != null) trim23("Critical"); else if (player != null && !legacy5) player.lowMemory();
+    }
 
     @Override public void onTrimMemory(int level) {
         super.onTrimMemory(level);
-        if (level == TRIM_MEMORY_RUNNING_CRITICAL && player != null && !legacy5) player.lowMemory();
+        if (player23 != null) {
+            if (level == TRIM_MEMORY_RUNNING_MODERATE) trim23("Medium");
+            else if (level == TRIM_MEMORY_RUNNING_LOW) trim23("High");
+            else if (level == TRIM_MEMORY_RUNNING_CRITICAL) trim23("Critical");
+        } else if (level == TRIM_MEMORY_RUNNING_CRITICAL && player != null && !legacy5) player.lowMemory();
     }
 
     @Override public void onConfigurationChanged(Configuration c) {
         super.onConfigurationChanged(c);
-        if (player != null) player.configurationChanged(c);
+        if (player23 != null) call23("configurationChanged", new Class<?>[] { Configuration.class }, c);
+        else if (player != null) player.configurationChanged(c);
     }
 
     @Override public void onWindowFocusChanged(boolean focus) {
         super.onWindowFocusChanged(focus);
-        if (player != null) player.windowFocusChanged(focus);
+        if (player23 != null) call23("windowFocusChanged", new Class<?>[] { boolean.class }, focus);
+        else if (player != null) player.windowFocusChanged(focus);
     }
 
-    private boolean inject(InputEvent e) { return player != null && player.injectEvent(e); }
+    private boolean inject(InputEvent e) {
+        if (player23 != null) return (Boolean) call23("injectEvent", new Class<?>[] { InputEvent.class }, e);
+        return player != null && player.injectEvent(e);
+    }
 
     /** "padFallback=off": drop the keys Android makes from gamepad buttons the player didn't take (Start → Enter). */
     private Boolean noPadFallback;
@@ -224,8 +340,29 @@ public class GameActivity extends Activity {
         if (e.getAction() == KeyEvent.ACTION_MULTIPLE) return inject(e);
         return super.dispatchKeyEvent(e);
     }
-    @Override public boolean onKeyUp(int code, KeyEvent e) { return modern ? player != null && player.onKeyUp(code, e) : inject(e); }
-    @Override public boolean onKeyDown(int code, KeyEvent e) { return modern ? player != null && player.onKeyDown(code, e) : inject(e); }
-    @Override public boolean onTouchEvent(MotionEvent e) { return modern ? player != null && player.onTouchEvent(e) : inject(e); }
-    @Override public boolean onGenericMotionEvent(MotionEvent e) { return modern ? player != null && player.onGenericMotionEvent(e) : inject(e); }
+    // Unity 2023: events go to the player's frame layout
+    @Override public boolean onKeyUp(int code, KeyEvent e) { return player23 != null ? view.onKeyUp(code, e) : modern ? player != null && player.onKeyUp(code, e) : inject(e); }
+    @Override public boolean onKeyDown(int code, KeyEvent e) { return player23 != null ? view.onKeyDown(code, e) : modern ? player != null && player.onKeyDown(code, e) : inject(e); }
+    @Override public boolean onTouchEvent(MotionEvent e) { return player23 != null ? view.onTouchEvent(e) : modern ? player != null && player.onTouchEvent(e) : inject(e); }
+    /**
+     * "hatDpad=on": pads whose D-pad reports a hat axis (the Retroid's) also send D-pad key presses. Unity's Android
+     * gamepad state carries the D-pad as key codes, which is what the IL2CPP loader's gamepad layout reads.
+     */
+    private Boolean hatDpad;
+    private int hatX, hatY;
+    @Override public boolean dispatchGenericMotionEvent(MotionEvent e) {
+        if (hatDpad == null) hatDpad = "on".equals(property("hatDpad"));
+        if (hatDpad && (e.getSource() & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK && e.getAction() == MotionEvent.ACTION_MOVE) {
+            int x = Math.round(e.getAxisValue(MotionEvent.AXIS_HAT_X)), y = Math.round(e.getAxisValue(MotionEvent.AXIS_HAT_Y));
+            if (x != hatX) { hatKey(e, hatX, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, x); hatX = x; }
+            if (y != hatY) { hatKey(e, hatY, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, y); hatY = y; }
+        }
+        return super.dispatchGenericMotionEvent(e);
+    }
+    private void hatKey(MotionEvent e, int old, int neg, int pos, int now) {
+        long t = e.getEventTime();
+        if (old != 0) dispatchKeyEvent(new KeyEvent(t, t, KeyEvent.ACTION_UP, old < 0 ? neg : pos, 0, 0, e.getDeviceId(), 0, 0, InputDevice.SOURCE_GAMEPAD));
+        if (now != 0) dispatchKeyEvent(new KeyEvent(t, t, KeyEvent.ACTION_DOWN, now < 0 ? neg : pos, 0, 0, e.getDeviceId(), 0, 0, InputDevice.SOURCE_GAMEPAD));
+    }
+    @Override public boolean onGenericMotionEvent(MotionEvent e) { return player23 != null ? view.onGenericMotionEvent(e) : modern ? player != null && player.onGenericMotionEvent(e) : inject(e); }
 }

@@ -4,9 +4,10 @@
 //             PATCH_KEYLOG, PATCH_TRACE[_ALL]; add-ons PATCH_AKPLAYER=<dll>, PATCH_ANDROID_INPUT=<dll>, PATCH_REPLACE=<dll>[,<dll>]
 //        patcher patch <SrcManagedDir> <DstManagedDir> <nativeLib1,nativeLib2,...>
 //        patcher prepare <GameData> <UnityAndroidSupport> <OutAssets> [<ClassLibs>]
+//        patcher prepare-il2cpp <GameData> <UnityAndroidSupport> <OutAssets>   (Windows IL2CPP builds, for the IL2CPP loader)
 //        patcher settings <globalgamemanagers> key=value ...   (AudioManager.key / BuildSettings.key for those)
 //        patcher libunity <in libunity.so> <out libunity.so>
-//        patcher gles3 <shaderxlat> <work dir> <serialized file>...   (OpenGL ES 3 shaders for D3D11-only Unity 5.3, 2021 and 2022 shaders)
+//        patcher gles3 <shaderxlat> <work dir> <serialized file>...   (OpenGL ES 3 shaders for D3D11-only Unity 5.3, 2020.3, 2021 and 2022 shaders)
 //        patcher roundtrip <layouts.json> <serialized file>...   (check: re-writes every object with a layout)
 using Mono.Cecil;
 using Mono.Cecil.Cil;
@@ -15,9 +16,11 @@ var mode = args[0];
 switch (mode)
 {
     case "prepare": Prep.Prepare(args[1], args[2], args[3], args.Length > 4 ? args[4] : null); return;
+    case "prepare-il2cpp": Prep.PrepareIl2cpp(args[1], args[2], args[3]); return;
     case "settings": Prep.Settings(args[1], args.Skip(2)); return;
     case "libunity": Prep.Libunity(args[1], args[2]); return;
     case "gles3": Gles3.Run(args[1], args[2], args.Skip(3)); return;
+    case "dumpgles": Gles3.Dump(args[1], args[2], args.Length > 3 ? int.Parse(args[3]) : 6); return;
     case "roundtrip": Prep.Roundtrip(args[1], args.Skip(2)); return;
 }
 var src = args[1];
