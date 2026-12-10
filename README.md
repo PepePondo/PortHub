@@ -28,7 +28,7 @@ What we stick to:
 | Source | What it is |
 | --- | --- |
 | **Community ports** | Ports made by their own developers, installed from their own releases. Most come from the [OpenPortsGames](https://openportsgames.com) catalog; `assets/extra_ports.json` adds ones from GitHub that aren't listed there yet. |
-| **PortHub forks** | Community ports with small changes so they find the game and start straight into it ([PortHub forks](#porthub-forks)). They credit the original developer. |
+| **PortHub forks** | Community ports with small changes so they find the game and start straight into it ([full list](#what-we-built-or-changed-for-1-click)). They credit the original developer. |
 | **PortHub's own** | Apps PortHub builds on your device from your copy of the game. The Unity runner plays Enter the Gungeon, Stacklands, Bomb Rush Cyberfunk, Ori and Risk of Rain 2 on Unity's own Android player, no port needed. Embed builds put your game inside a community port's APK (CelesteAndroid). |
 
 Each port has a **recipe** that says which files it needs, where they go and how it starts (see
@@ -156,25 +156,42 @@ Before you open it:
 - **Set up** on a real device installs the port, places the files, starts the game and shows the label you expect.
   Keep it `experimental` until someone has played it from a fresh install.
 
-## PortHub forks
+## What we built or changed for 1-Click
+
+Everything below is ours: ports we built, forks we changed, and tricks inside PortHub that turn a fiddly setup
+into one tap.
+
+### Built by PortHub on your device
+
+| Game | What we did |
+| --- | --- |
+| Enter the Gungeon | Unity runner: the Linux build on Unity's Android player, with our own sound player standing in for Wwise. |
+| Stacklands | Unity runner: the Windows build, with Direct3D shaders converted to OpenGL ES and gamepad support added. |
+| Bomb Rush Cyberfunk | Unity runner: the Windows build, with its asset bundles converted on the device. |
+| Ori and the Blind Forest: DE | Unity runner: Unity 5.3, with our own controller support. |
+| Risk of Rain 2 | Unity runner: the Windows build with sound, tuned to fix garbage-collection stutter. |
+| Celeste | Embed build: your Steam files go inside CelesteAndroid's APK, which imports them on first launch. |
+
+### PortHub forks
 
 When a port only has a folder picker, we use a fork under [PepePondo](https://github.com/PepePondo) that reads
-PortHub's folder by itself (asking once for All files access), so the game is 1-Click:
+PortHub's folder by itself (asking once for All files access):
 
-| Game | Fork |
-| --- | --- |
-| Fallout, Fallout 2 | [fallout1-ce](https://github.com/PepePondo/fallout1-ce), [fallout2-ce](https://github.com/PepePondo/fallout2-ce) |
-| Torchlight | [torchlight-rekindled](https://github.com/PepePondo/torchlight-rekindled) |
-| System Shock EE | [system-shock-android](https://github.com/PepePondo/system-shock-android) |
-| FTL | [pocket-wormhole](https://github.com/PepePondo/pocket-wormhole) |
-| Red Alert 2 | [ra2-engine](https://github.com/PepePondo/ra2-engine) |
-| Alabaster Dawn | [alabaster-android](https://github.com/PepePondo/alabaster-android) |
-| Jedi Knight: Dark Forces II | [OpenJKDF2](https://github.com/PepePondo/OpenJKDF2) |
-| SimGolf (GOG) | [opensgolf](https://github.com/PepePondo/opensgolf) |
-| Plants vs. Zombies | [PvZ-Portable](https://github.com/PepePondo/PvZ-Portable) |
-| Slay the Spire 2 | [Sts2MobileLauncher](https://github.com/PepePondo/Sts2MobileLauncher) (also skips the welcome setup, launches directly, and adds a mod that keeps the Early Access notice inside its panel; source in `tools/sts2-disclaimer-fit`) |
-| Celeste (alternative), Axiom Verge | [RotatingartLauncher](https://github.com/PepePondo/RotatingartLauncher) (adds the game from PortHub's ZIP and starts it, skipping its own pop-ups; runs other FNA games on Mono with a stand-in Steam API and a controller touch layout; Semi-auto, since the launcher opens first) |
-| Gravity Circuit | [love-android](https://github.com/PepePondo/love-android) (LÖVE runner that opens the `.love` PortHub extracts, with touch controls that hide when a controller is used) |
+| Game | Fork | What we changed besides that |
+| --- | --- | --- |
+| Fallout, Fallout 2 | [fallout1-ce](https://github.com/PepePondo/fallout1-ce), [fallout2-ce](https://github.com/PepePondo/fallout2-ce) | |
+| Torchlight | [torchlight-rekindled](https://github.com/PepePondo/torchlight-rekindled) | |
+| System Shock EE | [system-shock-android](https://github.com/PepePondo/system-shock-android) | |
+| FTL | [pocket-wormhole](https://github.com/PepePondo/pocket-wormhole) | |
+| Red Alert 2 | [ra2-engine](https://github.com/PepePondo/ra2-engine) | |
+| Alabaster Dawn | [alabaster-android](https://github.com/PepePondo/alabaster-android) | |
+| Jedi Knight: Dark Forces II | [OpenJKDF2](https://github.com/PepePondo/OpenJKDF2) | |
+| SimGolf (GOG) | [opensgolf](https://github.com/PepePondo/opensgolf) | |
+| Plants vs. Zombies | [PvZ-Portable](https://github.com/PepePondo/PvZ-Portable) | |
+| Kingdoms of Amalur | [open-amalur-android](https://github.com/PepePondo/open-amalur-android) | Plays the game in place, and takes the engine from the official Open Amalur release on first start, so the fork never ships it. |
+| Slay the Spire 2 | [Sts2MobileLauncher](https://github.com/PepePondo/Sts2MobileLauncher) | Skips the welcome setup, launches directly, and adds a mod that keeps the Early Access notice inside its panel (`tools/sts2-disclaimer-fit`). |
+| Axiom Verge, Cobalt Core, Celeste (alternative) | [RotatingartLauncher](https://github.com/PepePondo/RotatingartLauncher) | Takes the game from PortHub's ZIP and starts it straight away, skipping the launcher's own screens. Runs FNA games on Mono with a stand-in Steam API and a controller touch layout. Cobalt Core gets FMOD fetched on first launch, plus our own stand-ins for the parts it needs. Celeste doesn't start on some devices. |
+| Gravity Circuit | [love-android](https://github.com/PepePondo/love-android) | A LÖVE runner that opens the `.love` PortHub pulls out of the Windows `.exe`, with touch controls that hide when a controller is used. |
 
 How the forks work:
 
@@ -188,9 +205,23 @@ How the forks work:
   it after each upstream release.
 - `credits.json` marks forks with `forkOf`, so their pages credit the original developer.
 
-Can't be forked this way: ports that compile the game's own executable (the Prince of Persia trilogy, Kingdoms of
-Amalur) and ports that only read through a folder picker (Julius, Resident Evil 1996). CelesteAndroid gets around it
-with an embed build.
+Can't be forked this way: ports whose build compiles the game's own executable (the Prince of Persia trilogy) and
+ports that only read through a folder picker (Julius, Resident Evil 1996). CelesteAndroid gets around it with an
+embed build.
+
+### Tweaks inside PortHub
+
+- **Xbox discs:** extracts your ISO straight into the folder the port reads (14 ports, including Most Wanted,
+  Carbon, Underground 2, Black, Def Jam and DW5).
+- **N64 ROMs:** converts any byte order to the big-endian `.z64` the ports expect.
+- **Switch dumps:** converts `.nsp`/`.xci` to the exefs/romfs folders some recompilations want, with your own keys.
+- **ZIPs and re-rooting:** packs the game into the single ZIP a port imports, or moves the files up to the folder a
+  port expects (OpenXcom).
+- **Home apps:** runner-based games (Gravity Circuit, Axiom Verge, Cobalt Core) get their own app icon, since some
+  handheld launchers ignore pinned shortcuts.
+- **Steam Cloud saves:** pulled into the port's save folder where it keeps saves in shared storage (see
+  [Recipes](#recipes)).
+- **Smarter downloads:** an existing Steam download is checked locally instead of fetched again.
 
 ## Console ports from your own backups
 
