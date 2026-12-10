@@ -2,7 +2,9 @@
 [assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
 namespace UnityEngine.UI
 {
-    public class Image : MonoBehaviour
+    public class Graphic : MonoBehaviour { public Color color { get { return default(Color); } set { } } }
+    public class MaskableGraphic : Graphic { }
+    public class Image : MaskableGraphic
     {
         public Sprite sprite { get { return null; } set { } }
         public bool preserveAspect { set { } }

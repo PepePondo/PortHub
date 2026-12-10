@@ -17,6 +17,7 @@ namespace UnityEngine
         public GameObject gameObject { get { return null; } }
         public Transform transform { get { return null; } }
         public T GetComponent<T>() { return default(T); }
+        public T[] GetComponents<T>() { return null; }
     }
     public class Behaviour : Component { }
     public class MonoBehaviour : Behaviour { }
@@ -45,6 +46,7 @@ namespace UnityEngine
     public struct Vector3 { public float x, y, z; public static Vector3 one { get { return default(Vector3); } } }
     public struct Quaternion { public float x, y, z, w; public static Quaternion identity { get { return default(Quaternion); } } }
     public struct Rect { public float x, y, w, h; public Rect(float x, float y, float width, float height) { this.x = x; this.y = y; w = width; h = height; } }
+    public struct Color { public float r, g, b, a; }
     public struct Color32 { public byte r, g, b, a; public Color32(byte r, byte g, byte b, byte a) { this.r = r; this.g = g; this.b = b; this.a = a; } }
     public enum TextureFormat { RGBA32 = 4 }
     public class Texture : Object { }

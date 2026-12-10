@@ -16,6 +16,7 @@ namespace PortHub.StacklandsTouch
 
         GameScreen screen;          // the GameScreen the buttons were added to
         Image pauseIcon;
+        readonly System.Collections.Generic.List<Image> icons = new System.Collections.Generic.List<Image>();
         Sprite menuSprite, snapSprite;
 
         public override void Ready() { Debug.Log("[PortHub] touch buttons ready"); }
@@ -37,21 +38,32 @@ namespace PortHub.StacklandsTouch
             }
         }
 
+        // The fold button's own icon is dark artwork under a light tint, while the speed icon in the time bar (the game's
+        // pause/play sprites, white artwork) takes its dark colour from the colour theme. The icons here are white
+        // artwork too, so they take the speed icon's colour, which follows the theme.
+        void LateUpdate()
+        {
+            if (screen == null || screen.GameSpeedIcon == null) return;
+            var c = screen.GameSpeedIcon.color;
+            foreach (var icon in icons) if (icon != null) icon.color = c;
+        }
+
         void Build(GameScreen gs)
         {
+            icons.Clear();
             if (menuSprite == null) menuSprite = MakeSprite(MenuShape);
             if (snapSprite == null) snapSprite = MakeSprite(SnapShape);
             // Right to left: menu in the corner, then pause next to it, then snap.
-            Add(gs, 0, "PortHubMenuButton", menuSprite, () => { if (WorldManager.instance != null) WorldManager.instance.TogglePause(); });
-            pauseIcon = Add(gs, 1, "PortHubPauseButton", SpriteManager.instance != null ? SpriteManager.instance.Speed0 : null,
+            Add(gs, 0, "PortHubMenuButton", menuSprite, 20f, () => { if (WorldManager.instance != null) WorldManager.instance.TogglePause(); });
+            pauseIcon = Add(gs, 1, "PortHubPauseButton", SpriteManager.instance != null ? SpriteManager.instance.Speed0 : null, 30f,
                 () => { if (WorldManager.instance != null && WorldManager.instance.IsPlaying) GameScreen.instance.TimePause(); });
-            Add(gs, 2, "PortHubSnapButton", snapSprite,
+            Add(gs, 2, "PortHubSnapButton", snapSprite, 20f,
                 () => { if (WorldManager.instance != null && WorldManager.instance.IsPlaying) WorldManager.instance.SnapCardsToGrid(); });
             Debug.Log("[PortHub] touch buttons added");
         }
 
         /// <summary>A copy of the game's fold button at slot [slot] (0 = top-right corner), returning its icon.</summary>
-        static Image Add(GameScreen gs, int slot, string name, Sprite icon, Action clicked)
+        Image Add(GameScreen gs, int slot, string name, Sprite icon, float inset, Action clicked)
         {
             var go = UnityEngine.Object.Instantiate(gs.MinimizeButton.gameObject, gs.transform, false);
             go.name = name;
@@ -76,8 +88,10 @@ namespace PortHub.StacklandsTouch
             {
                 t.localRotation = Quaternion.identity;
                 t.localScale = Vector3.one;
+                ((RectTransform)t).sizeDelta = new Vector2(-inset, -inset);
                 iconImage = t.GetComponent<Image>();
-                if (iconImage != null) { iconImage.sprite = icon; iconImage.preserveAspect = true; }
+                foreach (var c in t.GetComponents<Colorizer>()) UnityEngine.Object.Destroy(c);
+                if (iconImage != null) { iconImage.sprite = icon; iconImage.preserveAspect = true; icons.Add(iconImage); }
             }
             go.SetActive(true);
             return iconImage;

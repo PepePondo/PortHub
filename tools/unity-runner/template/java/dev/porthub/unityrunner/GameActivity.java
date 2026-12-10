@@ -66,6 +66,7 @@ public class GameActivity extends Activity {
     private void startPlayer() {
         if (player != null) return;
         prepareSaves(property("saves"));
+        keepLog(property("saves"));
         // Unity's player reads its command-line options (e.g. -force-gles30) from the "unity" extra.
         String args = property("args");
         if (args != null && !args.isEmpty() && getIntent().getStringExtra("unity") == null) getIntent().putExtra("unity", args);
@@ -100,6 +101,29 @@ public class GameActivity extends Activity {
         File[] files = old.listFiles();
         if (files == null) return;
         for (File f : files) copy(f, new File(dest, f.getName()));
+    }
+
+    /**
+     * Writes this run's log (the game's, the player's, and a crash report if it crashes) to last-run.log next to the
+     * saves folder (Internal storage/PortHub/<game>/last-run.log), so a crash can be looked into without a computer.
+     * An app's logcat only shows the app's own lines (with what is still in the buffer from the run before, so a
+     * crash shows up on the next start too); the file is replaced on each start.
+     */
+    private void keepLog(String saves) {
+        if (saves == null || saves.isEmpty()) return;
+        final File log = new File(new File(saves).getParentFile(), "last-run.log");
+        Thread t = new Thread(() -> {
+            try {
+                Process p = new ProcessBuilder("logcat", "-v", "time", "-b", "main", "-b", "system", "-b", "crash")
+                    .redirectErrorStream(true).start();
+                try (InputStream in = p.getInputStream(); OutputStream out = new FileOutputStream(log)) {
+                    byte[] buf = new byte[8192];
+                    for (int n; (n = in.read(buf)) > 0; ) { out.write(buf, 0, n); out.flush(); }
+                }
+            } catch (Exception ignored) { }
+        }, "porthub-log");
+        t.setDaemon(true);
+        t.start();
     }
 
     private static void copy(File from, File to) {
