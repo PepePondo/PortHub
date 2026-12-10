@@ -244,6 +244,11 @@ data class UnitySpec(
     val unityArgs: String = "",
     /** Gamepads for desktop builds of the Input System package (PortHub.AndroidInput, tools/unity-runner/androidinput). */
     val androidInput: Boolean = false,
+    /**
+     * Game mods PortHub ships for the game's own mod loader: folders under assets/unity/mods, copied to the saves
+     * folder's Mods/ (e.g. "porthub_touch", tools/unity-runner/mods/stacklands-touch).
+     */
+    val mods: List<String> = emptyList(),
 )
 
 /** Unity's Android Support package for one Unity version (the macOS .pkg: xar + gzip cpio). */
