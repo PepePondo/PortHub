@@ -1,74 +1,165 @@
 # PortHub
 
-An Android app that signs in to Steam, GOG and Epic, lists the games you own (plus console games you've dumped
-yourself), matches them against the [OpenPortsGames](https://openportsgames.com) catalog of native Android ports,
-and sets a port up for you. Get it from [Releases](https://github.com/PepePondo/PortHub/releases) (arm64).
+PortHub is an Android app that finds ports for the games you own and sets them up for you. Sign in to Steam, GOG or
+Epic (or add your own console dumps), pick a game, tap **Set up**, play. Grab it from
+[Releases](https://github.com/PepePondo/PortHub/releases) (arm64).
 
-**Set up** does it all in one go, asking for any missing permission first:
+## Why
 
-1. **Download the game**: Steam (JavaSteam DepotDownloader), GOG (Galaxy content-system v2) or Epic (chunked
-   manifests). Every file is checksum-verified; files that already verify are skipped.
-2. **Install the port** from its GitHub release (or the catalog's download link).
-3. **Put the files where the port looks**: a fixed folder, a ZIP the port imports, a staging folder for its own
-   importer, or a folder you pick.
-4. **Launch** the port.
+There are hundreds of great Android ports out there, but every one wants its files from a different folder, in a
+different format, with its own import steps. That's where most people give up. PortHub does that part for you.
 
-Each step can also be run on its own, and **Free up space** can delete PortHub's download once a game is set up.
+What we stick to:
+
+- **Your games, your accounts.** We download with your own store sign-in, or use dumps you made. PortHub never
+  hosts, shares or downloads game files, ROMs or keys from anywhere else.
+- **Native first.** Real Android ports, or routes that run close to native, like our Unity runner. Compatibility
+  layers (Wine, Box64 and so on) are fine if we can make them seamless and close to native, with no fiddling with
+  settings or containers. We're not trying to be a general Windows container app.
+- **One tap if possible.** Download, install, place the files, launch, with nothing to pick. If a port needs a step
+  of its own, we say so up front and walk you through it.
+- **Everything on the device.** Copying, zipping, ISO extraction and conversion all happen on the phone. No
+  computer needed, and nothing gets built on a server for each player.
+- **Credit the devs.** Every port page shows who made it, the source and donation links. We use the developer's
+  own release where we can, and only fork when we have to.
+
+## Where the ports come from
+
+| Source | What it is |
+| --- | --- |
+| **Community ports** | Ports made by their own developers, installed from their own releases. Most come from the [OpenPortsGames](https://openportsgames.com) catalog; `assets/extra_ports.json` adds ones from GitHub that aren't listed there yet. |
+| **PortHub forks** | Community ports with small changes so they find the game and start straight into it ([PortHub forks](#porthub-forks)). They credit the original developer. |
+| **PortHub's own** | Apps PortHub builds on your device from your copy of the game. The Unity runner plays Enter the Gungeon, Stacklands, Bomb Rush Cyberfunk, Ori and Risk of Rain 2 on Unity's own Android player, no port needed. Embed builds put your game inside a community port's APK (CelesteAndroid). |
+
+Each port has a **recipe** that says which files it needs, where they go and how it starts (see
+[Recipes](#recipes)). Community ports without one get a generic setup: install the APK and copy the game to
+`Internal storage/PortHub/<game>`.
+
+## How Set up works
+
+1. **Download the game** from Steam (JavaSteam), GOG (Galaxy v2) or Epic, checksum-verified. If a full Steam
+   download is already there, PortHub checks it against the last file list instead of asking Steam again.
+2. **Install the port** from its release.
+3. **Put the files where the port looks**: its folder, a ZIP it imports, or a folder you pick.
+4. **Launch.**
+
+Each step also works on its own, and **Free up space** deletes the download once the game is set up.
 
 ## Setup labels
 
-Every installer, and each game card (its best installer), shows how much PortHub does (`ports/SetupLevel.kt`):
+Each installer shows how much PortHub handles (worked out from the recipe in `ports/SetupLevel.kt`, never written
+by hand; `SetupLevelTest` checks the rules):
 
 | Label | Meaning |
 | --- | --- |
-| **1-Click Setup** | Everything happens in PortHub; the port finds the game by itself. At most an in-app pop-up (a permission, a notice). |
-| **Semi-auto** | PortHub downloads, copies and installs; a basic step is left in the port (pick a folder, tap the game, sign in). The steps float over the port on a small card (needs "Display over other apps"). |
-| **Manual Install** | The files go in place by hand, or are prepared on a computer first. |
+| **1-Click Setup** | PortHub does everything and the port finds the game by itself. At most a pop-up, like a permission. |
+| **Semi-auto** | PortHub does the download and install, but you still do a step in the port (pick a folder, tap the game, sign in). A small card floats over the port with the steps (needs "Display over other apps"). |
+| **Manual Install** | Files go in by hand, or need a computer first. |
 
-Labels are worked out from each recipe and `console_inputs.json`, never written down, so streamlining a port moves
-its label by itself; `SetupLevelTest` pins the rules. 1-Click installers lead a game's page; the others fold under
-"Alternative installers" (a recipe's `primary` overrides that).
-
-## Goals for every port
-
-- **Launch straight into the game**: no folder to pick, no import screen, no extra launcher steps, wherever the port
-  allows it.
-- **Prepare on the device**: PortHub does the copying, zipping, ISO extraction or conversion on the phone.
-- **Nothing to build at install time.** A build that runs once or by hand ahead of time (a fork's release) is fine,
-  as long as the device only downloads the result and it stays within GitHub's free allowance (standard runners are
-  free in public repos; private repos get $12 of compute a month and stop without a payment method;
-  [details](https://docs.github.com/en/billing/concepts/product-billing/github-actions)). Preference: the upstream
-  release as it is, then a small hook from the developer, then on-device prep, then a PortHub fork.
+1-Click installers come first on a game's page; the rest go under "Alternative installers" (`primary` in a recipe
+overrides that). When there's a choice, we prefer the port's own release, then a small change from its developer,
+then prep on the device, then a fork. Fork builds run once ahead of time on GitHub, inside the free allowance,
+never per player.
 
 ## Making your port work with PortHub
 
-If you make an Android port and want it to be **1-Click** in PortHub (no fork needed), these are what matter most:
+For port developers and anyone writing a recipe. You don't need a fork to be 1-Click, just these.
 
-1. **Publish an APK on GitHub Releases** with a stable asset name (e.g. `myport-arm64-v8a.apk`), a fixed package
-   name, and a rising `versionCode`, so updates install over the last one. arm64 is enough.
-2. **Find the game in a fixed folder by yourself.** On start, look in
-   `Internal storage/PortHub/<Game>` (or a documented folder of your own), ask once for All files access
-   (`MANAGE_EXTERNAL_STORAGE`) if you can't read it, and use the files from there. Keep your picker as a fallback.
-   This is the single change that makes a port 1-Click.
-3. **Take the store files as they are.** The Steam/GOG/Epic install layout is what PortHub has (Windows by default;
-   Linux depots also work). If you need only some files, say which (exact names, version, branch) in your README.
-   If you need a ZIP or a conversion, document it: PortHub can zip and extract on the device, but can't run a build.
-4. **Start the game straight away** once the files are found: no import screen, wizard or extra tap on later
-   launches. Pop-ups such as a permission or a one-time notice are fine.
-5. **Never require building with the game.** A port whose APK must be compiled from the player's game files can't
-   be set up from a phone.
-6. **Say what you need in your README** (files, version, region, folder) and add a `LICENSE` and a `FUNDING.yml`:
-   PortHub shows your credit and donation links on the port's page.
+### The basics
 
-Then open an issue or pull request here with a `recipes.json` entry (see [Recipes](#recipes)): `apk.repo` and
-`assetPattern`, `data.mode: "shared"`, the `target` folder you read and the `include`/`requiredFiles` globs. PortHub
-never hosts or shares game files; players always download their own copies.
+Without these, PortHub can't set the port up at all.
+
+1. **An APK on GitHub Releases** (or a direct HTTPS link), arm64-v8a. Keep the asset name the same apart from the
+   version (`myport-1.4-arm64-v8a.apk`) so PortHub can match it.
+2. **Same package name and signing key every release**, with a higher `versionCode`, so updates install over the
+   old version and keep saves.
+3. **Works with the store files as they are.** PortHub gets what Steam, GOG or Epic installs (Windows by default,
+   Linux depots or a beta branch if the recipe asks). It can copy some of the files, zip them or extract an ISO, but
+   it can't compile anything or run PC tools.
+4. **No game files in the port.** Players always bring their own copy.
+
+### Getting to 1-Click
+
+1. **Find the game by yourself.** On start, look in `Internal storage/PortHub/<Game>` (for example
+   `PortHub/Hollow Knight`) or a fixed folder your README names, check for a file that's always there, and just
+   load it. This is the big one.
+2. **Ask for All files access once** (`MANAGE_EXTERNAL_STORAGE`, Android 11+) if you can't read the folder. A folder
+   picker (`ACTION_OPEN_DOCUMENT_TREE`) is fine as a fallback, but not as the only way in.
+3. **Ignore case in file names.** The files come from Windows, so `Data/Sounds.bank` might be `data/sounds.bank`,
+   and Android storage cares about the difference.
+4. **Go straight into the game.** No import screen or wizard, first launch or later. A permission prompt or a
+   one-time notice is fine.
+5. **Support controllers**, and hide touch controls while one is in use. A lot of players are on handhelds.
+
+### Other ways to get there
+
+- **Take the game's path in the intent.** Runners can add an exported activity that reads the `porthub_game_path`
+  string extra and opens that game. PortHub prepares the files and starts it (`launch` in the recipe). There's also
+  an optional `porthub_touch` extra for on-screen buttons; see the LÖVE and RotatingartLauncher forks.
+- **Game inside the APK.** If your port imports the game from its own assets (like CelesteAndroid's personal APK),
+  PortHub can add the files under `assets/<folder>` and sign it on the device (`embed`). It's signed with a key on
+  the player's phone, so it replaces your release rather than updating it. Mention that so people back up saves.
+- **Unity Mono games** may run on our Unity runner without a port at all. That's on us, not you.
+
+### Saves
+
+PortHub can pull Steam Cloud saves into the port's save folder, but only if the port keeps saves in shared storage
+in the PC layout (say `Internal storage/PortHub/<Game>/Saves`). Saves in the app's private folder can't be reached.
+
+### What PortHub can't do
+
+- Compile a port with the player's game files, on the device or on a server. Ports that need that are Manual.
+- Sign in to a store for a launcher. Launchers that download the game themselves (`data.mode: "none"`) work, but
+  you sign in inside them.
+- Decrypt without your own keys. The only keys used are the Switch `prod.keys` you import, for the optional
+  .nsp/.xci conversion.
+
+### Your README
+
+Say what the port needs: store and build (Windows, Linux, beta branch), version, files, region for console games,
+and the folder you read. Add a `LICENSE` and a `.github/FUNDING.yml`, and PortHub shows your credit and donation
+links on the port's page.
+
+### Adding a recipe
+
+Open an issue or PR with a `recipes.json` entry (fields in [Recipes](#recipes)). A 1-Click port that reads a
+fixed folder looks like this:
+
+```json
+{
+  "id": "mygame-myport",
+  "name": "My Game (MyPort)",
+  "game": "My Game",
+  "steamAppIds": [123450],
+  "steam": { "os": "windows", "branches": ["public"] },
+  "apk": {
+    "repo": "you/myport",
+    "tag": "latest",
+    "assetPattern": "^myport-.*-arm64-v8a\\.apk$",
+    "packageName": "com.you.myport"
+  },
+  "data": {
+    "mode": "shared",
+    "target": "PortHub/My Game",
+    "include": ["**"],
+    "requiredFiles": ["MyGame.exe", "data.pak"]
+  },
+  "saves": { "cloud": "%WinAppDataLocalLow%Studio/My Game/", "target": "PortHub/My Game/Saves" },
+  "notes": "What players should know: which build, what's untested, arm64, Android version."
+}
+```
+
+Before you open it:
+
+- `GITHUB_TOKEN=$(gh auth token) python3 tools/check_recipes.py` finds the APK;
+- `./gradlew testDebugUnitTest` passes;
+- **Set up** on a real device installs the port, places the files, starts the game and shows the label you expect.
+  Keep it `experimental` until someone has played it from a fresh install.
 
 ## PortHub forks
 
-When a port only offers its own folder picker, PortHub installs its own build from a fork under
-[PepePondo](https://github.com/PepePondo) that reads the folder PortHub copies the game to (asking once for All files
-access), so the game is 1-Click:
+When a port only has a folder picker, we use a fork under [PepePondo](https://github.com/PepePondo) that reads
+PortHub's folder by itself (asking once for All files access), so the game is 1-Click:
 
 | Game | Fork |
 | --- | --- |
@@ -85,23 +176,28 @@ access), so the game is 1-Click:
 | Celeste (alternative), Axiom Verge | [RotatingartLauncher](https://github.com/PepePondo/RotatingartLauncher) (adds the game from PortHub's ZIP and starts it, skipping its own pop-ups; runs other FNA games on Mono with a stand-in Steam API and a controller touch layout; Semi-auto, since the launcher opens first) |
 | Gravity Circuit | [love-android](https://github.com/PepePondo/love-android) (LÖVE runner that opens the `.love` PortHub extracts, with touch controls that hide when a controller is used) |
 
-Each fork keeps its changes on a `porthub` branch (the default), installs next to the original app under its own
-package name, and publishes a signed release that the recipe installs. Its `PortHub` workflow is **manual only**
-(Actions > Run workflow): it merges upstream changes (opening an issue if they conflict) and builds a release. All
-forks share one signing key (`PORTHUB_KEYSTORE_BASE64` / `PORTHUB_KEYSTORE_PASSWORD` secrets); keep its backup safe,
-since builds signed with another key can't update existing installs. StS2 Mobile can't be built from source without
-the game, so its fork repackages the upstream release APK instead (`porthub/build.sh`); re-run it after each upstream
-release. `credits.json` marks forks with `forkOf`, so their pages credit the original developer.
+How the forks work:
 
-Not forkable this way: ports whose build compiles the game's own executable (CelesteAndroid, the Prince of Persia
-trilogy, Kingdoms of Amalur) and ports that only read through a folder-picker permission (Julius, Resident Evil 1996).
+- Changes live on a `porthub` branch (the default). Each fork installs next to the original app under its own
+  package name and publishes a signed release that the recipe installs.
+- The `PortHub` workflow is **manual only** (Actions > Run workflow). It merges upstream (opening an issue on a
+  conflict) and builds a release.
+- All forks share one signing key (`PORTHUB_KEYSTORE_BASE64` / `PORTHUB_KEYSTORE_PASSWORD`). Keep the backup safe:
+  builds signed with another key can't update existing installs.
+- StS2 Mobile can't be built without the game, so its fork repackages the upstream APK (`porthub/build.sh`). Re-run
+  it after each upstream release.
+- `credits.json` marks forks with `forkOf`, so their pages credit the original developer.
+
+Can't be forked this way: ports that compile the game's own executable (the Prince of Persia trilogy, Kingdoms of
+Amalur) and ports that only read through a folder picker (Julius, Resident Evil 1996). CelesteAndroid gets around it
+with an embed build.
 
 ## Console ports from your own backups
 
 The **Consoles** tab lists every console game with an Android port: 20 hand-written recipes (N64 decomps and
 recompilations, four Switch recompilations), every console port in the catalog, and about 440 more from
 `assets/extra_ports.json` that the catalog doesn't list yet. [docs/console-ports.md](docs/console-ports.md) lists
-the 340 whose README needs are recorded, by system and by what they want (regenerate with `tools/console_list.py`).
+the 345 whose README needs are recorded, by system and by what they want (regenerate with `tools/console_list.py`).
 
 - **What each port wants** (from its README) is in `assets/console_inputs.json`: `file`, `folder`, `either`,
   `manual` (a fixed folder of its own), `pc` (prepared on a computer), `none` or `gone`. Step 1 on the game's page
@@ -115,12 +211,11 @@ the 340 whose README needs are recorded, by system and by what they want (regene
 - **Identifying backups**: N64 ROMs by header id and SHA-1 (imported as big-endian `.z64`); Switch dumps by title id
   (used in place, never copied); other ROMs by file name. Add whole backup folders in Accounts.
 
-PortHub never downloads console games, ROMs or keys: you supply dumps of games you own. The only keys it uses are the
-Switch `prod.keys` you import, and only for the optional conversion.
+PortHub never downloads console games, ROMs or keys. You bring dumps of games you own.
 
 ## Recipes
 
-`app/src/main/assets/recipes.json` has 125 hand-written recipes (105 store games, 20 console). Games with a catalog
+`app/src/main/assets/recipes.json` has 128 hand-written recipes (108 store games, 20 console). Games with a catalog
 match but no recipe get a generic one: install the listed APK and copy the game to `Internal storage/PortHub/<game>`.
 Steam games match recipes by app id, GOG and Epic by title (`game`, `aliases`). Store games never get a port made
 from a console release only; their page points to the Consoles tab.
@@ -129,7 +224,10 @@ from a console release only; their page points to the Consoles tab.
 | --- | --- |
 | `apk.repo`, `apk.tag`, `apk.assetPattern`, `apk.packageName` | The release asset to install. `tag`: `latest`, `newest` (pre-releases too) or a fixed tag. `apk.directUrl` for non-GitHub APKs, `apk.extraAssets` for files needed next to the game (e.g. a patch). |
 | `steam.os`, `steam.osArch`, `steam.branches`, `steam.depots` | Which depots to download (first existing branch wins); `depots` names exact depot ids. |
-| `data.mode` | `shared` (copy to `Internal storage/<target>`, which the port searches), `stage` (copy there, pick it in the port), `saf` (you pick the port's folder), `source` (console dump used in place), `none` (the launcher downloads the game itself). |
+| `data.mode` | `shared` (copy to `Internal storage/<target>`, which the port searches), `stage` (copy there, pick it in the port), `saf` (you pick the port's folder), `source` (console dump used in place), `unity` (Unity runner), `none` (the launcher downloads the game itself). |
+| `launch` | `activity`, `gamePath`, `touch`: start a runner with the game's path in the `porthub_game_path` extra, and on-screen buttons in `porthub_touch`. |
+| `embed` | `assetsDir`, `exclude`: add the game to the port's APK under `assets/<assetsDir>` and sign it on the device. 1-Click. |
+| `unity` | Unity runner settings: the Unity Android player to download, the game's data folder, the APK's package name, patches. 1-Click. |
 | `data.include`, `data.requiredFiles` | Globs to copy; files whose absence warns (e.g. the wrong branch). |
 | `data.rootMarker`, `data.zipAs` | Re-root at the folder holding a marker file; pack the files into one ZIP the port imports. |
 | `portSteps` | Steps left inside the port, with its own button names. Any steps make the recipe Semi-auto. |
