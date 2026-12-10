@@ -311,7 +311,6 @@ static u64 fwd(int i, u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h)
 #define FWD(name) EXPORT u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) { return fwd(I_##name, a, b, c, d, e, f, g, h); }
 
 #include <ucontext.h>
-static int native_fault_logged;
 static const char* lib_of(uintptr_t a, uintptr_t* off)
 {
     Dl_info di;
@@ -320,24 +319,72 @@ static const char* lib_of(uintptr_t a, uintptr_t* off)
     const char* b = strrchr(di.dli_fname, '/');
     return b ? b + 1 : di.dli_fname;
 }
+// Every thread's crash handling runs on a roomy stack. Box64's SIGSEGV/SIGBUS handler needs far more than the
+// small signal stack bionic gives each thread (and Unity, FMOD and the game start threads we never see), so a
+// fault on such a thread used to kill the process silently. Here the handler only borrows the signal stack long
+// enough to switch: each thread gets its own 512 KB fault stack (lock-free table, no TLS: this runs in a handler).
+uint64_t bx_ncall_on(void* top, void* fn, const uint64_t* x, const uint64_t* v, const uint64_t* stk, size_t nstk, uint64_t* ret);
+#define FAULT_STACK (512u << 10)
+#define FAULT_SLOTS 256
+static struct { int tid; uintptr_t lo; } fault_stk[FAULT_SLOTS];
+static uintptr_t fault_stack_for(int tid)
+{
+    unsigned h = (unsigned)tid % FAULT_SLOTS;
+    for (unsigned i = 0; i < FAULT_SLOTS; i++)
+    {
+        unsigned k = (h + i) % FAULT_SLOTS;
+        int t = __atomic_load_n(&fault_stk[k].tid, __ATOMIC_ACQUIRE);
+        if (t == tid) return __atomic_load_n(&fault_stk[k].lo, __ATOMIC_ACQUIRE);
+        if (t == 0)
+        {
+            // claim the free slot, then give it a stack (a full table falls back to the thread's own signal stack)
+            if (!__atomic_compare_exchange_n(&fault_stk[k].tid, &t, tid, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) continue;
+            uintptr_t lo = __atomic_load_n(&fault_stk[k].lo, __ATOMIC_ACQUIRE);
+            if (!lo)
+            {
+                void* m = mmap(NULL, FAULT_STACK, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+                if (m == MAP_FAILED) { __atomic_store_n(&fault_stk[k].tid, 0, __ATOMIC_RELEASE); return 0; }
+                lo = (uintptr_t)m; __atomic_store_n(&fault_stk[k].lo, lo, __ATOMIC_RELEASE);
+            }
+            return lo;
+        }
+    }
+    return 0;
+}
+static void log_thread_name(int tid)
+{
+    char path[48], name[32] = "?";
+    snprintf(path, sizeof path, "/proc/self/task/%d/comm", tid);
+    int fd = open(path, O_RDONLY);
+    if (fd >= 0) { ssize_t n = read(fd, name, sizeof name - 1); close(fd); if (n > 0) name[n - (name[n - 1] == '\n')] = 0; }
+    LOG("  thread %d (%s)", tid, name);
+}
+static int native_fault_logged;
 static void native_fault(int sig, siginfo_t* si, void* uc_)
 {
     ucontext_t* uc = uc_;
     uintptr_t pc = uc->uc_mcontext.pc, lr = uc->uc_mcontext.regs[30], sp = uc->uc_mcontext.sp, off;
     const char* lib = lib_of(pc, &off);
-    if (lib && native_fault_logged < 8 && (strstr(lib, "libc.so") || strstr(lib, "libunity") || strstr(lib, "libmain")))
+    // faults inside native libraries (not Box64's own, which recovers from its expected faults) get their ARM caller logged
+    if (lib && !strstr(lib, "libil2cpp") && __atomic_fetch_add(&native_fault_logged, 1, __ATOMIC_RELAXED) < 16)
     {
-        native_fault_logged++;
         LOG("native fault %d at %s+0x%lx, address %p", sig, lib, (unsigned long)off, si->si_addr);
+        log_thread_name(gettid());
         uintptr_t o2; const char* l2 = lib_of(lr, &o2);
         LOG("  lr %s+0x%lx  x0 %llx x1 %llx x2 %llx", l2 ? l2 : "?", (unsigned long)o2,
             (unsigned long long)uc->uc_mcontext.regs[0], (unsigned long long)uc->uc_mcontext.regs[1], (unsigned long long)uc->uc_mcontext.regs[2]);
         int n = 0;
         for (uintptr_t* p = (uintptr_t*)sp; p < (uintptr_t*)sp + 512 && n < 16; p++)
-        { const char* l3 = lib_of(*p, &o2); if (l3 && strstr(l3, "libunity")) { LOG("  stack %s+0x%lx", l3, (unsigned long)o2); n++; } }
+        { const char* l3 = lib_of(*p, &o2); if (l3 && !strstr(l3, "libil2cpp") && !strstr(l3, "libc.so")) { LOG("  stack %s+0x%lx", l3, (unsigned long)o2); n++; } }
     }
     struct sigaction* o = &old_fault[sig == SIGBUS];
-    if (o->sa_flags & SA_SIGINFO) o->sa_sigaction(sig, si, uc_);
+    if (o->sa_flags & SA_SIGINFO)
+    {
+        uintptr_t here = (uintptr_t)__builtin_frame_address(0), lo = fault_stack_for(gettid());
+        if (!lo || (here > lo && here <= lo + FAULT_STACK)) { o->sa_sigaction(sig, si, uc_); return; }   // already on it (nested fault)
+        uint64_t x[9] = { (uint64_t)sig, (uint64_t)(uintptr_t)si, (uint64_t)(uintptr_t)uc_ }, v[8] = { 0 }, ret[6];
+        bx_ncall_on((void*)(lo + FAULT_STACK), (void*)o->sa_sigaction, x, v, NULL, 0, ret);
+    }
     else if (o->sa_handler != SIG_DFL && o->sa_handler != SIG_IGN) o->sa_handler(sig);
     else { signal(sig, SIG_DFL); raise(sig); }
 }
