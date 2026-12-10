@@ -151,9 +151,37 @@ static class Prep
             Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
             File.Copy(f, dst, true);
         }
-        File.Copy(Path.Combine(unity, "Data", "unity default resources"), Path.Combine(data, "unity default resources"), true);
+        // The player's built-in resources: Unity 2020's player keeps them in Data, Unity 2023's in Data/Resources, and the
+        // 2023 player reads them from there too (the Windows copy in the game's Resources is replaced).
+        var udr = Path.Combine(unity, "Data", "unity default resources");
+        var newPlayer = !File.Exists(udr);
+        if (newPlayer) udr = Path.Combine(unity, "Data", "Resources", "unity default resources");
+        File.Copy(udr, Path.Combine(data, "unity default resources"), true);
         var inResources = Path.Combine(data, "Resources", "unity default resources");
-        if (File.Exists(inResources)) File.Delete(inResources);
+        if (newPlayer) { Directory.CreateDirectory(Path.GetDirectoryName(inResources)!); File.Copy(udr, inResources, true); }
+        else if (File.Exists(inResources)) File.Delete(inResources);
+        if (newPlayer)
+        {
+            // Graphics jobs: the GLES player has none of the Windows build's modes.
+            var bc = Path.Combine(data, "boot.config");
+            if (File.Exists(bc)) File.WriteAllLines(bc, File.ReadAllLines(bc).Where(l => !l.StartsWith("gfx-enable-gfx-jobs") && !l.StartsWith("gfx-enable-native-gfx-jobs") && !l.StartsWith("gfx-threading-mode")));
+        }
+        // Addressables: StreamingAssets/aa goes to the APK's assets/aa (Android's streamingAssetsPath), with each bundle's
+        // CRC in the catalog cleared, since the shader conversion changes the bundles.
+        var aa = Path.Combine(game, "StreamingAssets", "aa");
+        if (Directory.Exists(aa))
+        {
+            var outAa = Path.Combine(outAssets, "aa");
+            if (Directory.Exists(outAa)) Directory.Delete(outAa, true);
+            foreach (var f in Directory.EnumerateFiles(aa, "*", SearchOption.AllDirectories))
+            {
+                var dst = Path.Combine(outAa, Path.GetRelativePath(aa, f));
+                Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
+                File.Copy(f, dst, true);
+            }
+            var catalog = Path.Combine(outAa, "catalog.json");
+            if (File.Exists(catalog)) Console.WriteLine($"{ClearCatalogCrcs(catalog)} bundle CRCs cleared");
+        }
         foreach (var f in Directory.EnumerateFiles(data, "*", SearchOption.AllDirectories))
         {
             var top = Path.GetRelativePath(data, f).Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)[0];
@@ -162,6 +190,42 @@ static class Prep
             if (name == "unity default resources" || new[] { ".resS", ".resource", ".json", ".config", ".info" }.Any(name.EndsWith)) continue;
             Retarget(f, data);
         }
+    }
+
+    /// <summary>
+    /// Zeroes every bundle's m_Crc in an Addressables catalog.json (m_ExtraDataString: base64 of UTF-16 JSON). The digits
+    /// become "0" padded with spaces, so the data keeps its length.
+    /// </summary>
+    static int ClearCatalogCrcs(string path)
+    {
+        var root = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!;
+        var raw = Convert.FromBase64String((string)root["m_ExtraDataString"]!);
+        var key = System.Text.Encoding.Unicode.GetBytes("\"m_Crc\":");
+        int n = 0;
+        for (int i = 0; (i = IndexOf(raw, key, i)) >= 0; )
+        {
+            i += key.Length;
+            int j = i;
+            while (j + 1 < raw.Length && raw[j] >= '0' && raw[j] <= '9' && raw[j + 1] == 0) j += 2;
+            if (j == i) continue;
+            raw[i] = (byte)'0';
+            for (int k = i + 2; k < j; k += 2) raw[k] = (byte)' ';
+            n++;
+        }
+        root["m_ExtraDataString"] = Convert.ToBase64String(raw);
+        File.WriteAllText(path, root.ToJsonString(new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
+        return n;
+    }
+
+    static int IndexOf(byte[] a, byte[] b, int from)
+    {
+        for (int i = from; i <= a.Length - b.Length; i++)
+        {
+            int k = 0;
+            while (k < b.Length && a[i + k] == b[k]) k++;
+            if (k == b.Length) return i;
+        }
+        return -1;
     }
 
     /// <summary>

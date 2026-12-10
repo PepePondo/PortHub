@@ -1,7 +1,7 @@
 #!/bin/sh
 # Builds PortHub's IL2CPP loader: libil2cpp.so (bridge + Box64 + PE loader + Win32 shim) for Unity's arm64 Android
 # IL2CPP player, and stub-x64, the placeholder program Box64's initialisation wants.
-#   NDK=<android-ndk-r27c>  BOX64=<box64-0.4.4 source>  [UNITY_API=api-2020.3.txt]  ./build.sh
+#   NDK=<android-ndk-r27c>  BOX64=<box64-0.4.4 source>  [UNITY_API="api-2020.3.txt api-2023.2.txt"]  ./build.sh
 # Box64 is built from its unmodified v0.4.4 release first (see README.md for the options).
 set -e
 cd "$(dirname "$0")"
@@ -16,7 +16,7 @@ if [ ! -f "$BLD/libdynarec.a" ]; then
     -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-30
   cmake --build "$BLD"
 fi
-python3 gen.py "${UNITY_API:-api-2020.3.txt}" 2>/dev/null || python gen.py "${UNITY_API:-api-2020.3.txt}"
+python3 gen.py ${UNITY_API:-api-2020.3.txt api-2023.2.txt} 2>/dev/null || python gen.py ${UNITY_API:-api-2020.3.txt api-2023.2.txt}
 INC="-I$BOX64/src/include -I$BOX64/src -I$BOX64/src/wrapped/generated"
 DEF="-DANDROID -DARM64 -DCONFIG_64BIT -DDYNAREC"
 CF="$TGT -O2 -g -fPIC -fvisibility=hidden"

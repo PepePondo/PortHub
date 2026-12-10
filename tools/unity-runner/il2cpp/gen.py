@@ -1,9 +1,11 @@
-# Generates src/bridge_names.inc and src/bridge_fwd.inc from the Unity version's il2cpp API list (api-<version>.txt):
+# Generates src/bridge_names.inc and src/bridge_fwd.inc from the Unity versions' il2cpp API lists (api-<version>.txt):
 # every il2cpp_* export libunity looks up; the ones bridge.c doesn't define itself are forwarded to GameAssembly.
+# Several lists make one loader for all those versions (a name the game's GameAssembly lacks is never called by its
+# libunity; the loader logs it at start).
 import re, sys, os
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
-api_list = sys.argv[1] if len(sys.argv) > 1 else 'api-2020.3.txt'
-names = open(api_list).read().split()
+lists = sys.argv[1:] or ['api-2020.3.txt', 'api-2023.2.txt']
+names = sorted(set(n for l in lists for n in open(l).read().split()))
 src = open('src/bridge.c').read() + open('src/gamepad.inc').read()
 special = set(re.findall(r'EXPORT \w[\w\s\*]*?\b(il2cpp_\w+)\(', src)) | set(re.findall(r'^CB1\((il2cpp_\w+)', src, re.M))
 boolret = set('''class_has_attribute class_has_parent class_has_references class_is_abstract class_is_assignable_from class_is_blittable

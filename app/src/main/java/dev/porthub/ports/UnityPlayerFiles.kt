@@ -34,7 +34,8 @@ class UnityPlayerFiles(private val context: Context, private val http: OkHttpCli
     private fun doneMarker(spec: UnityPlayerSpec) = File(dir(spec), ".complete")
     /** Unpacked, with every file the build uses (a cache from an older PortHub may lack some). */
     fun isReady(spec: UnityPlayerSpec) = doneMarker(spec).exists() &&
-        keep(spec).filter { !it.endsWith("/") }.all { File(dir(spec), it).isFile }
+        (spec.libs + spec.classes).all { File(dir(spec), it).isFile } &&
+        DEFAULT_RESOURCES.any { File(dir(spec), it).isFile }
 
     /** Downloads and unpacks the player if needed; returns its folder (laid out like the editor's AndroidPlayer). */
     suspend fun ensure(spec: UnityPlayerSpec, progress: (Float?, String) -> Unit): File = withContext(Dispatchers.IO) {
@@ -93,11 +94,14 @@ class UnityPlayerFiles(private val context: Context, private val http: OkHttpCli
     }
 
     companion object {
+        /** The engine's built-in resources: in Data up to Unity 2022, in Data/Resources in Unity 2023. */
+        val DEFAULT_RESOURCES = listOf("Data/unity default resources", "Data/Resources/unity default resources")
+
         /** What the build uses, as paths inside the package's payload (a folder ends with "/"). */
         fun keep(spec: UnityPlayerSpec) = spec.libs + listOf(
-            "Variations/mono/Release/Classes/classes.jar",
+            spec.classes,
             "Variations/mono/Managed/",
-            "Data/unity default resources",
+            *DEFAULT_RESOURCES.toTypedArray(),
             "Apk/assets/bin/Data/",   // Unity 5's player also needs its settings.xml and splash.png in the APK
         )
 

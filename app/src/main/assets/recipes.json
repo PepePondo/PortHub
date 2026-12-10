@@ -3582,6 +3582,106 @@
       "notes": "Runs the Linux version on Unity's own Android player, with PortHub's patches and its own sound player in place of Wwise. PortHub builds the game's app on this device: the first time it downloads Unity's Android player from Unity (about 360 MB). Allow storage access when the game asks. The sound mix is muddier than the PC version. No Steam achievements or cloud saves. arm64."
     },
     {
+      "id": "tunic-unity",
+      "name": "TUNIC (PortHub Unity runner)",
+      "game": "TUNIC",
+      "steamAppIds": [553420],
+      "steam": { "os": "windows", "branches": ["public"] },
+      "apk": { "packageName": "dev.porthub.tunic" },
+      "data": { "mode": "unity" },
+      "saves": {
+        "cloud": "%WinAppDataLocalLow%Andrew Shouldice/Secret Legend/",
+        "target": "PortHub/TUNIC/Saves"
+      },
+      "unity": {
+        "player": {
+          "version": "2020.3.17f1",
+          "url": "https://download.unity3d.com/download_unity/a4537701e4ab/MacEditorTargetInstaller/UnitySetup-Android-Support-for-Editor-2020.3.17f1.pkg",
+          "sha256": "74fe9dd688263989e03c3b442976e612724a103cc7f99bd2fa0aab3465f32490",
+          "size": 528127998,
+          "libs": [
+            "Variations/il2cpp/Release/Libs/arm64-v8a/libmain.so",
+            "Variations/il2cpp/Release/Libs/arm64-v8a/libunity.so"
+          ],
+          "patchLibunity": false,
+          "classes": "Variations/il2cpp/Release/Classes/classes.jar",
+          "abi": "arm64-v8a"
+        },
+        "dataDir": "Tunic_Data",
+        "packageName": "dev.porthub.tunic",
+        "settings": ["BuildSettings.m_GraphicsAPIs=11"],
+        "gles3": [
+          "globalgamemanagers.assets",
+          "resources.assets",
+          "sharedassets*.assets",
+          "Resources/unity_builtin_extra"
+        ],
+        "unityArgs": "-force-gles30",
+        "il2cpp": {
+          "pad": "incontrol",
+          "fmod": {
+            "url": "https://github.com/utopia-rise/fmod-gdextension/releases/download/5.0.4-4.3.0/addons.zip",
+            "files": {
+              "fmod/libs/android/arm64/libfmod.so": "33ace0065d314e0423d306e415b99b2d2dc02e0557d07c123f3d625bd25ba9b3",
+              "fmod/libs/android/arm64/libfmodstudio.so": "1e37c3d5e95d6c1d4edea247263123c518537acb6181784084409a6b535dcf4f"
+            }
+          }
+        }
+      },
+      "experimental": true,
+      "notes": "Runs the Windows version on Unity's own Android player: the game's code (GameAssembly.dll) runs translated by PortHub's IL2CPP loader (Box64 inside), its Direct3D shaders are converted to OpenGL ES. PortHub builds the game's app on this device: the first time it downloads Unity's Android player (about 500 MB) and FMOD's two Android libraries (from a public release). Converting the shaders takes a few minutes, and the game needs about 3 GB in Internal storage/PortHub/TUNIC. Allow storage access when the game asks. Steam is switched off: no achievements; the cloud button copies your Steam Cloud save to the device (download only)."
+    },
+    {
+      "id": "megabonk-unity",
+      "name": "Megabonk (PortHub Unity runner)",
+      "game": "Megabonk",
+      "steamAppIds": [3405340],
+      "steam": { "os": "windows", "branches": ["public"] },
+      "apk": { "packageName": "dev.porthub.megabonk" },
+      "data": { "mode": "unity" },
+      "saves": {
+        "cloud": "%WinAppDataLocalLow%Ved/Megabonk/",
+        "target": "PortHub/Megabonk/Saves"
+      },
+      "unity": {
+        "player": {
+          "version": "2023.2.22f1",
+          "url": "https://download.unity3d.com/download_unity/6b19bf4f8115/MacEditorTargetInstaller/UnitySetup-Android-Support-for-Editor-2023.2.22f1.pkg",
+          "sha256": "887bc48cb665eb258fce1e1fb810f354829ba929818ed14306db3a56668340bd",
+          "size": 694812032,
+          "libs": [
+            "Variations/il2cpp/Release/Libs/arm64-v8a/libmain.so",
+            "Variations/il2cpp/Release/Libs/arm64-v8a/libunity.so"
+          ],
+          "patchLibunity": false,
+          "classes": "Variations/il2cpp/Release/Classes/classes.jar",
+          "abi": "arm64-v8a"
+        },
+        "dataDir": "Megabonk_Data",
+        "packageName": "dev.porthub.megabonk",
+        "settings": ["BuildSettings.m_GraphicsAPIs=11"],
+        "gles3": [
+          "globalgamemanagers.assets",
+          "resources.assets",
+          "sharedassets*.assets",
+          "level0", "level1", "level2", "level3", "level4",
+          "Resources/unity_builtin_extra",
+          "aa/StandaloneWindows64/*.bundle"
+        ],
+        "streaming": false,
+        "unityArgs": "-force-gles30",
+        "il2cpp": {
+          "pad": "gamepad",
+          "steamId": true,
+          "computeBuffers": "cpu",
+          "patch": "38a2d7:c7434001000000:c7434007000000",
+          "dataZips": false
+        }
+      },
+      "experimental": true,
+      "notes": "Runs the Windows version on Unity's own Android player: the game's code (GameAssembly.dll) runs translated by PortHub's IL2CPP loader (Box64 inside), its Direct3D shaders are converted to OpenGL ES. PortHub builds the game's app on this device: the first time it downloads Unity's Android player (about 700 MB). Converting the shaders takes a few minutes. Allow storage access when the game asks. Steam is switched off: no achievements; saves go under your SteamID as on PC, and the cloud button copies your Steam Cloud save to the device (download only)."
+    },
+    {
       "id": "stacklands-unity",
       "name": "Stacklands (PortHub Unity runner)",
       "game": "Stacklands",

@@ -62,8 +62,8 @@ Box64 is the unmodified v0.4.4 release. `build.sh` configures it the first time 
 
 ## Unity versions
 
-Tested with Unity 2020.3.17f1 (TUNIC) and 2023.2.22f1 (Megabonk: `UNITY_API=api-2023.2.txt ./build.sh`). The
-forwarded API comes from `api-<version>.txt`. Another Unity version needs its own list, taken from that version's
+Tested with Unity 2020.3.17f1 (TUNIC) and 2023.2.22f1 (Megabonk), with one loader: the
+forwarded API is the union of the `api-<version>.txt` lists. Another Unity version needs its own list, taken from that version's
 libunity imports.
 
 For Unity 2023 the loader also patches libunity's AudioSettings.Mobile mute callbacks, which Windows builds strip
