@@ -30,6 +30,8 @@ data class CatalogPort(
     val originalSystems: List<String> = emptyList(),
     val cover: CatalogCover? = null,
     val noOriginalGameRequired: Boolean = false,
+    /** PortHub's own extras only: which release asset is the APK, when a release has several (a regex). */
+    val apkPattern: String? = null,
 ) {
     val apkUrl: String? get() = downloads.firstOrNull { it.url.lowercase().substringBefore('?').endsWith(".apk") }?.url
 

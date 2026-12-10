@@ -502,6 +502,9 @@ class SteamManager(context: Context, private val scope: CoroutineScope) {
         return games
     }
 
+    /** The signed-in account's SteamID64, or null when not signed in. */
+    fun steamId64(): Long? = client.steamID?.takeIf { it.isValid }?.convertToUInt64()
+
     /** Games in the user's Steam Family library (with names), or none if they aren't in a family. */
     private suspend fun familyGamesFallback(): List<OwnedGame> {
         val steamId = (client.steamID ?: return emptyList()).convertToUInt64()

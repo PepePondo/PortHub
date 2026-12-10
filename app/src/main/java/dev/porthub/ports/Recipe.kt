@@ -49,6 +49,8 @@ data class Recipe(
     val launch: LaunchSpec? = null,
     /** Set for games PortHub runs on Unity's own Android player: it builds the game's APK on the device. */
     val unity: UnitySpec? = null,
+    /** Set for ports that import a game built into their own APK: PortHub adds the game to the port's APK on the device. */
+    val embed: EmbedSpec? = null,
 ) {
     /** "none" recipes are launchers that fetch the game from Steam themselves. */
     val needsGameFiles: Boolean get() = data.mode != "none"
@@ -58,7 +60,8 @@ data class Recipe(
      * fork, or a port that searches a fixed folder), so nothing has to be picked inside the port.
      * A shared-folder port that still lists [portSteps] (a notice to accept, a tap to add the game) isn't.
      */
-    val automatic: Boolean get() = (data.mode == "shared" || unity != null) && unavailable == null && portSteps.isEmpty()
+    val automatic: Boolean get() =
+        (data.mode == "shared" || unity != null || embed != null) && unavailable == null && portSteps.isEmpty()
 
     /** The steps to finish inside the port: [portSteps], or generic ones for a staged or picked folder. */
     fun stepsInPort(): List<String> = portSteps.ifEmpty {
@@ -194,6 +197,18 @@ data class LoveSpec(
 )
 
 /**
+ * A port that imports a game built into its own APK (CelesteAndroid's "personal APK"): PortHub adds the player's
+ * game files to the port's release APK under assets/[assetsDir] and signs it on the device ([EmbedBuilder]).
+ */
+@Serializable
+data class EmbedSpec(
+    /** Folder under the APK's assets/ that the port imports from on first start (CelesteAndroid: "game"). */
+    val assetsDir: String,
+    /** Globs (relative to the game folder) left out of the APK, such as installers the port never reads. */
+    val exclude: List<String> = emptyList(),
+)
+
+/**
  * Starts the port at [activity] (in its package) with the absolute path of Internal storage/[gamePath] as the
  * "porthub_game_path" extra, for runners that open a game PortHub prepared (PortHub's LÖVE build).
  */
@@ -229,9 +244,11 @@ data class UnitySpec(
     val settings: List<String> = emptyList(),
     /** Files from the download copied next to the bundles: download path -> path under StreamingAssets. */
     val streamingExtras: Map<String, String> = emptyMap(),
+    /** Folders under StreamingAssets left out of the copy, e.g. "Audio" while the game's sound isn't supported. */
+    val streamingSkip: List<String> = emptyList(),
     /** Windows builds of Unity 2018+: the Linux Mono class libraries, from Unity's Linux Editor. */
     val classLibs: UnityClassLibsSpec? = null,
-    /** Serialized files (under the data folder) whose Direct3D 11-only shaders get OpenGL ES 3 programs. */
+    /** Serialized files (under the data folder) whose Direct3D 11-only shaders get OpenGL ES 3 programs; "*" matches within a name ("level*"). */
     val gles3: List<String> = emptyList(),
     /**
      * The asset bundles in StreamingAssets get the same treatment once copied to shared storage (GLES3 programs,
@@ -249,7 +266,69 @@ data class UnitySpec(
      * folder's Mods/ (e.g. "porthub_touch", tools/unity-runner/mods/stacklands-touch).
      */
     val mods: List<String> = emptyList(),
+    /** PortHub's own assemblies (app assets unity/<name>) that replace the game's of the same name (patcher PATCH_REPLACE). */
+    val replace: List<String> = emptyList(),
+    /**
+     * Unity 5 games too big for an APK (over 4 GB): the data goes to uncompressed zips in Internal
+     * storage/PortHub/<game>/Data, which the player mounts (porthub.properties "data="), instead of into the APK.
+     */
+    val dataZips: Boolean = false,
+    /** Copy the game's StreamingAssets to shared storage. Off for games whose StreamingAssets the player can't use. */
+    val streaming: Boolean = true,
+    /**
+     * Application.dataPath and the working folder become Internal storage/PortHub/<folder>, for games that write
+     * there (Risk of Rain 2 keeps its user profiles, mods list and config in it).
+     */
+    val dataPathInShared: Boolean = false,
+    /**
+     * Drop the keys Android adds for gamepad buttons an app doesn't take (Start and A become Enter, Select becomes
+     * Menu). The game still sees the buttons themselves. For games where Enter does something unwanted: Risk of Rain
+     * 2 opens its chat box, and with it the on-screen keyboard.
+     */
+    val noPadFallbackKeys: Boolean = false,
+    /**
+     * Environment variables set before Unity's player starts, as "NAME=value". Risk of Rain 2 sets
+     * GC_FREE_SPACE_DIVISOR=1: Mono's collector (incremental mode crashes it) then pauses the game a third as often.
+     */
+    val env: List<String> = emptyList(),
+    /**
+     * Windows IL2CPP builds: the game's code (GameAssembly.dll) runs translated on Unity's arm64 IL2CPP player through
+     * PortHub's IL2CPP loader (tools/unity-runner/il2cpp) instead of being patched for Mono.
+     */
+    val il2cpp: Il2cppSpec? = null,
 )
+
+/**
+ * How PortHub's IL2CPP loader runs the game. The game's code and il2cpp_data go to Internal storage/PortHub/<game>/Game,
+ * its data to uncompressed zips in Data, FMOD banks (StreamingAssets) to StreamingAssets, saves to Saves.
+ */
+@Serializable
+data class Il2cppSpec(
+    /** Gamepad face buttons: "gamepad" (A is buttonSouth) or "incontrol" (rotated for games that read InControl's actions). */
+    val pad: String = "gamepad",
+    /** The Retroid's D-pad reports a hat axis: also send it as D-pad keys (GameActivity hatDpad=on). */
+    val hatDpad: Boolean = true,
+    /** FMOD's arm64 libraries, for games that use FMOD (fetched on the device, pinned). */
+    val fmod: FmodSpec? = null,
+    /**
+     * Give the Steam stand-in the signed-in account's SteamID64 (loader steamid=), for games that name their save folder
+     * after it, so Steam Cloud downloads land where the game looks.
+     */
+    val steamId: Boolean = false,
+    /** Loader computeBuffers=: "cpu" keeps ComputeBuffers in memory and draws indirect instancing from a texture (GLES 3.0). */
+    val computeBuffers: String? = null,
+    /** Loader patch=: byte patches to GameAssembly.dll ("rva:old hex:new hex;..."), applied only where the old bytes match. */
+    val patch: String? = null,
+    /**
+     * Move the data into zips in Internal storage/PortHub/<game>/Data that the loader mounts (needed past the APK's 4 GB).
+     * Off: the data stays in the APK. The loader finds the mount function in Unity 2020's engine only.
+     */
+    val dataZips: Boolean = true,
+)
+
+/** FMOD's Android libraries inside a public zip ([url]): entry -> SHA-256. Read by HTTP range requests, not downloaded whole. */
+@Serializable
+data class FmodSpec(val url: String, val files: Map<String, String>)
 
 /** Unity's Android Support package for one Unity version (the macOS .pkg: xar + gzip cpio). */
 @Serializable
@@ -266,6 +345,10 @@ data class UnityPlayerSpec(
     ),
     /** Apply the unity-runner's libunity.so patches (Unity 2017.4.27f1's player only). */
     val patchLibunity: Boolean = true,
+    /** The player's Java classes in the package (the IL2CPP player's are under Variations/il2cpp). */
+    val classes: String = "Variations/mono/Release/Classes/classes.jar",
+    /** The APK folder the engine libraries go to: armeabi-v7a (Mono players) or arm64-v8a (IL2CPP). */
+    val abi: String = "armeabi-v7a",
 )
 
 /**

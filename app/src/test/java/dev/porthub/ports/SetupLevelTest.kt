@@ -34,10 +34,14 @@ class SetupLevelTest {
         assertEquals(SetupLevel.SEMI_AUTO, SetupLevel.of(withSteps))
     }
 
-    @Test fun celesteIsSemiAuto() {
+    @Test fun celesteIsOneClickThroughCelesteAndroidWithTheGameInside() {
+        // PortHub builds CelesteAndroid with the game embedded; it imports the game by itself on first start.
         val recipes = RecipeRepository.parse(File("src/main/assets/recipes.json").readText())
         val celeste = recipes.filter { 504230 in it.steamAppIds }
-        assertEquals(SetupLevel.SEMI_AUTO, SetupLevel.best(celeste.map { SetupLevel.of(it) }))
+        val android = celeste.single { it.id == "celeste-android" }
+        assertEquals(SetupLevel.ONE_CLICK, SetupLevel.of(android))
+        assertEquals(SetupLevel.SEMI_AUTO, SetupLevel.of(celeste.single { it.id == "rotating-art-celeste" }))
+        assertEquals(android, Offers.primaryAndAlternatives(celeste).first.first())
     }
 
     @Test fun aGameCardShowsItsBestInstaller() {

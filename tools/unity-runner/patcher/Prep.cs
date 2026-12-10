@@ -100,6 +100,135 @@ static class Prep
     }
 
     /// <summary>
+    /// Lays out a Windows IL2CPP build's data folder as the Android IL2CPP player's assets/bin/Data in [outAssets],
+    /// for PortHub's IL2CPP loader (tools/unity-runner/il2cpp): the game's own code stays in GameAssembly.dll and
+    /// il2cpp_data, which the loader reads from the game folder. data.unity3d (a standalone build's packed data) is
+    /// unpacked; il2cpp_data also goes to Managed, where the player looks for the metadata; the player's built-in
+    /// resources are added; serialized files are retargeted to Android. Enlighten realtime-GI data is precomputed per
+    /// SIMD flavour: the Windows build ships .sse, the arm64 player asks for .neo, and both are 4-wide little-endian,
+    /// so the SSE data goes under the NEON name. StreamingAssets and Plugins are left out.
+    /// </summary>
+    public static void PrepareIl2cpp(string game, string unity, string outAssets)
+    {
+        var data = Path.Combine(outAssets, "bin", "Data");
+        if (Directory.Exists(data)) Directory.Delete(data, true);
+        Directory.CreateDirectory(data);
+        var packed = Path.Combine(game, "data.unity3d");
+        int unpacked = 0;
+        if (File.Exists(packed))
+        {
+            using var b = new BundleFile(packed);
+            foreach (var n in b.Nodes)
+            {
+                var rel = n.Path.Replace('\\', '/');
+                if (rel.StartsWith("GI/") && rel.EndsWith(".sse")) rel = rel[..^4] + ".neo";
+                var dst = Path.Combine(data, rel);
+                Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
+                using var o = File.Create(dst);
+                for (long at = 0; at < n.Size; at += 64 << 20) o.Write(b.Read(n.Offset + at, Math.Min(64 << 20, n.Size - at)));
+                unpacked++;
+            }
+            Console.WriteLine($"unpacked {unpacked} files from data.unity3d");
+        }
+        var skipTop = new HashSet<string>(StringComparer.Ordinal) { "Plugins", "StreamingAssets", "il2cpp_data" };
+        int copied = 0;
+        foreach (var f in Directory.EnumerateFiles(game, "*", SearchOption.AllDirectories))
+        {
+            var rel = Path.GetRelativePath(game, f).Replace('\\', '/');
+            var top = rel.Split('/')[0];
+            if ((top != rel && skipTop.Contains(top)) || rel == "data.unity3d" || rel.EndsWith(".pdb")) continue;
+            if (rel.StartsWith("GI/") && rel.EndsWith(".sse")) rel = rel[..^4] + ".neo";
+            var dst = Path.Combine(data, rel);
+            Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
+            File.Copy(f, dst, true);
+            copied++;
+        }
+        Console.WriteLine($"copied {copied} files");
+        var il2cppData = Path.Combine(game, "il2cpp_data");
+        foreach (var f in Directory.EnumerateFiles(il2cppData, "*", SearchOption.AllDirectories))
+        {
+            var dst = Path.Combine(data, "Managed", Path.GetRelativePath(il2cppData, f));
+            Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
+            File.Copy(f, dst, true);
+        }
+        // The player's built-in resources: Unity 2020's player keeps them in Data, Unity 2023's in Data/Resources, and the
+        // 2023 player reads them from there too (the Windows copy in the game's Resources is replaced).
+        var udr = Path.Combine(unity, "Data", "unity default resources");
+        var newPlayer = !File.Exists(udr);
+        if (newPlayer) udr = Path.Combine(unity, "Data", "Resources", "unity default resources");
+        File.Copy(udr, Path.Combine(data, "unity default resources"), true);
+        var inResources = Path.Combine(data, "Resources", "unity default resources");
+        if (newPlayer) { Directory.CreateDirectory(Path.GetDirectoryName(inResources)!); File.Copy(udr, inResources, true); }
+        else if (File.Exists(inResources)) File.Delete(inResources);
+        if (newPlayer)
+        {
+            // Graphics jobs: the GLES player has none of the Windows build's modes.
+            var bc = Path.Combine(data, "boot.config");
+            if (File.Exists(bc)) File.WriteAllLines(bc, File.ReadAllLines(bc).Where(l => !l.StartsWith("gfx-enable-gfx-jobs") && !l.StartsWith("gfx-enable-native-gfx-jobs") && !l.StartsWith("gfx-threading-mode")));
+        }
+        // Addressables: StreamingAssets/aa goes to the APK's assets/aa (Android's streamingAssetsPath), with each bundle's
+        // CRC in the catalog cleared, since the shader conversion changes the bundles.
+        var aa = Path.Combine(game, "StreamingAssets", "aa");
+        if (Directory.Exists(aa))
+        {
+            var outAa = Path.Combine(outAssets, "aa");
+            if (Directory.Exists(outAa)) Directory.Delete(outAa, true);
+            foreach (var f in Directory.EnumerateFiles(aa, "*", SearchOption.AllDirectories))
+            {
+                var dst = Path.Combine(outAa, Path.GetRelativePath(aa, f));
+                Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
+                File.Copy(f, dst, true);
+            }
+            var catalog = Path.Combine(outAa, "catalog.json");
+            if (File.Exists(catalog)) Console.WriteLine($"{ClearCatalogCrcs(catalog)} bundle CRCs cleared");
+        }
+        foreach (var f in Directory.EnumerateFiles(data, "*", SearchOption.AllDirectories))
+        {
+            var top = Path.GetRelativePath(data, f).Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)[0];
+            if (top == "Managed" || top == "GI") continue;
+            var name = Path.GetFileName(f);
+            if (name == "unity default resources" || new[] { ".resS", ".resource", ".json", ".config", ".info" }.Any(name.EndsWith)) continue;
+            Retarget(f, data);
+        }
+    }
+
+    /// <summary>
+    /// Zeroes every bundle's m_Crc in an Addressables catalog.json (m_ExtraDataString: base64 of UTF-16 JSON). The digits
+    /// become "0" padded with spaces, so the data keeps its length.
+    /// </summary>
+    static int ClearCatalogCrcs(string path)
+    {
+        var root = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!;
+        var raw = Convert.FromBase64String((string)root["m_ExtraDataString"]!);
+        var key = System.Text.Encoding.Unicode.GetBytes("\"m_Crc\":");
+        int n = 0;
+        for (int i = 0; (i = IndexOf(raw, key, i)) >= 0; )
+        {
+            i += key.Length;
+            int j = i;
+            while (j + 1 < raw.Length && raw[j] >= '0' && raw[j] <= '9' && raw[j + 1] == 0) j += 2;
+            if (j == i) continue;
+            raw[i] = (byte)'0';
+            for (int k = i + 2; k < j; k += 2) raw[k] = (byte)' ';
+            n++;
+        }
+        root["m_ExtraDataString"] = Convert.ToBase64String(raw);
+        File.WriteAllText(path, root.ToJsonString(new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
+        return n;
+    }
+
+    static int IndexOf(byte[] a, byte[] b, int from)
+    {
+        for (int i = from; i <= a.Length - b.Length; i++)
+        {
+            int k = 0;
+            while (k < b.Length && a[i + k] == b[k]) k++;
+            if (k == b.Length) return i;
+        }
+        return -1;
+    }
+
+    /// <summary>
     /// Sets a serialized file's build target (the int after the version string) to Android (13). Format 9–21: 20-byte
     /// header, then the version string; format 22+: 48-byte header (64-bit sizes), endianness still at byte 16.
     /// Files that don't look like serialized files of a desktop target are left alone.
@@ -143,9 +272,10 @@ static class Prep
     public static void Settings(string path, IEnumerable<string> edits)
     {
         var d = File.ReadAllBytes(path);
-        if (BinaryPrimitives.ReadUInt32BigEndian(d.AsSpan(8)) >= 22) { Settings2022(path, d, edits); return; }
+        // Unity 2020.3 (format 21) is read whole too, by layouts-2020.3.json
+        if (BinaryPrimitives.ReadUInt32BigEndian(d.AsSpan(8)) >= 22 || Encoding.ASCII.GetString(d, 20, 5) == "2020.") { Settings2022(path, d, edits); return; }
         var objects = ReadObjects(d);
-        using var layouts = JsonDocument.Parse(Layouts());
+        using var layouts = JsonDocument.Parse(Layouts(d));
         foreach (var e in edits)
         {
             var (key, value) = (e[..e.IndexOf('=')], e[(e.IndexOf('=') + 1)..]);
@@ -218,9 +348,10 @@ static class Prep
 
     static string Show(object? v) => v is List<object?> l ? "[" + string.Join(",", l) + "]" : v is bool b ? (b ? "true" : "false") : v?.ToString() ?? "null";
 
-    static string Layouts() => LayoutsText("layouts-2017.4.json");
+    /// <summary>Layouts for a format 14–21 file: Unity 5 files (version string "5.") get layouts-5.3.json, later ones 2017.4's.</summary>
+    static string Layouts(byte[] d) => LayoutsText(d[20] == (byte)'5' && d[21] == (byte)'.' ? "layouts-5.3.json" : "layouts-2017.4.json");
 
-    /// <summary>A layouts file embedded in the patcher (layouts-2017.4.json, layouts-2022.3.json).</summary>
+    /// <summary>A layouts file embedded in the patcher (layouts-5.3.json, layouts-2017.4.json, layouts-2022.3.json).</summary>
     public static string LayoutsText(string name)
     {
         using var s = typeof(Prep).Assembly.GetManifestResourceStream(name) ?? throw new Exception(name + " missing from the patcher");
@@ -267,9 +398,9 @@ static class Prep
         for (int i = 0; i < typeCount; i++)
         {
             int cls = BitConverter.ToInt32(d, p); p += 4;
-            p += 1;                // stripped
-            p += 2;                // script type index
-            if (cls == 114) p += 16; // script id
+            if (ver >= 16) p += 1; // stripped
+            if (ver >= 17) p += 2; // script type index
+            if (ver >= 16 ? cls == 114 : cls < 0) p += 16; // script id
             p += 16;               // type hash
             classOf[i] = cls;
         }
@@ -281,8 +412,9 @@ static class Prep
             p += 8;                // path id
             int start = BitConverter.ToInt32(d, p), size = BitConverter.ToInt32(d, p + 4), typeIndex = BitConverter.ToInt32(d, p + 8);
             p += 12;
-            if (ver < 16) p += 4;  // class id + isDestroyed (older formats)
-            var cls = ver >= 16 ? classOf[typeIndex] : typeIndex;
+            int cls;
+            if (ver < 16) { cls = BitConverter.ToInt16(d, p); p += ver == 15 ? 5 : 4; }  // class id, isDestroyed (+ stripped in 15)
+            else { cls = classOf[typeIndex]; if (ver == 16) p += 3; }                  // script index + stripped (16)
             result.TryAdd(cls, (dataOffset + start, size));
         }
         return result;

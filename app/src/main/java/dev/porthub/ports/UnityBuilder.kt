@@ -42,9 +42,14 @@ class UnityBuilder(
     private val classLibs: UnityClassLibs,
     private val placer: DataPlacer,
     private val icons: GameIcon,
+    /** The signed-in Steam account's SteamID64, or null (for [Il2cppSpec.steamId]). */
+    private val steamId: () -> Long? = { null },
 ) {
     private val tool get() = File(context.applicationInfo.nativeLibraryDir, "libunityprep.so")
     private val shaderTool get() = File(context.applicationInfo.nativeLibraryDir, "libshaderxlat.so")
+    /** PortHub's IL2CPP loader (tools/unity-runner/il2cpp), the game APK's libil2cpp.so for [UnitySpec.il2cpp] games. */
+    private val il2cppLoader get() = File(context.applicationInfo.nativeLibraryDir, "libporthub_il2cpp.so")
+    private val fmod = FmodFiles(context)
 
     /** Where the game reads its bundles: Internal storage/PortHub/<folder>/StreamingAssets. */
     fun streamingDir(folder: String) = File(placer.sharedRoot(), "PortHub/$folder/StreamingAssets")
@@ -55,8 +60,14 @@ class UnityBuilder(
      */
     fun savesDir(folder: String) = File(placer.sharedRoot(), "PortHub/$folder/Saves")
 
+    /** Where [UnitySpec.dataZips] games keep their data: Internal storage/PortHub/<folder>/Data/data<n>.zip. */
+    fun dataDir(folder: String) = File(placer.sharedRoot(), "PortHub/$folder/Data")
+
+    /** Where [UnitySpec.il2cpp] games keep their code for the IL2CPP loader: Internal storage/PortHub/<folder>/Game. */
+    fun il2cppGameDir(folder: String) = File(placer.sharedRoot(), "PortHub/$folder/Game")
+
     suspend fun build(recipe: Recipe, download: File, folder: String, progress: (Float?, String) -> Unit): File =
-        withContext(Dispatchers.IO) {
+        if (recipe.unity?.il2cpp != null) buildIl2cpp(recipe, download, folder, progress) else withContext(Dispatchers.IO) {
             val spec = requireNotNull(recipe.unity)
             check(tool.exists()) { "This PortHub build doesn't include the Unity tools (arm64 devices only)" }
             if (spec.gles3.isNotEmpty()) check(shaderTool.exists()) { "This PortHub build doesn't include the shader translator" }
@@ -72,6 +83,10 @@ class UnityBuilder(
 
             progress(null, "Preparing the game for Android")
             run("prepare", game.path, player.path, assets.path, *listOfNotNull(libs?.path).toTypedArray())
+            // Unity 5's player won't start without its settings.xml and splash.png in the APK's assets/bin/Data.
+            File(player, "Apk/assets/bin/Data").listFiles()?.filter { it.isFile }?.forEach { f ->
+                File(assets, "bin/Data/${f.name}").takeUnless { it.exists() }?.let { f.copyTo(it) }
+            }
             if (spec.bootConfigRemove.isNotEmpty()) File(assets, "bin/Data/boot.config").takeIf { it.isFile }?.let { f ->
                 f.writeText(f.readLines().filterNot { l -> l.substringBefore('=') in spec.bootConfigRemove }.joinToString("\n", postfix = "\n"))
             }
@@ -81,13 +96,15 @@ class UnityBuilder(
                 put("PATCH_PERSISTENT", saves.path)
                 if (spec.akplayer) put("PATCH_AKPLAYER", assetFile("PortHub.AkPlayer.dll").path)
                 if (spec.androidInput) put("PATCH_ANDROID_INPUT", assetFile("PortHub.AndroidInput.dll").path)
+                if (spec.replace.isNotEmpty()) put("PATCH_REPLACE", spec.replace.joinToString(",") { assetFile(it).path })
+                if (spec.dataPathInShared) put("PATCH_DATAPATH", streaming.parentFile!!.path)
             }
             run("patch", File(game, "Managed").path, File(assets, "bin/Data/Managed").path, spec.stubLibs.joinToString(","), env = env)
             if (spec.mods.isNotEmpty()) installMods(spec.mods, File(saves, "Mods"))
             if (spec.settings.isNotEmpty()) run("settings", File(assets, "bin/Data/globalgamemanagers").path, *spec.settings.toTypedArray())
             if (spec.gles3.isNotEmpty()) {
                 val data = File(assets, "bin/Data")
-                convertShaders(spec.gles3.map { File(data, it) }.filter { it.isFile }, File(work, "shaders"), "Converting the game's shaders", progress)
+                convertShaders(gles3Files(data, spec.gles3), File(work, "shaders"), "Converting the game's shaders", progress)
             }
             val engine = spec.player.libs.associate { File(it).name to File(player, it) }.toMutableMap()
             if (spec.player.patchLibunity) {
@@ -96,22 +113,27 @@ class UnityBuilder(
                 engine["libunity.so"] = libunity
             }
 
-            val fresh = copyStreaming(game, streaming, spec, progress)
+            val fresh = if (spec.streaming) copyStreaming(game, streaming, spec, progress) else emptyList()
             if (spec.gles3Bundles) {
                 val bundles = fresh.filter(::isBundle)
                 if (bundles.isNotEmpty()) convertShaders(bundles, File(work, "shaders"), "Converting the game's bundles", progress)
                 markConverted(streaming, game, bundles)
             }
 
+            val zips = if (spec.dataZips) writeDataZips(File(assets, "bin/Data"), dataDir(folder), progress) else emptyList()
+
             progress(null, "Converting Unity's player code")
-            val dex = unityDex(player)
+            val dex = unityDex(player, spec.player.classes)
 
             progress(null, "Getting the game's icon")
             val icon = recipe.steamAppIds.firstOrNull()?.let { icons.forSteamApp(it) }
 
             progress(null, "Building the game's app")
             val unsigned = File(work, "unsigned.apk")
-            assemble(unsigned, recipe, spec, assets, dex, icon, "saves=${saves.path}\nargs=${spec.unityArgs}\n", engine)
+            val data = if (zips.isEmpty()) "" else "data=" + zips.joinToString("|") { it.path } + "\n"
+            val pad = if (spec.noPadFallbackKeys) "padFallback=off\n" else ""
+            val envLine = if (spec.env.isNotEmpty()) "env=${spec.env.joinToString(";")}\n" else ""
+            assemble(unsigned, recipe, spec, assets, dex, icon, "saves=${saves.path}\nargs=${spec.unityArgs}\n$data$pad$envLine", engine)
             progress(null, "Signing the game's app")
             val signed = File(context.cacheDir, "unitybuild/${recipe.id}.apk")
             sign(unsigned, signed)
@@ -123,6 +145,111 @@ class UnityBuilder(
                 throw t
             }
         }
+
+    /**
+     * The build for [UnitySpec.il2cpp] games (Windows IL2CPP builds), run through PortHub's IL2CPP loader:
+     *  1. lays out the game's data for Unity's arm64 IL2CPP player (patcher prepare-il2cpp), applies [UnitySpec.settings]
+     *     and adds OpenGL ES 3 programs to its Direct3D 11 shaders ([UnitySpec.gles3]);
+     *  2. copies the game's code (GameAssembly.dll, il2cpp_data) and the loader's stub-x64 to
+     *     Internal storage/PortHub/<game>/Game, and its StreamingAssets (FMOD banks) to StreamingAssets;
+     *  3. moves the data into uncompressed zips in Data, which the loader mounts (only boot.config and the metadata stay
+     *     in the APK), and writes the loader's il2cpp.properties;
+     *  4. builds the APK: PortHub's template, the IL2CPP player's classes and engine, the loader as libil2cpp.so and,
+     *     for FMOD games, FMOD's libraries; signed like the other game apps.
+     */
+    private suspend fun buildIl2cpp(recipe: Recipe, download: File, folder: String, progress: (Float?, String) -> Unit): File =
+        withContext(Dispatchers.IO) {
+            val spec = requireNotNull(recipe.unity)
+            val il = requireNotNull(spec.il2cpp)
+            check(tool.exists()) { "This PortHub build doesn't include the Unity tools (arm64 devices only)" }
+            check(il2cppLoader.exists()) { "This PortHub build doesn't include the IL2CPP loader" }
+            if (spec.gles3.isNotEmpty()) check(shaderTool.exists()) { "This PortHub build doesn't include the shader translator" }
+            val player = playerFiles.ensure(spec.player, progress)
+            val fmodLibs = il.fmod?.let { fmod.ensure(it, progress) }.orEmpty()
+            val game = findDataDir(download, spec.dataDir) ?: error("${spec.dataDir} not found in the download")
+            val work = File(context.cacheDir, "unitybuild/${recipe.id}").apply { deleteRecursively(); mkdirs() }
+            try {
+                val assets = File(work, "assets")
+                val data = File(assets, "bin/Data")
+                val gameDir = il2cppGameDir(folder)
+                val streaming = streamingDir(folder)
+                val saves = savesDir(folder)
+
+                progress(null, "Preparing the game for Android")
+                run("prepare-il2cpp", game.path, player.path, assets.path)
+                if (spec.settings.isNotEmpty()) run("settings", File(data, "globalgamemanagers").path, *spec.settings.toTypedArray())
+                // "aa/..." patterns name Addressables bundles, which go to the APK's assets/aa
+                val (inAa, inData) = spec.gles3.partition { it.startsWith("aa/") }
+                if (spec.gles3.isNotEmpty()) convertShaders(gles3Files(data, inData) + gles3Files(assets, inAa), File(work, "shaders"), "Converting the game's shaders", progress)
+
+                progress(null, "Copying the game's code")
+                val assembly = File(game.parentFile, "GameAssembly.dll")
+                check(assembly.isFile) { "GameAssembly.dll not found next to ${spec.dataDir}: not an IL2CPP build" }
+                copyIfChanged(assembly, File(gameDir, "GameAssembly.dll"))
+                val il2cppData = File(game, "il2cpp_data")
+                il2cppData.walkTopDown().filter { it.isFile }.forEach { copyIfChanged(it, File(gameDir, "${spec.dataDir}/il2cpp_data/" + it.relativeTo(il2cppData).invariantSeparatorsPath)) }
+                val stub = File(gameDir, "stub-x64")
+                context.assets.open("unity/il2cpp/stub-x64").use { i -> stub.outputStream().use { i.copyTo(it) } }
+                if (spec.streaming) copyStreaming(game, streaming, spec, progress)
+
+                val zips = if (il.dataZips) writeDataZips(data, dataDir(folder), progress) { it == "boot.config" || it.startsWith("Managed/") } else emptyList()
+                saves.mkdirs()
+                File(gameDir, "il2cpp.properties").writeText(buildString {
+                    append("data=${spec.dataDir}\n")
+                    append("pad=${il.pad}\n")
+                    append("banks=${streaming.path}\n")
+                    if (zips.isNotEmpty()) append("zips=${zips.joinToString("|") { it.path }}\n")
+                    append("persistent=${saves.path}\n")
+                    if (il.steamId) steamId()?.let { append("steamid=$it\n") }
+                    il.computeBuffers?.let { append("computeBuffers=$it\n") }
+                    il.patch?.let { append("patch=$it\n") }
+                })
+
+                progress(null, "Converting Unity's player code")
+                val dex = unityDex(player, spec.player.classes)
+                progress(null, "Getting the game's icon")
+                val icon = recipe.steamAppIds.firstOrNull()?.let { icons.forSteamApp(it) }
+                progress(null, "Building the game's app")
+                val engine = spec.player.libs.associate { File(it).name to File(player, it) }.toMutableMap()
+                engine["libil2cpp.so"] = il2cppLoader
+                for (f in fmodLibs) engine[f.name] = f
+                val env = if (spec.env.isNotEmpty()) "env=${spec.env.joinToString(";")}\n" else ""
+                val props = "saves=${saves.path}\nargs=${spec.unityArgs}\nil2cppRoot=${gameDir.path}\n$env" +
+                    (if (fmodLibs.isNotEmpty()) "fmod=on\n" else "") + (if (il.hatDpad) "hatDpad=on\n" else "") +
+                    (if (spec.noPadFallbackKeys) "padFallback=off\n" else "")
+                val unsigned = File(work, "unsigned.apk")
+                assemble(unsigned, recipe, spec, assets, dex, icon, props, engine)
+                progress(null, "Signing the game's app")
+                val signed = File(context.cacheDir, "unitybuild/${recipe.id}.apk")
+                sign(unsigned, signed)
+                work.deleteRecursively()
+                signed
+            } catch (t: Throwable) {
+                work.deleteRecursively()
+                File(context.cacheDir, "unitybuild/${recipe.id}.apk").delete()
+                throw t
+            }
+        }
+
+    /** Copies [from] to [to] unless [to] already has the same size and is newer (the game folder survives rebuilds). */
+    private fun copyIfChanged(from: File, to: File) {
+        if (to.exists() && to.length() == from.length() && to.lastModified() >= from.lastModified()) return
+        to.parentFile?.mkdirs()
+        from.copyTo(to, overwrite = true)
+    }
+
+    /**
+     * The files [patterns] name under [data]: paths relative to it, where "*" stands for any run of characters other
+     * than "/" (Ori and the Blind Forest has 300 levels, each with its own shaders: "level*", "sharedassets*.assets").
+     */
+    private fun gles3Files(data: File, patterns: List<String>): List<File> = patterns.flatMap { p ->
+        if ('*' !in p) listOf(File(data, p)).filter { it.isFile }
+        else {
+            val re = Regex(p.split('*').joinToString("[^/]*") { Regex.escape(it) })
+            data.walkTopDown().filter { it.isFile && re.matches(it.relativeTo(data).invariantSeparatorsPath) }
+                .sortedBy { it.relativeTo(data).invariantSeparatorsPath }.toList()
+        }
+    }.distinct()
 
     /** The shallowest folder named [name] inside the download. */
     private fun findDataDir(root: File, name: String): File? {
@@ -223,7 +350,8 @@ class UnityBuilder(
      */
     private suspend fun copyStreaming(game: File, dest: File, spec: UnitySpec, progress: (Float?, String) -> Unit): List<File> {
         val src = File(game, "StreamingAssets")
-        val files = if (src.isDirectory) src.walkTopDown().filter { it.isFile }.toList() else emptyList()
+        val skip = spec.streamingSkip.map { File(src, it) }
+        val files = if (src.isDirectory) src.walkTopDown().onEnter { d -> skip.none { it == d } }.filter { it.isFile }.toList() else emptyList()
         val extras = spec.streamingExtras.map { (from, to) ->
             val f = File(game.parentFile, from).takeIf { it.isFile } ?: File(game, from)
             check(f.isFile) { "$from not found in the download" }
@@ -255,14 +383,14 @@ class UnityBuilder(
      * stays on: Unity 2022's classes are Java 11, whose inner classes call each other's private members directly
      * (nestmates), which Android rejects (IllegalAccessError) unless d8 rewrites those calls.
      */
-    private fun unityDex(player: File): File {
+    private fun unityDex(player: File, classes: String): File {
         File(player, "classes-unity.dex").delete()   // converted without desugaring by older PortHub builds
-        val dex = File(player, "classes-unity-2.dex")
+        val dex = File(player, if (classes.contains("/il2cpp/")) "classes-unity-il2cpp.dex" else "classes-unity-2.dex")
         if (dex.exists()) return dex
         val out = File(player, "d8").apply { deleteRecursively(); mkdirs() }
         D8.run(
             D8Command.builder()
-                .addProgramFiles(File(player, "Variations/mono/Release/Classes/classes.jar").toPath())
+                .addProgramFiles(File(player, classes).toPath())
                 .setMinApiLevel(26)
                 .setOutput(out.toPath(), OutputMode.DexIndexed)
                 .build(),
@@ -315,11 +443,11 @@ class UnityBuilder(
             put("classes2.dex", dex.readBytes(), store = false)
             // Read by the template's GameActivity (where the saves folder is).
             put("assets/porthub.properties", properties.toByteArray(Charsets.UTF_8), store = false)
-            for ((name, f) in libs) put("lib/armeabi-v7a/$name", f.readBytes(), store = false)
-            val root = File(assets, "bin")
-            for (f in root.walkTopDown().filter { it.isFile }) {
+            for ((name, f) in libs) put("lib/${spec.player.abi}/$name", f.readBytes(), store = false)
+            // assets/bin: the engine's data; assets/aa: Addressables bundles (IL2CPP games), read in place, so stored
+            for (dir in listOf("bin", "aa")) for (f in File(assets, dir).walkTopDown().filter { it.isFile }) {
                 coroutineContext.ensureActive()
-                val name = "assets/bin/" + f.relativeTo(root).invariantSeparatorsPath
+                val name = "assets/$dir/" + f.relativeTo(File(assets, dir)).invariantSeparatorsPath
                 val e = ZipEntry(name)
                 storedEntry(e, f.length(), crc(f), counter.count, name)
                 zip.putNextEntry(e)
@@ -330,7 +458,7 @@ class UnityBuilder(
     }
 
     /** Makes [e] a stored entry whose data starts on a 4-byte boundary (padding goes in the extra field). */
-    private fun storedEntry(e: ZipEntry, size: Long, crc: Long, offset: Long, name: String) {
+    internal fun storedEntry(e: ZipEntry, size: Long, crc: Long, offset: Long, name: String) {
         e.method = ZipEntry.STORED
         e.size = size
         e.compressedSize = size
@@ -338,6 +466,56 @@ class UnityBuilder(
         val headerEnd = offset + 30 + name.toByteArray(Charsets.UTF_8).size
         val pad = ((4 - headerEnd % 4) % 4).toInt()
         if (pad > 0) e.extra = ByteArray(pad)
+    }
+
+    /**
+     * Moves the game's data (all of [data] but the player's own settings.xml and splash.png, which stay for the APK)
+     * into uncompressed zips in [dest], entries under assets/bin/Data/ and each zip under 2 GB, as Unity 5's player
+     * mounts them. Each file is deleted once zipped, so the work folder shrinks as the zips grow. Returns the zips in
+     * order (the player takes its data path from the last).
+     */
+    private suspend fun writeDataZips(
+        data: File, dest: File, progress: (Float?, String) -> Unit,
+        stays: (String) -> Boolean = { it == "settings.xml" || it == "splash.png" },
+    ): List<File> {
+        val files = data.walkTopDown().filter { it.isFile && !stays(it.relativeTo(data).invariantSeparatorsPath) }
+            .sortedBy { it.relativeTo(data).invariantSeparatorsPath }.toList()
+        val total = files.sumOf { it.length() }
+        dest.mkdirs()
+        dest.listFiles()?.filter { it.name.startsWith("data") && (it.name.endsWith(".zip") || it.name.endsWith(".part")) }?.forEach { it.delete() }
+        val free = dest.usableSpace
+        check(free > total + (64L shl 20)) {
+            "Not enough space in Internal storage for the game's data: it needs ${total / (1L shl 30) + 1} GB, " +
+                "and ${free / (1L shl 30)} GB is free"
+        }
+        val parts = mutableListOf(mutableListOf<File>())
+        var size = 0L
+        for (f in files) {
+            if (size > 0 && size + f.length() + 512 > ZIP_LIMIT) { parts += mutableListOf<File>(); size = 0 }
+            parts.last() += f; size += f.length() + 512
+        }
+        var done = 0L
+        return parts.mapIndexed { i, part ->
+            val out = File(dest, "data${i + 1}.zip")
+            val tmp = File(dest, "data${i + 1}.part")
+            val counter = CountingStream(BufferedOutputStream(tmp.outputStream(), 1 shl 16))
+            ZipOutputStream(counter).use { zip ->
+                for (f in part) {
+                    coroutineContext.ensureActive()
+                    val name = "assets/bin/Data/" + f.relativeTo(data).invariantSeparatorsPath
+                    val e = ZipEntry(name)
+                    storedEntry(e, f.length(), crc(f), counter.count, name)
+                    zip.putNextEntry(e)
+                    f.inputStream().use { it.copyTo(zip, 1 shl 16) }
+                    zip.closeEntry()
+                    done += f.length()
+                    f.delete()
+                    progress(done.toFloat() / total, "Storing the game's data: ${done / (1L shl 20)} of ${total / (1L shl 20)} MB")
+                }
+            }
+            check(tmp.renameTo(out)) { "Couldn't write $out" }
+            out
+        }
     }
 
     private fun crc(f: File): Long {
@@ -351,7 +529,7 @@ class UnityBuilder(
         KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.getCertificate(KEY_ALIAS)?.encoded
 
     /** Signs with PortHub's game-signing key, created in Android's keystore on first use (it never leaves the device). */
-    private fun sign(unsigned: File, signed: File) {
+    internal fun sign(unsigned: File, signed: File) {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         if (!ks.containsAlias(KEY_ALIAS)) {
             KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_RSA, "AndroidKeyStore").apply {
@@ -380,7 +558,7 @@ class UnityBuilder(
             .sign()
     }
 
-    private class CountingStream(out: OutputStream) : FilterOutputStream(out) {
+    internal class CountingStream(out: OutputStream) : FilterOutputStream(out) {
         var count = 0L
         override fun write(b: Int) { out.write(b); count++ }
         override fun write(b: ByteArray, off: Int, len: Int) { out.write(b, off, len); count += len }
@@ -388,6 +566,8 @@ class UnityBuilder(
 
     companion object {
         private const val LIBS = "Variations/mono/Release/Libs/armeabi-v7a/"
+        /** Largest data zip: tested with Unity 5.3's player up to 2.1 GB, and well clear of the zip format's 4 GB. */
+        private const val ZIP_LIMIT = 2_000_000_000L
         /** Names the bundle converter in .porthub-converted; raise it when the conversion changes, so bundles are converted again. */
         private const val CONVERTER = "gles3 1"
         private const val KEY_ALIAS = "porthub-game-signing"

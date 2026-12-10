@@ -13,7 +13,7 @@ if (args[0] == "play")
     var folder = Environment.GetEnvironmentVariable("AKBANKS");
     var eng = new Engine(48000);
     Engine.Logger = m => Console.WriteLine("  [engine] " + m);
-    eng.Media.Codebooks = Codebooks.FindInElf64(File.ReadAllBytes(Environment.GetEnvironmentVariable("AKLIB")));
+    eng.Media.Codebooks = Codebooks.Find(File.ReadAllBytes(Environment.GetEnvironmentVariable("AKLIB")));
     foreach (var b in new[] { "Init.bnk", "SFX.bnk" }) eng.LoadBank(Bank.Load(Path.Combine(folder, b)));
     double secs = double.Parse(args[2]);
     var cmds = args.Skip(3).Select(c => { var i = c.IndexOf(':'); return (t: double.Parse(c[..i]), what: c[(i + 1)..]); }).OrderBy(c => c.t).ToList();
@@ -180,14 +180,53 @@ if (args[0] == "list3d")
     Console.WriteLine($"{n3} play actions are 3D");
     return;
 }
+if (args[0] == "gcstat")
+{
+    // akdump gcstat: heap after loading every bank (AKBANKS) and bytes allocated per second of mixing busy events
+    var folder = Environment.GetEnvironmentVariable("AKBANKS");
+    long m0 = GC.GetTotalMemory(true);
+    var eng = new Engine(48000);
+    eng.Media.Codebooks = Codebooks.Find(File.ReadAllBytes(Environment.GetEnvironmentVariable("AKLIB")));
+    LoadBanks(eng, folder);
+    long m1 = GC.GetTotalMemory(true);
+    Console.WriteLine($"banks: {(m1 - m0) / 1048576} MB managed after load");
+    var names = EventNames(folder).Where(n => n.name.StartsWith("Play_")).ToList();
+    var rnd = new Random(1); var buf = new float[1024 * 2];
+    for (int i = 0; i < 40; i++) eng.PostEvent(names[rnd.Next(names.Count)].id, (ulong)(i % 8 + 1), 0, 0);
+    long a0 = GC.GetAllocatedBytesForCurrentThread(); int g0 = GC.CollectionCount(0);
+    int frames = 48000 * 10;
+    for (int f = 0; f < frames; f += 1024) { if (f % 48000 == 0) for (int i = 0; i < 4; i++) eng.PostEvent(names[rnd.Next(names.Count)].id, (ulong)(i + 1), 0, 0); eng.Render(buf, 1024); }
+    long a1 = GC.GetAllocatedBytesForCurrentThread();
+    Console.WriteLine($"mixing: {(a1 - a0) / 10 / 1024} KB allocated per second, {GC.CollectionCount(0) - g0} gen0 GCs in 10 s");
+    // steady state: the same few events again (sources cached), and a mix with no new events
+    var few = names.Take(20).ToList();
+    for (int f = 0; f < frames; f += 1024) { if (f % 12000 == 0) eng.PostEvent(few[rnd.Next(few.Count)].id, 1, 0, 0); eng.Render(buf, 1024); }
+    long a2 = GC.GetAllocatedBytesForCurrentThread();
+    for (int f = 0; f < frames; f += 1024) { if (f % 12000 == 0) eng.PostEvent(few[rnd.Next(few.Count)].id, 1, 0, 0); eng.Render(buf, 1024); }
+    long a3 = GC.GetAllocatedBytesForCurrentThread();
+    Console.WriteLine($"repeat events (4/s, cached): {(a3 - a2) / 10 / 1024} KB per second");
+    long inPost = 0, inRender = 0;
+    for (int f = 0; f < frames; f += 1024)
+    {
+        long q0 = GC.GetAllocatedBytesForCurrentThread();
+        if (f % 12000 == 0) eng.PostEvent(few[rnd.Next(few.Count)].id, 1, 0, 0);
+        long q1 = GC.GetAllocatedBytesForCurrentThread();
+        eng.Render(buf, 1024);
+        inPost += q1 - q0; inRender += GC.GetAllocatedBytesForCurrentThread() - q1;
+    }
+    Console.WriteLine($"  of which PostEvent {inPost / 10 / 1024} KB/s, Render {inRender / 10 / 1024} KB/s");
+    for (int f = 0; f < frames; f += 1024) eng.Render(buf, 1024);
+    Console.WriteLine($"mixing only: {(GC.GetAllocatedBytesForCurrentThread() - a3) / 10 / 1024} KB per second");
+    return;
+}
 if (args[0] == "allevents")
 {
     var folder = Environment.GetEnvironmentVariable("AKBANKS");
     var eng = new Engine(48000);
     var log = new List<string>(); Engine.Logger = m => log.Add(m);
-    eng.Media.Codebooks = Codebooks.FindInElf64(File.ReadAllBytes(Environment.GetEnvironmentVariable("AKLIB")));
-    foreach (var b in new[] { "Init.bnk", "SFX.bnk" }) eng.LoadBank(Bank.Load(Path.Combine(folder, b)));
-    var names = System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(Path.Combine(folder, "SoundbanksInfo.xml")), @"<Event Id=""(\d+)"" Name=""([^""]+)""").Select(m => (id: uint.Parse(m.Groups[1].Value), name: m.Groups[2].Value)).ToList();
+    eng.Media.Codebooks = Codebooks.Find(File.ReadAllBytes(Environment.GetEnvironmentVariable("AKLIB")));
+    LoadBanks(eng, folder);
+    var names = EventNames(folder);
     var buf = new float[48000 * 2 * 2]; int silent = 0, loud = 0, bad = 0, errs = 0; var sw = System.Diagnostics.Stopwatch.StartNew();
     var silentNames = new List<string>(); var loudNames = new List<string>();
     eng.Render(buf, 1024);
@@ -215,7 +254,7 @@ if (args[0] == "allevents")
     foreach (var name in silentNames)
     {
         var e2 = new Engine(48000); e2.Media.Codebooks = eng.Media.Codebooks;
-        foreach (var b in new[] { "Init.bnk", "SFX.bnk" }) e2.LoadBank(Bank.Load(Path.Combine(folder, b)));
+        LoadBanks(e2, folder);
         e2.PostEvent(Engine.Hash(name), 7, 0, 0);
         double pk = 0; for (int k = 0; k < 2; k++) { e2.Render(buf, 48000); for (int i = 0; i < 96000; i++) pk = Math.Max(pk, Math.Abs(buf[i])); }
         (pk < 1e-4 ? aloneSilent : aloneOk).Add(name);
@@ -241,8 +280,64 @@ if (args[0] == "mdcttest")
 }
 if (args[0] == "findcb")
 {
-    var books = Codebooks.FindInElf64(File.ReadAllBytes(args[1]));
+    var books = Codebooks.Find(File.ReadAllBytes(args[1]));
     Console.WriteLine($"{books.Count} codebooks, {books.Sum(x => x.Length)} bytes; sizes of first five: {string.Join(",", books.Take(5).Select(x => x.Length))}");
+    return;
+}
+if (args[0] == "decodeall")
+{
+    // akdump decodeall <folder>: decodes every embedded sound of every bank and every .wem in the folder (AKLIB = codebook source)
+    var library = Codebooks.Find(File.ReadAllBytes(Environment.GetEnvironmentVariable("AKLIB")));
+    int n = 0, failed = 0, shortN = 0; double secs = 0; var sw = System.Diagnostics.Stopwatch.StartNew();
+    var codecs = new Dictionary<WemCodec, int>();
+    void One(string what, byte[] data, int off, int size)
+    {
+        try
+        {
+            var w = Wem.Parse(data, off, size);
+            codecs[w.Codec] = codecs.GetValueOrDefault(w.Codec) + 1;
+            float[] pcm;
+            if (w.Codec == WemCodec.ImaAdpcm) pcm = ImaAdpcm.DecodeAll(w);
+            else if (w.Codec == WemCodec.Vorbis)
+            {
+                var dec = new VorbisDecoder(w, library); pcm = dec.DecodeAll();
+                if (pcm.Length / w.Channels < dec.TotalSamples) { shortN++; if (shortN <= 5) Console.WriteLine($"{what}: short, {pcm.Length / w.Channels} of {dec.TotalSamples}"); }
+            }
+            else { failed++; if (failed <= 10) Console.WriteLine($"{what}: codec {w.Codec}"); return; }
+            secs += pcm.Length / (double)w.Channels / w.SampleRate; n++;
+        }
+        catch (Exception e) { failed++; if (failed <= 10) Console.WriteLine($"{what}: {e.Message}"); }
+    }
+    foreach (var path in Directory.GetFiles(args[1], "*.bnk"))
+    {
+        var bk = Bank.Load(path);
+        foreach (var kv in bk.Media) { int mo; var md = bk.ReadMedia(kv.Key, out mo); One(Path.GetFileName(path) + "/" + kv.Key, md, mo, kv.Value.Value); }
+    }
+    foreach (var path in Directory.GetFiles(args[1], "*.wem", SearchOption.AllDirectories)) { var d = File.ReadAllBytes(path); One(Path.GetFileName(path), d, 0, d.Length); }
+    Console.WriteLine($"decoded {n} ({secs / 60:F0} min of audio in {sw.Elapsed.TotalSeconds:F0} s), {failed} failed, {shortN} short; codecs {string.Join(", ", codecs.Select(c => c.Key + " " + c.Value))}");
+    return;
+}
+if (args[0] == "hircall")
+{
+    // akdump hircall <folder> [type]: parses every object of every bank in the folder; counts and first failures per type
+    var ok = new Dictionary<HircType, int>(); var bad = new Dictionary<HircType, List<string>>();
+    foreach (var path in Directory.GetFiles(args[1], "*.bnk"))
+    {
+        var bk = Bank.Load(path);
+        foreach (var o in bk.Objects.Values)
+        {
+            if (args.Length > 2 && o.Type.ToString() != args[2]) continue;
+            try { HircParser.Parse(o); ok[o.Type] = ok.GetValueOrDefault(o.Type) + 1; }
+            catch (Exception e)
+            {
+                if (!bad.ContainsKey(o.Type)) bad[o.Type] = new List<string>();
+                if (bad[o.Type].Count < 3) bad[o.Type].Add(Path.GetFileName(path) + ": " + e.Message + "\n      " + BitConverter.ToString(o.Data, o.Offset, Math.Min(o.Length, 200)).Replace("-", " ").ToLower());
+                else bad[o.Type].Add("");
+            }
+        }
+    }
+    foreach (var t in ok.Keys.Union(bad.Keys).OrderBy(x => x)) Console.WriteLine($"{t}: {ok.GetValueOrDefault(t)} ok, {(bad.ContainsKey(t) ? bad[t].Count : 0)} failed");
+    foreach (var kv in bad) foreach (var m in kv.Value.Where(m => m != "")) Console.WriteLine($"  {m}");
     return;
 }
 var bank = Bank.Load(args[1]);
@@ -275,14 +370,15 @@ if (args[0] == "wav")
     var all = args[2].StartsWith("all-");
     var ids = all ? bank.Media.Keys.ToList() : args[2].Split(',').Select(uint.Parse).ToList();
     var libPath = Environment.GetEnvironmentVariable("AKLIB");
-    var library = libPath != null ? Codebooks.FindInElf64(File.ReadAllBytes(libPath)) : null;
+    var library = libPath != null ? Codebooks.Find(File.ReadAllBytes(libPath)) : null;
     var want = args[2] == "all-adpcm" ? WemCodec.ImaAdpcm : args[2] == "all-vorbis" ? WemCodec.Vorbis : WemCodec.Unknown;
     int failed = 0; var sw = System.Diagnostics.Stopwatch.StartNew(); double audioSec = 0;
     int n = 0; double worstClip = 0;
     foreach (var id in ids)
     {
         var m = bank.Media[id];
-        var w = Wem.Parse(bank.Data, m.Key, m.Value);
+        int mo; var md = bank.ReadMedia(id, out mo);
+        var w = Wem.Parse(md, mo, m.Value);
         if (all && w.Codec != want) continue;
         float[] pcm;
         if (w.Codec == WemCodec.ImaAdpcm) pcm = ImaAdpcm.DecodeAll(w);
@@ -299,6 +395,37 @@ if (args[0] == "wav")
         n++;
     }
     Console.WriteLine($"decoded {n} sounds ({audioSec:F0} s of audio in {sw.Elapsed.TotalSeconds:F1} s), {failed} failed, worst clipped fraction {worstClip:P3}");
+}
+
+// Enter the Gungeon: Init.bnk and SFX.bnk, events in SoundbanksInfo.xml. Risk of Rain 2: Init.bnk then every other
+// bank, events in one <bank>.txt per bank, streamed sounds in Media/.
+static void LoadBanks(Engine eng, string folder)
+{
+    eng.LoadBank(Bank.Load(Path.Combine(folder, "Init.bnk")));
+    var rest = File.Exists(Path.Combine(folder, "SFX.bnk")) ? new[] { Path.Combine(folder, "SFX.bnk") }
+        : Directory.GetFiles(folder, "*.bnk").Where(f => !Path.GetFileName(f).Equals("Init.bnk", StringComparison.OrdinalIgnoreCase)).ToArray();
+    foreach (var b in rest) eng.LoadBank(Bank.Load(b));
+    if (Directory.Exists(Path.Combine(folder, "Media"))) eng.Media.StreamFolder = Path.Combine(folder, "Media");
+}
+
+static List<(uint id, string name)> EventNames(string folder)
+{
+    var xml = Path.Combine(folder, "SoundbanksInfo.xml");
+    if (File.Exists(xml))
+        return System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(xml), @"<Event Id=""(\d+)"" Name=""([^""]+)""").Select(m => (id: uint.Parse(m.Groups[1].Value), name: m.Groups[2].Value)).ToList();
+    var list = new List<(uint, string)>(); var seen = new HashSet<uint>();
+    foreach (var txt in Directory.GetFiles(folder, "*.txt"))
+    {
+        bool inEvents = false;
+        foreach (var line in File.ReadAllLines(txt))
+        {
+            if (line.Length > 0 && line[0] != '	') { inEvents = line.StartsWith("Event	"); continue; }
+            if (!inEvents) continue;
+            var f = line.Split('	');
+            if (f.Length > 2 && uint.TryParse(f[1], out var id) && seen.Add(id)) list.Add((id, f[2]));
+        }
+    }
+    return list;
 }
 
 static void WriteWav(string path, float[] pcm, int ch, int rate)

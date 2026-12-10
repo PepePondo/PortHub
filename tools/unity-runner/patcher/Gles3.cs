@@ -1,4 +1,4 @@
-using System.Buffers.Binary;
+﻿using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
@@ -16,12 +16,13 @@ using L = System.Collections.Generic.List<object?>;
 /// (RDEF) from its DXBC; it is rebuilt here from Unity's parameter tables. Files are rewritten in place.
 /// Kept in step with the Python script: same variants, same order, same rewrites.
 /// </summary>
-static class Gles3
+static partial class Gles3
 {
     const int VERSION = 202012090, D3D11 = 4, GLES3 = 9, GLES3_TYPE = 4, MAX_PAIRS = 4096;
     static readonly int[] VS_TYPES = [15, 16], PS_TYPES = [17, 18];   // DX11VertexSM40/50, DX11PixelSM40/50
 
     sealed class Unsupported(string m) : Exception(m);
+    static readonly Dictionary<string, int> Reasons = new();
 
     /// <summary>Program pairs translated in this run (hash of both stages' bytecode) → their output prefix.</summary>
     static readonly Dictionary<string, string> translated = new();
@@ -47,6 +48,44 @@ static class Gles3
     /// version. Every serialized file in a bundle is also retargeted to Android, which the player checks before
     /// loading a bundle; bundles without shaders or materials to change only get that, in place.
     /// </summary>
+    // Debug: print the GLES3 programs of shaders whose name contains `filter` (type, keywords, bindings, code head).
+    public static void Dump(string path, string filter, int max)
+    {
+        var uf = UnityFile.Load(path);
+        foreach (var o in uf.Objects.Where(o => o.ClassId == 48))
+        {
+            var layout = o.Layout ?? StrippedLayout(uf, "Shader") ?? throw new Exception("no Shader layout");
+            var t = TypeTree.Read(o.Data, layout);
+            var name = (string)Dct(t["m_ParsedForm"])["m_Name"]!;
+            if (!name.Contains(filter)) continue;
+            var plats = Lst(t["platforms"]).Select(I).ToList();
+            Console.WriteLine($"== {name} platforms {string.Join(",", plats)}");
+            if (!plats.Contains(GLES3)) continue;
+            var es = ReadEntries(t, GLES3);
+            for (int i = 0; i < es.Count && i < max; i++)
+            {
+                Console.WriteLine($"   head {Convert.ToHexString(es[i].AsSpan(0, Math.Min(48, es[i].Length)))}");
+                try
+                {
+                    var (ty, kws, code, tail) = ParseProg(es[i]);
+                    Console.WriteLine($"-- entry {i}: prog type {ty} kws [{string.Join(" ", kws)}] code {code.Length} bytes, tail {tail.Length}");
+                    var g = Encoding.UTF8.GetString(code);
+                    foreach (var l in g.Split('\n').Where(l => l.Contains("uniform") || l.Contains("#version") || l.Contains("layout") || l.Contains("buffer"))) Console.WriteLine("   " + l.Trim());
+                }
+                catch
+                {
+                    try
+                    {
+                        var (groups, binds) = ParseParams(es[i]);
+                        Console.WriteLine($"-- entry {i}: params " + string.Join("; ", groups.Select(x => $"{x.Name}[{x.Size}]")) + " | binds " +
+                            string.Join("; ", binds.Select(b => $"{b.Name} k{b.Kind} i{b.Index} s{b.Sampler} d{b.Dim}")));
+                    }
+                    catch (Exception e) { Console.WriteLine($"-- entry {i}: {es[i].Length} bytes ({e.Message})"); }
+                }
+            }
+        }
+    }
+
     public static void Run(string exe, string work, IEnumerable<string> files)
     {
         Directory.CreateDirectory(work);
@@ -131,7 +170,7 @@ static class Gles3
 
     public static JsonElement? StrippedLayout(UnityFile uf, string cls)
     {
-        var name = uf.UnityVersion.StartsWith("2021.") ? "layouts-2021.3.json" : uf.UnityVersion.StartsWith("2022.") ? "layouts-2022.3.json" : null;
+        var name = uf.UnityVersion.StartsWith("2020.") ? "layouts-2020.3.json" : uf.UnityVersion.StartsWith("2021.") ? "layouts-2021.3.json" : uf.UnityVersion.StartsWith("2022.") ? "layouts-2022.3.json" : uf.UnityVersion.StartsWith("2023.") ? "layouts-2023.2.json" : null;
         if (name == null) throw new Exception($"no type layouts for Unity {uf.UnityVersion}");
         if (!layoutDocs.TryGetValue(name, out var doc)) layoutDocs[name] = doc = JsonDocument.Parse(Prep.LayoutsText(name));
         return doc.RootElement.TryGetProperty(cls, out var e) ? e : null;
@@ -140,8 +179,9 @@ static class Gles3
     /// <summary>Adds GLES3 programs to a file's shaders and turns GPU instancing off on its materials.</summary>
     static (bool changed, string summary) ConvertFile(string exe, string work, UnityFile uf, string tag)
     {
+        if (uf.UnityVersion.StartsWith("5.")) return ConvertFile53(exe, work, uf, tag);
         var jobs = new List<string>();
-        var sj = new List<ShaderJob>();
+        var sj = new List<IShaderJob>();
         int uninstanced = 0;
         for (int oi = 0; oi < uf.Objects.Count; oi++)
         {
@@ -158,7 +198,8 @@ static class Gles3
             }
             if (o.ClassId != 48) continue;
             var layout = o.Layout ?? StrippedLayout(uf, "Shader") ?? throw new Exception("no Shader layout");
-            var j = new ShaderJob(o, layout, work, $"{tag}_{oi}_{o.PathId & 0xffffffff:x}");
+            var jtag = $"{tag}_{oi}_{o.PathId & 0xffffffff:x}";
+            IShaderJob j = uf.UnityVersion.StartsWith("2020.") ? new ShaderJob2020(o, layout, work, jtag) : new ShaderJob(o, layout, work, jtag);
             if (j.Plan(jobs)) sj.Add(j);
         }
         string mats = uninstanced > 0 ? $", {uninstanced} materials without GPU instancing" : "";
@@ -169,7 +210,8 @@ static class Gles3
         {
             var (made, failed) = j.Finish();
             tot += made; bad += failed;
-            if (failed > 0) Console.WriteLine($"   {j.Name} : {failed} variants failed");
+            if (failed > 0) Console.WriteLine($"   {j.Name} : {failed} variants failed ({string.Join(", ", Reasons.Select(r => $"{r.Key} x{r.Value}"))})");
+            Reasons.Clear();
         }
         return (true, $"{sj.Count} shaders, {tot} GLES3 variants, {bad} failed" + mats);
     }
@@ -497,7 +539,7 @@ static class Gles3
 
     sealed record Combo(int[] Eff, D V, D F, (int, int, long, long) Key);
 
-    sealed class ShaderJob(UnityFile.Obj obj, JsonElement layout, string work, string tag)
+    sealed class ShaderJob(UnityFile.Obj obj, JsonElement layout, string work, string tag) : IShaderJob
     {
         readonly D t = TypeTree.Read(obj.Data, layout);
         readonly Dictionary<(int, int, long, long), string> pairs = new();   // (vs blob, ps blob, pass key) -> job prefix
@@ -553,6 +595,12 @@ static class Gles3
                         if (pairs.ContainsKey(c.Key)) continue;
                         var pre = Path.Combine(work, $"{tag}_{pairs.Count}");
                         pairs[c.Key] = pre;
+                        if (GlesOverrides.For(Name) is { } ov)
+                        {
+                            File.WriteAllText(pre + ".glsl", ov.glsl.Replace("\r\n", "\n"));
+                            File.WriteAllText(pre + ".json", ov.json);
+                            continue;
+                        }
                         var vcode = ParseProg(e4[c.Key.Item1]).code; var fcode = ParseProg(e4[c.Key.Item2]).code;
                         try
                         {
@@ -560,13 +608,21 @@ static class Gles3
                                          (vcode, e4[(int)c.Key.Item3], Dct(pv["m_CommonParameters"]), ".vs"),
                                          (fcode, e4[(int)c.Key.Item4], Dct(pfr["m_CommonParameters"]), ".ps") })
                             {
+                                if (Environment.GetEnvironmentVariable("GLES3_DXBC") is { } dx && Name.Contains(dx))   // debug: keep the bytecode, skip translation
+                                    { File.WriteAllBytes(pre + suffix + ".dxbc", code); continue; }
                                 CheckSupported(code);
                                 var sp = StageParams(entry, common, names);
                                 File.WriteAllBytes(pre + suffix, DxbcWithRdef(code, BuildRdef(sp, ShaderMajor(code))));
                             }
                         }
-                        catch (Unsupported)
+                        catch (Unsupported ux)
                         {
+                            Reasons[ux.Message] = Reasons.GetValueOrDefault(ux.Message) + 1;
+                            if (Environment.GetEnvironmentVariable("GLES3_KW") != null)
+                            {
+                                var kn = Lst(Dct(t["m_ParsedForm"])["m_KeywordNames"]).Select(x => (string)x!).ToList();
+                                foreach (var k in c.Eff) { var nm = k < kn.Count ? kn[k] : k.ToString(); Reasons["kw " + nm] = Reasons.GetValueOrDefault("kw " + nm) + 1; }
+                            }
                             // struct parameters (GPU instancing) or storage buffers: left out, counted as failed
                             continue;
                         }
@@ -589,7 +645,8 @@ static class Gles3
             var entries = new List<byte[]>(); var paramIx = new Dictionary<string, int>();
             int failed = 0, made = 0;
             var subLayout = TypeTree.Element(TypeTree.Element(Find(layout, "m_PlayerSubPrograms")));
-            var hashLayout = TypeTree.Element(Find(layout, "m_EditorDataHash"));
+            var hashNode = Find(layout, "m_EditorDataHash");
+            JsonElement? hashLayout = hashNode.ValueKind == JsonValueKind.Undefined ? null : TypeTree.Element(hashNode);   // gone in Unity 2023
             foreach (var (p, combos) in passes)
             {
                 D pv = Dct(p["progVertex"]), pfr = Dct(p["progFragment"]);
@@ -613,7 +670,11 @@ static class Gles3
                     var sub = Dct(TypeTree.Default(subLayout));
                     sub["m_BlobIndex"] = (uint)(entries.Count - 1);
                     sub["m_KeywordIndices"] = c.Eff.Select(k => (object?)(ushort)k).ToList();
-                    sub["m_ShaderRequirements"] = Convert.ToInt64(c.V["m_ShaderRequirements"]) | Convert.ToInt64(c.F["m_ShaderRequirements"]);
+                    // A shader built with "#pragma target 5.0" claims geometry, tessellation and compute even in programs
+                    // that use none; GLES 3.0 has none of them, so Unity would reject the subshader and use the fallback.
+                    // The translated programs only ever need the basic set (base, derivatives, interpolators, 2D arrays,
+                    // instance ID); variants that need storage buffers were left out above.
+                    sub["m_ShaderRequirements"] = (Convert.ToInt64(c.V["m_ShaderRequirements"]) | Convert.ToInt64(c.F["m_ShaderRequirements"])) & 0x3F;
                     sub["m_GpuProgramType"] = (sbyte)GLES3_TYPE;
                     subs.Add((sub, paramIx[pk]));
                     made++;
@@ -632,11 +693,11 @@ static class Gles3
                     if (pv.ContainsKey("m_SerializedKeywordStateMask"))
                         pv["m_SerializedKeywordStateMask"] = Kw(pv["m_SerializedKeywordStateMask"]).Concat(Kw(pfr["m_SerializedKeywordStateMask"]))
                             .Distinct().Order().Select(x => (object?)(ushort)x).ToList();
-                    var pp = Lst(p["m_Platforms"]);
-                    if (!pp.Any(x => I(x) == GLES3))
+                    var pp = p.ContainsKey("m_Platforms") ? Lst(p["m_Platforms"]) : null;   // per-pass list gone in Unity 2023
+                    if (pp != null && !pp.Any(x => I(x) == GLES3))
                     {
                         p["m_Platforms"] = p["m_Platforms"] is byte[] pb ? [.. pb, (byte)GLES3] : pp.Append((object?)GLES3).ToList();
-                        Lst(p["m_EditorDataHash"]).Add(TypeTree.Default(hashLayout));
+                        if (hashLayout is JsonElement hl) Lst(p["m_EditorDataHash"]).Add(TypeTree.Default(hl));
                     }
                 }
             }
@@ -686,9 +747,10 @@ static class Gles3
 
     // Unity's Post Processing package flips texture coordinates in its full-screen passes when compiled for D3D
     // (UNITY_UV_STARTS_AT_TOP), which turns the picture upside down on GL. Flipping the output position in the
-    // vertex stage as well makes every pass consistent again. FLIP_Y_SHADERS (a regex) overrides which shaders.
+    // vertex stage as well makes every pass consistent again. Effects games add to it (RoR2's
+    // Hidden/PostProcess/RampFog) share that vertex code. FLIP_Y_SHADERS (a regex) overrides which shaders.
     // Passes that take their flip from _UVTransform (Uber, FinalPass) get it from the running player.
-    static readonly Regex FlipY = new(Environment.GetEnvironmentVariable("FLIP_Y_SHADERS") ?? "^Hidden/PostProcessing/");
+    static readonly Regex FlipY = new(Environment.GetEnvironmentVariable("FLIP_Y_SHADERS") ?? "^Hidden/PostProcess(ing)?/");
 
     static byte[] FlipYFix(byte[] glsl)
     {

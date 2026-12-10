@@ -12,6 +12,7 @@ namespace UnityEngine
         public override bool Equals(object other) { return false; }
         public override int GetHashCode() { return 0; }
     }
+    public struct Vector3 { public float x, y, z; }
     public class Component : Object { }
     public class Behaviour : Component { }
     public class MonoBehaviour : Behaviour { }

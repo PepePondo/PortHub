@@ -1,12 +1,13 @@
 ﻿// Patches a Unity Mono game's managed assemblies so the Linux build runs on Unity's Android player.
 // usage: patcher survey <ManagedDir>
 //        env: PATCH_STREAMING=<dir> (required for asset bundles), PATCH_PERSISTENT=<dir> (saves), diagnostics PATCH_NO_OCCLUSION, PATCH_NO_STENCIL,
-//             PATCH_KEYLOG, PATCH_TRACE[_ALL]; add-ons PATCH_AKPLAYER=<dll>, PATCH_ANDROID_INPUT=<dll>
+//             PATCH_KEYLOG, PATCH_TRACE[_ALL]; add-ons PATCH_AKPLAYER=<dll>, PATCH_ANDROID_INPUT=<dll>, PATCH_REPLACE=<dll>[,<dll>]
 //        patcher patch <SrcManagedDir> <DstManagedDir> <nativeLib1,nativeLib2,...>
 //        patcher prepare <GameData> <UnityAndroidSupport> <OutAssets> [<ClassLibs>]
+//        patcher prepare-il2cpp <GameData> <UnityAndroidSupport> <OutAssets>   (Windows IL2CPP builds, for the IL2CPP loader)
 //        patcher settings <globalgamemanagers> key=value ...   (AudioManager.key / BuildSettings.key for those)
 //        patcher libunity <in libunity.so> <out libunity.so>
-//        patcher gles3 <shaderxlat> <work dir> <serialized file>...   (OpenGL ES 3 shaders for D3D11-only Unity 2022 shaders)
+//        patcher gles3 <shaderxlat> <work dir> <serialized file>...   (OpenGL ES 3 shaders for D3D11-only Unity 5.3, 2020.3, 2021 and 2022 shaders)
 //        patcher roundtrip <layouts.json> <serialized file>...   (check: re-writes every object with a layout)
 using Mono.Cecil;
 using Mono.Cecil.Cil;
@@ -15,9 +16,11 @@ var mode = args[0];
 switch (mode)
 {
     case "prepare": Prep.Prepare(args[1], args[2], args[3], args.Length > 4 ? args[4] : null); return;
+    case "prepare-il2cpp": Prep.PrepareIl2cpp(args[1], args[2], args[3]); return;
     case "settings": Prep.Settings(args[1], args.Skip(2)); return;
     case "libunity": Prep.Libunity(args[1], args[2]); return;
     case "gles3": Gles3.Run(args[1], args[2], args.Skip(3)); return;
+    case "dumpgles": Gles3.Dump(args[1], args[2], args.Length > 3 ? int.Parse(args[3]) : 6); return;
     case "roundtrip": Prep.Roundtrip(args[1], args.Skip(2)); return;
 }
 var src = args[1];
@@ -96,10 +99,20 @@ if (mode == "patch")
         if (inputRegister == null) throw new Exception("PortHub.AndroidInput.AndroidGamepad.Register not found in " + inputFile);
         File.Copy(inputFile, Path.Combine(dst, "PortHub.AndroidInput.dll"), true);
     }
+    // Replacement assemblies: PATCH_REPLACE=<dll>[,<dll>...] are copied over the game's assemblies of the same file
+    // name, which are then left alone (Ori and the Blind Forest: PortHub's J2i.Net.XInputWrapper reads the Android
+    // controller instead of Windows XInput).
+    var replaced = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    foreach (var r in (Environment.GetEnvironmentVariable("PATCH_REPLACE") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries))
+    {
+        File.Copy(r, Path.Combine(dst, Path.GetFileName(r)), true);
+        replaced.Add(Path.GetFileName(r));
+        Console.WriteLine($"{Path.GetFileName(r)}: replaced by PortHub's");
+    }
     foreach (var f in Directory.GetFiles(src, "*.dll"))
     {
         var n = Path.GetFileName(f);
-        if (skip.Any(s => n.StartsWith(s))) continue;
+        if (skip.Any(s => n.StartsWith(s)) || replaced.Contains(n)) continue;
         AssemblyDefinition a;
         try { a = Tokens.Fix(AssemblyDefinition.ReadAssembly(f, rp)); } catch { continue; }
         var mod = a.MainModule;
@@ -119,7 +132,7 @@ if (mode == "patch")
                 {
                     var entry = m.PInvokeInfo.EntryPoint ?? m.Name;
                     var target = akNative.Methods.FirstOrDefault(x => x.Name == entry && x.IsStatic && x.IsPublic &&
-                        x.ReturnType.FullName == m.ReturnType.FullName && x.Parameters.Count == m.Parameters.Count &&
+                        SameReturn(x.ReturnType.FullName, m.ReturnType.FullName) && x.Parameters.Count == m.Parameters.Count &&
                         x.Parameters.Select(q => q.ParameterType.FullName).SequenceEqual(m.Parameters.Select(q => q.ParameterType.FullName)));
                     if (target != null) { RouteMethod(m, mod.ImportReference(target)); akRouted++; }
                     else
@@ -150,6 +163,16 @@ if (mode == "patch")
                     var pd = Environment.GetEnvironmentVariable("PATCH_PERSISTENT");
                     if (pd != null && i.Operand is MethodReference pr && pr.DeclaringType.FullName == "UnityEngine.Application" && pr.Name == "get_persistentDataPath")
                     { i.OpCode = OpCodes.Ldstr; i.Operand = pd; cmdFixed++; persistentFixed++; continue; }
+                    // Games that read their data folder as files (PATCH_DATAPATH=<dir>, e.g. Risk of Rain 2 reads
+                    // <dataPath>/StreamingAssets/Language through its own file system): on Android dataPath is the APK
+                    // file, so point it at the folder in storage that holds StreamingAssets.
+                    var dp = Environment.GetEnvironmentVariable("PATCH_DATAPATH");
+                    if (dp != null && i.Operand is MethodReference dr && dr.DeclaringType.FullName == "UnityEngine.Application" && dr.Name == "get_dataPath")
+                    { i.OpCode = OpCodes.Ldstr; i.Operand = dp; cmdFixed++; continue; }
+                    // The working directory is "/" on Android (read-only); on the desktop it's the game's folder.
+                    // Risk of Rain 2's mod loader creates <cwd>/Mods.
+                    if (dp != null && i.Operand is MethodReference cr && cr.DeclaringType.FullName == "System.Environment" && cr.Name == "get_CurrentDirectory")
+                    { i.OpCode = OpCodes.Ldstr; i.Operand = dp; cmdFixed++; continue; }
                     if (i.Operand is not MethodReference r || r.DeclaringType.FullName != "System.Environment") continue;
                     if (r.Name == "get_CommandLine") { i.OpCode = OpCodes.Ldstr; i.Operand = exeName; cmdFixed++; }
                     else if (r.Name == "GetCommandLineArgs")
@@ -184,6 +207,17 @@ if (mode == "patch")
                     cmdFixed++;
                 }
         }
+        // Ori and the Blind Forest keeps its saves in %LocalAppData%, or else the current directory ("/" on Android):
+        // OutputFolder.get_AppData returns the saves folder (PATCH_PERSISTENT) instead.
+        var appData = mod.GetType("OutputFolder")?.Methods.FirstOrDefault(m => m.Name == "get_AppData" && m.HasBody);
+        var persistent = Environment.GetEnvironmentVariable("PATCH_PERSISTENT");
+        if (appData != null && persistent != null)
+        {
+            appData.Body.Instructions.Clear(); appData.Body.ExceptionHandlers.Clear();
+            var il = appData.Body.GetILProcessor();
+            il.Emit(OpCodes.Ldstr, persistent); il.Emit(OpCodes.Ret);
+            cmdFixed++;
+        }
         // Enter the Gungeon: the foyer loader waits for the Wwise bank callback, which a stub never makes.
         // AttemptSoundEngineInitializationAsync becomes "AUDIO_ENABLED = true; return".
         var gm = mod.GetType("GameManager");
@@ -197,6 +231,93 @@ if (mode == "patch")
             il.InsertBefore(first, il.Create(OpCodes.Stsfld, audioFlag));
             il.InsertBefore(first, il.Create(OpCodes.Ret));
             cmdFixed++;
+        }
+        // Risk of Rain 2: content loading waits until every Wwise bank load has called back, which a stub never does.
+        // SoundbankLoader.doneLoading reports true.
+        var rorBanks = mod.GetType("RoR2.WwiseUtils.SoundbankLoader")?.Methods.FirstOrDefault(m => m.Name == "get_doneLoading" && m.HasBody);
+        if (rorBanks != null && libs.Contains("AkSoundEngine"))
+        {
+            var il = rorBanks.Body.GetILProcessor();
+            il.InsertBefore(rorBanks.Body.Instructions[0], il.Create(OpCodes.Ret));
+            il.InsertBefore(rorBanks.Body.Instructions[0], il.Create(OpCodes.Ldc_I4_1));
+            cmdFixed++;
+        }
+        // Risk of Rain 2 shows "Startup Failure" (quit only) when Steamworks didn't start, which a stubbed steam_api
+        // never does. Reads of RoR2Application.steamworksFailed give false; the game carries on without Steam.
+        if (libs.Contains("steam_api64") && mod.GetType("RoR2.RoR2Application") is { } ror2App)
+            foreach (var t in mod.GetTypes())
+                foreach (var m in t.Methods.Where(m => m.HasBody))
+                    foreach (var x in m.Body.Instructions.ToList())
+                        if (x.OpCode == OpCodes.Ldfld && x.Operand is FieldReference fr && fr.Name == "steamworksFailed" && fr.DeclaringType.FullName == "RoR2.RoR2Application")
+                        {
+                            x.OpCode = OpCodes.Pop; x.Operand = null;
+                            m.Body.GetILProcessor().InsertAfter(x, Instruction.Create(OpCodes.Ldc_I4_0));
+                            cmdFixed++;
+                        }
+        // Risk of Rain 2 runs single-player as a host its own client connects to, and the client's login carries the
+        // Steam ID and a Steam auth ticket. With no Steam client they are a fixed ID (1) and an empty ticket.
+        var platformAuth = mod.GetType("RoR2.Networking.NetworkManagerSystemSteam")?.Methods.FirstOrDefault(m => m.Name == "PlatformAuth" && m.HasBody);
+        if (platformAuth != null && libs.Contains("steam_api64"))
+        {
+            var il = platformAuth.Body.GetILProcessor();
+            foreach (var x in platformAuth.Body.Instructions.ToList())
+            {
+                if (x.Operand is not MethodReference r || r.DeclaringType.FullName != "Facepunch.Steamworks.Client" || r.Name != "get_Instance") continue;
+                var next = x.Next;
+                if (next.Operand is MethodReference sidRef && sidRef.Name == "get_SteamId")
+                {   // Client.Instance.SteamId -> 1UL
+                    x.OpCode = OpCodes.Ldc_I8; x.Operand = 1L;
+                    il.Remove(next);
+                }
+                else if (next.Operand is MethodReference authRef && authRef.Name == "get_Auth" && next.Next.Next.OpCode == OpCodes.Ldfld)
+                {   // Client.Instance.Auth.GetAuthSessionTicket().Data -> new byte[0]
+                    x.OpCode = OpCodes.Ldc_I4_0; x.Operand = null;
+                    var ticket = next.Next; var data = ticket.Next;
+                    next.OpCode = OpCodes.Newarr; next.Operand = mod.TypeSystem.Byte;
+                    il.Remove(ticket); il.Remove(data);
+                }
+                cmdFixed++;
+            }
+        }
+        // Addressables: the catalog holds each bundle's CRC, and converted bundles (gles3) no longer match it, so the
+        // player refuses them ("CRC Mismatch"). AssetBundleRequestOptions.Crc reports 0, which skips the check.
+        var abOptions = mod.GetType("UnityEngine.ResourceManagement.ResourceProviders.AssetBundleRequestOptions")?.Methods.FirstOrDefault(m => m.Name == "get_Crc" && m.HasBody);
+        if (abOptions != null)
+        {
+            var il = abOptions.Body.GetILProcessor();
+            il.InsertBefore(abOptions.Body.Instructions[0], il.Create(OpCodes.Ret));
+            il.InsertBefore(abOptions.Body.Instructions[0], il.Create(OpCodes.Ldc_I4_0));
+            cmdFixed++;
+        }
+        // Risk of Rain 2: with every Post Processing pass flip-corrected (gles3) the world is still upside down, in
+        // every scene. The pass that ends the stack (Uber or FinalPass, through PostProcessLayer.ApplyFlip) flips
+        // once more on GL to make up for it: _UVTransform (1, -1, 0, 1) whatever the camera's target.
+        var applyFlip = File.Exists(Path.Combine(src, "RoR2.dll")) ? mod.GetType("UnityEngine.Rendering.PostProcessing.PostProcessLayer")?.Methods.FirstOrDefault(m => m.Name == "ApplyFlip" && m.HasBody) : null;
+        if (applyFlip != null)
+        {
+            var ins = applyFlip.Body.Instructions;
+            var setv = ins.FirstOrDefault(i => i.OpCode == OpCodes.Ldsfld && i.Operand is FieldReference fr && fr.Name == "UVTransform");
+            var consts = setv == null ? new List<Instruction>() : ins.SkipWhile(i => i != setv).Skip(1).Take(4).ToList();
+            if (consts.Count == 4 && consts.All(i => i.OpCode == OpCodes.Ldc_R4) && setv!.Previous?.OpCode == OpCodes.Ldarg_2)
+            {
+                consts[1].Operand = -1f; consts[3].Operand = 1f;
+                var il = applyFlip.Body.GetILProcessor();
+                il.InsertBefore(ins[0], il.Create(OpCodes.Br, setv.Previous));
+                cmdFixed++;
+            }
+            else Console.WriteLine("  warning: PostProcessLayer.ApplyFlip not as expected, left alone");
+        }
+        // Risk of Rain 2: Unity's Android player reports the pad's Start as Enter too, and Enter opens the chat box
+        // (and with it the on-screen keyboard). There is no chat without Steam: Enter no longer opens it.
+        var chatUpdate = mod.GetType("RoR2.UI.ChatBox")?.Methods.FirstOrDefault(m => m.Name == "Update" && m.HasBody);
+        if (chatUpdate != null)
+        {
+            int enterChecks = 0;
+            foreach (var x in chatUpdate.Body.Instructions.ToList())
+                if (x.OpCode == OpCodes.Call && x.Operand is MethodReference q && q.DeclaringType.FullName == "UnityEngine.Input" && q.Name == "GetKeyDown"
+                    && x.Previous != null && (x.Previous.OpCode == OpCodes.Ldc_I4_S && Convert.ToInt32(x.Previous.Operand) == 13 || x.Previous.OpCode == OpCodes.Ldc_I4 && (int)x.Previous.Operand == 271))
+                { x.Previous.OpCode = OpCodes.Nop; x.Previous.Operand = null; x.OpCode = OpCodes.Ldc_I4_0; x.Operand = null; enterChecks++; }
+            if (enterChecks == 2) cmdFixed++; else Console.WriteLine($"  warning: ChatBox.Update not as expected ({enterChecks} Enter checks)");
         }
         // UImGui (Dear ImGui debug overlay, e.g. Stacklands): with cimgui stubbed its components throw every frame.
         // Their Unity messages (OnEnable, Update...) return at once instead.
@@ -398,6 +519,7 @@ if (mode == "patch")
             }
         }
         cmdFixed += Shims(mod);
+        if ((libs.Contains("steam_api64") || libs.Contains("steam_api"))) cmdFixed += NullSafeFacepunch(mod);
         // InControl's Android controller layouts label the Xbox Start/View buttons "Menu"/"View"; games bind
         // Start/Back (what XInput reports on Windows). Relabel them so Start pauses and View opens Back actions.
         foreach (var t in mod.GetTypes().Where(t => t.Namespace == "InControl" && t.Name.Contains("Android")))
@@ -523,6 +645,51 @@ static int ClearedTemporaries(ModuleDefinition mod)
             made[key] = m;
         }
         i.Operand = m;
+    }
+    return calls.Count;
+}
+
+// Facepunch.Steamworks (the old Client API, e.g. Risk of Rain 2): with steam_api stubbed, Client.Instance is null and the
+// game calls through it in many places (Client.Instance.App.IsDlcInstalled(...)). Every instance call on a Facepunch
+// type goes through a helper that returns the default value (null, 0, false) when the object is null.
+static int NullSafeFacepunch(ModuleDefinition mod)
+{
+    if (mod.Assembly.Name.Name.StartsWith("Facepunch")) return 0;
+    var calls = mod.GetTypes().SelectMany(t => t.Methods).Where(m => m.HasBody).SelectMany(m => m.Body.Instructions)
+        .Where(i => (i.OpCode == OpCodes.Callvirt || i.OpCode == OpCodes.Call) && i.Operand is MethodReference r && r.HasThis
+            && r.DeclaringType.Namespace.StartsWith("Facepunch.Steamworks") && r.DeclaringType is not GenericInstanceType
+            && r is not GenericInstanceMethod && r.Name != ".ctor" && r.DeclaringType.Resolve() is { IsValueType: false })
+        .ToList();
+    if (calls.Count == 0) return 0;
+    var host = new TypeDefinition("", "PortHubFacepunch", TypeAttributes.Public | TypeAttributes.Abstract | TypeAttributes.Sealed | TypeAttributes.BeforeFieldInit, mod.TypeSystem.Object);
+    mod.Types.Add(host);
+    var made = new Dictionary<string, MethodDefinition>();
+    foreach (var i in calls)
+    {
+        var r = (MethodReference)i.Operand;
+        var key = (i.OpCode == OpCodes.Call ? "call " : "") + r.FullName;
+        if (!made.TryGetValue(key, out var m))
+        {
+            // static R Name(T self, ...) { if (self == null) return default; return self.Name(...); }
+            m = new MethodDefinition(r.Name + "_" + made.Count, MethodAttributes.Public | MethodAttributes.Static | MethodAttributes.HideBySig, r.ReturnType);
+            m.Parameters.Add(new ParameterDefinition(r.DeclaringType));
+            foreach (var p in r.Parameters) m.Parameters.Add(new ParameterDefinition(p.ParameterType));
+            host.Methods.Add(m);
+            var il = m.Body.GetILProcessor();
+            var go = il.Create(OpCodes.Ldarg_0);
+            il.Emit(OpCodes.Ldarg_0); il.Emit(OpCodes.Brtrue, go);
+            if (r.ReturnType.FullName != "System.Void")
+            {
+                var v = new VariableDefinition(r.ReturnType); m.Body.Variables.Add(v); m.Body.InitLocals = true;
+                il.Emit(OpCodes.Ldloc, v);
+            }
+            il.Emit(OpCodes.Ret);
+            il.Append(go);
+            for (int a = 0; a < r.Parameters.Count; a++) il.Emit(OpCodes.Ldarg, m.Parameters[a + 1]);
+            il.Emit(i.OpCode, r); il.Emit(OpCodes.Ret);
+            made[key] = m;
+        }
+        i.OpCode = OpCodes.Call; i.Operand = m;
     }
     return calls.Count;
 }
@@ -709,7 +876,9 @@ static int Shims(ModuleDefinition mod)
     return n;
 }
 
-static string StripExt(string s) { s = s.EndsWith(".dll") || s.EndsWith(".so") ? Path.GetFileNameWithoutExtension(s) : s; return s.StartsWith("lib") ? s[3..] : s; }
+// Int32 and UInt32 returns are the same bits: Wwise 2022 made some getters unsigned that PortHub's bridge returns as int.
+static bool SameReturn(string a, string b) { return a == b || (a == "System.Int32" && b == "System.UInt32") || (a == "System.UInt32" && b == "System.Int32"); }
+static string StripExt(string s) { s = s.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) || s.EndsWith(".so", StringComparison.OrdinalIgnoreCase) ? Path.GetFileNameWithoutExtension(s) : s; return s.StartsWith("lib", StringComparison.OrdinalIgnoreCase) ? s[3..] : s; }
 
 // Turns an extern P/Invoke into a managed method that returns a default value
 // (AKRESULT methods return AK_Success, so Wwise setup code believes it worked).

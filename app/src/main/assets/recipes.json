@@ -47,7 +47,8 @@
       "apk": {
         "repo": "BelmanteGu/CelesteAndroid",
         "tag": "latest",
-        "assetPattern": "^CelesteAndroid-.*\\.apk$"
+        "assetPattern": "^CelesteAndroid-.*\\.apk$",
+        "packageName": "org.celesteandroid.celeste"
       },
       "data": {
         "mode": "stage",
@@ -60,12 +61,13 @@
           "FNA.dll"
         ]
       },
-      "notes": "Needs the FNA build (a Steam beta branch). In CelesteAndroid, tap 'Select game files' and pick Internal storage/PortHub/Celeste. arm64, Android 8+.",
-      "portSteps": [
-        "Open CelesteAndroid with Launch below.",
-        "Tap 'Select game files'.",
-        "Pick Internal storage/PortHub/Celeste and tap 'Use this folder'."
-      ],
+      "embed": {
+        "assetsDir": "game",
+        "exclude": [
+          "_CommonRedist/**"
+        ]
+      },
+      "notes": "Uses the FNA build (a Steam beta branch). PortHub builds CelesteAndroid with your game inside on this device; it imports the game the first time it opens. Afterwards, Free up space on this page removes the copy inside the app (about 1 GB). Replaces an existing CelesteAndroid install from its own release (back up its saves first). Saves stay in the app; Steam Cloud saves can be brought in with Import PC saves. arm64, Android 8+.",
       "primary": true
     },
     {
@@ -3264,7 +3266,7 @@
         "zipAs": "Celeste.zip"
       },
       "experimental": true,
-      "notes": "Uses the Linux build (1.4.0.0). PortHub's launcher build adds it by itself once it has All files access. Needs room for the game twice while it unpacks. Installs alongside the original app. arm64.",
+      "notes": "Uses the Linux build (1.4.0.0). Doesn't start on some devices yet (it closes right after launch on a Retroid Pocket 5); use CelesteAndroid there. PortHub's launcher build adds it by itself once it has All files access. Needs room for the game twice while it unpacks. Installs alongside the original app. arm64.",
       "primary": false,
       "portSteps": [
         "Open Rotating Art Launcher with Launch below and accept its notice.",
@@ -3475,12 +3477,52 @@
         "activity": "com.app.ralaunch.feature.installer.PortHubLaunchActivity",
         "gamePath": "PortHub/Axiom Verge/Axiom Verge.zip"
       },
-      "portSteps": [
-        "Tap Launch: Rotating Art Launcher opens. The first time, accept its notice and allow All files access.",
-        "It adds Axiom Verge from PortHub's Axiom Verge.zip and starts it by itself; later launches go straight in."
-      ],
       "experimental": true,
       "notes": "Runs on PortHub's build of Rotating Art Launcher. Allow All files access when asked. No Steam achievements, leaderboards or cloud saves; saves stay on the device. Has on-screen controls. Installs alongside the original app. arm64."
+    },
+    {
+      "id": "cobalt-core-ral",
+      "name": "Cobalt Core (Rotating Art Launcher)",
+      "game": "Cobalt Core",
+      "steamAppIds": [
+        2179850
+      ],
+      "apk": {
+        "repo": "PepePondo/RotatingartLauncher",
+        "tag": "latest",
+        "assetPattern": "^rotating-art-launcher-porthub\\.apk$",
+        "packageName": "com.app.ralaunch.porthub"
+      },
+      "steam": {
+        "os": "windows",
+        "branches": [
+          "public"
+        ]
+      },
+      "data": {
+        "mode": "shared",
+        "target": "PortHub/Cobalt Core",
+        "include": [
+          "CobaltCore.exe",
+          "fmod.dll",
+          "Data/**"
+        ],
+        "requiredFiles": [
+          "CobaltCore.exe",
+          "Data/FmodBank/Master.bank"
+        ],
+        "zipAs": "Cobalt Core.zip"
+      },
+      "saves": {
+        "cloud": "%WinAppDataRoaming%CobaltCore/",
+        "target": "PortHub/Cobalt Core/Saves"
+      },
+      "launch": {
+        "activity": "com.app.ralaunch.feature.installer.PortHubLaunchActivity",
+        "gamePath": "PortHub/Cobalt Core/Cobalt Core.zip"
+      },
+      "experimental": true,
+      "notes": "Runs on PortHub's build of Rotating Art Launcher, on its .NET. Allow All files access when asked. The first launch downloads the FMOD sound engine (about 2 MB). Saves are in PortHub/Cobalt Core/Saves; Steam Cloud saves can be brought in. No Steam achievements or leaderboards. Installs alongside the original app. arm64."
     },
     {
       "id": "etg-unity",
@@ -3538,6 +3580,106 @@
       },
       "experimental": true,
       "notes": "Runs the Linux version on Unity's own Android player, with PortHub's patches and its own sound player in place of Wwise. PortHub builds the game's app on this device: the first time it downloads Unity's Android player from Unity (about 360 MB). Allow storage access when the game asks. The sound mix is muddier than the PC version. No Steam achievements or cloud saves. arm64."
+    },
+    {
+      "id": "tunic-unity",
+      "name": "TUNIC (PortHub Unity runner)",
+      "game": "TUNIC",
+      "steamAppIds": [553420],
+      "steam": { "os": "windows", "branches": ["public"] },
+      "apk": { "packageName": "dev.porthub.tunic" },
+      "data": { "mode": "unity" },
+      "saves": {
+        "cloud": "%WinAppDataLocalLow%Andrew Shouldice/Secret Legend/",
+        "target": "PortHub/TUNIC/Saves"
+      },
+      "unity": {
+        "player": {
+          "version": "2020.3.17f1",
+          "url": "https://download.unity3d.com/download_unity/a4537701e4ab/MacEditorTargetInstaller/UnitySetup-Android-Support-for-Editor-2020.3.17f1.pkg",
+          "sha256": "74fe9dd688263989e03c3b442976e612724a103cc7f99bd2fa0aab3465f32490",
+          "size": 528127998,
+          "libs": [
+            "Variations/il2cpp/Release/Libs/arm64-v8a/libmain.so",
+            "Variations/il2cpp/Release/Libs/arm64-v8a/libunity.so"
+          ],
+          "patchLibunity": false,
+          "classes": "Variations/il2cpp/Release/Classes/classes.jar",
+          "abi": "arm64-v8a"
+        },
+        "dataDir": "Tunic_Data",
+        "packageName": "dev.porthub.tunic",
+        "settings": ["BuildSettings.m_GraphicsAPIs=11"],
+        "gles3": [
+          "globalgamemanagers.assets",
+          "resources.assets",
+          "sharedassets*.assets",
+          "Resources/unity_builtin_extra"
+        ],
+        "unityArgs": "-force-gles30",
+        "il2cpp": {
+          "pad": "incontrol",
+          "fmod": {
+            "url": "https://github.com/utopia-rise/fmod-gdextension/releases/download/5.0.4-4.3.0/addons.zip",
+            "files": {
+              "fmod/libs/android/arm64/libfmod.so": "33ace0065d314e0423d306e415b99b2d2dc02e0557d07c123f3d625bd25ba9b3",
+              "fmod/libs/android/arm64/libfmodstudio.so": "1e37c3d5e95d6c1d4edea247263123c518537acb6181784084409a6b535dcf4f"
+            }
+          }
+        }
+      },
+      "experimental": true,
+      "notes": "Runs the Windows version on Unity's own Android player: the game's code (GameAssembly.dll) runs translated by PortHub's IL2CPP loader (Box64 inside), its Direct3D shaders are converted to OpenGL ES. PortHub builds the game's app on this device: the first time it downloads Unity's Android player (about 500 MB) and FMOD's two Android libraries (from a public release). Converting the shaders takes a few minutes, and the game needs about 3 GB in Internal storage/PortHub/TUNIC. Allow storage access when the game asks. Steam is switched off: no achievements; the cloud button copies your Steam Cloud save to the device (download only)."
+    },
+    {
+      "id": "megabonk-unity",
+      "name": "Megabonk (PortHub Unity runner)",
+      "game": "Megabonk",
+      "steamAppIds": [3405340],
+      "steam": { "os": "windows", "branches": ["public"] },
+      "apk": { "packageName": "dev.porthub.megabonk" },
+      "data": { "mode": "unity" },
+      "saves": {
+        "cloud": "%WinAppDataLocalLow%Ved/Megabonk/",
+        "target": "PortHub/Megabonk/Saves"
+      },
+      "unity": {
+        "player": {
+          "version": "2023.2.22f1",
+          "url": "https://download.unity3d.com/download_unity/6b19bf4f8115/MacEditorTargetInstaller/UnitySetup-Android-Support-for-Editor-2023.2.22f1.pkg",
+          "sha256": "887bc48cb665eb258fce1e1fb810f354829ba929818ed14306db3a56668340bd",
+          "size": 694812032,
+          "libs": [
+            "Variations/il2cpp/Release/Libs/arm64-v8a/libmain.so",
+            "Variations/il2cpp/Release/Libs/arm64-v8a/libunity.so"
+          ],
+          "patchLibunity": false,
+          "classes": "Variations/il2cpp/Release/Classes/classes.jar",
+          "abi": "arm64-v8a"
+        },
+        "dataDir": "Megabonk_Data",
+        "packageName": "dev.porthub.megabonk",
+        "settings": ["BuildSettings.m_GraphicsAPIs=11"],
+        "gles3": [
+          "globalgamemanagers.assets",
+          "resources.assets",
+          "sharedassets*.assets",
+          "level0", "level1", "level2", "level3", "level4",
+          "Resources/unity_builtin_extra",
+          "aa/StandaloneWindows64/*.bundle"
+        ],
+        "streaming": false,
+        "unityArgs": "-force-gles30",
+        "il2cpp": {
+          "pad": "gamepad",
+          "steamId": true,
+          "computeBuffers": "cpu",
+          "patch": "38a2d7:c7434001000000:c7434007000000",
+          "dataZips": false
+        }
+      },
+      "experimental": true,
+      "notes": "Runs the Windows version on Unity's own Android player: the game's code (GameAssembly.dll) runs translated by PortHub's IL2CPP loader (Box64 inside), its Direct3D shaders are converted to OpenGL ES. PortHub builds the game's app on this device: the first time it downloads Unity's Android player (about 700 MB). Converting the shaders takes a few minutes. Allow storage access when the game asks. Steam is switched off: no achievements; saves go under your SteamID as on PC, and the cloud button copies your Steam Cloud save to the device (download only)."
     },
     {
       "id": "stacklands-unity",
@@ -3683,6 +3825,72 @@
       },
       "experimental": true,
       "notes": "Runs the Windows version on Unity's own Android player, with its Direct3D 11 shaders converted to OpenGL ES 3 and PortHub's patches. PortHub builds the game's app on this device: the first time it downloads Unity's Android player (about 530 MB) and reads part of Unity's Linux Editor download for Mono's libraries (about 250 MB). It copies the game's bundles (1.6 GB) to Internal storage/PortHub/Bomb Rush Cyberfunk and converts their shaders, which takes a while the first time. Allow storage access when the game asks. Steam is switched off: no achievements; the cloud button copies your Steam Cloud saves to the device (download only)."
+    },
+    {
+      "id": "ori-de-unity",
+      "name": "Ori and the Blind Forest: Definitive Edition (PortHub Unity runner)",
+      "game": "Ori and the Blind Forest: Definitive Edition",
+      "steamAppIds": [
+        387290
+      ],
+      "steam": {
+        "os": "windows",
+        "branches": [
+          "public"
+        ]
+      },
+      "apk": {
+        "packageName": "dev.porthub.ori"
+      },
+      "data": {
+        "mode": "unity"
+      },
+      "saves": {
+        "cloud": "",
+        "target": "PortHub/Ori and the Blind Forest Definitive Edition/Saves/Ori and the Blind Forest DE"
+      },
+      "unity": {
+        "player": {
+          "version": "5.3.2f1",
+          "url": "https://download.unity3d.com/download_unity/e87ab445ead0/MacEditorTargetInstaller/UnitySetup-Android-Support-for-Editor-5.3.2f1.pkg",
+          "sha256": "fd0345dae257347c42c928a8638cffeaac137ead66655664b3012487825ba3d0",
+          "size": 99278820,
+          "libs": [
+            "Variations/mono/Release/Libs/armeabi-v7a/libmain.so",
+            "Variations/mono/Release/Libs/armeabi-v7a/libmono.so",
+            "Variations/mono/Release/Libs/armeabi-v7a/libunity.so"
+          ],
+          "patchLibunity": false
+        },
+        "dataDir": "oriDE_Data",
+        "packageName": "dev.porthub.ori",
+        "stubLibs": [
+          "AVProWindowsMedia",
+          "user32",
+          "kernel32",
+          "xinput9_1_0",
+          "SteamworksNative",
+          "sdkencryptedappticket"
+        ],
+        "settings": [
+          "use32BitDisplayBuffer=true"
+        ],
+        "gles3": [
+          "globalgamemanagers",
+          "globalgamemanagers.assets",
+          "resources.assets",
+          "Resources/unity_builtin_extra",
+          "level*",
+          "sharedassets*.assets"
+        ],
+        "replace": [
+          "J2i.Net.XInputWrapper.dll"
+        ],
+        "dataZips": true,
+        "streaming": false
+      },
+      "experimental": true,
+      "notes": "Runs the Windows version on Unity's own Android player (Unity 5.3), with PortHub's patches and its own controller support. PortHub builds the game's app on this device: the first time it downloads Unity's Android player from Unity (about 95 MB). Setting up converts all of the game's shaders, which takes a while. The game's data (about 9 GB) goes to Internal storage/PortHub/<game>/Data, so it needs that much free space there besides the download. Allow storage access when the game asks. The first start takes about 2 minutes while the GPU compiles shaders; later starts are faster. The extras' videos don't play. No Steam achievements or cloud saves. arm64."
     },
     {
       "id": "ff9recomp",
@@ -3940,6 +4148,91 @@
         "Open Marchwind64 with Launch below.",
         "When it asks for your ROM, pick the file in Internal storage/PortHub/Super Robot Wars 64."
       ]
+    },
+    {
+      "id": "risk-of-rain-2-unity",
+      "name": "Risk of Rain 2 (PortHub Unity runner)",
+      "game": "Risk of Rain 2",
+      "steamAppIds": [
+        632360
+      ],
+      "steam": {
+        "os": "windows",
+        "branches": [
+          "public"
+        ]
+      },
+      "apk": {
+        "packageName": "dev.porthub.ror2"
+      },
+      "data": {
+        "mode": "unity"
+      },
+      "saves": {
+        "cloud": "",
+        "target": "PortHub/Risk of Rain 2"
+      },
+      "unity": {
+        "player": {
+          "version": "2021.3.45f2",
+          "url": "https://download.unity3d.com/download_unity/88f88f591b2e/MacEditorTargetInstaller/UnitySetup-Android-Support-for-Editor-2021.3.45f2.pkg",
+          "sha256": "0e4476332c902ab8800bafbb521f5893ec706daedbb639da07a8fe43e6e9bc49",
+          "size": 586545150,
+          "libs": [
+            "Variations/mono/Release/Libs/armeabi-v7a/libmain.so",
+            "Variations/mono/Release/Libs/armeabi-v7a/libunity.so",
+            "Variations/mono/Release/MonoLibs/armeabi-v7a/libmonobdwgc-2.0.so",
+            "Variations/mono/Release/MonoLibs/armeabi-v7a/libmono-native.so",
+            "Variations/mono/Release/MonoLibs/armeabi-v7a/libMonoPosixHelper.so"
+          ],
+          "patchLibunity": false
+        },
+        "dataDir": "Risk of Rain 2_Data",
+        "packageName": "dev.porthub.ror2",
+        "stubLibs": [
+          "AkSoundEngine",
+          "EOSSDK-Win64-Shipping",
+          "steam_api64",
+          "steam_api",
+          "Rewired_WindowsGamingInput",
+          "Rewired_DirectInput",
+          "NVUnityPlugin",
+          "discord_game_sdk",
+          "crypt32",
+          "kernel32",
+          "user32"
+        ],
+        "akplayer": true,
+        "settings": [
+          "BuildSettings.m_GraphicsAPIs=11",
+          "AudioManager.m_DisableAudio=false"
+        ],
+        "streamingExtras": {
+          "Risk of Rain 2_Data/Plugins/x86_64/AkSoundEngine.dll": "Audio/GeneratedSoundBanks/Windows/AkSoundEngine.dll"
+        },
+        "classLibs": {
+          "version": "2021.3.45f2",
+          "url": "https://download.unity3d.com/download_unity/88f88f591b2e/LinuxEditorInstaller/Unity.tar.xz",
+          "folder": "Editor/Data/MonoBleedingEdge/lib/mono/unityjit-linux/",
+          "digest": "1d286ba194ec0143ca8be6c8094332c61894d349384c7662a0757a16d0190575",
+          "download": 691011584
+        },
+        "gles3": [
+          "Resources/unity_builtin_extra",
+          "resources.assets",
+          "globalgamemanagers.assets",
+          "sharedassets0.assets"
+        ],
+        "gles3Bundles": true,
+        "unityArgs": "-force-gles30",
+        "dataPathInShared": true,
+        "noPadFallbackKeys": true,
+        "env": [
+          "GC_FREE_SPACE_DIVISOR=1"
+        ]
+      },
+      "experimental": true,
+      "notes": "Runs the Windows version on Unity's own Android player, with its Direct3D 11 shaders converted to OpenGL ES 3 and PortHub's patches. PortHub builds the game's app on this device: the first time it downloads Unity's Android player (about 560 MB) and reads part of Unity's Linux Editor download for Mono's libraries (about 690 MB). It copies the game's bundles and sound banks (3.7 GB) to Internal storage/PortHub/Risk of Rain 2 and converts their shaders, which takes a long while the first time; the download itself is 3.9 GB, so keep about 9 GB free. Allow storage access when the game asks. Sound comes from PortHub's own player in place of Wwise. Steam is switched off: single-player only, no achievements, DLC shows as not owned; the cloud button copies your Steam Cloud profiles to the device (download only). Loading takes about two minutes."
     }
   ]
 }

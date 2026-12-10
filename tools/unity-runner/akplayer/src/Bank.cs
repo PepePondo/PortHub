@@ -1,4 +1,4 @@
-// PortHub's own reader for Wwise SoundBanks (bank version 128, Wwise 2017.2).
+// PortHub's own reader for Wwise SoundBanks (bank versions 128, Wwise 2017.2, and 150, Wwise 2022.1).
 // Written from the file layout only; no Audiokinetic code. Kept to C# that builds against .NET 3.5 (Unity 2017 Mono).
 using System;
 using System.Collections.Generic;
@@ -21,6 +21,7 @@ namespace PortHub.AkPlayer
         public byte[] Data;   // whole bank buffer
         public int Offset;    // start of the body, just after the 4-byte id
         public int Length;    // body length (without the id)
+        public uint Version;  // the bank's version: object layouts differ between 128 and 150
     }
 
     public sealed class StateGroupInfo
@@ -45,7 +46,60 @@ namespace PortHub.AkPlayer
         public readonly Dictionary<uint, float> ParamDefaults = new Dictionary<uint, float>();
         public readonly Dictionary<uint, StateGroupInfo> StateGroups = new Dictionary<uint, StateGroupInfo>();
 
-        public static Bank Load(string path) { return Parse(File.ReadAllBytes(path)); }
+        // Set for a bank read from a file: its embedded media stays there (Media offsets are file offsets) and is read
+        // when first played, so the sound data (hundreds of MB in some games) never sits in the managed heap.
+        public string File;
+
+        public static Bank Load(string path)
+        {
+            using (var f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                var b = new Bank { File = path };
+                var hdr = new byte[8]; byte[] didx = null; long off = 0, len = f.Length, dataOff = -1;
+                while (off + 8 <= len)
+                {
+                    f.Position = off; ReadFull(f, hdr, 8);
+                    uint tag = BitConverter.ToUInt32(hdr, 0);
+                    int size = BitConverter.ToInt32(hdr, 4);
+                    long body = off + 8;
+                    if (tag == 0x41544144) dataOff = body;   // DATA: left in the file
+                    else if (tag == 0x44484B42 || tag == 0x58444944 || tag == 0x43524948 || tag == 0x474D5453)
+                    {
+                        var c = new byte[size]; ReadFull(f, c, size); b.Data = c;
+                        switch (tag)
+                        {
+                            case 0x44484B42: b.Version = BitConverter.ToUInt32(c, 0); b.BankId = BitConverter.ToUInt32(c, 4); break;
+                            case 0x58444944: didx = c; break;
+                            case 0x43524948: b.ReadHirc(0); break;
+                            case 0x474D5453: b.ReadStmg(0, size); break;
+                        }
+                    }
+                    off = body + size;
+                }
+                b.Data = null;
+                if (didx != null && dataOff >= 0)
+                    for (int i = 0; i + 12 <= didx.Length; i += 12)
+                        b.Media[BitConverter.ToUInt32(didx, i)] = new KeyValuePair<int, int>((int)(dataOff + BitConverter.ToInt32(didx, i + 4)), BitConverter.ToInt32(didx, i + 8));
+                return b;
+            }
+        }
+
+        static void ReadFull(Stream f, byte[] buf, int n)
+        {
+            int got = 0;
+            while (got < n) { int r = f.Read(buf, got, n - got); if (r <= 0) throw new EndOfStreamException(); got += r; }
+        }
+
+        /// <summary>The bytes of one embedded media file (from memory, or read from the bank file).</summary>
+        public byte[] ReadMedia(uint id, out int offset)
+        {
+            var m = Media[id];
+            if (File == null) { offset = m.Key; return Data; }
+            offset = 0;
+            var buf = new byte[m.Value];
+            using (var f = new FileStream(File, FileMode.Open, FileAccess.Read, FileShare.Read)) { f.Position = m.Key; ReadFull(f, buf, m.Value); }
+            return buf;
+        }
 
         public static Bank Parse(byte[] d)
         {
@@ -82,6 +136,7 @@ namespace PortHub.AkPlayer
         void ReadStmg(int o, int size)
         {
             var r = new Reader(Data, o);
+            if (Version > 140) r.U16();                // filter behavior
             r.F32(); r.U16(); r.U16();                 // volume threshold, max voices, max virtual voices
             uint n = r.U32();
             for (uint i = 0; i < n; i++)
@@ -109,7 +164,7 @@ namespace PortHub.AkPlayer
             {
                 var t = (HircType)Data[i];
                 int size = BitConverter.ToInt32(Data, i + 1);
-                var obj = new HircObject { Type = t, Id = BitConverter.ToUInt32(Data, i + 5), Data = Data, Offset = i + 9, Length = size - 4 };
+                var obj = new HircObject { Type = t, Id = BitConverter.ToUInt32(Data, i + 5), Data = Data, Offset = i + 9, Length = size - 4, Version = Version };
                 Objects[obj.Id] = obj;   // ids are unique per bank; a later bank may replace one
                 i += 5 + size;
             }
@@ -131,5 +186,9 @@ namespace PortHub.AkPlayer
         public float F32() { var v = BitConverter.ToSingle(D, P); P += 4; return v; }
         public double F64() { var v = BitConverter.ToDouble(D, P); P += 8; return v; }
         public void Skip(int n) { P += n; }
+        /// <summary>Variable-length count or id: 7 bits per byte, high bit set on all but the last, most significant first.</summary>
+        public uint Var() { uint v = 0; byte b; int guard = 0; do { b = D[P++]; v = (v << 7) | (uint)(b & 0x7F); } while ((b & 0x80) != 0 && ++guard < 5); return v; }
+        /// <summary>Zero-terminated string (skipped).</summary>
+        public void SkipStz() { while (D[P++] != 0) { } }
     }
 }

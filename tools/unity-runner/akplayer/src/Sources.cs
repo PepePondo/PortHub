@@ -123,11 +123,16 @@ namespace PortHub.AkPlayer
         public string StreamFolder;   // for streamed media: <folder>/<id>.wem
         long cachedFloats; const long CacheLimit = 24L * 1024 * 1024; // floats (96 MB)
 
+        readonly Dictionary<uint, Bank> inFile = new Dictionary<uint, Bank>();   // media left in its bank file
+
         public void AddBank(Bank b)
         {
             lock (wems)
                 foreach (var kv in b.Media)
+                {
+                    if (b.File != null) { inFile[kv.Key] = b; wems.Remove(kv.Key); continue; }
                     try { wems[kv.Key] = Wem.Parse(b.Data, kv.Value.Key, kv.Value.Value); } catch { }
+                }
         }
 
         public PcmSource Open(uint sourceId)
@@ -141,7 +146,12 @@ namespace PortHub.AkPlayer
         {
             Wem w;
             lock (wems)
-                if (!wems.TryGetValue(sourceId, out w))
+                if (!wems.TryGetValue(sourceId, out w) && inFile.ContainsKey(sourceId))
+                {
+                    int o; var d = inFile[sourceId].ReadMedia(sourceId, out o);
+                    w = Wem.Parse(d, o, inFile[sourceId].Media[sourceId].Value); wems[sourceId] = w;
+                }
+                else if (w == null)
                 {
                     string path = StreamFolder != null ? System.IO.Path.Combine(StreamFolder, sourceId + ".wem") : null;
                     if (path == null || !System.IO.File.Exists(path)) return null;

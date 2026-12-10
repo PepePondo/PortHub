@@ -45,7 +45,7 @@ class OffersOrderTest {
 
     @Test fun everySemiAutomaticRecipeSaysWhatToDoInThePort() {
         val recipes = RecipeRepository.parse(File("src/main/assets/recipes.json").readText())
-        val missing = recipes.filter { it.unavailable == null && it.data.mode in setOf("stage", "saf") && it.portSteps.isEmpty() }
+        val missing = recipes.filter { it.unavailable == null && it.embed == null && it.data.mode in setOf("stage", "saf") && it.portSteps.isEmpty() }
         assertTrue(missing.joinToString { it.id }, missing.isEmpty())
         assertTrue(recipes.filter { it.automatic }.all { it.portSteps.isEmpty() })
     }

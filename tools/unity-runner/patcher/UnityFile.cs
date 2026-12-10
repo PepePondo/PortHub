@@ -1,4 +1,4 @@
-using System.Buffers.Binary;
+﻿using System.Buffers.Binary;
 using System.Text;
 using System.Text.Json;
 
@@ -57,10 +57,10 @@ sealed class UnityFile
         for (int i = 0; i < typeCount; i++)
         {
             int cls = BitConverter.ToInt32(d, p); p += 4;
-            p += 1;                // stripped
-            p += 2;                // script type index
-            if (cls == 114) p += 16; // script id
-            p += 16;               // type hash
+            if (version >= 16) p += 1;   // stripped
+            if (version >= 17) p += 2;   // script type index
+            if (version >= 16 ? cls == 114 : cls < 0) p += 16;   // script id (formats 14-15 mark scripts with a negative class id)
+            p += 16;                     // type hash
             classOf[i] = cls;
             if (HasTypeTrees)
             {
@@ -78,8 +78,10 @@ sealed class UnityFile
             long start; if (version >= 22) { start = BitConverter.ToInt64(d, p); p += 8; } else { start = BitConverter.ToUInt32(d, p); p += 4; }
             int size = BitConverter.ToInt32(d, p); p += 4;
             int typeIndex = BitConverter.ToInt32(d, p); p += 4;
-            if (version < 16) p += 4;  // class id + isDestroyed (older formats)
-            o.ClassId = version >= 16 ? classOf[typeIndex] : typeIndex;
+            // Formats 14-15: the type id (negative for scripts), then the class id (16 bits), the script type index
+            // and (15) a stripped flag.
+            if (version < 16) { o.ClassId = BitConverter.ToInt16(d, p); p += version == 15 ? 5 : 4; }
+            else { o.ClassId = classOf[typeIndex]; if (version == 16) p += 3; }   // 16: script type index, stripped flag
             if (version >= 16 && HasTypeTrees) o.Layout = layouts[typeIndex];
             o.Start = start;
             o.Data = d.AsSpan((int)(dataOffset + start), size).ToArray();
@@ -101,7 +103,8 @@ sealed class UnityFile
         var set = new HashSet<int>();
         for (int i = 0; i < typeCount; i++)
         {
-            int cls = BitConverter.ToInt32(d, p); p += 4 + 1 + 2 + (cls == 114 ? 16 : 0) + 16;
+            int cls = BitConverter.ToInt32(d, p);
+            p += 4 + (version >= 16 ? 1 : 0) + (version >= 17 ? 2 : 0) + ((version >= 16 ? cls == 114 : cls < 0) ? 16 : 0) + 16;
             set.Add(cls);
             if (trees)
             {

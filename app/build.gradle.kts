@@ -50,24 +50,34 @@ android {
     }
 }
 
-/** Copies the Unity template APK (tools/unity-runner/template) into PortHub's assets as unity/unity-template.apk. */
-abstract class UnityTemplateAsset : DefaultTask() {
+/** Copies a template APK built by another module into PortHub's assets as [assetPath]. */
+abstract class TemplateAsset : DefaultTask() {
     @get:InputFiles abstract val apkDir: DirectoryProperty
+    @get:Input abstract val assetPath: Property<String>
     @get:OutputDirectory abstract val outDir: DirectoryProperty
     @TaskAction fun copy() {
         val apk = apkDir.get().asFile.walkTopDown().firstOrNull { it.name.endsWith(".apk") }
-            ?: throw GradleException("unity template APK not built")
-        val dest = outDir.get().dir("unity").asFile.apply { mkdirs() }
-        apk.copyTo(dest.resolve("unity-template.apk"), overwrite = true)
+            ?: throw GradleException("template APK not built in ${apkDir.get()}")
+        val dest = outDir.get().file(assetPath.get()).asFile.apply { parentFile.mkdirs() }
+        apk.copyTo(dest, overwrite = true)
     }
 }
-val unityTemplateAsset = tasks.register<UnityTemplateAsset>("unityTemplateAsset") {
+/** The Unity template (tools/unity-runner/template) as unity/unity-template.apk. */
+val unityTemplateAsset = tasks.register<TemplateAsset>("unityTemplateAsset") {
     dependsOn(":unity-template:assembleRelease")
     apkDir.set(project(":unity-template").layout.buildDirectory.dir("outputs/apk/release"))
+    assetPath.set("unity/unity-template.apk")
+}
+/** The home-screen app template (tools/home-app/template) as home/home-template.apk. */
+val homeTemplateAsset = tasks.register<TemplateAsset>("homeTemplateAsset") {
+    dependsOn(":home-template:assembleRelease")
+    apkDir.set(project(":home-template").layout.buildDirectory.dir("outputs/apk/release"))
+    assetPath.set("home/home-template.apk")
 }
 androidComponents {
     onVariants { variant ->
-        variant.sources.assets?.addGeneratedSourceDirectory(unityTemplateAsset, UnityTemplateAsset::outDir)
+        variant.sources.assets?.addGeneratedSourceDirectory(unityTemplateAsset, TemplateAsset::outDir)
+        variant.sources.assets?.addGeneratedSourceDirectory(homeTemplateAsset, TemplateAsset::outDir)
     }
 }
 
