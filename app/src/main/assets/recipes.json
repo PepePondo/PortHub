@@ -2573,7 +2573,11 @@
           "main.pak"
         ]
       },
-      "notes": "PortHub's build imports the game and starts it. Allow All files access on first launch. Installs alongside the original app. Steam GOTY works. arm64."
+      "notes": "PortHub's build imports the game and starts it. Allow All files access on first launch. Installs alongside the original app. Steam GOTY works. arm64.",
+      "saves": {
+        "cloud": "",
+        "target": "PortHub/Plants vs Zombies/Saves/userdata"
+      }
     },
     {
       "id": "pvz-dlc-edition",
@@ -3572,7 +3576,11 @@
         "gamePath": "PortHub/Axiom Verge/Axiom Verge.zip"
       },
       "experimental": true,
-      "notes": "Runs on PortHub's build of Rotating Art Launcher. Allow All files access when asked. No Steam achievements, leaderboards or cloud saves; saves stay on the device. Has on-screen controls. Installs alongside the original app. arm64."
+      "notes": "Runs on PortHub's build of Rotating Art Launcher. Allow All files access when asked. No Steam achievements or leaderboards. Saves go to Internal storage/PortHub/Axiom Verge/Saves; the cloud button copies your Steam Cloud saves there (download only). Has on-screen controls. Installs alongside the original app. arm64.",
+      "saves": {
+        "cloud": "",
+        "target": "PortHub/Axiom Verge/Saves"
+      }
     },
     {
       "id": "cobalt-core-ral",
