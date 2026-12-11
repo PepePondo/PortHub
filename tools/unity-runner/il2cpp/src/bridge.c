@@ -703,7 +703,10 @@ static argd_t classify(u64 type)
             if (!((int)C(il2cpp_class_is_valuetype, 1, k) & 1)) return d;
             if ((int)C(il2cpp_class_is_enum, 1, k) & 1)
             {
-                type = C(il2cpp_class_get_type, 1, C(il2cpp_class_enum_basetype, 1, k));
+                // il2cpp_class_enum_basetype answers with the underlying Il2CppType itself, not a class: asking for a
+                // class's type of it read a byte of an unrelated pointer as the type kind, harmless on most devices
+                // but 0x15 (generic instance) on the AYN Thor, which sent the next lookup into garbage
+                type = C(il2cpp_class_enum_basetype, 1, k);
                 ty = (int)C(il2cpp_type_get_type, 1, type);
                 continue;
             }
