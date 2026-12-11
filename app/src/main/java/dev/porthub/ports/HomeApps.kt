@@ -26,8 +26,14 @@ class HomeApps(
     fun packageName(recipe: Recipe): String =
         "dev.porthub.home." + recipe.id.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_').let { if (it.first().isDigit()) "g$it" else it }
 
-    /** Builds and signs the home app that starts [recipe]'s runner at [launch] with [extras]; returns the APK. */
-    suspend fun build(recipe: Recipe, title: String, runnerPackage: String, launch: LaunchSpec, extras: Map<String, String>): File =
+    /**
+     * Builds and signs the home app that starts [recipe]'s runner at [launch] with string [extras] and boolean
+     * [flags]; returns the APK.
+     */
+    suspend fun build(
+        recipe: Recipe, title: String, runnerPackage: String, launch: LaunchSpec,
+        extras: Map<String, String>, flags: Map<String, Boolean> = emptyMap(),
+    ): File =
         withContext(Dispatchers.IO) {
             val work = File(context.cacheDir, "home-apps").apply { mkdirs() }
             val unsigned = File(work, "${recipe.id}-unsigned.apk")
@@ -37,6 +43,7 @@ class HomeApps(
                 append("package=").append(escape(runnerPackage)).append('\n')
                 append("activity=").append(escape(launch.activity)).append('\n')
                 for ((k, v) in extras) append("extra.").append(k).append('=').append(escape(v)).append('\n')
+                for ((k, v) in flags) append("flag.").append(k).append('=').append(v).append('\n')
             }
             assemble(unsigned, packageName(recipe), title, icon, properties)
             signer.sign(unsigned, signed)

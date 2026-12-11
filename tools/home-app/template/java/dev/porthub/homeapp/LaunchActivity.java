@@ -9,7 +9,7 @@ import java.util.Properties;
 
 /**
  * Starts the game this app stands for: assets/porthub.properties (written by PortHub's HomeApps) names the runner's
- * package and activity and the extras PortHub passes it (the game's path, on-screen controls), as when the game is
+ * package and activity and the extras PortHub passes it (the game's path, on-screen controls, controller-as-mouse), as when the game is
  * played from PortHub.
  */
 public class LaunchActivity extends Activity {
@@ -22,6 +22,8 @@ public class LaunchActivity extends Activity {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             for (String name : p.stringPropertyNames()) {
                 if (name.startsWith("extra.")) intent.putExtra(name.substring(6), p.getProperty(name));
+                // Boolean extras ("flag.porthub_pad_mouse=true"), for runners that read getBooleanExtra.
+                else if (name.startsWith("flag.")) intent.putExtra(name.substring(5), Boolean.parseBoolean(p.getProperty(name)));
             }
             startActivity(intent);
         } catch (Exception e) {

@@ -195,8 +195,7 @@ class Actions(private val ctx: Context) {
         val intent = recipe.launch?.let { l ->
             Intent().setClassName(pkg, l.activity)
                 .apply { launchExtras(recipe, l).forEach { (k, v) -> putExtra(k, v) } }
-                // A boolean extra (Butterscotch reads getBooleanExtra), so not in launchExtras' strings.
-                .apply { if (l.padMouse) putExtra("porthub_pad_mouse", true) }
+                .apply { launchFlags(l).forEach { (k, v) -> putExtra(k, v) } }
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         } ?: s.installer.launchIntent(pkg)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) ?: return false
         ctx.startActivity(intent)
@@ -218,6 +217,11 @@ class Actions(private val ctx: Context) {
             ?.let { put("porthub_steam_id", it.toString()) }
     }
 
+    /** A runner's boolean extras (Butterscotch reads "porthub_pad_mouse" with getBooleanExtra). */
+    private fun launchFlags(l: LaunchSpec): Map<String, Boolean> = buildMap {
+        if (l.padMouse) put("porthub_pad_mouse", true)
+    }
+
     /** True when [recipe] is played in a shared runner and its home-screen app is installed. */
     fun hasHomeApp(recipe: Recipe) = recipe.launch != null && s.installer.isInstalled(s.homeApps.packageName(recipe))
 
@@ -229,7 +233,7 @@ class Actions(private val ctx: Context) {
         val launch = requireNotNull(recipe.launch) { "${recipe.name} has its own app" }
         val runner = s.installer.knownPackage(recipe) ?: error("Install ${recipe.name} first")
         s.jobs.update(key) { it.copy(progress = null, message = "Making the ${game.name} app") }
-        val apk = s.homeApps.build(recipe, game.name, runner, launch, launchExtras(recipe, launch))
+        val apk = s.homeApps.build(recipe, game.name, runner, launch, launchExtras(recipe, launch), launchFlags(launch))
         try {
             val pkg = s.homeApps.packageName(recipe)
             // Made by an earlier PortHub install (another signing key): Android only replaces it after an uninstall.
