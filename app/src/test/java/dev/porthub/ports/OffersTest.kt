@@ -134,7 +134,7 @@ class OffersTest {
             if (r.data.mode == "unity") assertNotNull("${r.id}: unity mode without a unity block", r.unity)
             if (r.data.mode == "shared" || r.data.mode == "stage") assertFalse("${r.id}: no data.target", r.data.target.isNullOrBlank())
             r.unavailable?.let { assertTrue("${r.id}: blank unavailable reason", it.isNotBlank()) }
-            if (r.unavailable == null && r.unity == null) assertTrue("${r.id}: no APK source", r.apk.repo != null || r.apk.directUrl != null)  // Unity games are built on the device
+            if (r.unavailable == null && r.unity == null && r.macos == null) assertTrue("${r.id}: no APK source", r.apk.repo != null || r.apk.directUrl != null)  // Unity and macOS games are built on the device
             // The app compiles these as Kotlin (Java) regexes; a pattern that only works in Python would crash setup.
             for (p in listOf(r.apk.assetPattern) + r.apk.extraAssets) {
                 runCatching { Regex(p) }.onFailure { throw AssertionError("${r.id}: pattern $p doesn't compile: ${it.message}") }

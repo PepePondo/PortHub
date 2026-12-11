@@ -74,8 +74,15 @@ val homeTemplateAsset = tasks.register<TemplateAsset>("homeTemplateAsset") {
     apkDir.set(project(":home-template").layout.buildDirectory.dir("outputs/apk/release"))
     assetPath.set("home/home-template.apk")
 }
+/** The macOS runner's template (tools/macos-runner/template) as macos/macos-template.apk. */
+val macosTemplateAsset = tasks.register<TemplateAsset>("macosTemplateAsset") {
+    dependsOn(":macos-template:assembleRelease")
+    apkDir.set(project(":macos-template").layout.buildDirectory.dir("outputs/apk/release"))
+    assetPath.set("macos/macos-template.apk")
+}
 androidComponents {
     onVariants { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(macosTemplateAsset, TemplateAsset::outDir)
         variant.sources.assets?.addGeneratedSourceDirectory(unityTemplateAsset, TemplateAsset::outDir)
         variant.sources.assets?.addGeneratedSourceDirectory(homeTemplateAsset, TemplateAsset::outDir)
     }

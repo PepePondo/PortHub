@@ -156,7 +156,13 @@ class Actions(private val ctx: Context) {
                 s.jobs.update(key) { it.copy(message = "Step 1 of $steps: $step1") }
                 track(downloadKey(game), "Downloading ${game.name}") { doDownload(game, recipe, it) }
             }
-            if (recipe.unity != null) {
+            if (recipe.macos != null) {
+                // macOS games: the files go to shared storage, then PortHub builds the game's app, which runs them there.
+                s.jobs.update(key) { it.copy(message = "Step 2 of 3: putting the game files in place") }
+                track(dataKey(recipe), "Moving game files") { doPlaceMac(game, recipe, it) }
+                s.jobs.update(key) { it.copy(message = "Step 3 of 3: building ${game.name} for Android") }
+                track(apkKey(recipe), "Building ${game.name}") { doMacBuild(game, recipe, it) }
+            } else if (recipe.unity != null) {
                 // Unity games: PortHub builds the game's own app on the device (and copies its bundles).
                 s.jobs.update(key) { it.copy(message = "Step 2 of 2: building ${game.name} for Android") }
                 track(apkKey(recipe), "Building ${game.name}") { doUnityBuild(game, recipe, it) }
@@ -168,7 +174,7 @@ class Actions(private val ctx: Context) {
                 s.jobs.update(key) { it.copy(message = "Step 2 of 3: installing the port") }
                 track(apkKey(recipe), "Installing ${recipe.name}") { doInstall(recipe, it) }
             }
-            if (recipe.needsGameFiles && recipe.unity == null && recipe.embed == null) {
+            if (recipe.needsGameFiles && recipe.unity == null && recipe.embed == null && recipe.macos == null) {
                 s.jobs.update(key) { it.copy(message = "Step 3 of 3: copying game files") }
                 track(dataKey(recipe), "Copying game files") { doPlace(game, recipe, it) }
             }
@@ -257,6 +263,19 @@ class Actions(private val ctx: Context) {
     fun buildUnity(game: LibraryGame, recipe: Recipe) =
         launchJob(apkKey(recipe), "Building ${game.name}") { doUnityBuild(game, recipe, it) }
 
+    /** The game page's Build button: puts the downloaded files in place first if they aren't yet. */
+    fun buildMac(game: LibraryGame, recipe: Recipe) =
+        launchJob(apkKey(recipe), "Building ${game.name}") { key ->
+            check(!s.jobs.isRunning(setupKey(recipe)) && !s.jobs.isRunning(dataKey(recipe))) {
+                "Set up is still putting the game files in place; it builds the app when that's done"
+            }
+            if (!s.macBuilder.isPlaced(requireNotNull(recipe.macos))) {
+                s.jobs.update(key) { it.copy(progress = null, message = "Moving the game files into place") }
+                doPlaceMac(game, recipe, key)
+            }
+            doMacBuild(game, recipe, key)
+        }
+
     fun installApk(recipe: Recipe) =
         launchJob(apkKey(recipe), "Installing ${recipe.name}") { doInstall(recipe, it) }
 
@@ -305,6 +324,7 @@ class Actions(private val ctx: Context) {
                 val branch = branchFor(recipe, game)
                 s.steamDownloads.download(
                     game.steamAppId!!, dir, recipe.steam.os, branch, recipe.steam.osArch, recipe.steam.depots,
+                    files = recipe.steam.files,
                     previousRunCompleted = completed && completedBranch == branch, onProgress = progress,
                 )
                 s.files.markDone(game, branch)
@@ -344,24 +364,48 @@ class Actions(private val ctx: Context) {
         }
         val progress: (Float?, String) -> Unit = { p, m -> s.jobs.update(key) { it.copy(progress = p, message = m) } }
         val apk = s.unityBuilder.build(recipe, s.files.dir(game), folderName(game), progress)
+        installGameApp(game, recipe, spec.packageName, apk, key)
+        return "Installed ${game.name}. Its bundles and saves are in Internal storage/PortHub/${folderName(game)}"
+    }
+
+    /** Moves a macOS game's files into place, marking them complete only once all are there. */
+    private suspend fun doPlaceMac(game: LibraryGame, recipe: Recipe, key: String): String {
+        val spec = requireNotNull(recipe.macos)
+        s.macBuilder.setPlaced(spec, false)
+        val msg = doPlace(game, recipe, key)
+        s.macBuilder.setPlaced(spec, true)
+        return msg
+    }
+
+    /** Builds a macOS game's app ([dev.porthub.ports.MacBuilder]) and installs it; the game files are already in place. */
+    private suspend fun doMacBuild(game: LibraryGame, recipe: Recipe, key: String): String {
+        val spec = requireNotNull(recipe.macos)
+        val progress: (Float?, String) -> Unit = { p, m -> s.jobs.update(key) { it.copy(progress = p, message = m) } }
+        val apk = s.macBuilder.build(recipe, progress)
+        installGameApp(game, recipe, spec.packageName, apk, key)
+        return "Installed ${game.name}. Its files are in Internal storage/${spec.root}, saves in Internal storage/${spec.home}"
+    }
+
+    /** Installs a game app PortHub built and signed ([apk], deleted afterwards), replacing one signed by an earlier install. */
+    private suspend fun installGameApp(game: LibraryGame, recipe: Recipe, packageName: String, apk: java.io.File, key: String) {
         try {
         // The signing key lives in this device's keystore, so a reinstalled PortHub (or one restored to a new device)
         // signs with a new key, and Android won't update the game app signed with the old one. It has to be
         // uninstalled first. Saves are in shared storage, so they're kept.
         val cert = s.unityBuilder.signingCertificate()
-        if (cert != null && s.installer.signedByOtherKey(spec.packageName, cert)) {
+        if (cert != null && s.installer.signedByOtherKey(packageName, cert)) {
             s.jobs.update(key) { it.copy(progress = null, message = "Waiting for you to remove the old ${game.name} app…") }
             val answer = CompletableDeferred<Boolean>()
             _confirmRequest.value = ConfirmRequest(
                 title = "Replace the old ${game.name} app",
                 text = "The ${game.name} app on this device was built by an earlier PortHub install, so Android won't " +
                     "update it. Uninstall it, then PortHub installs the new one. Saves in " +
-                    "Internal storage/PortHub/${folderName(game)}/Saves are kept.",
+                    "Internal storage/PortHub/${folderName(game)} are kept.",
                 confirm = "Uninstall the old app",
                 result = answer,
             )
             check(answer.await()) { "The old ${game.name} app is still installed, so the new one couldn't be installed" }
-            check(s.installer.uninstall(spec.packageName)) { "The old ${game.name} app wasn't uninstalled" }
+            check(s.installer.uninstall(packageName)) { "The old ${game.name} app wasn't uninstalled" }
         }
         s.jobs.update(key) { it.copy(progress = null, message = "Confirm the install in Android's dialog…") }
         val pkg = s.installer.install(apk)
@@ -370,7 +414,6 @@ class Actions(private val ctx: Context) {
             // Hundreds of MB; Set up again builds a fresh one.
             apk.delete()
         }
-        return "Installed ${game.name}. Its bundles and saves are in Internal storage/PortHub/${folderName(game)}"
     }
 
     // ------------------------------------------------------------ embedded game

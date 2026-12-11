@@ -56,6 +56,8 @@ data class Recipe(
     val unity: UnitySpec? = null,
     /** Set for ports that import a game built into their own APK: PortHub adds the game to the port's APK on the device. */
     val embed: EmbedSpec? = null,
+    /** Set for macOS games run by PortHub's macOS runner (tools/macos-runner): PortHub builds the game's app on the device. */
+    val macos: MacosSpec? = null,
 ) {
     /** "none" recipes are launchers that fetch the game from Steam themselves. */
     val needsGameFiles: Boolean get() = data.mode != "none"
@@ -66,7 +68,7 @@ data class Recipe(
      * A shared-folder port that still lists [portSteps] (a notice to accept, a tap to add the game) isn't.
      */
     val automatic: Boolean get() =
-        (data.mode == "shared" || unity != null || embed != null) && unavailable == null && portSteps.isEmpty()
+        (data.mode == "shared" || unity != null || embed != null || macos != null) && unavailable == null && portSteps.isEmpty()
 
     /** The steps to finish inside the port: [portSteps], or generic ones for a staged or picked folder. */
     fun stepsInPort(): List<String> = portSteps.ifEmpty {
@@ -144,6 +146,11 @@ data class SteamSpec(
      * game's Linux depot). Empty: every depot that matches [os] and [osArch].
      */
     val depots: List<Int> = emptyList(),
+    /**
+     * Glob patterns, relative to the game folder, of the only files to download (e.g. a game's 720p assets
+     * without its 1080p ones). Empty: every file of the depots.
+     */
+    val files: List<String> = emptyList(),
 )
 
 const val DEFAULT_APK_PATTERN = """\.apk$"""
@@ -185,6 +192,11 @@ data class DataSpec(
     val zipAs: String? = null,
     /** A LÖVE game shipped inside a Windows .exe: write it out as a .love in [target] instead of copying files. */
     val love: LoveSpec? = null,
+    /**
+     * Move the files out of the download instead of copying them (big games: no second copy while setting up).
+     * The download is left without them, so setting up again downloads them again.
+     */
+    val move: Boolean = false,
 )
 
 /**
@@ -423,3 +435,20 @@ class RecipeRepository(val all: List<Recipe>) {
         if (available.isEmpty()) recipe.steam.branches.firstOrNull() ?: "public"
         else recipe.steam.branches.firstOrNull { it in available } ?: "public"
 }
+
+/**
+ * A macOS (arm64) build run by PortHub's macOS runner, libporthub_macos.so: the game's own executable and dylibs,
+ * loaded on Android stand-ins for macOS's libraries (tools/macos-runner). The game files go to [DataSpec.target];
+ * PortHub builds a small app for the game on the device (MacBuilder) that runs them from there.
+ */
+@Serializable
+data class MacosSpec(
+    /** Package of the game's app; one per game. */
+    val packageName: String,
+    /** The folder holding the game's .app, relative to shared storage, e.g. "PortHub/Hades II/Game". */
+    val root: String,
+    /** The executable, relative to [root], e.g. "Hades II.app/Contents/MacOS/Hades II". */
+    val exe: String,
+    /** The game's home folder (its saves and settings), relative to shared storage. */
+    val home: String,
+)
