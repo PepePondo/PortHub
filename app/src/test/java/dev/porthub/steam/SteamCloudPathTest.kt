@@ -12,6 +12,10 @@ class SteamCloudPathTest {
     }
 
     @Test fun aMappingKeepsOnlyFilesUnderItsPrefix() {
+        val nwjs = SaveSpec(cloud = "%WinAppDataLocal%", target = "PortHub/Alabaster Dawn/Saves", exclude = listOf("Alabaster Dawn/"))
+        assertEquals("Default/Save_ID_0000.save", SteamCloudSaves.localPath("%WinAppDataLocal%Default/Save_ID_0000.save", nwjs))
+        assertEquals("Backups2/System.save", SteamCloudSaves.localPath("%WinAppDataLocal%Backups2/System.save", nwjs))
+        assertEquals(null, SteamCloudSaves.localPath("%WinAppDataLocal%Alabaster Dawn/User Data/Default/History", nwjs))
         val spec = SaveSpec(cloud = "%GameInstall%Saves/", target = "PortHub/Celeste/Saves")
         assertEquals("0.celeste", SteamCloudSaves.localPath("%GameInstall%Saves/0.celeste", spec))
         assertEquals("sub/1.celeste", SteamCloudSaves.localPath("%GameInstall%saves/sub/1.celeste", spec))

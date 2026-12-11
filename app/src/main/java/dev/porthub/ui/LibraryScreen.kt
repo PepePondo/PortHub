@@ -759,6 +759,7 @@ private fun infoLine(r: Shown): String = listOfNotNull(
     "Not owned".takeIf { r.game.isUnowned },
     // Worked out from how the ports are set up, so it moves by itself when one is streamlined.
     r.row.level?.label,
+    "Unverified".takeIf { r.row.installable.isNotEmpty() && r.row.installable.none { it.verified } },
     "${r.row.ports} ports".takeIf { r.row.ports > 1 },
 ).joinToString(" · ")
 

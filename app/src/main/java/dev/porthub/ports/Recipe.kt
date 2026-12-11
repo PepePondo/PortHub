@@ -39,6 +39,11 @@ data class Recipe(
     /** Not yet confirmed to work with the Steam release; shown as a warning badge. */
     val experimental: Boolean = false,
     /**
+     * Set up and played end to end on a device by PortHub's makers, or a port they made themselves. Everything
+     * else (ports from the wider community, generic installers) shows an "Unverified" badge.
+     */
+    val verified: Boolean = false,
+    /**
      * Why PortHub can't set this port up (no installable APK, or it needs a different release of the game).
      * Shown instead of the setup steps; a hand-written entry also keeps the generic recipe from being offered.
      */
@@ -122,10 +127,11 @@ data class BackupSpec(
 
 /**
  * Maps a game's Steam Cloud saves into the port: cloud files under [cloud] (e.g. "%GameInstall%Saves/") are copied,
- * keeping their sub-folders, to Internal storage/[target], the port's save folder.
+ * keeping their sub-folders, to Internal storage/[target], the port's save folder. Files under any [exclude] prefix
+ * (relative to [cloud]) are left out: some games sync more than saves, like NW.js's browser profile.
  */
 @Serializable
-data class SaveSpec(val cloud: String, val target: String)
+data class SaveSpec(val cloud: String, val target: String, val exclude: List<String> = emptyList())
 
 @Serializable
 data class SteamSpec(

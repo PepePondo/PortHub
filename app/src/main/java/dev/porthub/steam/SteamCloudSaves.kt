@@ -129,7 +129,9 @@ class SteamCloudSaves(private val steam: SteamManager) {
             if (spec != null) {
                 val prefix = spec.cloud.replace('\\', '/')
                 if (!path.startsWith(prefix, ignoreCase = true)) return null
-                return path.substring(prefix.length).trimStart('/').takeIf { it.isNotEmpty() && ".." !in it.split('/') }
+                val rel = path.substring(prefix.length).trimStart('/')
+                if (spec.exclude.any { rel.startsWith(it.replace('\\', '/'), ignoreCase = true) }) return null
+                return rel.takeIf { it.isNotEmpty() && ".." !in it.split('/') }
             }
             val mirrored = Regex("""^%([A-Za-z]+)%""").replace(path) { it.groupValues[1] + "/" }
             return mirrored.trimStart('/').takeIf { it.isNotEmpty() && ".." !in it.split('/') }

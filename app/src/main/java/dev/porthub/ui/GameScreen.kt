@@ -286,6 +286,7 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 StoreBadge(game.store, label = game.badge)
                 SetupLevel.best(recipes.map { SetupLevel.of(it, s.backups.inputFor(it)) })?.let { LevelPill(it) }
+                if (recipes.isNotEmpty() && recipes.none { it.verified }) UnverifiedPill()
                 if (installedRecipes.isNotEmpty()) Text("Installed", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
             }
             s.history.lastPlayed(game.key).takeIf { it > 0 }?.let { t ->
@@ -664,6 +665,19 @@ private fun LevelPill(level: SetupLevel) {
     )
 }
 
+/** "Unverified" as a grey pill: nobody at PortHub has set this port up and played it yet. */
+@Composable
+internal fun UnverifiedPill() {
+    val color = MaterialTheme.colorScheme.onSurfaceVariant
+    Text(
+        "Unverified",
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = FontWeight.SemiBold,
+        color = color,
+        modifier = Modifier.border(1.dp, color, RoundedCornerShape(50)).padding(horizontal = 8.dp, vertical = 2.dp),
+    )
+}
+
 /** What PortHub found out about a backup: system, file, and whether it's a dump the port lists. */
 @Composable
 private fun BackupCard(game: LibraryGame, hasRecipe: Boolean) {
@@ -778,6 +792,7 @@ private fun RecipeCard(
             SetupLevel.of(recipe, input)?.let { level ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     LevelPill(level)
+                    if (!recipe.verified) UnverifiedPill()
                     Text(
                         when (level) {
                             SetupLevel.ONE_CLICK -> "PortHub does everything."
@@ -789,12 +804,12 @@ private fun RecipeCard(
                     )
                 }
             }
-            if (recipe.experimental) {
+            if (!recipe.verified) {
                 Text(
-                    if (game.store == dev.porthub.store.Store.BACKUP) "Experimental: untested."
-                    else "Experimental: untested with the Steam version.",
+                    if (game.store == dev.porthub.store.Store.BACKUP) "Unverified: PortHub hasn't tested this setup yet, so it may not work."
+                    else "Unverified: PortHub hasn't tested this setup with the Steam version yet, so it may not work.",
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.tertiary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             if (gone) {

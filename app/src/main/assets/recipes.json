@@ -31,6 +31,7 @@
     },
     {
       "id": "celeste-android",
+      "verified": true,
       "catalogId": "celeste-android",
       "name": "Celeste (CelesteAndroid)",
       "game": "Celeste",
@@ -1648,6 +1649,7 @@
     },
     {
       "id": "torchlight-rekindled",
+      "verified": true,
       "name": "Torchlight (Torchlight Rekindled)",
       "game": "Torchlight",
       "steamAppIds": [
@@ -2544,6 +2546,7 @@
     },
     {
       "id": "pvz-portable",
+      "verified": true,
       "catalogId": "pvz-portable",
       "name": "Plants vs. Zombies (PvZ Portable)",
       "game": "Plants vs. Zombies: Game of the Year",
@@ -3388,6 +3391,7 @@
     },
     {
       "id": "gravity-circuit-love",
+      "verified": true,
       "name": "Gravity Circuit (LÖVE)",
       "game": "Gravity Circuit",
       "steamAppIds": [
@@ -3448,6 +3452,7 @@
     },
     {
       "id": "boneraiser-minions-butterscotch",
+      "verified": true,
       "name": "Boneraiser Minions (Butterscotch)",
       "game": "Boneraiser Minions",
       "steamAppIds": [
@@ -3495,6 +3500,7 @@
     },
     {
       "id": "va-11-hall-a-butterscotch",
+      "verified": true,
       "name": "VA-11 HALL-A (Butterscotch)",
       "game": "VA-11 Hall-A: Cyberpunk Bartender Action",
       "steamAppIds": [
@@ -3542,6 +3548,7 @@
     },
     {
       "id": "axiom-verge-ral",
+      "verified": true,
       "name": "Axiom Verge (Rotating Art Launcher)",
       "game": "Axiom Verge",
       "steamAppIds": [
@@ -3584,6 +3591,7 @@
     },
     {
       "id": "cobalt-core-ral",
+      "verified": true,
       "name": "Cobalt Core (Rotating Art Launcher)",
       "game": "Cobalt Core",
       "steamAppIds": [
@@ -3628,6 +3636,7 @@
     },
     {
       "id": "etg-unity",
+      "verified": true,
       "name": "Enter the Gungeon (PortHub Unity runner)",
       "game": "Enter the Gungeon",
       "steamAppIds": [
@@ -3685,6 +3694,7 @@
     },
     {
       "id": "tunic-unity",
+      "verified": true,
       "name": "TUNIC (PortHub Unity runner)",
       "game": "TUNIC",
       "steamAppIds": [553420],
@@ -3736,6 +3746,7 @@
     },
     {
       "id": "megabonk-unity",
+      "verified": true,
       "name": "Megabonk (PortHub Unity runner)",
       "game": "Megabonk",
       "steamAppIds": [3405340],
@@ -3786,6 +3797,7 @@
     },
     {
       "id": "stacklands-unity",
+      "verified": true,
       "name": "Stacklands (PortHub Unity runner)",
       "game": "Stacklands",
       "steamAppIds": [
@@ -3858,6 +3870,7 @@
     },
     {
       "id": "bomb-rush-cyberfunk-unity",
+      "verified": true,
       "name": "Bomb Rush Cyberfunk (PortHub Unity runner)",
       "game": "Bomb Rush Cyberfunk",
       "steamAppIds": [
@@ -3933,6 +3946,7 @@
     },
     {
       "id": "ori-de-unity",
+      "verified": true,
       "name": "Ori and the Blind Forest: Definitive Edition (PortHub Unity runner)",
       "game": "Ori and the Blind Forest: Definitive Edition",
       "steamAppIds": [
@@ -4256,6 +4270,7 @@
     },
     {
       "id": "risk-of-rain-2-unity",
+      "verified": true,
       "name": "Risk of Rain 2 (PortHub Unity runner)",
       "game": "Risk of Rain 2",
       "steamAppIds": [
