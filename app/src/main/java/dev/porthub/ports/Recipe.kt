@@ -210,6 +210,12 @@ data class LaunchSpec(
     val title: String? = null,
     /** The controller drives the mouse ("porthub_pad_mouse"), for games played with the mouse. */
     val padMouse: Boolean = false,
+    /**
+     * On-screen controls for PortHub's Butterscotch build ("porthub_layout"): a list of Butterscotch layout
+     * elements (Key, AnalogJoystick, Joystick, Menu, FastForward, MouseButton). id, opacity, label and trigger may
+     * be left out. Without it the game gets Butterscotch's default arrows + Z/X/C layout.
+     */
+    val layout: kotlinx.serialization.json.JsonArray? = null,
 )
 
 /**

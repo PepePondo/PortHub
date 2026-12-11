@@ -3477,14 +3477,15 @@
       "launch": {
         "activity": "net.perfectdreams.butterscotch.android.PortHubLaunchActivity",
         "gamePath": "PortHub/Boneraiser Minions",
-        "title": "Boneraiser Minions"
+        "title": "Boneraiser Minions",
+        "layout": [{"type": "AnalogJoystick", "positionX": 0.14, "positionY": 0.6875, "scale": 0.42, "stick": "LEFT"}, {"type": "Key", "positionX": 0.84, "positionY": 0.86, "scale": 0.17, "binding": {"type": "GamepadButton", "device": 0, "button": 0}}, {"type": "Key", "positionX": 0.93, "positionY": 0.68, "scale": 0.17, "binding": {"type": "GamepadButton", "device": 0, "button": 1}}, {"type": "Key", "positionX": 0.75, "positionY": 0.68, "scale": 0.17, "binding": {"type": "GamepadButton", "device": 0, "button": 2}}, {"type": "Key", "positionX": 0.84, "positionY": 0.5, "scale": 0.17, "binding": {"type": "GamepadButton", "device": 0, "button": 3}}, {"type": "Key", "positionX": 0.07, "positionY": 0.28, "scale": 0.13, "binding": {"type": "GamepadButton", "device": 0, "button": 4}}, {"type": "Key", "positionX": 0.93, "positionY": 0.28, "scale": 0.13, "binding": {"type": "GamepadButton", "device": 0, "button": 5}}, {"type": "Key", "positionX": 0.42, "positionY": 0.92, "scale": 0.11, "binding": {"type": "GamepadButton", "device": 0, "button": 8}}, {"type": "Key", "positionX": 0.58, "positionY": 0.92, "scale": 0.11, "binding": {"type": "GamepadButton", "device": 0, "button": 9}}, {"type": "Menu", "positionX": 0.95625, "positionY": 0.0625, "scale": 0.106}, {"type": "FastForward", "positionX": 0.9, "positionY": 0.0625, "scale": 0.107, "speed": 2.0, "toggle": true}]
       },
       "saves": {
         "cloud": "%WinAppDataLocal%Boneraiser_Minions/",
         "target": "PortHub/Boneraiser Minions/Saves"
       },
       "experimental": true,
-      "notes": "Runs natively on PortHub's build of Butterscotch, an open-source GameMaker runner. Allow All files access on first launch. Saves go in PortHub/Boneraiser Minions/Saves and Steam Cloud saves can be downloaded into it. Custom fonts aren't drawn yet. No Steam achievements. arm64."
+      "notes": "Runs natively on PortHub's build of Butterscotch, an open-source GameMaker runner. Allow All files access on first launch. Plays with a controller; on-screen stick and buttons work as one. Saves go in PortHub/Boneraiser Minions/Saves and Steam Cloud saves can be downloaded into it. Custom fonts aren't drawn yet. No Steam achievements. arm64."
     },
     {
       "id": "va-11-hall-a-butterscotch",
@@ -3523,7 +3524,8 @@
         "activity": "net.perfectdreams.butterscotch.android.PortHubLaunchActivity",
         "gamePath": "PortHub/VA-11 HALL-A",
         "title": "VA-11 HALL-A",
-        "padMouse": true
+        "padMouse": true,
+        "layout": [{"type": "Menu", "positionX": 0.95625, "positionY": 0.0625, "scale": 0.106}, {"type": "FastForward", "positionX": 0.9, "positionY": 0.0625, "scale": 0.107, "speed": 2.0, "toggle": true}]
       },
       "saves": {
         "cloud": "",
