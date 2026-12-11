@@ -195,6 +195,8 @@ class Actions(private val ctx: Context) {
         val intent = recipe.launch?.let { l ->
             Intent().setClassName(pkg, l.activity)
                 .apply { launchExtras(recipe, l).forEach { (k, v) -> putExtra(k, v) } }
+                // A boolean extra (Butterscotch reads getBooleanExtra), so not in launchExtras' strings.
+                .apply { if (l.padMouse) putExtra("porthub_pad_mouse", true) }
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         } ?: s.installer.launchIntent(pkg)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) ?: return false
         ctx.startActivity(intent)

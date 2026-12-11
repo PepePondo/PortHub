@@ -223,6 +223,8 @@ data class LaunchSpec(
     val touch: String? = null,
     /** Name the runner shows for the game ("porthub_title"; PortHub's Butterscotch build). */
     val title: String? = null,
+    /** The controller drives the mouse ("porthub_pad_mouse"), for games played with the mouse. */
+    val padMouse: Boolean = false,
 )
 
 /**
