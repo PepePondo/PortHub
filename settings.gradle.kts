@@ -21,3 +21,6 @@ project(":unity-template-stubs").projectDir = file("tools/unity-runner/template/
 // Template APK for a home-screen app per game played in a shared runner (see tools/home-app/template).
 include(":home-template")
 project(":home-template").projectDir = file("tools/home-app/template")
+// Template APK for games run by the macOS runner (see tools/macos-runner/template).
+include(":macos-template")
+project(":macos-template").projectDir = file("tools/macos-runner/template")

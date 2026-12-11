@@ -24,6 +24,8 @@ class SteamDownloads(private val steam: SteamManager) {
         branch: String,
         osArch: String? = "64",
         depots: List<Int> = emptyList(),
+        /** Glob patterns (relative to the game folder) of the only files to download; empty: everything. */
+        files: List<String> = emptyList(),
         previousRunCompleted: Boolean = false,
         onProgress: (Float, String) -> Unit,
     ) = withContext(Dispatchers.IO) {
@@ -122,6 +124,7 @@ class SteamDownloads(private val steam: SteamManager) {
             maxFileWrites = 2,
             androidEmulation = true,
         ).use { dd ->
+            if (files.isNotEmpty()) onlyFiles(dd, files)
             dd.addListener(listener)
             dd.add(item)
             dd.finishAdding()
@@ -182,6 +185,21 @@ class SteamDownloads(private val steam: SteamManager) {
     private fun isMissingDepotList(error: Throwable): Boolean {
         val m = error.message ?: return false
         return m.startsWith("Couldn't find any depots") || (m.startsWith("Depot ") && m.contains(" not listed for app "))
+    }
+
+    /**
+     * DepotDownloader 1.8.0 can download only the files that match a list (its -filelist option), but JavaSteam's
+     * API doesn't expose it: the switch and the patterns are in its private Config, which each item's settings are
+     * copied from. Set them there. Fails loudly if a JavaSteam update renames them.
+     */
+    private fun onlyFiles(dd: DepotDownloader, globs: List<String>) {
+        val cfgField = DepotDownloader::class.java.getDeclaredField("config").apply { isAccessible = true }
+        val cfg = cfgField.get(dd)
+        val c = cfg.javaClass
+        c.getDeclaredField("usingFileList").apply { isAccessible = true }.setBoolean(cfg, true)
+        val regex = globs.map(dev.porthub.ports.DataPlacer::globToRegex)
+        c.getDeclaredField("filesToDownloadRegex").apply { isAccessible = true }.set(cfg, regex)
+        Log.i(TAG, "downloading only files matching ${globs.joinToString()}")
     }
 
     companion object {

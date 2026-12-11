@@ -3735,6 +3735,45 @@
       "notes": "Runs the Windows version on Unity's own Android player: the game's code (GameAssembly.dll) runs translated by PortHub's IL2CPP loader (Box64 inside), its Direct3D shaders are converted to OpenGL ES. PortHub builds the game's app on this device: the first time it downloads Unity's Android player (about 500 MB) and FMOD's two Android libraries (from a public release). Converting the shaders takes a few minutes, and the game needs about 3 GB in Internal storage/PortHub/TUNIC. Allow storage access when the game asks. Steam is switched off: no achievements; the cloud button copies your Steam Cloud save to the device (download only)."
     },
     {
+      "id": "hades2-macos",
+      "name": "Hades II (PortHub macOS runner)",
+      "game": "Hades II",
+      "steamAppIds": [1145350],
+      "steam": {
+        "os": "macos",
+        "osArch": null,
+        "branches": ["public"],
+        "depots": [1145355],
+        "files": [
+          "Hades II.app/Contents/Info.plist",
+          "Hades II.app/Contents/MacOS/**",
+          "Hades II.app/Contents/Frameworks/libfmod.dylib",
+          "Hades II.app/Contents/Frameworks/libfmodstudio.dylib",
+          "Hades II.app/Contents/Frameworks/libBink2MacArm64.dylib",
+          "Hades II.app/Contents/Resources/Content/Audio/**",
+          "Hades II.app/Contents/Resources/Content/Fonts/**",
+          "Hades II.app/Contents/Resources/Content/GR2/**",
+          "Hades II.app/Contents/Resources/Content/Game/**",
+          "Hades II.app/Contents/Resources/Content/Maps/**",
+          "Hades II.app/Contents/Resources/Content/Scripts/**",
+          "Hades II.app/Contents/Resources/Content/Shaders/**",
+          "Hades II.app/Contents/Resources/Content/Movies/720p/**",
+          "Hades II.app/Contents/Resources/Content/Packages/720p/**",
+          "Hades II.app/Contents/Resources/Content/audiover",
+          "Hades II.app/Contents/Resources/Content/packagever"
+        ]
+      },
+      "apk": { "packageName": "dev.porthub.hades2" },
+      "data": { "mode": "shared", "target": "PortHub/Hades II/Game", "move": true, "requiredFiles": ["Hades II.app/Contents/MacOS/Hades II"] },
+      "macos": {
+        "packageName": "dev.porthub.hades2",
+        "root": "PortHub/Hades II/Game",
+        "exe": "Hades II.app/Contents/MacOS/Hades II",
+        "home": "PortHub/Hades II/Home"
+      },
+      "notes": "Runs the game's own Mac (Apple silicon) version: PortHub downloads about 5.6 GB of it (the 720p assets) and builds a small app that runs it with PortHub's macOS runner, which stands in for macOS's libraries and draws with Vulkan. Needs a Vulkan 1.1 GPU and about 6 GB free. Saves aren't kept between runs yet."
+    },
+    {
       "id": "megabonk-unity",
       "name": "Megabonk (PortHub Unity runner)",
       "game": "Megabonk",

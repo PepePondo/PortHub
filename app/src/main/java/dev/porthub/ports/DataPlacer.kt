@@ -57,7 +57,9 @@ class DataPlacer(private val context: Context) {
                 if (out.exists() && out.length() == file.length()) 0L else file.length()
             }
             val free = sharedRoot().usableSpace
-            check(needed < free) {
+            // Moving needs room for one file at a time (each is deleted from the download once copied).
+            val room = if (spec.move) plan.files.maxOfOrNull { it.first.length() } ?: 0L else needed
+            check(room < free) {
                 "Not enough free storage: copying needs ${needed shr 20} MB, ${free shr 20} MB free. Free up some space and try again."
             }
             var done = 0L
@@ -69,8 +71,16 @@ class DataPlacer(private val context: Context) {
                     done += file.length(); continue
                 }
                 out.parentFile?.mkdirs()
-                file.inputStream().use { i -> out.outputStream().use { o -> i.copyTo(o, 1 shl 20) } }
-                done += file.length()
+                val size = file.length()
+                if (spec.move) {
+                    // Same storage, but Android/data is mounted apart from shared storage, so renaming may fail.
+                    if (!file.renameTo(out) || out.length() != size) {
+                        file.inputStream().use { i -> out.outputStream().use { o -> i.copyTo(o, 1 shl 20) } }
+                        check(out.length() == size) { "Couldn't copy $rel (${out.length()} of $size bytes written)" }
+                        file.delete()
+                    }
+                } else file.inputStream().use { i -> out.outputStream().use { o -> i.copyTo(o, 1 shl 20) } }
+                done += size
                 onProgress(ratio(done, plan.totalBytes), rel)
             }
             dest
