@@ -183,6 +183,7 @@ class Actions(private val ctx: Context) {
                 .putExtra("porthub_game_path", java.io.File(s.placer.sharedRoot(), l.gamePath).path)
                 .apply { l.touch?.let { putExtra("porthub_touch", it) } }
                 .apply { l.title?.let { putExtra("porthub_title", it) } }
+                .apply { if (l.padMouse) putExtra("porthub_pad_mouse", true) }
                 // The port's save folder, and the SteamID64 for games that keep saves under it (as Steam Cloud does).
                 .apply { recipe.saves?.let { putExtra("porthub_saves_path", java.io.File(s.placer.sharedRoot(), it.target).path) } }
                 .apply { runCatching { s.steam.client.steamID?.convertToUInt64() }.getOrNull()?.takeIf { it != 0L }?.let { putExtra("porthub_steam_id", it.toString()) } }

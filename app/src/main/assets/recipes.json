@@ -3522,14 +3522,15 @@
       "launch": {
         "activity": "net.perfectdreams.butterscotch.android.PortHubLaunchActivity",
         "gamePath": "PortHub/VA-11 HALL-A",
-        "title": "VA-11 HALL-A"
+        "title": "VA-11 HALL-A",
+        "padMouse": true
       },
       "saves": {
         "cloud": "",
         "target": "PortHub/VA-11 HALL-A/Saves"
       },
       "experimental": true,
-      "notes": "Runs natively on PortHub's build of Butterscotch, an open-source GameMaker runner. Allow All files access on first launch. Touch acts as the mouse: press a moment to click. Saves stay on the device in PortHub/VA-11 HALL-A/Saves. No Steam achievements. arm64."
+      "notes": "Runs natively on PortHub's build of Butterscotch, an open-source GameMaker runner. Allow All files access on first launch. Played with the mouse: the stick or d-pad moves the cursor, A clicks and B right-clicks. Touch works too: press a moment to click. Saves stay on the device in PortHub/VA-11 HALL-A/Saves. No Steam achievements. arm64."
     },
     {
       "id": "axiom-verge-ral",
