@@ -194,7 +194,7 @@ class Actions(private val ctx: Context) {
         // Runners (PortHub's LÖVE build) are started with the path of the game PortHub prepared.
         val intent = recipe.launch?.let { l ->
             Intent().setClassName(pkg, l.activity)
-                .apply { launchExtras(l).forEach { (k, v) -> putExtra(k, v) } }
+                .apply { launchExtras(recipe, l).forEach { (k, v) -> putExtra(k, v) } }
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         } ?: s.installer.launchIntent(pkg)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) ?: return false
         ctx.startActivity(intent)
@@ -205,9 +205,14 @@ class Actions(private val ctx: Context) {
     }
 
     /** What a runner is started with: the path of the game PortHub prepared, and on-screen controls. */
-    private fun launchExtras(l: LaunchSpec): Map<String, String> = buildMap {
+    private fun launchExtras(recipe: Recipe, l: LaunchSpec): Map<String, String> = buildMap {
         put("porthub_game_path", java.io.File(s.placer.sharedRoot(), l.gamePath).path)
         l.touch?.let { put("porthub_touch", it) }
+        l.title?.let { put("porthub_title", it) }
+        // The port's save folder, and the SteamID64 for games that keep saves under it (as Steam Cloud does).
+        recipe.saves?.let { put("porthub_saves_path", java.io.File(s.placer.sharedRoot(), it.target).path) }
+        runCatching { s.steam.client.steamID?.convertToUInt64() }.getOrNull()?.takeIf { it != 0L }
+            ?.let { put("porthub_steam_id", it.toString()) }
     }
 
     /** True when [recipe] is played in a shared runner and its home-screen app is installed. */
@@ -221,7 +226,7 @@ class Actions(private val ctx: Context) {
         val launch = requireNotNull(recipe.launch) { "${recipe.name} has its own app" }
         val runner = s.installer.knownPackage(recipe) ?: error("Install ${recipe.name} first")
         s.jobs.update(key) { it.copy(progress = null, message = "Making the ${game.name} app") }
-        val apk = s.homeApps.build(recipe, game.name, runner, launch, launchExtras(launch))
+        val apk = s.homeApps.build(recipe, game.name, runner, launch, launchExtras(recipe, launch))
         try {
             val pkg = s.homeApps.packageName(recipe)
             // Made by an earlier PortHub install (another signing key): Android only replaces it after an uninstall.

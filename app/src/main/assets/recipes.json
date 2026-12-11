@@ -3443,6 +3443,97 @@
       "notes": "Runs natively on LÖVE. Allow All files access on first launch. On-screen controls until you use a controller. No Steam achievements. arm64/armv7."
     },
     {
+      "id": "boneraiser-minions-butterscotch",
+      "name": "Boneraiser Minions (Butterscotch)",
+      "game": "Boneraiser Minions",
+      "steamAppIds": [
+        1944570
+      ],
+      "apk": {
+        "repo": "PepePondo/Butterscotch",
+        "tag": "latest",
+        "assetPattern": "^butterscotch-porthub\\.apk$",
+        "packageName": "net.perfectdreams.butterscotch.porthub"
+      },
+      "steam": {
+        "os": "windows",
+        "branches": [
+          "public"
+        ]
+      },
+      "data": {
+        "mode": "shared",
+        "target": "PortHub/Boneraiser Minions",
+        "include": [
+          "data.win",
+          "*.dat",
+          "options.ini",
+          "*.csv",
+          "*.ttf"
+        ],
+        "requiredFiles": [
+          "data.win",
+          "audiogroup1.dat"
+        ]
+      },
+      "launch": {
+        "activity": "net.perfectdreams.butterscotch.android.PortHubLaunchActivity",
+        "gamePath": "PortHub/Boneraiser Minions",
+        "title": "Boneraiser Minions"
+      },
+      "saves": {
+        "cloud": "%WinAppDataLocal%Boneraiser_Minions/",
+        "target": "PortHub/Boneraiser Minions/Saves"
+      },
+      "experimental": true,
+      "notes": "Runs natively on PortHub's build of Butterscotch, an open-source GameMaker runner. Allow All files access on first launch. Saves go in PortHub/Boneraiser Minions/Saves and Steam Cloud saves can be downloaded into it. Custom fonts aren't drawn yet. No Steam achievements. arm64."
+    },
+    {
+      "id": "va-11-hall-a-butterscotch",
+      "name": "VA-11 HALL-A (Butterscotch)",
+      "game": "VA-11 Hall-A: Cyberpunk Bartender Action",
+      "steamAppIds": [
+        447530
+      ],
+      "apk": {
+        "repo": "PepePondo/Butterscotch",
+        "tag": "latest",
+        "assetPattern": "^butterscotch-porthub\\.apk$",
+        "packageName": "net.perfectdreams.butterscotch.porthub"
+      },
+      "steam": {
+        "os": "windows",
+        "branches": [
+          "public"
+        ]
+      },
+      "data": {
+        "mode": "shared",
+        "target": "PortHub/VA-11 HALL-A",
+        "include": [
+          "data.win",
+          "options.ini",
+          "answer/**",
+          "scripts/**",
+          "sounds/**"
+        ],
+        "requiredFiles": [
+          "data.win"
+        ]
+      },
+      "launch": {
+        "activity": "net.perfectdreams.butterscotch.android.PortHubLaunchActivity",
+        "gamePath": "PortHub/VA-11 HALL-A",
+        "title": "VA-11 HALL-A"
+      },
+      "saves": {
+        "cloud": "",
+        "target": "PortHub/VA-11 HALL-A/Saves"
+      },
+      "experimental": true,
+      "notes": "Runs natively on PortHub's build of Butterscotch, an open-source GameMaker runner. Allow All files access on first launch. Touch acts as the mouse: press a moment to click. Saves stay on the device in PortHub/VA-11 HALL-A/Saves. No Steam achievements. arm64."
+    },
+    {
       "id": "axiom-verge-ral",
       "name": "Axiom Verge (Rotating Art Launcher)",
       "game": "Axiom Verge",
@@ -3747,7 +3838,9 @@
         ],
         "unityArgs": "-force-gles30",
         "androidInput": true,
-        "mods": ["porthub_touch"]
+        "mods": [
+          "porthub_touch"
+        ]
       },
       "experimental": true,
       "notes": "Runs the Windows version on Unity's own Android player, with its Direct3D shaders converted to OpenGL ES and PortHub's patches. PortHub builds the game's app on this device: the first time it downloads Unity's Android player (about 630 MB) and reads part of Unity's Linux Editor download for Mono's libraries (about 700 MB). Converting the shaders takes a few minutes. Allow storage access when the game asks. Steam is switched off: no achievements; the cloud button copies your Steam Cloud save to the device (download only). PortHub adds touch buttons under the time bar for the pause menu, pausing time and snapping cards to the grid (a mod in the game's Mods folder). The Spirits DLC isn't supported yet."

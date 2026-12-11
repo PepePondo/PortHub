@@ -221,6 +221,8 @@ data class LaunchSpec(
      * (Android key names without KEYCODE_, then the button's label). They hide while a controller is used.
      */
     val touch: String? = null,
+    /** Name the runner shows for the game ("porthub_title"; PortHub's Butterscotch build). */
+    val title: String? = null,
 )
 
 /**

@@ -673,6 +673,9 @@
           "url": "https://ko-fi.com/felipeprado0"
         }
       ]
+    },
+    "pepepondo/butterscotch": {
+      "forkOf": "ButterscotchRunner/Butterscotch"
     }
   }
 }
