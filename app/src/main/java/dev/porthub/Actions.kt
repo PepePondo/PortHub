@@ -211,6 +211,7 @@ class Actions(private val ctx: Context) {
         put("porthub_game_path", java.io.File(s.placer.sharedRoot(), l.gamePath).path)
         l.touch?.let { put("porthub_touch", it) }
         l.title?.let { put("porthub_title", it) }
+        l.layout?.let { put("porthub_layout", it.toString()) }
         // The port's save folder, and the SteamID64 for games that keep saves under it (as Steam Cloud does).
         recipe.saves?.let { put("porthub_saves_path", java.io.File(s.placer.sharedRoot(), it.target).path) }
         runCatching { s.steam.client.steamID?.convertToUInt64() }.getOrNull()?.takeIf { it != 0L }
