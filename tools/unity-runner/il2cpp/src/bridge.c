@@ -285,6 +285,32 @@ static void mount_obbs(void)
     }
 }
 
+// The process environment (environ) must stay a valid array: the Unity 2023 player calls getenv during
+// il2cpp_set_data_dir, and on the AYN Thor it found a corrupt entry (getenv read address 0x1).
+// env_check logs where it goes wrong; env_pin moves the array to memory no allocator owns.
+extern char** environ;
+static void env_check(const char* tag)
+{
+    int n = 0, bad = -1; uintptr_t badv = 0;
+    for (char** e = environ; e && n < 1000; e++, n++)
+    {
+        if (!*e) break;
+        if ((uintptr_t)*e < 0x10000) { bad = n; badv = (uintptr_t)*e; break; }
+    }
+    if (bad >= 0) LOG("env %s: environ %p entry %d is %p (bad)", tag, (void*)environ, bad, (void*)badv);
+    else LOG("env %s: environ %p, %d entries", tag, (void*)environ, n);
+}
+static void env_pin(void)
+{
+    static char** pinned;
+    char** pg = mmap(NULL, 65536, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (pg == MAP_FAILED) return;
+    int n = 0;
+    for (char** e = environ; e && *e && n < 8000; e++) if ((uintptr_t)*e >= 0x10000) pg[n++] = *e;
+    pg[n] = NULL;
+    environ = pinned = pg;
+}
+
 static void do_init(void)
 {
     LOG("do_init on tid %d", gettid());
@@ -309,10 +335,13 @@ static void do_init(void)
         if (out >= 0) { fchmod(out, 0755); close(out); }
     }
     { extern int shim_trace_mb; shim_trace_mb = loader_trace("mb", NULL, 0); }
+    env_check("start");
     setenv("BOX64_NOBANNER", "1", 0);
     setenv("BOX64_SHOWSEGV", "1", 0);
     LOG("bx_init(%s)", stub);
     if (bx_init(stub)) { LOG("Box64 init failed"); abort(); }
+    env_check("after Box64 init");
+    env_pin();
     // Box64's SIGSEGV/SIGBUS handler runs on the faulting stack; on a stack overflow that kills the process silently.
     // A fault in native library code (libc, libunity) also gets its ARM caller logged first: Box64's report only shows x86.
     for (int sg = SIGSEGV, k = 0; k < 2; sg = SIGBUS, k++)
@@ -340,6 +369,7 @@ static void do_init(void)
     LOG("TLS callbacks done");
     u64 ok = bx_call(img.base + img.entry_rva, 3, (u64)img.base, (u64)1, (u64)0);
     LOG("GameAssembly DllMain returned %llu", (unsigned long long)ok);
+    env_check("after DllMain");
     for (int i = 0; i < NAPI; i++)
     {
         ga_fn[i] = pe_export(&img, ga_names[i]);
@@ -619,7 +649,7 @@ static void data_path(char* out, size_t cap, const char* sub)
 EXPORT void il2cpp_set_data_dir(const char* d)
 {
     static char p[300]; data_path(p, sizeof p, "");
-    LOG("data dir %s -> %s", d, p); fwd(I_il2cpp_set_data_dir, (u64)p, 0, 0, 0, 0, 0, 0, 0);
+    env_check("before set_data_dir"); LOG("data dir %s -> %s", d, p); fwd(I_il2cpp_set_data_dir, (u64)p, 0, 0, 0, 0, 0, 0, 0);
 }
 EXPORT void il2cpp_set_config_dir(const char* d) { static char p[300]; data_path(p, sizeof p, "\\etc"); fwd(I_il2cpp_set_config_dir, (u64)p, 0, 0, 0, 0, 0, 0, 0); }
 
