@@ -1268,6 +1268,54 @@ static void* cbuf_override(const char* name, void* fn)
     return NULL;
 }
 
+// ---------------- Unity 2023: Application.persistentDataPath ----------------
+// Unity 2023 hands strings back as a UTF-16 buffer (get_persistentDataPath_Injected(out ManagedSpanWrapper)) that the
+// caller frees with BindingsAllocator.Free. PortHub's answer is a buffer of its own, so Free is wrapped to recognise it.
+typedef struct { void* begin; int32_t length; } span_t;
+static void* n_bfree;
+static pthread_mutex_t span_lock = PTHREAD_MUTEX_INITIALIZER;
+static void* own_spans[64]; static int n_own_spans;
+static void persist23(span_t* out)
+{
+    const char* p = loader_cfg("persistent");
+    size_t n = strlen(p);
+    uint16_t* w = malloc((n + 1) * 2); int len = 0;
+    for (size_t i = 0; i < n; )
+    {
+        unsigned char c = (unsigned char)p[i];
+        uint32_t cp; int extra = c < 0x80 ? 0 : c < 0xE0 ? 1 : c < 0xF0 ? 2 : 3;
+        cp = extra == 0 ? c : extra == 1 ? c & 0x1F : extra == 2 ? c & 0x0F : c & 0x07;
+        for (int j = 1; j <= extra && i + j < n; j++) cp = (cp << 6) | ((unsigned char)p[i + j] & 0x3F);
+        i += extra + 1;
+        w[len++] = cp > 0xFFFF ? '?' : (uint16_t)cp;
+    }
+    w[len] = 0;
+    pthread_mutex_lock(&span_lock);
+    if (n_own_spans < 64) own_spans[n_own_spans++] = w;
+    pthread_mutex_unlock(&span_lock);
+    out->begin = w; out->length = len;
+}
+static void bindings_free(void* ptr)
+{
+    if (ptr && __atomic_load_n(&n_own_spans, __ATOMIC_ACQUIRE))
+    {
+        int mine = 0;
+        pthread_mutex_lock(&span_lock);
+        for (int i = 0; i < n_own_spans; i++) if (own_spans[i] == ptr) { own_spans[i] = own_spans[--n_own_spans]; mine = 1; break; }
+        pthread_mutex_unlock(&span_lock);
+        if (mine) { free(ptr); return; }
+    }
+    ((void (*)(void*))n_bfree)(ptr);
+}
+static void* persist_override(const char* name, void* fn)
+{
+    if (!loader_cfg("persistent")) return NULL;
+    if (!strcmp(name, "UnityEngine.Application::get_persistentDataPath_Injected")) { LOG("saves: Unity 2023 persistentDataPath -> %s", loader_cfg("persistent")); return (void*)persist23; }
+    const char* f = strstr(name, "BindingsAllocator::Free");
+    if (f && (f[23] == 0 || f[23] == '(')) { n_bfree = fn; return (void*)bindings_free; }
+    return NULL;
+}
+
 static pthread_mutex_t icall_lock = PTHREAD_MUTEX_INITIALIZER;
 static int n_icalls;
 EXPORT void il2cpp_add_internal_call(const char* name, void* fn)
@@ -1276,6 +1324,7 @@ EXPORT void il2cpp_add_internal_call(const char* name, void* fn)
     icall_t* ic = calloc(1, sizeof *ic);
     ic->name = strdup(name); ic->fn = fn;
     { void* o = cbuf_override(name, fn); if (o) ic->fn = o; }
+    { void* o = persist_override(name, fn); if (o) ic->fn = o; }
     // The arm64 engine's GammaToLinearSpace returns tiny negatives (-1.6e-6) for black where the x86 one gives 0.
     // LinearColor.Convert then throws for every light with a black channel, and scenes lose their lights for GI.
     ic->clamp0 = !strcmp(name, "UnityEngine.Mathf::GammaToLinearSpace");
