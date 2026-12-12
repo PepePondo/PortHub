@@ -1,0 +1,35 @@
+{
+  "version": 6,
+  "recipes": [
+    {
+      "id": "hades-vulkan",
+      "experimental": true,
+      "unavailable": "The Android runner is still in development.",
+      "name": "Hades (PortHub Vulkan runner)",
+      "game": "Hades",
+      "steamAppIds": [1145360],
+      "steam": {
+        "os": "windows",
+        "depots": [1145361, 1145363],
+        "files": ["Content/**", "x64Vk/Hades.exe", "x64Vk/*.dll", "x64Vk/*.cur"]
+      },
+      "apk": { "packageName": "dev.porthub.hades" },
+      "data": {
+        "mode": "shared",
+        "target": "PortHub/Hades/Game",
+        "move": true,
+        "include": ["Content/**", "x64Vk/Hades.exe", "x64Vk/*.dll", "x64Vk/*.cur"],
+        "requiredFiles": [
+          "x64Vk/Hades.exe",
+          "x64Vk/EngineWin64sv.dll",
+          "x64Vk/lua52.dll",
+          "x64Vk/fmodstudio.dll",
+          "x64Vk/bink2w64.dll",
+          "Content/Scripts/Main.lua",
+          "Content/Win/EffectsForgeVulkan/AddColor.frag",
+          "Content/Win/Packages/Launch.pkg"
+        ]
+      }
+    }
+  ]
+}
