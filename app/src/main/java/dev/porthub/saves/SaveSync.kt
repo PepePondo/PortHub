@@ -229,9 +229,9 @@ class SaveSync(
         }
         val replaced = remote.filterValues { it in sending }
         val old = fetch(replaced, File(staging, "cloud"), progress)
+        requireUnchanged(remote, plan)
         val backup = backupDir("Steam Cloud")
         for ((path, file) in old) copyChecked(file, resolve(backup, path))
-        requireUnchanged(remote, plan)
 
         val failure = runCatching { cloud.upload(appId, sending, progress) }.exceptionOrNull()
         // Whatever the upload said, what's in the cloud now is what counts.

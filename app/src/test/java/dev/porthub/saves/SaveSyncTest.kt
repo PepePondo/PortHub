@@ -128,6 +128,7 @@ class SaveSyncTest {
         cloud.beforeList = { if (++n == 2) cloud.put("a.sav", "pc2") }
         assertThrows(IOException::class.java) { sync() }
         assertEquals(0, cloud.uploads); assertEquals("pc2", cloud.text("a.sav")); assertEquals("two", File(root, "a.sav").readText())
+        assertFalse(backups.exists())
     }
 
     @Test fun damagedDownloadsAndOpenGamesChangeNothing() {

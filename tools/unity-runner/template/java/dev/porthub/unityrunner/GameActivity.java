@@ -79,7 +79,6 @@ public class GameActivity extends Activity {
 
     private void startPlayer() {
         if (player != null) return;
-        BridgeProvider.started(this);
         prepareSaves(property("saves"));
         keepLog(property("saves"));
         // Unity's player reads its command-line options (e.g. -force-gles30) from the "unity" extra.

@@ -3679,7 +3679,8 @@
       },
       "saves": {
         "cloud": "%WinAppDataLocalLow%Dodge Roll/Enter the Gungeon/",
-        "target": "PortHub/Enter the Gungeon/Saves"
+        "target": "PortHub/Enter the Gungeon/Saves",
+        "upload": true
       },
       "unity": {
         "player": {

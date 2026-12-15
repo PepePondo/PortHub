@@ -357,8 +357,8 @@ Emulator note: v7api29 can start apps with a 16 MB heap, and PortHub then crashe
 - Upload transport with JavaSteam 1.8.0 (batch, file, commit, finish). GameNative's `SteamAutoCloud.kt` (GPL-3.0) was read for
   the order of the calls; no code was copied.
 
-**Uploads are off** (`SaveSpec.upload`, no recipe sets it). Sending works (below); a game gets it once a save sent from Android has
-loaded on a PC.
+**Uploads are off by default** (`SaveSpec.upload`). A game gets them once a save sent from Android has loaded on a PC: so far only
+Enter the Gungeon.
 
 **Verified**
 - 170 unit tests. The 16 for sync use a made-up cloud: first sync, never-synced copies, same size, wrong clocks, cloud changing
@@ -373,10 +373,16 @@ loaded on a PC.
   backup file (`SlotA.backup.52h52m`, 202 KB), listed and downloaded it again with the right SHA-1, then did the same with the
   original. Name, time and platform mask stayed as they were, and the game's three other cloud files didn't change. This tested the
   transport (`SteamCloudSaves.upload`), not Sync now's upload path. The test code isn't in the repository.
+- Round trip with Enter the Gungeon's real save (2026-12-16): Sync now sent it from the Retroid with the old cloud copy backed up,
+  Steam's log on the PC shows it downloading the file, and the maintainer confirmed it loads there.
+- A first try seconds earlier stopped before sending anything: the game was still closing and wrote its save during the sync.
+  The last check caught that, but the bridge had said the game wasn't open. It read `/proc`, which release apps most likely
+  can't (not proven). It now asks Android for the app's own processes. Android 10 emulator: right answer for never opened,
+  open, in the background and closed. Games built before this need Set up again to get the fix.
 - Retroid: the maintainer looked at the redrawn panel and approved it (2026-12-16).
 
 **Not verified**
-- A real save sent from Android and loaded on a PC. Uploads of several files at once, and big files sent in blocks.
+- Uploads of several files at once, and big files sent in blocks.
 - Cancel, Restore, Export and Import on a device; the panel with a controller. Offline, quota, full storage, switching accounts.
 
 **Limits**

@@ -1,6 +1,7 @@
 package dev.porthub.unityrunner;
 
 import android.Manifest;
+import android.app.ActivityManager;
 import android.content.ContentProvider;
 import android.content.ContentValues;
 import android.content.Context;
@@ -18,8 +19,8 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.security.MessageDigest;
+import java.util.List;
 
 /**
  * Tells PortHub how this game is doing (see PortBridge in the app for the protocol). It runs in a process of its own, so
@@ -71,18 +72,14 @@ public final class BridgeProvider extends ContentProvider {
         throw new SecurityException("Not this game's PortHub");
     }
 
-    /** The game's process wrote its id when it started; it's still the game if that process has this app's name. */
+    /** Android lists an app's own processes to it. The game's has the app's plain name; this one ends in ":bridge". */
     private static boolean running(Context c) {
-        try {
-            String pid = new String(Files.readAllBytes(new File(c.getFilesDir(), "porthub_pid").toPath()), StandardCharsets.UTF_8).trim();
-            String name = new String(Files.readAllBytes(new File("/proc/" + Integer.parseInt(pid) + "/cmdline").toPath()), StandardCharsets.UTF_8);
-            int end = name.indexOf('\0');
-            return (end < 0 ? name : name.substring(0, end)).equals(c.getPackageName());
-        } catch (Exception e) { return false; }
+        List<ActivityManager.RunningAppProcessInfo> all =
+            ((ActivityManager) c.getSystemService(Context.ACTIVITY_SERVICE)).getRunningAppProcesses();
+        if (all != null) for (ActivityManager.RunningAppProcessInfo p : all) if (c.getPackageName().equals(p.processName)) return true;
+        return false;
     }
 
-    /** The game started in this process. */
-    static void started(Context c) { write(c, "porthub_pid", Integer.toString(android.os.Process.myPid())); }
     /** The game has been open for a while without crashing. */
     static void ran(Context c) { write(c, "porthub_ran", "1"); }
 
