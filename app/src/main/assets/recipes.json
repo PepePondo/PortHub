@@ -382,6 +382,9 @@
         ]
       },
       "notes": "If asked, pick Internal storage/Unreal. The port targets v200 data and Steam has v226, so some content may not load.",
+      "portSteps": [
+        "If asked for the game folder, pick Internal storage/Unreal."
+      ],
       "experimental": true
     },
     {
@@ -1552,7 +1555,10 @@
         ]
       },
       "experimental": true,
-      "notes": "On the setup screen, tap 'Allow file access'."
+      "notes": "On the setup screen, tap 'Allow file access'.",
+      "portSteps": [
+        "Tap 'Allow file access' on the setup screen."
+      ]
     },
     {
       "id": "skyrim-androidborn",
@@ -1735,7 +1741,10 @@
         "requiredFiles": []
       },
       "experimental": true,
-      "notes": "Choose Quake IV in idTech4A++. Allow storage access when asked."
+      "notes": "Choose Quake IV in idTech4A++. Allow storage access when asked.",
+      "portSteps": [
+        "Choose Quake IV in idTech4A++, then start the game."
+      ]
     },
     {
       "id": "re1996-android",
@@ -1926,7 +1935,10 @@
         ]
       },
       "experimental": true,
-      "notes": "GOG BioShock Classic (patch 1.1) only. Select Internal storage/BioShock/game under Game data."
+      "notes": "GOG BioShock Classic (patch 1.1) only. Select Internal storage/BioShock/game under Game data.",
+      "portSteps": [
+        "Under Game data, select Internal storage/BioShock/game."
+      ]
     },
     {
       "id": "bioshock-classic-steam",
@@ -2461,7 +2473,10 @@
         ]
       },
       "experimental": true,
-      "notes": "Needs the 2005 PC game, not the 2012 Steam version. Pick a language in the launcher."
+      "notes": "Needs the 2005 PC game, not the 2012 Steam version. Pick a language in the launcher.",
+      "portSteps": [
+        "Pick a language in the launcher, then start the game."
+      ]
     },
     {
       "id": "noitadroid-gog",
@@ -2484,7 +2499,11 @@
         ]
       },
       "experimental": true,
-      "notes": "Needs GOG build 20250125-1640 exactly. The app builds the game on the device. Sound needs FMOD 2.01.23 for Android (see the port's page)."
+      "notes": "Needs GOG build 20250125-1640 exactly. The app builds the game on the device. Sound needs FMOD 2.01.23 for Android (see the port's page).",
+      "portSteps": [
+        "Let the app build the game.",
+        "For sound, add FMOD 2.01.23 for Android as the port's page describes."
+      ]
     },
     {
       "id": "noitadroid-steam",
@@ -4251,7 +4270,10 @@
       },
       "experimental": true,
       "primary": false,
-      "notes": "Another Prototype port, reading the same Internal storage/Prototype folder as proto-re. Built for Steam build 19788432. Allow file access when it asks, then tap Check Again."
+      "notes": "Another Prototype port, reading the same Internal storage/Prototype folder as proto-re. Built for Steam build 19788432. Allow file access when it asks, then tap Check Again.",
+      "portSteps": [
+        "Allow file access, then tap Check Again."
+      ]
     },
     {
       "id": "re5-recomp",

@@ -9,8 +9,8 @@ recorded separately.
 | 0 Baseline and safety contract | Done 2026-12-15 |
 | 1 GOG authentication | Done 2026-12-15; GOG sign-in confirmed on the Retroid |
 | 2 Source and build contract | Done 2026-12-15; Darkwood's setup confirmed on the Retroid |
-| 3 Device compatibility | Built 2026-12-15; waiting for the maintainer's test |
-| 4 Setup orchestration and bridge | Not started |
+| 3 Device compatibility | Built 2026-12-15; committed before the maintainer's test |
+| 4 Setup orchestration and bridge | Built 2026-12-16; committed before the real-game test, so the gate is still open |
 | 5 Pilots and Silksong | Not started. Silksong is on hold: no Steam or GOG copy |
 | 6 Manual Steam Cloud | Not started |
 | 7 Settings, drivers, mods and touch | Not started |
@@ -270,3 +270,35 @@ Phase 3, device compatibility.
 ### Next
 
 Phase 4, the setup state machine and bridge.
+
+## Phase 4 checkpoint (2026-12-16)
+
+**Implemented**
+- Setup journal (`setup/SetupJournal.kt`, one file per recipe in `files/setup`): step, status, store build, package, signer and
+  an app that's built but not confirmed. Set up and Build again use it. A setup cut off with PortHub's process is marked
+  interrupted; Home and the game page offer to continue. The player starts it, since it can need Android's dialogs.
+- Readiness (`Readiness.of`): an installed app alone is never "ready". Play is never taken away because of it.
+- A built Unity game whose install went unanswered is installed next time if the recipe, game build, account and PortHub are
+  the same and its SHA-256 matches.
+- Downloads are checked against GitHub's SHA-256 when it lists one, and against the recipe's package name.
+- Bridge protocol 1 (status only) with the Unity runner as pilot: `docs/port-bridge.md`.
+- Seven recipes got `portSteps` and lost the 1-Click label; a unit test keeps it that way.
+
+**Verified**
+- 147 unit tests.
+- Android 10 emulator: PortHub killed during setup, then Home note, game page and Continue; Cancel; failure, then retry.
+  The "getting the game files" interruption used a hand-written journal file.
+- Android 10 emulator: the bridge answers the PortHub named in the app, and refuses a wrong certificate, another host and no host.
+- Retroid: the release build installs over Phase 3 and starts.
+
+**Not verified**
+- The gate on a real game (Darkwood on the Retroid): rebuild, cancel, unanswered install, continue, saves unchanged.
+- `running` while a game is open; `ran` after a minute; a digest mismatch; Hades' save tools after the shared trust check.
+- `check_recipes.py` after the recipe edits: stopped by GitHub's hourly limit.
+
+**Not built, by choice**
+- Save listing, import and export, settings and mods over the general bridge. Saves come with Phase 6, settings and mods
+  with Phase 7, so each is made against a real use. Hades' own save provider still works as before.
+
+Emulator note: v7api29 can start apps with a 16 MB heap, and PortHub then crashes loading its catalog. As root:
+`stop; setprop dalvik.vm.heapgrowthlimit 256m; start`.

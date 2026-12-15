@@ -1,7 +1,6 @@
 package dev.porthub.ports
 
 import android.content.Context
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
@@ -14,7 +13,7 @@ import java.io.File
 import java.io.IOException
 
 /** The signed runner receives read-only imports and separate write-only snapshots. */
-class HadesSaves(private val ctx: Context, private val certificate: ByteArray?) {
+class HadesSaves(private val ctx: Context, private val bridge: PortBridge, private val certificate: ByteArray?) {
     companion object {
         private const val APP_ID = 1145360
         private const val LIMIT = 16 * 1024 * 1024
@@ -90,10 +89,7 @@ class HadesSaves(private val ctx: Context, private val certificate: ByteArray?) 
 
     private fun transfer(method: String, files: Map<String, File>): String {
         val authority = HadesSetup.PACKAGE + ".saves"
-        check(android.os.Build.VERSION.SDK_INT >= 31 && certificate != null &&
-            ctx.packageManager.resolveContentProvider(authority, 0)?.packageName == HadesSetup.PACKAGE &&
-            ctx.packageManager.hasSigningCertificate(HadesSetup.PACKAGE, certificate, PackageManager.CERT_INPUT_RAW_X509)
-        ) { "Run Set up again to install the Hades save tools" }
+        check(android.os.Build.VERSION.SDK_INT >= 31 && bridge.trusted(HadesSetup.PACKAGE, authority, certificate)) { "Run Set up again to install the Hades save tools" }
         val descriptors = mutableListOf<ParcelFileDescriptor>()
         val snapshots = mutableListOf<File>()
         var completed = false

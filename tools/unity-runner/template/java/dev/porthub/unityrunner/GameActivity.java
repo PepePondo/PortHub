@@ -79,6 +79,7 @@ public class GameActivity extends Activity {
 
     private void startPlayer() {
         if (player != null) return;
+        BridgeProvider.started(this);
         prepareSaves(property("saves"));
         keepLog(property("saves"));
         // Unity's player reads its command-line options (e.g. -force-gles30) from the "unity" extra.
@@ -288,12 +289,18 @@ public class GameActivity extends Activity {
         else if (player != null) { if (modern) player.destroy(); else player.quit(); }
         super.onDestroy();
     }
+    /** A minute on screen: past the logos and the first loading, where a broken build would have crashed. */
+    private static final long RAN_AFTER_MS = 60_000;
+    private final Runnable ran = () -> BridgeProvider.ran(this);
+
     @Override protected void onPause() {
         super.onPause(); resumed = false;
+        getWindow().getDecorView().removeCallbacks(ran);
         if (player23 != null) call23("pause", new Class<?>[0]); else if (player != null) player.pause();
     }
     @Override protected void onResume() {
         super.onResume(); resumed = true;
+        if (player != null || player23 != null) getWindow().getDecorView().postDelayed(ran, RAN_AFTER_MS);
         if (player23 != null) call23("resume", new Class<?>[0]); else if (player != null) player.resume();
     }
     @Override protected void onStart() { super.onStart(); if (player != null && !modern && !legacy5) player.start(); }

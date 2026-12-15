@@ -14,6 +14,7 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = 43
+        testInstrumentationRunner = "dev.porthub.BridgeCheck"
         versionName = "0.3.13"
         // x86_64 is only for the emulator; -Pporthub.deviceOnly=true leaves it out (a smaller APK for phones).
         ndk {

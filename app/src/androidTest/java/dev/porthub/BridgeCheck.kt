@@ -1,0 +1,35 @@
+package dev.porthub
+
+import android.app.Activity
+import android.app.Instrumentation
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Bundle
+import dev.porthub.ports.PortBridge
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+
+/**
+ * Asks an installed game app for its status as PortHub, which adb's shell can't do (it has no package name there):
+ * `am instrument -w -e pkg <package> dev.porthub.test/dev.porthub.BridgeCheck`. Prints the answer, or why there is none.
+ */
+class BridgeCheck : Instrumentation() {
+    private lateinit var pkg: String
+    override fun onCreate(arguments: Bundle) { super.onCreate(arguments); pkg = arguments.getString("pkg")!!; start() }
+
+    @Suppress("DEPRECATION")
+    override fun onStart() {
+        val out = Bundle()
+        val ctx = targetContext
+        val cert = ctx.packageManager.getPackageInfo(pkg, PackageManager.GET_SIGNING_CERTIFICATES).signingInfo!!.apkContentsSigners[0].toByteArray()
+        val bridge = PortBridge(ctx, CoroutineScope(Dispatchers.IO))
+        out.putString("host", bridge.hostProperties().replace('\n', ' '))
+        out.putString("status", runBlocking { bridge.status(pkg, cert) }.toString())
+        out.putString("wrongCert", runBlocking { bridge.status(pkg, ByteArray(8)) }.toString())
+        for (m in listOf("status", "nonsense")) out.putString("raw-$m", runCatching {
+            ctx.contentResolver.call(Uri.parse("content://$pkg.porthub"), m, null, null).apply { this?.size() }.toString()
+        }.getOrElse { it.toString() })
+        finish(Activity.RESULT_OK, out)
+    }
+}

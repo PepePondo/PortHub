@@ -87,6 +87,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import dev.porthub.setup.SetupStatus
+import dev.porthub.setup.SetupStep
 import dev.porthub.Actions
 import dev.porthub.JobState
 import dev.porthub.PortHubApp
@@ -269,6 +271,7 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
     val jobs by s.jobs.state.collectAsStateWithLifecycle()
     val hades = recipes.singleOrNull()?.takeIf { it.hadesAudio != null && it.unavailable == null && !game.isUnowned }
     val setup = hades?.let { jobs[actions.setupKey(it)] }
+    val journal by s.journal.records.collectAsStateWithLifecycle()
     val working = setup?.running == true
     val saving = hades != null && jobs[actions.cloudKey(game)]?.running == true
     val installedRecipes = remember(recipes, tick, working) {
@@ -362,6 +365,9 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                     color = if (saves.error == null) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error,
                 )
             }
+            if (!game.isUnowned) recipes.filter { r -> r in installedRecipes || r == bestRecipe }.forEach { r ->
+                SetupNotice(game, r, installed = r in installedRecipes, tick, jobs[actions.setupKey(r)]) { startSetup(r) }
+            }
             // Games played inside a shared runner have no app of their own until PortHub makes one.
             installedRecipes.filter { it.launch != null }.forEach { r ->
                 val home = jobs[actions.homeKey(r)]
@@ -428,7 +434,12 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                         .focusRing(RoundedCornerShape(26.dp), scale = 1.02f),
                 ) {
                     Icon(Icons.Filled.Download, null)
-                    Text(if (busy) "  Setting up…" else "  Set up", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        when {
+                            busy -> "  Setting up…"
+                            journal[bestRecipe.id]?.let { it.step != SetupStep.PREFLIGHT && (it.status == SetupStatus.INTERRUPTED || it.status == SetupStatus.STOPPED) } == true -> "  Continue setup"
+                            else -> "  Set up"
+                        }, style = MaterialTheme.typography.titleMedium)
                 }
                 if (active != null) {
                     val fraction = active.progress

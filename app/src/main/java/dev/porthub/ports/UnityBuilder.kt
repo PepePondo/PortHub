@@ -44,6 +44,8 @@ class UnityBuilder(
     private val icons: GameIcon,
     /** The signed-in Steam account's SteamID64, or null (for [Il2cppSpec.steamId]). */
     private val steamId: () -> Long? = { null },
+    /** Which PortHub the game's app answers ([PortBridge.hostProperties]). */
+    private val hostProperties: () -> String = { "" },
 ) {
     private val tool get() = File(context.applicationInfo.nativeLibraryDir, "libunityprep.so")
     private val shaderTool get() = File(context.applicationInfo.nativeLibraryDir, "libshaderxlat.so")
@@ -478,7 +480,7 @@ class UnityBuilder(
             }
             put("classes2.dex", dex.readBytes(), store = false)
             // Read by the template's GameActivity (where the saves folder is).
-            put("assets/porthub.properties", properties.toByteArray(Charsets.UTF_8), store = false)
+            put("assets/porthub.properties", (properties.trimEnd('\n') + "\n" + hostProperties()).toByteArray(Charsets.UTF_8), store = false)
             for ((name, f) in libs) put("lib/${spec.player.abi}/$name", f.readBytes(), store = false)
             // assets/bin: the engine's data; assets/aa: Addressables bundles (IL2CPP games), read in place, so stored
             for (dir in listOf("bin", "aa")) for (f in File(assets, dir).walkTopDown().filter { it.isFile }) {

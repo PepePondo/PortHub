@@ -699,6 +699,7 @@ fun Throwable.rootMessage(): String {
         t = t.cause!!
         t.message?.let { said = it }
     }
+    if (t is java.net.UnknownHostException) return "No internet connection, or the site can't be reached"
     if (t.message != null) return t.message!!
     val why = if (t is java.util.concurrent.CancellationException) "Steam didn't answer in time" else t.javaClass.simpleName
     return said?.let { "$it ($why)" } ?: "$why. Try again in a moment."
