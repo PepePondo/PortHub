@@ -179,6 +179,7 @@ internal fun HomeScreen(
             }
             if (loading) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
             UpdateBanner()
+            DeviceBanner()
             if (picks.isNotEmpty()) {
                 Heading(Icons.Outlined.SportsEsports, when {
                     recent.isNotEmpty() -> "Continue playing"

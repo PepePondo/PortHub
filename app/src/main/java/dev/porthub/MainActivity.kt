@@ -135,11 +135,11 @@ class MainActivity : ComponentActivity() {
                 }
                 val state by services.steam.state.collectAsStateWithLifecycle()
                 val anySignedIn by services.anySignedIn.collectAsStateWithLifecycle()
-                // "library" | "accounts" | "login:STEAM|GOG|EPIC" | "game:<store>:<id>"
+                // "setup" | "library" | "accounts" | "login:STEAM|GOG|EPIC" | "game:<store>:<id>"
                 var screen by rememberSaveable {
                     val hasAccount = services.steam.hasSavedLogin || services.gog.signedIn.value || services.epic.signedIn.value ||
                         services.backups.folders.value.isNotEmpty() || services.backups.files.value.isNotEmpty()
-                    mutableStateOf(debugLogin ?: if (hasAccount) "library" else "accounts")
+                    mutableStateOf(debugLogin ?: if (hasAccount) "library" else if (!services.device.setupDone) "setup" else "accounts")
                 }
                 val hubState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
                 var home by rememberSaveable { mutableStateOf(true) }
@@ -211,8 +211,11 @@ class MainActivity : ComponentActivity() {
                     if (state is SteamState.SignedIn && screen == "login:STEAM") screen = "library"
                 }
                 val firstRun = !anySignedIn && !services.steam.hasSavedLogin
+                val guide by services.device.guideRequested.collectAsStateWithLifecycle()
+                LaunchedEffect(guide) { if (guide) { services.device.guideRequested.value = false; screen = "setup" } }
 
                 when {
+                    screen == "setup" -> dev.porthub.ui.DeviceSetupScreen(onDone = { screen = if (firstRun) "accounts" else "library" })
                     screen == "login:STEAM" -> {
                         BackHandler { services.steam.cancelLogin(); screen = "accounts" }
                         LoginScreen(services.steam, state)

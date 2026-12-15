@@ -927,6 +927,7 @@ private fun RecipeCard(
                 return@Column
             }
 
+            DeviceFit(recipe)
             val busy = setupJob?.running == true
             val saving = recipe.hadesAudio != null && jobs[actions.cloudKey(game)]?.running == true
             val setUpEnabled = !gone && !busy && !saving && listOf(dlJob, apkJob, dataJob).none { it?.running == true }

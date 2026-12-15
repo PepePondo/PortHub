@@ -9,7 +9,7 @@ recorded separately.
 | 0 Baseline and safety contract | Done 2026-12-15 |
 | 1 GOG authentication | Done 2026-12-15; GOG sign-in confirmed on the Retroid |
 | 2 Source and build contract | Done 2026-12-15; Darkwood's setup confirmed on the Retroid |
-| 3 Device compatibility | Not started |
+| 3 Device compatibility | Built 2026-12-15; waiting for the maintainer's test |
 | 4 Setup orchestration and bridge | Not started |
 | 5 Pilots and Silksong | Not started. Silksong is on hold: no Steam or GOG copy |
 | 6 Manual Steam Cloud | Not started |
@@ -224,3 +224,49 @@ Branch `claude/v7`, on top of `42533c5`.
 ### Next
 
 Phase 3, device compatibility.
+
+## Phase 3: device compatibility (2026-12-15)
+
+### What changed
+
+- **Device profile** (`device/DeviceProfiles.kt`): model, chip, Android version, GPU, driver build, Vulkan, OpenGL ES, memory, screen, WebView. Kept on
+  the device, read again after a system update. What can't be read stays "not known".
+- **Graphics probe** (`tools/gpu-probe`, `libgpuprobe.so`): asks the Vulkan and OpenGL ES drivers directly, as its own process with an 8-second idle limit.
+- **Rules** (`assets/compatibility.json`): typed facts only. `tools/port_needs.py` fills in the Android version, CPU types and graphics each port's
+  release APK declares. Graphics needs, known problems and device tests are written by hand, each with its evidence or date.
+- **Resolver** (`device/Compatibility.kt`): tested, meets requirements, may not work, not known, can't run. Only a need of the exact release being
+  installed, or of PortHub's own runners, can block. Anything else is advice, and unknown never blocks.
+- **Before a download:** set up, download, build and install stop a blocked game with the reason, and ask once about a doubtful one. The answer is
+  remembered until the warnings or the firmware change. An installed game keeps its Play button.
+- **First-run guide:** four pages, can be skipped, resumes where it was closed. "Done" is kept apart from the app version. Existing users get one note
+  on Home instead, and can check again or run the guide again from Settings, or copy the device details (no serial numbers or accounts).
+- **Driver policy** (`DriverPolicy`): the order of precedence, always falling back to Android's driver. No runner can load another one yet, so no choice is shown.
+
+### Tested
+
+| Check | Result |
+|---|---|
+| Unit tests | 139 pass, 12 new |
+| Port needs | 108 of 108 release APKs read. The 7 recipe notes that name an Android version all agree |
+| Probe | Retroid Pocket 5: Adreno 650, Vulkan 1.1. AYN Thor: Adreno 740, Vulkan 1.3. Android 10 and 16 emulators |
+| Android 10 emulator | Guide resumes after closing, finishes, and stays away after an update. Existing-user note shows. Offline: a doubtful game asks first and a blocked one says why, with no Set up button |
+| Android 16 emulator | Installs, starts, probe works |
+| Lint | The 4 old Android 8 errors in `ApkInstaller.kt` remain; none new |
+| Retroid | Release build installs over Phase 2 and starts; accounts and games kept; the note shows |
+
+### Not tested
+
+- The guide with a controller, and the Device section in Settings, "Run setup again" included.
+- A real firmware update. The app on the Thor (only the probe ran there).
+- A block by a port's newest release online; the unit tests cover the rule.
+
+### Not done
+
+- Importing drivers, safe mode and a "last working" setup: Phases 4 and 7.
+- Updating the rules without an app update. The spec allows bundled rules only, and a signed update channel needs its own decision.
+- DataStore: the guide's state is in SharedPreferences, like the rest of the app.
+- Controllers and Vulkan limits aren't in the profile, because no rule uses them.
+
+### Next
+
+Phase 4, the setup state machine and bridge.

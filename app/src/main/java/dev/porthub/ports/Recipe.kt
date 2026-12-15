@@ -456,6 +456,9 @@ class RecipeRepository(val all: List<Recipe>) {
         fun parse(text: String): List<Recipe> = PortJson.decodeFromString(RecipeFile.serializer(), text).recipes
     }
 
+    /** Why this device can't run a recipe ([dev.porthub.device.DeviceProfiles.blocked]); null: it can, or that isn't certain. */
+    var blocked: (Recipe) -> String? = { null }
+
     fun forApp(appId: Int): List<Recipe> = all.filter { appId in it.steamAppIds }
 
     /** Steam games match by app id; GOG/Epic games by title against [Recipe.game]. */
@@ -465,7 +468,7 @@ class RecipeRepository(val all: List<Recipe>) {
         if (windowsOnly && r.needsGameFiles && r.platform != dev.porthub.builds.Platform.WINDOWS && r.unavailable == null) r.copy(
             unavailable = "Needs the game's ${r.platform.label} build. PortHub can only download the Windows build from " +
                 "${g.store.label}, so this works with the Steam copy only.",
-        ) else r
+        ) else if (r.unavailable == null) blocked(r)?.let { r.copy(unavailable = it) } ?: r else r
     }
 
     private fun matching(g: dev.porthub.store.LibraryGame): List<Recipe> = all.filter { r ->

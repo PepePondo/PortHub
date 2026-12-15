@@ -91,6 +91,10 @@ class Services(app: Application) {
 
     /** Every owned game across the signed-in stores. */
     val recipes = RecipeRepository(app)
+    val device = dev.porthub.device.DeviceProfiles(app, appScope).also { d ->
+        // An installed game always keeps its Play button, whatever the rules say.
+        recipes.blocked = { r -> d.blocked(r)?.takeUnless { installer.isInstalled(installer.knownPackage(r)) } }
+    }
     val credits = dev.porthub.ports.CreditsRepository(app)
     val catalog = Catalog(app, http)
     val backups = Backups(app, recipes, catalog)

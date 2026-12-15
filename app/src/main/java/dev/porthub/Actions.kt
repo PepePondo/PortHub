@@ -192,6 +192,7 @@ class Actions(private val ctx: Context) {
     fun setUp(game: LibraryGame, recipe: Recipe, refreshSteam: Boolean = false) {
         val key = setupKey(recipe)
         launchJob(key, "Setting up ${recipe.name}") {
+            preflight(recipe, key)
             val firstHadesInstall = recipe.hadesAudio != null && !s.installer.isInstalled(HadesSetup.PACKAGE)
             var localPlan: dev.porthub.ports.DataPlacer.Plan? = null
             if (recipe.hadesAudio != null) {
@@ -357,10 +358,10 @@ class Actions(private val ctx: Context) {
     // ------------------------------------------------------------- single steps
 
     fun downloadGame(game: LibraryGame, recipe: Recipe) =
-        launchJob(downloadKey(game), "Downloading ${game.name}") { doDownload(game, recipe, it) }
+        launchJob(downloadKey(game), "Downloading ${game.name}") { preflight(recipe, it); doDownload(game, recipe, it) }
 
     fun buildUnity(game: LibraryGame, recipe: Recipe) =
-        launchJob(apkKey(recipe), "Building ${game.name}") { doUnityBuild(game, recipe, it) }
+        launchJob(apkKey(recipe), "Building ${game.name}") { preflight(recipe, it); doUnityBuild(game, recipe, it) }
 
     /** The game page's Build button: puts the downloaded files in place first if they aren't yet. */
     fun buildMac(game: LibraryGame, recipe: Recipe) =
@@ -376,7 +377,7 @@ class Actions(private val ctx: Context) {
         }
 
     fun installApk(recipe: Recipe) =
-        launchJob(apkKey(recipe), "Installing ${recipe.name}") { doInstall(recipe, it) }
+        launchJob(apkKey(recipe), "Installing ${recipe.name}") { preflight(recipe, it); doInstall(recipe, it) }
 
     fun placeData(game: LibraryGame, recipe: Recipe) =
         launchJob(dataKey(recipe), "Copying game files") { doPlace(game, recipe, it) }
@@ -410,6 +411,33 @@ class Actions(private val ctx: Context) {
     }
 
     // ------------------------------------------------------------------- bodies
+
+    /**
+     * Checks the device before anything big is downloaded. Throws when it certainly can't run [recipe]; asks once when
+     * it may not. What a port needs is read from one of its releases, so first look up which one would be installed.
+     */
+    private suspend fun preflight(recipe: Recipe, key: String) {
+        var fit = s.device.check(recipe)
+        val installed = s.installer.isInstalled(s.installer.knownPackage(recipe))
+        if (!installed && fit.advice.isNotEmpty() && recipe.apk.repo != null) {
+            s.jobs.update(key) { it.copy(message = "Checking this device") }
+            // Offline or rate-limited: carry on with what's known; the install step looks it up again.
+            val release = try { s.installer.resolve(recipe.apk).version } catch (e: java.io.IOException) { null }
+            fit = s.device.check(recipe, release)
+        }
+        check(fit.blocks.isEmpty()) { fit.blocks.joinToString(" ") }
+        if (installed || fit.advice.isEmpty() || !s.device.warnings || s.device.wasWarned(recipe, fit)) return
+        s.jobs.update(key) { it.copy(progress = null, message = "Waiting for your answer…") }
+        val answer = CompletableDeferred<Boolean>()
+        _confirmRequest.value = ConfirmRequest(
+            title = "${recipe.name} may not work here",
+            text = fit.advice.joinToString("\n\n") + "\n\nYou can still set it up and try.",
+            confirm = "Set up anyway",
+            result = answer,
+        )
+        check(answer.await()) { "Not set up: it may not work on this device" }
+        s.device.markWarned(recipe, fit)
+    }
 
     private suspend fun doDownload(game: LibraryGame, recipe: Recipe, key: String): String = withContext(Dispatchers.IO) {
         val dir = s.files.dir(game)
