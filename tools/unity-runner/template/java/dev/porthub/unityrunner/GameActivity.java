@@ -95,6 +95,11 @@ public class GameActivity extends Activity {
             int eq = kv.indexOf('=');
             if (eq > 0) try { android.system.Os.setenv(kv.substring(0, eq).trim(), kv.substring(eq + 1).trim(), true); } catch (Exception ignored) { }
         }
+        // The player's settings in PortHub (BridgeProvider keeps them): the patched game reads these when it sets its display.
+        for (String name : BridgeProvider.SETTINGS) {
+            int value = BridgeProvider.setting(this, name);
+            if (value > 0) try { android.system.Os.setenv("PORTHUB_" + name.toUpperCase(java.util.Locale.ROOT), Integer.toString(value), true); } catch (Exception ignored) { }
+        }
         seedPlayerPrefs(property("prefs"));
         if ("on".equals(property("fmod"))) loadFmod();
         player23 = newPlayer2023();

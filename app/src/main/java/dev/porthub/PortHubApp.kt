@@ -88,6 +88,7 @@ class Services(app: Application) {
     val epic = EpicClient(app, http, appScope)
     val files = GameFiles(app)
     val history = dev.porthub.store.PlayHistory(app)
+    val gameSettings = dev.porthub.ports.GameSettings(app)
 
     /** Every owned game across the signed-in stores. */
     val recipes = RecipeRepository(app)

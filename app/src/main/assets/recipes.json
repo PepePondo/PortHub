@@ -3466,6 +3466,15 @@
         "gamePath": "PortHub/Gravity Circuit/game.love",
         "touch": "dpad=arrows;A=Z:Jump;B=X:Attack;X=C:Hook;Y=SPACE:Special;R=CTRL_LEFT:Run;START=ENTER:Pause"
       },
+      "settings": {
+        "version": 1,
+        "options": [
+          {"id": "touch", "tab": "controls", "name": "Touch overlay", "default": "auto", "choices": [
+            {"value": "auto", "label": "Automatic (hides for a controller)"},
+            {"value": "off", "label": "Off", "extras": {"porthub_touch": null}}
+          ]}
+        ]
+      },
       "experimental": true,
       "notes": "Runs natively on LÖVE. Allow All files access on first launch. On-screen controls until you use a controller. No Steam achievements. arm64/armv7."
     },
@@ -3509,6 +3518,15 @@
         "gamePath": "PortHub/Boneraiser Minions",
         "title": "Boneraiser Minions",
         "layout": [{"type": "AnalogJoystick", "positionX": 0.14, "positionY": 0.6875, "scale": 0.42, "stick": "LEFT"}, {"type": "Key", "positionX": 0.84, "positionY": 0.86, "scale": 0.17, "binding": {"type": "GamepadButton", "device": 0, "button": 0}}, {"type": "Key", "positionX": 0.93, "positionY": 0.68, "scale": 0.17, "binding": {"type": "GamepadButton", "device": 0, "button": 1}}, {"type": "Key", "positionX": 0.75, "positionY": 0.68, "scale": 0.17, "binding": {"type": "GamepadButton", "device": 0, "button": 2}}, {"type": "Key", "positionX": 0.84, "positionY": 0.5, "scale": 0.17, "binding": {"type": "GamepadButton", "device": 0, "button": 3}}, {"type": "Key", "positionX": 0.07, "positionY": 0.28, "scale": 0.13, "binding": {"type": "GamepadButton", "device": 0, "button": 4}}, {"type": "Key", "positionX": 0.93, "positionY": 0.28, "scale": 0.13, "binding": {"type": "GamepadButton", "device": 0, "button": 5}}, {"type": "Key", "positionX": 0.42, "positionY": 0.92, "scale": 0.11, "binding": {"type": "GamepadButton", "device": 0, "button": 8}}, {"type": "Key", "positionX": 0.58, "positionY": 0.92, "scale": 0.11, "binding": {"type": "GamepadButton", "device": 0, "button": 9}}, {"type": "Menu", "positionX": 0.95625, "positionY": 0.0625, "scale": 0.106}, {"type": "FastForward", "positionX": 0.9, "positionY": 0.0625, "scale": 0.107, "speed": 2.0, "toggle": true}]
+      },
+      "settings": {
+        "version": 1,
+        "options": [
+          {"id": "touch", "tab": "controls", "name": "Touch overlay", "default": "auto", "choices": [
+            {"value": "auto", "label": "On"},
+            {"value": "menu", "label": "Menu buttons only", "extras": {"porthub_layout": "[{\"type\": \"Menu\", \"positionX\": 0.95625, \"positionY\": 0.0625, \"scale\": 0.106}, {\"type\": \"FastForward\", \"positionX\": 0.9, \"positionY\": 0.0625, \"scale\": 0.107, \"speed\": 2.0, \"toggle\": true}]"}}
+          ]}
+        ]
       },
       "saves": {
         "cloud": "%WinAppDataLocal%Boneraiser_Minions/",
@@ -3557,6 +3575,15 @@
         "title": "VA-11 HALL-A",
         "padMouse": true,
         "layout": [{"type": "Menu", "positionX": 0.95625, "positionY": 0.0625, "scale": 0.106}, {"type": "FastForward", "positionX": 0.9, "positionY": 0.0625, "scale": 0.107, "speed": 2.0, "toggle": true}]
+      },
+      "settings": {
+        "version": 1,
+        "options": [
+          {"id": "pad-mouse", "tab": "controls", "name": "Controller moves the mouse", "default": "on", "choices": [
+            {"value": "on", "label": "On"},
+            {"value": "off", "label": "Off", "flags": {"porthub_pad_mouse": false}}
+          ]}
+        ]
       },
       "saves": {
         "cloud": "",
@@ -3661,6 +3688,16 @@
       "steamAppIds": [
         311690
       ],
+      "settings": {
+        "version": 1,
+        "options": [
+          {"id": "fps", "tab": "graphics", "name": "Frame rate limit", "default": "game", "choices": [
+            {"value": "game", "label": "Game default"},
+            {"value": "30", "label": "30 FPS (saves battery)", "runner": {"fps": 30}},
+            {"value": "60", "label": "60 FPS", "runner": {"fps": 60}}
+          ]}
+        ]
+      },
       "steam": {
         "os": "linux",
         "branches": [
@@ -4012,6 +4049,21 @@
       "steamAppIds": [
         274520
       ],
+      "settings": {
+        "version": 1,
+        "options": [
+          {"id": "resolution", "tab": "graphics", "name": "Resolution", "default": "game", "choices": [
+            {"value": "game", "label": "Game default"},
+            {"value": "720", "label": "720p (faster)", "runner": {"height": 720}},
+            {"value": "900", "label": "900p", "runner": {"height": 900}}
+          ]},
+          {"id": "fps", "tab": "graphics", "name": "Frame rate limit", "default": "game", "choices": [
+            {"value": "game", "label": "Game default"},
+            {"value": "30", "label": "30 FPS (saves battery)", "runner": {"fps": 30}},
+            {"value": "60", "label": "60 FPS", "runner": {"fps": 60}}
+          ]}
+        ]
+      },
       "steam": {
         "os": "linux",
         "branches": [

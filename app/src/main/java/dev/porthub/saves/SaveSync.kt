@@ -108,11 +108,7 @@ class SaveSync(
     suspend fun export(zip: File, safe: suspend () -> Unit): Int = withContext(Dispatchers.IO) {
         safe()
         undoPending()
-        // Some ports keep their saves beside the game's files: once the saves are known, only the folders they're in count.
-        val folders = read().base.keys.map { it.substringBeforeLast('/', "").lowercase() }.toSet()
-        val files = root.walkTopDown().filter { it.isFile }.associateBy { it.relativeTo(root).invariantSeparatorsPath }.filterKeys { path ->
-            !excluded(path) && !path.endsWith(".porthub-part") && (folders.isEmpty() || path.substringBeforeLast('/', "").lowercase() in folders)
-        }
+        val files = saveFiles()
         if (files.isEmpty()) throw IOException("There are no saves on this device yet")
         if (files.size > MAX_ENTRIES || files.values.sumOf { it.length() } > MAX_TOTAL) throw IOException("There's too much in the save folder to export")
         zip.parentFile?.mkdirs()
@@ -130,6 +126,17 @@ class SaveSync(
         } finally { part.delete() }
         files.size
     }
+
+    /** Some ports keep their saves beside the game's files: once the saves are known, only the folders they're in count. */
+    private fun saveFiles(): Map<String, File> {
+        val folders = read().base.keys.map { it.substringBeforeLast('/', "").lowercase() }.toSet()
+        return root.walkTopDown().filter { it.isFile }.associateBy { it.relativeTo(root).invariantSeparatorsPath }.filterKeys { path ->
+            !excluded(path) && !path.endsWith(".porthub-part") && (folders.isEmpty() || path.substringBeforeLast('/', "").lowercase() in folders)
+        }
+    }
+
+    /** Whether a save was written in the last few seconds: a game that's closing may not be done yet. */
+    fun justWritten(): Boolean = saveFiles().values.any { now() - it.lastModified() in 0..SETTLE_MS }
 
     /** Puts the saves from an exported zip on the device. What they replace is backed up first. Returns that backup. */
     suspend fun import(zip: java.io.InputStream, safe: suspend () -> Unit): File? = withContext(Dispatchers.IO) {
@@ -325,6 +332,7 @@ class SaveSync(
     }
 
     companion object {
+        private const val SETTLE_MS = 5_000L
         private const val MAX_ENTRIES = 5000
         private const val MAX_FILE = 256 * 1024 * 1024
         private const val MAX_TOTAL = 1024L * 1024 * 1024

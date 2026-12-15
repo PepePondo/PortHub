@@ -62,6 +62,9 @@ class UnityBuilder(
      */
     fun savesDir(folder: String) = File(placer.sharedRoot(), "PortHub/$folder/Saves")
 
+    /** What's kept between builds of [spec]'s game, and can be downloaded again: Unity's player and class libraries. */
+    fun kept(spec: UnitySpec): List<File> = listOfNotNull(playerFiles.dir(spec.player), spec.classLibs?.let { classLibs.dir(it) })
+
     /** Where [UnitySpec.dataZips] games keep their data: Internal storage/PortHub/<folder>/Data/data<n>.zip. */
     fun dataDir(folder: String) = File(placer.sharedRoot(), "PortHub/$folder/Data")
 
@@ -102,6 +105,8 @@ class UnityBuilder(
                 f.writeText(f.readLines().filterNot { l -> l.substringBefore('=') in spec.bootConfigRemove }.joinToString("\n", postfix = "\n"))
             }
             progress(null, "Patching the game")
+            // The player's settings that this game was patched to follow (BridgeProvider.SETTINGS).
+            val settings = sortedSetOf<String>()
             val env = buildMap {
                 put("PATCH_STREAMING", streaming.path)
                 put("PATCH_PERSISTENT", saves.path)
@@ -113,7 +118,9 @@ class UnityBuilder(
                 if (spec.noPadKeyboardKeys) put("PATCH_PADKEYS", "1")
                 if (spec.gameArgs.isNotEmpty()) put("PATCH_ARGS", spec.gameArgs)
             }
-            run("patch", File(game, "Managed").path, File(assets, "bin/Data/Managed").path, spec.stubLibs.joinToString(","), env = env)
+            run("patch", File(game, "Managed").path, File(assets, "bin/Data/Managed").path, spec.stubLibs.joinToString(","), env = env) { line ->
+                if (line.startsWith("  setting: ")) settings += line.substringAfter(": ").trim()
+            }
             if (spec.mods.isNotEmpty()) installMods(spec.mods, File(saves, "Mods"))
             if (spec.settings.isNotEmpty()) run("settings", File(assets, "bin/Data/globalgamemanagers").path, *spec.settings.toTypedArray())
             if (spec.gles3.isNotEmpty()) {
@@ -149,7 +156,7 @@ class UnityBuilder(
             val data = if (zips.isEmpty()) "" else "data=" + zips.joinToString("|") { it.path } + "\n"
             val pad = if (spec.noPadFallbackKeys) "padFallback=off\n" else ""
             val envLine = if (spec.env.isNotEmpty()) "env=${spec.env.joinToString(";")}\n" else ""
-            assemble(unsigned, recipe, spec, assets, dex, icon, "saves=${saves.path}\nargs=${spec.unityArgs}\n$data$pad$envLine${prefsLine(spec)}", engine)
+            assemble(unsigned, recipe, spec, assets, dex, icon, "saves=${saves.path}\nargs=${spec.unityArgs}\nsettings=${settings.joinToString(",")}\n$data$pad$envLine${prefsLine(spec)}", engine)
             progress(null, "Signing the game's app")
             val signed = File(context.cacheDir, "unitybuild/${recipe.id}.apk")
             sign(unsigned, signed)

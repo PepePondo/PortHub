@@ -386,7 +386,52 @@ Enter the Gungeon.
 - Cancel, Restore, Export and Import on a device; the panel with a controller. Offline, quota, full storage, switching accounts.
 
 **Limits**
-- Only ports with a bridge can say they're open. For the others the panel asks the player to quit the game first.
+- The panel's buttons are greyed out until the game is closed: it looks once a second while it's open, and the same check runs
+  again right before saves are touched. A save written in the last 5 seconds also holds them back. Ports that can't say whether
+  they're open (no bridge, or one from before 2026-12-16) unlock when the player taps "I've quit the game".
 - Saves the cloud has no file for yet (a new slot) aren't sent, and the panel doesn't mention them.
 - Hades isn't part of the two-way sync.
 - Steam has no lock PortHub can take: a PC saving in the moment between the last check and the upload isn't noticed.
+
+## Phase 7: settings, drivers, mods, touch (in progress)
+
+**Implemented**
+- Cog after SYNC on the game page, for every store. It opens Game settings (V7 pages 32 and 34) in place of the page: tabs with an
+  underline, label above a full-width row, "Applies on next launch", Reset profile, Done. L1/R1 change tab, B goes back.
+- A tab without anything to offer isn't shown (page 32 allows that).
+- `settings` in `recipes.json` (version 1): options with fixed choices, applied through the launch intent. Only the extras
+  `porthub_touch`, `porthub_layout` and `porthub_pad_mouse` may be set. In use: touch overlay for Gravity Circuit and Boneraiser
+  Minions, controller-as-mouse for VA-11 HALL-A.
+- `ports/GameSettings.kt` keeps what was chosen per recipe, apart from what the port was last started with. The home-screen app has
+  its own copy of the settings, so the page offers to update it.
+- Mods: lists the game's Mods folder and opens the game (Stacklands, which has its own mod menu).
+- Saves: manual only, always ask, backups, import and export. Advanced: set up again, clear the build cache, export a report
+  (device, port, settings, last log, without Steam ids and email addresses).
+- Graphics tab for Mono Unity games: frame rate limit (30, 60) for Enter the Gungeon and Darkwood, resolution (720p, 900p) for
+  Darkwood. PortHub sends the numbers over the bridge (`configure`), the game's app keeps them, so they also count from the home
+  screen, and passes them to the patched game before the engine starts. The patcher reports which ones reach a game
+  (`setting:` lines) and only those are offered. An app built before this asks for Set up again.
+- Grid art is never cropped: covers are 2:3, and art of another shape is shown whole over a blurred copy of itself. Art that
+  doesn't load is replaced by the game's name.
+
+**Verified**
+- 178 unit tests. Android 10 emulator: all tabs drawn in portrait and compared with the pictures; on Gravity Circuit's page, a
+  choice is kept after a restart and can be reset, L1/R1/B and the D-pad work, and the report is written.
+- Library covers, grid and Discover with real Steam art.
+- Retroid, with a Darkwood test app patched on the PC: 1280x720 at 30 fps measured when asked for, 1920x1080 at 60 otherwise; touches land
+  right at 720p. 45 fps isn't offered (it ran at 60), nor 540p (Darkwood's menus run off the screen).
+- Retroid, release build: Home's art, and Darkwood's Graphics tab asking for Set up again.
+- Emulator: the bridge keeps values in range, refuses others, and answers "none" for a game patched without settings.
+- Retroid, real Set up of Darkwood and Gungeon with the rebuilt patcher (2026-12-16): both apps list the settings, the log shows
+  Darkwood starting at 1280x720 and later 1920x1080, and both games' saves are in place. Reported working by the user, not in the
+  logs: the frame rate limit in both games, starting from the home screen, sync greyed out while Gungeon is open, and the fitted art.
+- `libunityprep.so` rebuilt on 2026-12-16 by `unityprep-android.yml` (run 49659707755, commit `419d765`: `main` plus this
+  `Program.cs`). Run on the Retroid on Darkwood's and Gungeon's code, it gave the same log and file sizes as the PC patcher.
+
+**Not verified**
+- That the three Controls options change the running games; the mods list with real mods; clearing the cache; GOG, Epic and
+  console art.
+
+**Left**
+- Driver library, safe mode.
+- Shared touch editor and quick menu (pages 35 and 36).

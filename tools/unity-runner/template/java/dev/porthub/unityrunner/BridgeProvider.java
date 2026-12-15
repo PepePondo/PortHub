@@ -25,10 +25,14 @@ import java.util.List;
 /**
  * Tells PortHub how this game is doing (see PortBridge in the app for the protocol). It runs in a process of its own, so
  * asking never loads the game. It only answers the app named in porthub.properties ("host", "hostCert": the PortHub that
- * built this app) and has nothing that changes or opens a file for the caller.
+ * built this app) and never opens a file for the caller. All it keeps from
+ * them are the numbers in SETTINGS.
  */
 public final class BridgeProvider extends ContentProvider {
     private static final int PROTOCOL = 1;
+    /** Numbers PortHub may set: the height the game renders at and its frame rate limit. 0, or out of range: the game decides. */
+    static final String[] SETTINGS = { "height", "fps" };
+    private static final int[] LOWEST = { 360, 20 }, HIGHEST = { 4320, 240 };
 
     @Override public boolean onCreate() { return true; }
 
@@ -37,13 +41,23 @@ public final class BridgeProvider extends ContentProvider {
         Bundle out = new Bundle();
         if ("capabilities".equals(method)) {
             out.putInt("protocol", PROTOCOL);
-            out.putStringArray("methods", new String[] { "status" });
+            out.putStringArray("methods", new String[] { "status", "running", "configure" });
+            // The ones this game was patched for.
+            String known = property("settings");
+            out.putStringArray("settings", known == null || known.isEmpty() ? new String[0] : known.split(","));
         } else if ("status".equals(method)) {
             Context c = getContext();
             out.putBoolean("running", running(c));
             out.putBoolean("storage", c.checkPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE,
                 android.os.Process.myPid(), android.os.Process.myUid()) == PackageManager.PERMISSION_GRANTED);
             out.putBoolean("ran", new File(c.getFilesDir(), "porthub_ran").exists());
+        } else if ("configure".equals(method)) {
+            // All of them are replaced at once. They count from the game's next start.
+            for (int i = 0; i < SETTINGS.length; i++) {
+                int v = extras == null ? 0 : extras.getInt(SETTINGS[i], 0);
+                write(getContext(), "porthub_" + SETTINGS[i], Integer.toString(v >= LOWEST[i] && v <= HIGHEST[i] ? v : 0));
+                out.putInt(SETTINGS[i], setting(getContext(), SETTINGS[i]));
+            }
         } else throw new IllegalArgumentException("Unknown method");
         return out;
     }
@@ -82,6 +96,13 @@ public final class BridgeProvider extends ContentProvider {
 
     /** The game has been open for a while without crashing. */
     static void ran(Context c) { write(c, "porthub_ran", "1"); }
+
+    /** A setting as last kept, or 0. */
+    static int setting(Context c, String name) {
+        try (BufferedReader r = new BufferedReader(new java.io.FileReader(new File(c.getFilesDir(), "porthub_" + name)))) {
+            return Integer.parseInt(r.readLine().trim());
+        } catch (Exception e) { return 0; }
+    }
 
     private static void write(Context c, String name, String text) {
         try (FileOutputStream out = new FileOutputStream(new File(c.getFilesDir(), name))) {

@@ -205,4 +205,13 @@ class SaveSyncTest {
         }
         assertEquals(listOf("a.sav"), root.list()!!.toList()); assertFalse(File(tmp.root, "evil").exists())
     }
+
+    @Test fun aSaveWrittenMomentsAgoIsNoticed() {
+        val f = device("a.sav", "one")
+        assertTrue(engine().justWritten())
+        f.setLastModified(System.currentTimeMillis() - 60_000)
+        assertFalse(engine().justWritten())
+        device("logs/x", "log")
+        assertFalse(engine().justWritten())
+    }
 }

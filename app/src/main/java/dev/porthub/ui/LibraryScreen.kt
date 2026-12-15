@@ -946,7 +946,7 @@ private fun CoverCard(r: Shown, id: String, open: (String, String) -> Unit) {
             .clip(RoundedCornerShape(10.dp)).clickable { open(id, r.game.key) }.greyedOut(r.game.isUnowned),
     ) {
         Box {
-            PortraitCover(r.game, Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(10.dp)))
+            PortraitCover(r.game, Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)))
             StoreBadge(r.game.store, Modifier.padding(4.dp), r.game.badge, small = true)
             if (r.installed) InstalledMark(Modifier.align(Alignment.TopEnd).padding(4.dp))
             JobStrip(r, Modifier.align(Alignment.BottomCenter), compact = true)
@@ -958,6 +958,23 @@ private fun CoverCard(r: Shown, id: String, open: (String, String) -> Unit) {
 }
 
 /**
+ * The whole image, never cropped, whatever its shape. Where it doesn't fill the space, a blurred close-up of itself goes
+ * behind it instead of empty bars.
+ */
+@Composable
+private fun FittedArt(model: String, bg: Color, modifier: Modifier, onError: () -> Unit = {}) = BoxWithConstraints(modifier.background(bg)) {
+    var art by remember(model) { mutableStateOf(0f) }
+    val box = if (maxHeight.value > 0f) maxWidth / maxHeight else 0f
+    // Within a few percent, filling the space trims a sliver nobody misses; bars that thin would look like a mistake.
+    val fills = art > 0f && box > 0f && art / box in 0.96f..1.04f
+    if (art > 0f && !fills) AsyncImage(model, null, Modifier.fillMaxSize().blur(16.dp).alpha(0.55f), contentScale = ContentScale.Crop)
+    AsyncImage(
+        model, null, Modifier.fillMaxSize(), contentScale = if (fills) ContentScale.Crop else ContentScale.Fit, onError = { onError() },
+        onSuccess = { val d = it.result.drawable; if (d.intrinsicHeight > 0) art = d.intrinsicWidth.toFloat() / d.intrinsicHeight },
+    )
+}
+
+/**
  * Portrait box art: Steam's library capsule (600x900) when the game has one, the console box art for backups,
  * and otherwise the wide art fitted on a coloured panel.
  */
@@ -966,26 +983,17 @@ fun PortraitCover(game: LibraryGame, modifier: Modifier = Modifier) {
     var failed by remember(game.key) { mutableStateOf(false) }
     val steam = game.steamAppId
     if (steam != null && !failed) {
-        AsyncImage(
-            model = "https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/$steam/library_600x900.jpg",
-            contentDescription = null, contentScale = ContentScale.Crop,
-            onError = { failed = true },
-            modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant),
-        )
+        FittedArt("https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/$steam/library_600x900.jpg",
+            MaterialTheme.colorScheme.surfaceVariant, modifier) { failed = true }
         return
     }
     val bg = Color(Systems.get(game.meta["system"])?.color ?: 0xFF2E3440)
-    if (game.imageUrl != null) {
-        // Wide art on a tall card: the whole image, over a blurred close-up of itself instead of empty bars.
-        Box(modifier.background(bg)) {
-            AsyncImage(
-                model = game.imageUrl, contentDescription = null, contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().blur(16.dp).alpha(0.55f),
-            )
-            AsyncImage(model = game.imageUrl, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
-        }
-    } else {
-        Box(modifier.background(bg), contentAlignment = Alignment.Center) {
+    var noArt by remember(game.imageUrl) { mutableStateOf(game.imageUrl == null) }
+    if (!noArt) FittedArt(game.imageUrl!!, bg, modifier) { noArt = true }
+    else BoxWithConstraints(modifier.background(bg), contentAlignment = Alignment.Center) {
+        // Too narrow for words: the name is next to it anyway.
+        if (maxWidth < 72.dp) Text(game.name.take(1), color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        else {
             Text(game.name, color = Color.White, textAlign = TextAlign.Center, style = MaterialTheme.typography.titleSmall,
                 maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(8.dp))
         }
@@ -1071,15 +1079,9 @@ fun StoreBadge(store: Store, modifier: Modifier = Modifier, label: String = stor
 @Composable
 fun Cover(game: dev.porthub.store.LibraryGame, modifier: Modifier = Modifier) {
     val bg = Color(Systems.get(game.meta["system"])?.color ?: 0xFF2E3440)
-    if (game.imageUrl != null) {
-        // Console box art is mostly portrait, so show all of it on the console colour instead of cropping
-        // (Switch eShop banners are already wide).
-        val fit = game.store == Store.BACKUP && game.meta["system"] != "switch"
-        AsyncImage(
-            model = game.imageUrl, contentDescription = null,
-            contentScale = if (fit) ContentScale.Fit else ContentScale.Crop,
-            modifier = if (fit) modifier.background(bg) else modifier,
-        )
+    var noArt by remember(game.imageUrl) { mutableStateOf(game.imageUrl == null) }
+    if (!noArt) {
+        FittedArt(game.imageUrl!!, bg, modifier) { noArt = true }
         return
     }
     Box(modifier.background(bg), contentAlignment = Alignment.Center) {

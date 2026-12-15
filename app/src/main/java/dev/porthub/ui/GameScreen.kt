@@ -287,6 +287,12 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
         delay(80)
         runCatching { firstAction.requestFocus() }
     }
+    var showSettings by rememberSaveable(gameKey) { mutableStateOf(false) }
+    val settingsTab = remember { FocusRequester() }
+    val tabSteps = remember { kotlinx.coroutines.flow.MutableSharedFlow<Int>(extraBufferCapacity = 4) }
+    // The installed ports have settings of their own; before that, the one Set up would install.
+    val withSettings = installedRecipes.ifEmpty { listOfNotNull(bestRecipe) }
+    val inSettings = showSettings && withSettings.isNotEmpty()
     val play = { r: Recipe -> if (!working && !saving) actions.launchPort(r, game); Unit }
 
     val header: @Composable () -> Unit = {
@@ -652,19 +658,21 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
     androidx.compose.material3.Surface(
         color = MaterialTheme.colorScheme.background,
         modifier = Modifier.fillMaxSize().dpadEntry(rootFocus) {
-            runCatching { firstAction.requestFocus() }
+            runCatching { (if (inSettings) settingsTab else firstAction).requestFocus() }
         }.onPreviewKeyEvent { e ->
             // Start: play the first installed port.
             when {
-                Gamepad.button(e) == Gamepad.Button.START && installedRecipes.isNotEmpty() -> { play(installedRecipes.first()); true }
+                inSettings && Gamepad.button(e) == Gamepad.Button.L1 -> tabSteps.tryEmit(-1)
+                inSettings && Gamepad.button(e) == Gamepad.Button.R1 -> tabSteps.tryEmit(1)
+                Gamepad.button(e) == Gamepad.Button.START && installedRecipes.isNotEmpty() && !inSettings -> { play(installedRecipes.first()); true }
                 // Compose spends the first Back on dropping focus (a TV habit), which made B need two presses here.
-                e.key == Key.Back || e.key == Key.ButtonB -> { if (e.type == KeyEventType.KeyUp) onBack(); true }
+                e.key == Key.Back || e.key == Key.ButtonB -> { if (e.type == KeyEventType.KeyUp) { if (inSettings) showSettings = false else onBack() }; true }
                 else -> false
             }
         },
     ) { Box(Modifier.fillMaxSize()) {
-        // The game's art, blurred and dimmed behind everything.
-        AsyncImage(
+        // The game's art, blurred and dimmed behind its page; settings are easier to read on a plain background.
+        if (!inSettings) AsyncImage(
             model = game.imageUrl, contentDescription = null, contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize().blur(28.dp).alpha(0.28f),
         )
@@ -677,8 +685,13 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 4.dp),
                 )
                 if (game.steamAppId != null) CloudSavesButton(game, recipes)
+                if (withSettings.isNotEmpty()) SettingsCog(inSettings) { showSettings = !showSettings }
             }
-            BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+            androidx.activity.compose.BackHandler(inSettings) { showSettings = false }
+            if (inSettings) Box(Modifier.fillMaxWidth().weight(1f)) {
+                LaunchedEffect(Unit) { runCatching { settingsTab.requestFocus() } }
+                GameSettingsPage(game, withSettings, installedRecipes, settingsTab, tabSteps, onSetUp = { startSetup(it) }) { showSettings = false }
+            } else BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
                 val w = maxWidth
                 if (w >= 640.dp) {
                     // Landscape (the Retroid): art and Play on the left, installers on the right, each scrolling alone.
@@ -703,7 +716,8 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
             HintBar(
                 listOfNotNull(
                     "A" to "Select",
-                    ("Start" to "Play").takeIf { installedRecipes.isNotEmpty() && !working && !saving },
+                    ("L1/R1" to "Tab").takeIf { inSettings },
+                    ("Start" to "Play").takeIf { installedRecipes.isNotEmpty() && !working && !saving && !inSettings },
                     "B" to "Back",
                 )
             )

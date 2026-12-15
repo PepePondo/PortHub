@@ -38,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.porthub.Actions
+import dev.porthub.Actions.SaveGate
 import dev.porthub.JobState
 import dev.porthub.PortHubApp
 import dev.porthub.ports.Recipe
@@ -101,10 +102,10 @@ internal fun LastSyncedLine(game: LibraryGame, recipe: Recipe) {
     )
 }
 
-private enum class Page { MAIN, BACKUPS, LOCAL }
+internal enum class SavesPage { MAIN, BACKUPS, LOCAL }
 
 @Composable
-private fun CloudSavesPanel(game: LibraryGame, recipes: List<Recipe>, onClose: () -> Unit) {
+internal fun CloudSavesPanel(game: LibraryGame, recipes: List<Recipe>, start: SavesPage = SavesPage.MAIN, onClose: () -> Unit) {
     val s = PortHubApp.services
     val actions = s.actions
     val jobs by s.jobs.state.collectAsStateWithLifecycle()
@@ -112,10 +113,22 @@ private fun CloudSavesPanel(game: LibraryGame, recipes: List<Recipe>, onClose: (
     val installed = remember(recipes) { recipes.filter { s.installer.isInstalled(s.installer.knownPackage(it)) }.distinctBy { it.id } }
     val able = installed.filter { it.saves != null || it.hadesAudio != null }
     var picked by remember { mutableStateOf(able.singleOrNull()) }
-    var page by remember { mutableStateOf(Page.MAIN) }
-    PanelDialog(onDismiss = { if (page == Page.MAIN) onClose() else page = Page.MAIN }) {
+    var page by remember { mutableStateOf(start) }
+    // Looked at for as long as the panel is open, so the buttons come alive by themselves once the game has closed.
+    val gate by produceState<SaveGate?>(null, picked?.id) {
+        val r = picked ?: return@produceState
+        while (true) {
+            value = actions.saveGate(game, r)
+            delay(1000)
+        }
+    }
+    var saidClosed by remember(picked) { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(gate) { if (gate == SaveGate.OPEN || gate == SaveGate.WRITING) saidClosed = false }
+    val closed = gate == SaveGate.CLOSED || (gate == SaveGate.UNKNOWN && saidClosed)
+    PanelDialog(onDismiss = { if (page == SavesPage.MAIN) onClose() else page = SavesPage.MAIN }) {
         val r = picked
-        val busy = job?.running == true || (r != null && jobs[actions.setupKey(r)]?.running == true)
+        val working = job?.running == true
+        val busy = working || (r != null && !closed)
         when {
             r == null -> {
                 PanelTitle("Steam Cloud", game.name)
@@ -129,29 +142,31 @@ private fun CloudSavesPanel(game: LibraryGame, recipes: List<Recipe>, onClose: (
                 PanelStatus(job)
                 PanelButton("Close", onClose)
             }
-            page == Page.BACKUPS -> {
+            page == SavesPage.BACKUPS -> {
                 val backups by produceState<List<File>?>(null, r.id, busy) { value = withContext(Dispatchers.IO) { actions.listSaveBackups(game, r) } }
-                BackupsContent(r.name, backups, !busy, onRestore = { page = Page.MAIN; actions.restoreSaves(game, r, it) }, onBack = { page = Page.MAIN })
+                BackupsContent(r.name, backups, !busy, onRestore = { page = SavesPage.MAIN; actions.restoreSaves(game, r, it) }, onBack = { page = SavesPage.MAIN })
             }
-            page == Page.LOCAL -> {
+            page == SavesPage.LOCAL -> {
                 PanelTitle("Import / export local save", r.name)
                 Text("Export makes a zip in the game's PortHub folder. Neither button touches Steam Cloud.", style = MaterialTheme.typography.bodySmall, color = PanelColors.subtle)
-                PanelButton("Export saves", { page = Page.MAIN; actions.exportSaves(game, r) }, enabled = !busy)
-                PanelButton("Import saves from a zip", { page = Page.MAIN; actions.importSaves(game, r) }, enabled = !busy)
-                PanelButton("Back", { page = Page.MAIN })
+                PanelButton("Export saves", { page = SavesPage.MAIN; actions.exportSaves(game, r) }, enabled = !busy)
+                PanelButton("Import saves from a zip", { page = SavesPage.MAIN; actions.importSaves(game, r) }, enabled = !busy)
+                PanelButton("Back", { page = SavesPage.MAIN })
             }
             r.hadesAudio != null -> {
                 PanelTitle("Steam Cloud", "${r.name} / Steam account")
+                if (!working) GateLine(gate, saidClosed) { saidClosed = true }
                 PanelButton("Download from Steam", { actions.transferHades(game, Actions.SaveAction.IMPORT) }, primary = true, enabled = !busy)
                 PanelButton("Export local save", { actions.transferHades(game, Actions.SaveAction.EXPORT) }, enabled = !busy)
                 PanelButton("Import a .sav file", { actions.transferHades(game, Actions.SaveAction.RESTORE) }, enabled = !busy)
                 PanelStatus(job)
-                Text("Quit the game first. Backups and exports are in Files → PortHub Saves.", style = MaterialTheme.typography.bodySmall, color = PanelColors.subtle)
+                Text("Backups and exports are in Files → PortHub Saves.", style = MaterialTheme.typography.bodySmall, color = PanelColors.subtle)
                 PanelButton("Close", onClose)
             }
             else -> SyncContent(
                 port = r.name, synced = lastSynced(game, r, job?.running == true), canUpload = r.saves!!.upload, busy = busy, job = job,
-                onSync = { actions.syncSaves(game, r, it) }, onBackups = { page = Page.BACKUPS }, onLocal = { page = Page.LOCAL }, onClose = onClose,
+                gate = { if (!working) GateLine(gate, saidClosed) { saidClosed = true } },
+                onSync = { actions.syncSaves(game, r, it) }, onBackups = { page = SavesPage.BACKUPS }, onLocal = { page = SavesPage.LOCAL }, onClose = onClose,
             )
         }
     }
@@ -161,6 +176,22 @@ private fun CloudSavesPanel(game: LibraryGame, recipes: List<Recipe>, onClose: (
 private fun PanelTitle(title: String, under: String) = Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
     Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
     Text(under, style = MaterialTheme.typography.bodySmall, color = PanelColors.subtle)
+}
+
+/** Why the buttons are greyed out. When the port can't say whether it's open, the player confirms that it's closed. */
+@Composable
+internal fun GateLine(gate: SaveGate?, saidClosed: Boolean, onClosed: () -> Unit) {
+    val text = when (gate) {
+        null -> "Checking whether the game is closed"
+        SaveGate.NO_ACCESS -> "PortHub needs All files access to reach the saves."
+        SaveGate.SETTING_UP -> "Wait for Set up to finish."
+        SaveGate.OPEN -> "The game is still open. Quit it from its own menu, so it saves, or close it in the recent apps list."
+        SaveGate.WRITING -> "The game has just saved. Waiting a few seconds."
+        SaveGate.UNKNOWN -> if (saidClosed) return else "PortHub can't see whether this game is open. Quit it from its own menu first."
+        SaveGate.CLOSED -> return
+    }
+    Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.tertiary)
+    if (gate == SaveGate.UNKNOWN) PanelButton("I've quit the game", onClosed)
 }
 
 @Composable
@@ -178,11 +209,12 @@ private fun PanelStatus(job: JobState?) {
 @Composable
 internal fun SyncContent(
     port: String, synced: Long?, canUpload: Boolean, busy: Boolean, job: JobState?,
-    onSync: (Side?) -> Unit, onBackups: () -> Unit, onLocal: () -> Unit, onClose: () -> Unit,
+    gate: @Composable () -> Unit, onSync: (Side?) -> Unit, onBackups: () -> Unit, onLocal: () -> Unit, onClose: () -> Unit,
 ) {
     PanelTitle("Steam Cloud", "$port / Steam account")
     Text(when (synced) { null -> "Last synced: not known until Steam is signed in"; 0L -> "Not synced yet"; else -> "Last synced: ${whenText(synced)}" })
     PanelStatus(job)
+    gate()
     PanelButton("Sync now  (compare both copies)", { onSync(null) }, primary = true, enabled = !busy)
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         PanelButton("Download from Steam", { onSync(Side.CLOUD) }, Modifier.weight(1f), enabled = !busy)
@@ -193,7 +225,7 @@ internal fun SyncContent(
         PanelButton("Import / export", onLocal, Modifier.weight(1f), enabled = !busy)
     }
     Text(
-        "Manual only. Quit the game before syncing." + if (canUpload) "" else " Upload isn't available for this game yet.",
+        "Manual only. The game must be closed." + if (canUpload) "" else " Upload isn't available for this game yet.",
         style = MaterialTheme.typography.bodySmall, color = PanelColors.subtle,
     )
     PanelButton("Close", onClose)

@@ -19,6 +19,8 @@ data class PortStatus(
     val storage: Boolean?,
     /** It has stayed open long enough at least once to count as working. */
     val ran: Boolean?,
+    /** The numbers it follows ([PortBridge.configure]), e.g. "fps". Null: it's from before PortHub could set any. */
+    val settings: Set<String>? = null,
 )
 
 /**
@@ -27,7 +29,8 @@ data class PortStatus(
  * bridge, or with a newer one, just has no status.
  *
  * Protocol 1: provider "<package>.porthub", methods "capabilities" ([PROTOCOL], [METHODS]) and "status" ("running",
- * "storage", "ran"). Hades' save provider (HadesSaves) is older and has its own methods, with the same checks.
+ * "storage", "ran"). "running" is also listed as a method by ports whose answer to it can be trusted.
+ * "configure" replaces the numbers listed in the capabilities' "settings". Hades' save provider (HadesSaves) is older and has its own methods, with the same checks.
  */
 class PortBridge(private val context: Context, private val scope: CoroutineScope) {
 
@@ -45,13 +48,33 @@ class PortBridge(private val context: Context, private val scope: CoroutineScope
         val answer = scope.async(Dispatchers.IO) {
             runCatching {
                 val can = context.contentResolver.call(uri, "capabilities", null, null)
-                if (can?.getInt(PROTOCOL) != 1 || "status" !in can.getStringArray(METHODS).orEmpty()) null
-                else context.contentResolver.call(uri, "status", null, null)
+                val methods = can?.getStringArray(METHODS).orEmpty()
+                if (can?.getInt(PROTOCOL) != 1 || "status" !in methods) null
+                else context.contentResolver.call(uri, "status", null, null)?.apply {
+                    // The first bridges always answered "not running".
+                    if ("running" !in methods && !getBoolean("running")) remove("running")
+                    if ("configure" in methods) putStringArray("settings", can.getStringArray("settings").orEmpty())
+                }
             }.getOrNull()
         }
         val b = withTimeoutOrNull(TIMEOUT_MS) { answer.await() } ?: return null
         fun flag(b: Bundle, key: String) = if (b.containsKey(key)) b.getBoolean(key) else null
-        return PortStatus(flag(b, "running"), flag(b, "storage"), flag(b, "ran"))
+        return PortStatus(flag(b, "running"), flag(b, "storage"), flag(b, "ran"), b.getStringArray("settings")?.toSet())
+    }
+
+    /**
+     * Has [pkg] keep [values] for its next start, in place of all it had. Returns the names it follows, whatever was in
+     * [values]: none when it follows none, null when it's too old for this or didn't keep them.
+     */
+    suspend fun configure(pkg: String, certificate: ByteArray?, values: Map<String, Int>): Set<String>? {
+        val known = status(pkg, certificate)?.settings ?: return null
+        if (known.isEmpty()) return known
+        val extras = Bundle().apply { values.forEach { (k, v) -> if (k in known) putInt(k, v) } }
+        val answer = scope.async(Dispatchers.IO) {
+            runCatching { context.contentResolver.call(Uri.parse("content://$pkg.porthub"), "configure", null, extras) }.getOrNull()
+        }
+        val kept = withTimeoutOrNull(TIMEOUT_MS) { answer.await() } ?: return null
+        return known.takeIf { it.all { k -> kept.getInt(k, -1) == (values[k] ?: 0) } }
     }
 
     /** What a port PortHub builds needs to know to recognise it: written into the app's porthub.properties. */

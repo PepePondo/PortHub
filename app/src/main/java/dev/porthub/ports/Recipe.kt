@@ -60,6 +60,8 @@ data class Recipe(
     val embed: EmbedSpec? = null,
     /** Set for macOS games run by PortHub's macOS runner (tools/macos-runner): PortHub builds the game's app on the device. */
     val macos: MacosSpec? = null,
+    /** What the game's Settings page can change about the port. */
+    val settings: SettingsSpec? = null,
     /** Android audio libraries for the optional Steam Hades runner. */
     val hadesAudio: FmodSpec? = null,
     /** Names the game across stores; null: its first Steam app id stands for it. Never proof of owning a store's copy. */

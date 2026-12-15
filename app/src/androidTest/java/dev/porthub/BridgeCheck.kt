@@ -29,6 +29,8 @@ class BridgeCheck : Instrumentation() {
         out.putString("host", bridge.hostProperties().replace('\n', ' '))
         out.putString("status", runBlocking { bridge.status(pkg, cert) }.toString())
         out.putString("wrongCert", runBlocking { bridge.status(pkg, ByteArray(8)) }.toString())
+        for (v in listOf(mapOf("height" to 720, "fps" to 30), mapOf("fps" to 60), mapOf("fps" to 9999), mapOf("path" to 1), emptyMap()))
+            out.putString("configure-$v", runBlocking { bridge.configure(pkg, cert, v) }.toString())
         for (m in listOf("status", "nonsense")) out.putString("raw-$m", runCatching {
             ctx.contentResolver.call(Uri.parse("content://$pkg.porthub"), m, null, null).apply { this?.size() }.toString()
         }.getOrElse { it.toString() })

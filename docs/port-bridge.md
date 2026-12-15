@@ -12,14 +12,17 @@ Provider authority: `<package>.porthub`, exported. Calls go through `ContentReso
 
 | Method | Returns |
 |---|---|
-| `capabilities` | `protocol` (int, 1), `methods` (string array, for example `["status"]`) |
+| `capabilities` | `protocol` (int, 1), `methods` (string array, for example `["status", "running"]`). List `running` only if the answer comes from Android itself. |
 | `status` | `running`: the game is open now. `storage`: it can read Internal storage. `ran`: it has stayed on screen for a minute at least once. |
+| `configure` | Optional; list it together with `settings` (string array of names) in `capabilities`. Keeps the numbers given as extras for the game's next start, 0 for any name left out, and returns what it kept. The Unity runner has `height` and `fps`. |
 
 Leave a key out if the port can't tell; PortHub reads that as unknown. Throw for a method you don't have. PortHub gives
 the two calls 5 seconds together.
 
 PortHub uses `running` to refuse a setup or rebuild while the game is open, and shows the others on the game page. It
-never starts anything because of an answer.
+never starts anything because of an answer. The saves panel stays greyed out while `running` is true. A `false` from a port that
+doesn't list `running` counts as unknown, because the first version of the Unity runner's bridge always said false; PortHub then
+asks the player to confirm that the game is closed.
 
 ## Who may call
 

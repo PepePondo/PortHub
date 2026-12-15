@@ -136,11 +136,43 @@ class Actions(private val ctx: Context) {
         )
     }
 
-    /** Throws when the port's saves can't be touched now. Only ports with a bridge can say they're open. */
-    private suspend fun requireSavesFree(recipe: Recipe) {
-        if (!s.placer.hasAllFilesAccess()) throw java.io.IOException("PortHub needs All files access to reach the saves")
-        if (s.jobs.isRunning(setupKey(recipe))) throw java.io.IOException("Wait for Set up to finish first")
-        if (portStatus(recipe)?.running == true) throw java.io.IOException("Quit ${recipe.name} first, then try again")
+    /** Whether the port's saves can be touched now. */
+    enum class SaveGate {
+        NO_ACCESS, SETTING_UP,
+        /** The game is open, if only in the background. */
+        OPEN,
+        /** It wrote a save moments ago. */
+        WRITING,
+        /** This port can't say whether it's open, so the player has to. */
+        UNKNOWN,
+        CLOSED,
+    }
+
+    suspend fun saveGate(game: LibraryGame, recipe: Recipe): SaveGate = when {
+        !s.placer.hasAllFilesAccess() -> SaveGate.NO_ACCESS
+        s.jobs.isRunning(setupKey(recipe)) -> SaveGate.SETTING_UP
+        else -> {
+            val running = portStatus(recipe)?.running
+            val writing = recipe.saves != null && s.steam.steamId64() != null &&
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { saveSync(game, recipe).justWritten() }.getOrDefault(false) }
+            when {
+                running == true -> SaveGate.OPEN
+                writing -> SaveGate.WRITING
+                running == null -> SaveGate.UNKNOWN
+                else -> SaveGate.CLOSED
+            }
+        }
+    }
+
+    /** Checked again right before saves are read or changed. [SaveGate.UNKNOWN] passes: the panel had the player confirm it. */
+    private suspend fun requireSavesFree(game: LibraryGame, recipe: Recipe) {
+        throw java.io.IOException(when (saveGate(game, recipe)) {
+            SaveGate.NO_ACCESS -> "PortHub needs All files access to reach the saves"
+            SaveGate.SETTING_UP -> "Wait for Set up to finish first"
+            SaveGate.OPEN -> "The game is open again. Quit it, then try again."
+            SaveGate.WRITING -> "The game is still saving. Try again in a few seconds."
+            SaveGate.UNKNOWN, SaveGate.CLOSED -> return
+        })
     }
 
     /** Compares the port's saves with Steam Cloud and brings the older side up to date. Only ever started by the player. */
@@ -154,7 +186,7 @@ class Actions(private val ctx: Context) {
                     _saveChoice.value = SaveChoice(plan, recipe.saves!!.upload, answer)
                     try { answer.await() } finally { _saveChoice.value = null }
                 },
-                safe = { requireSavesFree(recipe) },
+                safe = { requireSavesFree(game, recipe) },
                 progress = { m -> s.jobs.update(key) { it.copy(message = m) } },
             ) ?: return@launchJob "Cancelled. Nothing was changed."
             when (r.from) {
@@ -174,7 +206,7 @@ class Actions(private val ctx: Context) {
         val stamp = java.text.SimpleDateFormat("yyyy-MM-dd HH-mm-ss", java.util.Locale.US).format(java.util.Date())
         val zip = java.io.File(android.os.Environment.getExternalStorageDirectory(), "PortHub/${gameFolder(game)}/Save exports/$stamp.zip")
         launchJob(cloudKey(game), "Exporting saves") {
-            val n = saveSync(game, recipe).export(zip) { requireSavesFree(recipe) }
+            val n = saveSync(game, recipe).export(zip) { requireSavesFree(game, recipe) }
             "Exported $n save file(s) to Internal storage/PortHub/${gameFolder(game)}/Save exports/${zip.name}"
         }
     }
@@ -189,7 +221,7 @@ class Actions(private val ctx: Context) {
             )
             if (!answer.await()) return@launchJob "Import cancelled"
             val input = ctx.contentResolver.openInputStream(uri) ?: throw java.io.IOException("Can't open that file")
-            val kept = input.use { saveSync(game, recipe).import(it) { requireSavesFree(recipe) } }
+            val kept = input.use { saveSync(game, recipe).import(it) { requireSavesFree(game, recipe) } }
             "Imported the saves" + (kept?.let { ". What they replaced is kept under \"${it.name}\"" } ?: "")
         }
     }
@@ -200,7 +232,7 @@ class Actions(private val ctx: Context) {
 
     fun restoreSaves(game: LibraryGame, recipe: Recipe, backup: java.io.File) {
         launchJob(cloudKey(game), "Restoring saves") {
-            val kept = saveSync(game, recipe).restore(backup) { requireSavesFree(recipe) }
+            val kept = saveSync(game, recipe).restore(backup) { requireSavesFree(game, recipe) }
             "Restored the saves from ${backup.name}" + (kept?.let { ". What they replaced is kept under \"${it.name}\"" } ?: "")
         }
     }
@@ -439,8 +471,11 @@ class Actions(private val ctx: Context) {
         // Runners (PortHub's LÖVE build) are started with the path of the game PortHub prepared.
         val intent = recipe.launch?.let { l ->
             Intent().setClassName(pkg, l.activity)
-                .apply { launchExtras(recipe, l).forEach { (k, v) -> putExtra(k, v) } }
-                .apply { launchFlags(l).forEach { (k, v) -> putExtra(k, v) } }
+                .apply {
+                    val (extras, flags) = launchSettings(recipe, l)
+                    extras.forEach { (k, v) -> putExtra(k, v) }
+                    flags.forEach { (k, v) -> putExtra(k, v) }
+                }
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         } ?: s.installer.launchIntent(pkg)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) ?: return false
         if (recipe.hadesAudio != null) {
@@ -454,6 +489,7 @@ class Actions(private val ctx: Context) {
             }
         }
         ctx.startActivity(intent)
+        s.gameSettings.markApplied(recipe, dev.porthub.ports.GameSettings.LAUNCH)
         game?.let { s.history.played(it.key) }
         // Semi-automatic: float the steps left to do inside the port over it (when the player turned that on).
         if (!recipe.automatic) StepOverlay.show(ctx, recipe.name, StepOverlay.overlaySteps(recipe.stepsInPort()))
@@ -477,6 +513,14 @@ class Actions(private val ctx: Context) {
         if (l.padMouse) put("porthub_pad_mouse", true)
     }
 
+    /** [launchExtras] and [launchFlags] with the player's settings for the port. */
+    private fun launchSettings(recipe: Recipe, l: LaunchSpec): Pair<Map<String, String>, Map<String, Boolean>> {
+        val extras = launchExtras(recipe, l).toMutableMap()
+        val flags = launchFlags(l).toMutableMap()
+        s.gameSettings.apply(recipe, extras, flags)
+        return extras to flags
+    }
+
     /** True when [recipe] is played in a shared runner and its home-screen app is installed. */
     fun hasHomeApp(recipe: Recipe) = recipe.launch != null && s.installer.isInstalled(s.homeApps.packageName(recipe))
 
@@ -488,7 +532,8 @@ class Actions(private val ctx: Context) {
         val launch = requireNotNull(recipe.launch) { "${recipe.name} has its own app" }
         val runner = s.installer.knownPackage(recipe) ?: error("Install ${recipe.name} first")
         s.jobs.update(key) { it.copy(progress = null, message = "Making the ${game.name} app") }
-        val apk = s.homeApps.build(recipe, game.name, runner, launch, launchExtras(recipe, launch), launchFlags(launch))
+        val (extras, flags) = launchSettings(recipe, launch)
+        val apk = s.homeApps.build(recipe, game.name, runner, launch, extras, flags)
         try {
             val pkg = s.homeApps.packageName(recipe)
             // Made by an earlier PortHub install (another signing key): Android only replaces it after an uninstall.
@@ -498,10 +543,75 @@ class Actions(private val ctx: Context) {
             }
             s.jobs.update(key) { it.copy(message = "Confirm the install in Android's dialog…") }
             s.installer.install(apk)
+            s.gameSettings.markApplied(recipe, dev.porthub.ports.GameSettings.HOME)
         } finally {
             apk.delete()
         }
         return "${game.name} is on the home screen"
+    }
+
+    // -------------------------------------------------- the game's settings page
+
+    /**
+     * Gives a Unity game's app the settings it keeps itself, so they also count when it's started from the home screen.
+     * Returns the ones it follows; null when its app is from before PortHub could do this, and needs Set up again.
+     */
+    suspend fun sendSettings(recipe: Recipe): Set<String>? {
+        val values = s.gameSettings.runner(recipe) ?: return emptySet()
+        return s.bridge.configure(recipe.unity!!.packageName, s.unityBuilder.signingCertificate(), values)
+    }
+
+    fun cacheKey(recipe: Recipe) = "cache:${recipe.id}"
+    fun reportKey(recipe: Recipe) = "report:${recipe.id}"
+
+    /** Names of the mods in the game's own Mods folder, for games PortHub knows have a mod loader. */
+    fun installedMods(game: LibraryGame, recipe: Recipe): List<String> {
+        if (recipe.unity?.mods.isNullOrEmpty()) return emptyList()
+        val dirs = java.io.File(s.unityBuilder.savesDir(folderName(game)), "Mods").listFiles { f -> f.isDirectory }.orEmpty()
+        return dirs.map { d ->
+            runCatching {
+                val manifest = dev.porthub.ports.PortJson.parseToJsonElement(java.io.File(d, "manifest.json").readText()) as kotlinx.serialization.json.JsonObject
+                (manifest["name"] as kotlinx.serialization.json.JsonPrimitive).content.take(80)
+            }.getOrNull()?.ifBlank { null } ?: d.name
+        }.sortedBy { it.lowercase() }
+    }
+
+    /** What PortHub keeps in its own storage to build the port's app again. Never the game's files or saves. */
+    private fun buildCache(recipe: Recipe): List<java.io.File> =
+        recipe.unity?.let { s.unityBuilder.kept(it) }.orEmpty() + listOfNotNull(recipe.embed?.let { s.embedBuilder.baseApk(recipe) })
+
+    fun buildCacheBytes(recipe: Recipe): Long = buildCache(recipe).sumOf { f -> f.walkTopDown().filter { it.isFile }.sumOf { it.length() } }
+
+    fun clearBuildCache(recipe: Recipe) = launchJob(cacheKey(recipe), "Clearing the build cache") { key ->
+        check(s.jobs.state.value.none { (k, j) -> k != key && j.running }) { "Wait for PortHub's other work to finish first" }
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { buildCache(recipe).forEach { it.deleteRecursively() } }
+        "Cleared the build cache. The next build downloads it again."
+    }
+
+    /** Writes what's useful in a bug report to the game's PortHub folder: the device, the port, its settings and its last log. */
+    fun exportReport(game: LibraryGame, recipe: Recipe) = launchJob(reportKey(recipe), "Making a report") {
+        check(s.placer.hasAllFilesAccess()) { "PortHub needs All files access to write the report" }
+        val status = portStatus(recipe)
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val pkg = s.installer.knownPackage(recipe)
+            val version = pkg?.let { runCatching { ctx.packageManager.getPackageInfo(it, 0).versionName }.getOrNull() }
+            val record = s.journal.records.value[recipe.id]
+            val dir = java.io.File(s.placer.sharedRoot(), "PortHub/${folderName(game)}")
+            val log = java.io.File(dir, "last-run.log").takeIf { it.isFile }
+            val text = listOfNotNull(
+                s.device.report(), "",
+                "Game: ${game.name} (${game.store.label})", "Port: ${recipe.name} [${recipe.id}]",
+                "App: ${if (version == null) "not installed" else "$pkg $version"}",
+                status?.let { "Open: ${it.running ?: "not known"}, storage access: ${it.storage ?: "not known"}, has run: ${it.ran ?: "not known"}" },
+                s.gameSettings.values(recipe).takeIf { it.isNotEmpty() }?.let { v -> "Settings: " + v.entries.joinToString { "${it.key}=${it.value}" } },
+                record?.let { "Last setup: ${it.step} ${it.status}" + (it.error?.let { e -> " ($e)" } ?: "") },
+                log?.let { "\nThe game's last log:\n" + dev.porthub.ports.logTail(it) },
+            ).joinToString("\n")
+            val stamp = java.text.SimpleDateFormat("yyyy-MM-dd HH-mm-ss", java.util.Locale.US).format(java.util.Date())
+            dir.mkdirs()
+            java.io.File(dir, "Report $stamp.txt").writeText(dev.porthub.ports.withoutAccounts(text))
+            "Saved Internal storage/PortHub/${folderName(game)}/Report $stamp.txt. Read it before you share it."
+        }
     }
 
     // ------------------------------------------------------------- single steps
@@ -818,6 +928,7 @@ class Actions(private val ctx: Context) {
         val progress: (Float?, String) -> Unit = { p, m -> s.jobs.update(key) { it.copy(progress = p, message = m) } }
         val apk = s.macBuilder.build(recipe, progress)
         installGameApp(game, recipe, spec.packageName, apk, buildInputs(game, recipe, s.files.record(game)), key)
+        sendSettings(recipe)
         return "Installed ${game.name}. Its files are in Internal storage/${spec.root}, saves in Internal storage/${spec.home}"
     }
 
