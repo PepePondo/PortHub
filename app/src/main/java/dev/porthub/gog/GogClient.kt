@@ -10,6 +10,7 @@ import dev.porthub.security.getSecret
 import dev.porthub.security.putSecret
 import dev.porthub.security.sealLegacy
 import dev.porthub.store.LibraryGame
+import dev.porthub.store.LoginPages
 import dev.porthub.store.SpeedMeter
 import dev.porthub.store.Store
 import dev.porthub.store.StoreDownloader
@@ -23,6 +24,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
@@ -66,6 +68,10 @@ class GogClient(context: Context, private val http: OkHttpClient, private val sc
     private val _library = MutableStateFlow<List<LibraryGame>>(emptyList())
     val library: StateFlow<List<LibraryGame>> = _library
 
+    private val _libraryError = MutableStateFlow(false)
+    /** The last try to read the library failed, so the list may be empty or out of date. The sign-in itself is fine. */
+    val libraryError: StateFlow<Boolean> = _libraryError
+
     private val _loading = MutableStateFlow(false)
     val loading: StateFlow<Boolean> = _loading
 
@@ -77,17 +83,15 @@ class GogClient(context: Context, private val http: OkHttpClient, private val sc
 
     // --------------------------------------------------------------------- auth
 
-    /** True when a WebView navigation is GOG's post-login redirect. */
-    fun isLoginRedirect(url: String) = url.startsWith(REDIRECT_PREFIX)
-
-    /** Exchanges the `code` from the login redirect for tokens. */
+    /** Exchanges the `code` from the login redirect for tokens, then reads the library in the background. */
     suspend fun completeLogin(redirectUrl: String) = withContext(Dispatchers.IO) {
-        val code = Uri.parse(redirectUrl).getQueryParameter("code") ?: error("GOG didn't return a login code")
+        val code = LoginPages.gogCode(redirectUrl) ?: error("GOG didn't return a login code")
         val url = "$AUTH/token?client_id=$CLIENT_ID&client_secret=$CLIENT_SECRET&grant_type=authorization_code" +
             "&redirect_uri=${Uri.encode(REDIRECT)}&code=${Uri.encode(code)}"
         saveTokens(getJson(url, auth = false).jsonObject)
         _signedIn.value = true
-        refreshLibrary()
+        scope.launch { refreshLibrary() }
+        Unit
     }
 
     /**
@@ -99,6 +103,7 @@ class GogClient(context: Context, private val http: OkHttpClient, private val sc
         cacheFile.delete()
         _library.value = emptyList()
         _signedIn.value = false
+        _libraryError.value = false
         clearWebSignIns()
     }
 
@@ -114,7 +119,7 @@ class GogClient(context: Context, private val http: OkHttpClient, private val sc
     }
 
     private fun saveTokens(j: JsonObject) {
-        val access = j.str("access_token") ?: error("GOG sign-in failed: ${j.str("error_description") ?: j}")
+        val access = j.str("access_token") ?: error("GOG sign-in failed: ${j.str("error_description") ?: "GOG sent no token"}")
         val expiresIn = j["expires_in"]?.jsonPrimitive?.longOrNull ?: 3600
         prefs.edit()
             .putSecret(secrets, KEY_ACCESS, access)
@@ -131,17 +136,23 @@ class GogClient(context: Context, private val http: OkHttpClient, private val sc
         try {
             val owned = getJson("https://embed.gog.com/user/data/games").jsonObject["owned"]?.jsonArray
                 ?.mapNotNull { it.jsonPrimitive.longOrNull }.orEmpty()
+            // A game whose details can't be read right now keeps its entry from last time.
+            val known = _library.value.associateBy { it.id }
+            val unread = java.util.concurrent.atomic.AtomicInteger()
             val gate = Semaphore(8)
             val games = coroutineScope {
                 owned.map { id ->
-                    async { gate.withPermit { runCatching { product(id) }.getOrNull() } }
+                    async { gate.withPermit { runCatching { product(id) }.getOrElse { unread.incrementAndGet(); known[id.toString()] } } }
                 }.awaitAll().filterNotNull()
             }.sortedBy { it.name.lowercase() }
+            if (owned.isNotEmpty() && unread.get() == owned.size) throw IOException("GOG's game details couldn't be read")
             _library.value = games
+            _libraryError.value = false
             cacheFile.writeText(LibJson.encodeToString(ListSerializer(LibraryGame.serializer()), games))
             Log.i(TAG, "library: ${owned.size} owned, ${games.size} games")
         } catch (t: Throwable) {
             Log.e(TAG, "library refresh failed", t)
+            if (t !is kotlinx.coroutines.CancellationException) _libraryError.value = true
         } finally {
             _loading.value = false
         }
@@ -359,7 +370,6 @@ class GogClient(context: Context, private val http: OkHttpClient, private val sc
         const val CLIENT_ID = "46899977096215655"
         private const val CLIENT_SECRET = "9d85c43b1482497dbbce61f6e4aa173a433796eeae2ca8c5f6129f2dc4de46d9"
         private const val REDIRECT = "https://embed.gog.com/on_login_success?origin=client"
-        private const val REDIRECT_PREFIX = "https://embed.gog.com/on_login_success"
         private const val AUTH = "https://auth.gog.com"
         private const val CONTENT = "https://content-system.gog.com"
         private const val CDN = "https://gog-cdn-fastly.gog.com"

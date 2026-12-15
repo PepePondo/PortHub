@@ -138,8 +138,8 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                 return@launch
             }
             if ((folder || fromIso || convert) && !s.placer.hasAllFilesAccess()) {
-                Toast.makeText(ctx, "Turn on All files access, then try again.", Toast.LENGTH_LONG).show()
-                ctx.startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${ctx.packageName}")))
+                Toast.makeText(ctx, "Turn on ${dev.porthub.ports.FileAccess.label}, then try again.", Toast.LENGTH_LONG).show()
+                ctx.startActivity(dev.porthub.ports.FileAccess.settingsIntent(ctx))
                 return@launch
             }
             fun localFile(uri: android.net.Uri) = dev.porthub.backup.Backups.documentToPath(uri)?.let { java.io.File(it) }?.takeIf { it.isFile }
@@ -786,7 +786,7 @@ private fun missingPermissionIntent(ctx: Context, recipe: Recipe): Intent? {
     }
     val writesShared = recipe.needsGameFiles && recipe.data.mode !in listOf("saf", "private")
     if (writesShared && !s.placer.hasAllFilesAccess()) {
-        return Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, pkgUri)
+        return dev.porthub.ports.FileAccess.settingsIntent(ctx)
     }
     return null
 }
@@ -815,9 +815,7 @@ private fun PermissionsCard(needsFileAccess: Boolean) {
             if (!files) {
                 Text("Needed to copy game files for ports.")
                 OutlinedButton(onClick = {
-                    ctx.startActivity(
-                        Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${ctx.packageName}"))
-                    )
+                    ctx.startActivity(dev.porthub.ports.FileAccess.settingsIntent(ctx))
                 }) { Text("Allow file access") }
             }
         }

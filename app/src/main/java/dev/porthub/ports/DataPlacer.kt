@@ -14,7 +14,7 @@ class DataPlacer(private val context: Context) {
 
     data class Plan(val files: List<Pair<File, String>>, val totalBytes: Long, val missing: List<String>)
 
-    fun hasAllFilesAccess(): Boolean = Environment.isExternalStorageManager()
+    fun hasAllFilesAccess(): Boolean = FileAccess.granted(context)
 
     fun sharedRoot(): File = Environment.getExternalStorageDirectory()
 
@@ -30,7 +30,7 @@ class DataPlacer(private val context: Context) {
     /** Copy into a folder in shared storage ("shared" and "stage" modes). */
     suspend fun copyToShared(plan: Plan, spec: DataSpec, onProgress: (Float, String) -> Unit): File =
         withContext(Dispatchers.IO) {
-            check(hasAllFilesAccess()) { "PortHub needs 'All files access' to write to shared storage" }
+            check(hasAllFilesAccess()) { "PortHub needs ${FileAccess.label} to write to shared storage" }
             val dest = File(sharedRoot(), requireNotNull(spec.target))
             spec.love?.let { love ->
                 // A LÖVE game inside a Windows .exe: write it out as a .love (patched), nothing else to copy.

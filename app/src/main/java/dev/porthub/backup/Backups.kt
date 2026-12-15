@@ -180,7 +180,7 @@ class Backups(
             }
             for (path in _files.value) File(path).takeIf { it.canRead() }?.let(visitOne)
             for (folder in _folders.value) {
-                if (!Environment.isExternalStorageManager()) break
+                if (!dev.porthub.ports.FileAccess.granted(context)) break
                 val root = File(folder)
                 if (!root.isDirectory) continue
                 walk(root, 0) { f ->

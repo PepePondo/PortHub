@@ -66,6 +66,10 @@ class EpicClient(context: Context, private val http: OkHttpClient, private val s
     private val _library = MutableStateFlow<List<LibraryGame>>(emptyList())
     val library: StateFlow<List<LibraryGame>> = _library
 
+    private val _libraryError = MutableStateFlow(false)
+    /** The last try to read the library failed, so the list may be empty or out of date. The sign-in itself is fine. */
+    val libraryError: StateFlow<Boolean> = _libraryError
+
     private val _loading = MutableStateFlow(false)
     val loading: StateFlow<Boolean> = _loading
 
@@ -94,7 +98,8 @@ class EpicClient(context: Context, private val http: OkHttpClient, private val s
     suspend fun completeLogin(code: String) = withContext(Dispatchers.IO) {
         saveTokens(token(FormBody.Builder().add("grant_type", "authorization_code").add("code", code)))
         _signedIn.value = true
-        refreshLibrary()
+        scope.launch { refreshLibrary() }
+        Unit
     }
 
     /** Forgets the tokens and the sign-in page's cookies, and asks Epic to end the session. */
@@ -104,6 +109,7 @@ class EpicClient(context: Context, private val http: OkHttpClient, private val s
         cacheFile.delete()
         _library.value = emptyList()
         _signedIn.value = false
+        _libraryError.value = false
         clearWebSignIns()
         if (access != null) scope.launch(Dispatchers.IO) {
             runCatching {
@@ -177,10 +183,12 @@ class EpicClient(context: Context, private val http: OkHttpClient, private val s
                     .awaitAll().filterNotNull()
             }.sortedBy { it.name.lowercase() }
             _library.value = games
+            _libraryError.value = false
             cacheFile.writeText(LibJson.encodeToString(ListSerializer(LibraryGame.serializer()), games))
             Log.i(TAG, "library: ${records.size} records, ${games.size} games")
         } catch (t: Throwable) {
             Log.e(TAG, "library refresh failed", t)
+            if (t !is kotlinx.coroutines.CancellationException) _libraryError.value = true
         } finally {
             _loading.value = false
         }

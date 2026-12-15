@@ -82,6 +82,9 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        // Debug builds: `--es porthub_login GOG` opens that store's sign-in page, signed in or not, to test the page.
+        val debugLogin = if (!BuildConfig.DEBUG) null else intent?.getStringExtra("porthub_login")
+            ?.takeIf { name -> Store.entries.any { it.name == name } }?.let { "login:$it" }
         // Why PortHub closed last time (if it crashed or was killed): shown until copied or dismissed.
         val crashReport = CrashReports.pending(this)
 
@@ -136,7 +139,7 @@ class MainActivity : ComponentActivity() {
                 var screen by rememberSaveable {
                     val hasAccount = services.steam.hasSavedLogin || services.gog.signedIn.value || services.epic.signedIn.value ||
                         services.backups.folders.value.isNotEmpty() || services.backups.files.value.isNotEmpty()
-                    mutableStateOf(if (hasAccount) "library" else "accounts")
+                    mutableStateOf(debugLogin ?: if (hasAccount) "library" else "accounts")
                 }
                 val hubState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
                 var home by rememberSaveable { mutableStateOf(true) }
