@@ -53,8 +53,8 @@ class SaveSyncTest {
     private fun engine(upload: Boolean = true) =
         SaveSync(cloud, 1, SaveSpec("%Root%", "x", listOf("logs/"), upload), root, backups, state, File(tmp.root, "staging"))
 
-    private fun sync(answer: Side? = null, upload: Boolean = true, safe: () -> Unit = {}) =
-        runBlocking { engine(upload).sync({ asked++; answer }, { safe() }, {}) }
+    private fun sync(answer: Side? = null, upload: Boolean = true, want: Side? = null, safe: () -> Unit = {}) =
+        runBlocking { engine(upload).sync(want, { asked++; answer }, { safe() }, {}) }
 
     private fun device(path: String, text: String) = File(root, path).apply { parentFile?.mkdirs(); writeText(text) }
     private fun backup(side: String) = backups.listFiles().orEmpty().single { side in it.name }
@@ -139,7 +139,7 @@ class SaveSyncTest {
         assertEquals("one", File(root, "a.sav").readText())
     }
 
-    private fun sync(safe: () -> Unit) = sync(null, true, safe)
+    private fun sync(safe: () -> Unit) = sync(null, true, null, safe)
 
     private fun cutOff(nowOnDevice: String) {
         cloud.put("a.sav", "one"); sync()
@@ -172,5 +172,36 @@ class SaveSyncTest {
         cloud.put("a.sav", "one"); state.parentFile!!.mkdirs(); state.writeText("{broken")
         assertThrows(IOException::class.java) { sync() }
         assertFalse(File(root, "a.sav").exists())
+    }
+
+    @Test fun askingForOneDirectionStillWarnsBeforeReplacingTheChangedCopy() {
+        cloud.put("a.sav", "one"); sync(); device("a.sav", "two")
+        assertNull(sync(answer = null, want = Side.CLOUD)); assertEquals(1, asked)
+        assertEquals("two", File(root, "a.sav").readText())
+        assertEquals(Side.CLOUD, sync(answer = Side.CLOUD, want = Side.CLOUD)!!.from)
+        assertEquals("one", File(root, "a.sav").readText()); assertEquals("two", File(backup("device"), "a.sav").readText())
+        device("a.sav", "thr"); assertEquals(Side.DEVICE, sync(want = Side.DEVICE)!!.from); assertEquals(2, asked)
+    }
+
+    @Test fun exportedSavesCanBeImportedAgain() {
+        cloud.put("s/a.sav", "one"); sync()
+        device("s/new.sav", "slot"); device("game/data.bin", "not a save")
+        val zip = File(tmp.root, "x.zip")
+        assertEquals(2, runBlocking { engine().export(zip) {} })
+        device("s/a.sav", "two")
+        val kept = runBlocking { zip.inputStream().use { engine().import(it) {} } }
+        assertEquals("one", File(root, "s/a.sav").readText()); assertEquals("two", File(kept!!, "s/a.sav").readText())
+        assertEquals(0, cloud.uploads)
+    }
+
+    @Test fun badZipsChangeNothing() {
+        device("a.sav", "one")
+        fun zip(name: String) = java.io.ByteArrayOutputStream().also { o ->
+            java.util.zip.ZipOutputStream(o).use { it.putNextEntry(java.util.zip.ZipEntry(name)); it.write(1) }
+        }.toByteArray()
+        for (bytes in listOf(zip("../evil"), zip("C:/evil"), "no zip".toByteArray())) {
+            assertThrows(Exception::class.java) { runBlocking { engine().import(bytes.inputStream()) {} } }
+        }
+        assertEquals(listOf("a.sav"), root.list()!!.toList()); assertFalse(File(tmp.root, "evil").exists())
     }
 }

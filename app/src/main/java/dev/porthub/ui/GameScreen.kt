@@ -366,6 +366,7 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
             }
             if (!game.isUnowned) recipes.filter { r -> r in installedRecipes || r == bestRecipe }.forEach { r ->
                 SetupNotice(game, r, installed = r in installedRecipes, tick, jobs[actions.setupKey(r)]) { startSetup(r) }
+                if (r in installedRecipes) LastSyncedLine(game, r)
             }
             // Games played inside a shared runner have no app of their own until PortHub makes one.
             installedRecipes.filter { it.launch != null }.forEach { r ->

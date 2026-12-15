@@ -61,6 +61,11 @@ recorded separately.
 
 ### Added to V7 by the maintainer
 
+- The UI should look like the plan's pictures (V7 pages 31 to 36; asked 2026-12-16). Build with `ui/Panel.kt`, take screenshots and
+  compare before calling a screen done. Still to come in Phase 7: the settings cog beside SYNC; Game settings with the tabs
+  Graphics, Controls, Mods, Saves and Advanced (purple underline, label over a full-width dropdown row, mod cards, Reset
+  profile / Done); the touch layout editor, its presets and the in-game quick controls.
+
 - Phase 7: grid images must fit their cards. Cover view crops 2:3 box art to a square, and the wide cards crop art that
   isn't Steam-header shaped. Covers `LibraryScreen.kt` and `Explore.kt`.
 - Phase 6: downloaded cloud saves must reach the folder the game reads, with no rebuild. Seen with Megabonk.
@@ -342,7 +347,12 @@ Emulator note: v7api29 can start apps with a 16 MB heap, and PortHub then crashe
   the panel. Downloads are checked before the first file changes; a cut-off one is undone next time, unless the game was played since.
 - The cloud is listed again before anything is written and after an upload. Part uploads are reported as such.
 - Last synced state is kept per Steam account, game, recipe and installed app.
-- Cloud icon opens a panel: Sync now, Restore a backup, Only keep a copy in PortHub. Nothing syncs by itself.
+- SYNC on the game page opens the panel from V7 page 31: last synced, Sync now, Download from Steam, Upload to Steam, Backup
+  history, Import / export local save (a zip). Download and Upload warn before replacing the only copy that changed. The
+  conflict pop-up follows page 33: pick a card, nothing is picked at first. Nothing syncs by itself.
+- Differences from the pictures: the four smaller buttons sit in pairs and the pop-up's two buttons side by side, so they fit the
+  Retroid's low screen. The pop-up says the replaced save is backed up, as the kept one isn't copied.
+- Shared panel parts are in `ui/Panel.kt`. Screenshots with made-up data: `androidTest/PanelShots.kt`.
 - Hades no longer imports cloud saves on its first install. It keeps its own import, export and restore.
 - Upload transport with JavaSteam 1.8.0 (batch, file, commit, finish). GameNative's `SteamAutoCloud.kt` (GPL-3.0) was read for
   the order of the calls; no code was copied.
@@ -350,16 +360,19 @@ Emulator note: v7api29 can start apps with a 16 MB heap, and PortHub then crashe
 **Uploads are off** (`SaveSpec.upload`, no recipe sets it) until a round trip with a disposable save has worked.
 
 **Verified**
-- 167 unit tests. The 13 for sync use a made-up cloud: first sync, never-synced copies, same size, wrong clocks, cloud changing
-  midway, part upload, damaged download, missing files, cut-off download, restore, unreadable record.
+- 170 unit tests. The 16 for sync use a made-up cloud: first sync, never-synced copies, same size, wrong clocks, cloud changing
+  midway, part upload, damaged download, missing files, cut-off download, restore, one-way requests, export and import, bad zips, unreadable record.
+- Android 10 emulator at the Retroid's screen size: the new panel, conflict pop-up and backup list drawn with made-up data and
+  compared with the plan's pictures.
 - Retroid: the release build installs over Phase 5 and starts.
 - Retroid, with the maintainer's own Steam account and Enter the Gungeon (2026-12-16): Sync now copied the cloud's saves over a
   newer, never-synced save on the device. The replaced save's backup has the MD5 it had before, and the game opened afterwards
   and ran with the new saves in place.
+- Retroid: the maintainer looked at the redrawn panel and approved it (2026-12-16).
 
 **Not verified**
 - Sending saves to the real Steam Cloud. The upload calls have never been run.
-- Cancel and Restore a backup on a device (not confirmed either way); the panel with a controller. Offline, quota, full storage, switching accounts.
+- Cancel, Restore, Export and Import on a device; the panel with a controller. Offline, quota, full storage, switching accounts.
 
 **Limits**
 - Only ports with a bridge can say they're open. For the others the panel asks the player to quit the game first.

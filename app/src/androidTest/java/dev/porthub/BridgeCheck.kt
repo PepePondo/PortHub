@@ -16,11 +16,13 @@ import kotlinx.coroutines.runBlocking
  */
 class BridgeCheck : Instrumentation() {
     private lateinit var pkg: String
-    override fun onCreate(arguments: Bundle) { super.onCreate(arguments); pkg = arguments.getString("pkg")!!; start() }
+    private var panel: String? = null
+    override fun onCreate(arguments: Bundle) { super.onCreate(arguments); pkg = arguments.getString("pkg").orEmpty(); panel = arguments.getString("panel"); start() }
 
     @Suppress("DEPRECATION")
     override fun onStart() {
         val out = Bundle()
+        panel?.let { PanelShots.show(this, it); return finish(Activity.RESULT_OK, out) }
         val ctx = targetContext
         val cert = ctx.packageManager.getPackageInfo(pkg, PackageManager.GET_SIGNING_CERTIFICATES).signingInfo!!.apkContentsSigners[0].toByteArray()
         val bridge = PortBridge(ctx, CoroutineScope(Dispatchers.IO))

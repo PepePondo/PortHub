@@ -28,6 +28,11 @@ data class SavePlan(
     val goneFromCloud: List<String>,
     val newestDevice: Long,
     val newestCloud: Long,
+    val deviceFiles: Int,
+    val deviceBytes: Long,
+    val cloudFiles: Int,
+    val cloudBytes: Long,
+    val neverSynced: Boolean,
 ) {
     val nothingToDo get() = from == null && !ask
 
@@ -59,6 +64,8 @@ data class SavePlan(
                 from = when { ask -> null; cloudChanged -> Side.CLOUD; deviceChanged -> Side.DEVICE; else -> null },
                 ask = ask, download = download, upload = upload, same = same, goneFromCloud = gone,
                 newestDevice = device.maxOfOrNull { it.modified } ?: 0, newestCloud = cloud.values.maxOfOrNull { it.timestamp * 1000 } ?: 0,
+                deviceFiles = device.size, deviceBytes = device.sumOf { it.size },
+                cloudFiles = cloud.size, cloudBytes = cloud.values.sumOf { it.size.toLong() }, neverSynced = base.isEmpty(),
             )
         }
     }

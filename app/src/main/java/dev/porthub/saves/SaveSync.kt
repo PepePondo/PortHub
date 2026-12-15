@@ -55,9 +55,12 @@ class SaveSync(
 ) {
     data class Result(val from: Side?, val files: Int, val backup: File?, val goneFromCloud: Int)
 
-    /** [choose] is asked when both copies changed; null cancels. [safe] throws when the saves can't be touched now. */
+    /**
+     * [choose] is asked when both copies changed, or when [want] (the direction the player asked for) would replace the only
+     * copy that changed; null cancels. [safe] throws when the saves can't be touched now.
+     */
     suspend fun sync(
-        choose: suspend (SavePlan) -> Side?, safe: suspend () -> Unit, progress: (String) -> Unit,
+        want: Side? = null, choose: suspend (SavePlan) -> Side?, safe: suspend () -> Unit, progress: (String) -> Unit,
     ): Result? = withContext(Dispatchers.IO) {
         safe()
         undoPending()
@@ -68,7 +71,8 @@ class SaveSync(
             record(remote)
             return@withContext Result(null, 0, null, plan.goneFromCloud.size)
         }
-        val from = (if (plan.ask) choose(plan) else plan.from) ?: return@withContext null
+        val from = (if (plan.ask || (want != null && want != plan.from)) choose(plan) else plan.from) ?: return@withContext null
+        if (from == Side.DEVICE && plan.upload.isEmpty()) throw IOException("This device has nothing to send to Steam Cloud")
         if (from == Side.DEVICE && !spec.upload) throw IOException(
             if (plan.ask) UPLOAD_OFF else "This device has newer saves. $UPLOAD_OFF",
         )
@@ -99,6 +103,73 @@ class SaveSync(
         if (files.isEmpty()) throw IOException("That backup is empty")
         apply(files)
     }
+
+    /** Writes the port's saves to [zip]. Not a cloud upload. Returns how many files. */
+    suspend fun export(zip: File, safe: suspend () -> Unit): Int = withContext(Dispatchers.IO) {
+        safe()
+        undoPending()
+        // Some ports keep their saves beside the game's files: once the saves are known, only the folders they're in count.
+        val folders = read().base.keys.map { it.substringBeforeLast('/', "").lowercase() }.toSet()
+        val files = root.walkTopDown().filter { it.isFile }.associateBy { it.relativeTo(root).invariantSeparatorsPath }.filterKeys { path ->
+            !excluded(path) && !path.endsWith(".porthub-part") && (folders.isEmpty() || path.substringBeforeLast('/', "").lowercase() in folders)
+        }
+        if (files.isEmpty()) throw IOException("There are no saves on this device yet")
+        if (files.size > MAX_ENTRIES || files.values.sumOf { it.length() } > MAX_TOTAL) throw IOException("There's too much in the save folder to export")
+        zip.parentFile?.mkdirs()
+        val part = File(zip.path + ".part")
+        try {
+            java.util.zip.ZipOutputStream(part.outputStream()).use { out ->
+                for ((path, file) in files) {
+                    coroutineContext.ensureActive()
+                    out.putNextEntry(java.util.zip.ZipEntry(path).apply { time = file.lastModified() })
+                    resolve(root, path).inputStream().use { it.copyTo(out) }
+                    out.closeEntry()
+                }
+            }
+            java.nio.file.Files.move(part.toPath(), zip.toPath())
+        } finally { part.delete() }
+        files.size
+    }
+
+    /** Puts the saves from an exported zip on the device. What they replace is backed up first. Returns that backup. */
+    suspend fun import(zip: java.io.InputStream, safe: suspend () -> Unit): File? = withContext(Dispatchers.IO) {
+        safe()
+        undoPending()
+        val dir = File(staging, "import")
+        try {
+            dir.deleteRecursively(); dir.mkdirs()
+            val files = LinkedHashMap<String, File>()
+            var total = 0L
+            java.util.zip.ZipInputStream(zip).use { input ->
+                while (true) {
+                    val entry = input.nextEntry ?: break
+                    if (entry.isDirectory) continue
+                    coroutineContext.ensureActive()
+                    if (files.size >= MAX_ENTRIES) throw IOException("That zip has too many files for a save export")
+                    val name = dev.porthub.builds.BuildPaths.normalize(entry.name)
+                    if (excluded(name)) continue
+                    val dest = resolve(dir, name)
+                    if (files.keys.any { it.equals(name, ignoreCase = true) }) throw IOException("That zip has $name twice")
+                    dest.parentFile?.mkdirs()
+                    dest.outputStream().use { out ->
+                        val b = ByteArray(1 shl 16)
+                        while (true) {
+                            val n = input.read(b); if (n < 0) break
+                            total += n
+                            if (total > MAX_TOTAL) throw IOException("That zip is too large for a save export")
+                            out.write(b, 0, n)
+                        }
+                    }
+                    if (entry.time > 0) dest.setLastModified(entry.time)
+                    files[name] = dest
+                }
+            }
+            if (files.isEmpty()) throw IOException("That isn't a zip with saves")
+            apply(files)
+        } finally { staging.deleteRecursively() }
+    }
+
+    private fun excluded(path: String) = spec.exclude.any { path.startsWith(it.replace('\\', '/'), ignoreCase = true) }
 
     /** Replaces the device's copies with [files], all or none. Returns the backup of what was replaced. */
     private suspend fun apply(files: Map<String, File>): File? {
@@ -254,6 +325,7 @@ class SaveSync(
     }
 
     companion object {
+        private const val MAX_ENTRIES = 5000
         private const val MAX_FILE = 256 * 1024 * 1024
         private const val MAX_TOTAL = 1024L * 1024 * 1024
         private const val UPLOAD_OFF = "Sending saves to Steam isn't switched on for this game yet, so nothing was changed."

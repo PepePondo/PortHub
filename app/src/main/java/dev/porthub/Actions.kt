@@ -106,7 +106,7 @@ class Actions(private val ctx: Context) {
     }
 
     /** Both copies of a game's saves changed: the player picks one, or null to leave both. */
-    class SaveChoice(val game: String, val plan: dev.porthub.saves.SavePlan, val canUpload: Boolean, val result: CompletableDeferred<dev.porthub.saves.Side?>)
+    class SaveChoice(val plan: dev.porthub.saves.SavePlan, val canUpload: Boolean, val result: CompletableDeferred<dev.porthub.saves.Side?>)
 
     private val _saveChoice = MutableStateFlow<SaveChoice?>(null)
     val saveChoice: StateFlow<SaveChoice?> = _saveChoice
@@ -144,13 +144,14 @@ class Actions(private val ctx: Context) {
     }
 
     /** Compares the port's saves with Steam Cloud and brings the older side up to date. Only ever started by the player. */
-    fun syncSaves(game: LibraryGame, recipe: Recipe) {
+    fun syncSaves(game: LibraryGame, recipe: Recipe, want: dev.porthub.saves.Side? = null) {
         launchJob(cloudKey(game), "Syncing saves") { key ->
             s.steam.awaitOnline()
             val r = saveSync(game, recipe).sync(
+                want = want,
                 choose = { plan ->
                     val answer = CompletableDeferred<dev.porthub.saves.Side?>()
-                    _saveChoice.value = SaveChoice(game.name, plan, recipe.saves!!.upload, answer)
+                    _saveChoice.value = SaveChoice(plan, recipe.saves!!.upload, answer)
                     try { answer.await() } finally { _saveChoice.value = null }
                 },
                 safe = { requireSavesFree(recipe) },
@@ -162,6 +163,34 @@ class Actions(private val ctx: Context) {
                 dev.porthub.saves.Side.DEVICE -> "Sent ${r.files} save file(s) to Steam Cloud"
             } + (r.backup?.let { ". What they replaced is kept under \"${it.name}\"" } ?: "") +
                 (if (r.goneFromCloud > 0) ". ${r.goneFromCloud} file(s) on this device are no longer in Steam Cloud; they were left alone" else "")
+        }
+    }
+
+    /** When the port's saves last matched Steam Cloud: 0 if never, null while signed out of Steam. */
+    fun lastSynced(game: LibraryGame, recipe: Recipe): Long? =
+        if (s.steam.steamId64() == null) null else runCatching { saveSync(game, recipe).read().syncedAt }.getOrNull()
+
+    fun exportSaves(game: LibraryGame, recipe: Recipe) {
+        val stamp = java.text.SimpleDateFormat("yyyy-MM-dd HH-mm-ss", java.util.Locale.US).format(java.util.Date())
+        val zip = java.io.File(android.os.Environment.getExternalStorageDirectory(), "PortHub/${gameFolder(game)}/Save exports/$stamp.zip")
+        launchJob(cloudKey(game), "Exporting saves") {
+            val n = saveSync(game, recipe).export(zip) { requireSavesFree(recipe) }
+            "Exported $n save file(s) to Internal storage/PortHub/${gameFolder(game)}/Save exports/${zip.name}"
+        }
+    }
+
+    fun importSaves(game: LibraryGame, recipe: Recipe) {
+        launchJob(cloudKey(game), "Importing saves") {
+            val uri = pickFile() ?: return@launchJob "Import cancelled"
+            val answer = CompletableDeferred<Boolean>()
+            _confirmRequest.value = ConfirmRequest(
+                "Import these saves?", "Saves with the same name on this device are replaced, and backed up first. Steam Cloud stays as it is.",
+                "Import", result = answer,
+            )
+            if (!answer.await()) return@launchJob "Import cancelled"
+            val input = ctx.contentResolver.openInputStream(uri) ?: throw java.io.IOException("Can't open that file")
+            val kept = input.use { saveSync(game, recipe).import(it) { requireSavesFree(recipe) } }
+            "Imported the saves" + (kept?.let { ". What they replaced is kept under \"${it.name}\"" } ?: "")
         }
     }
 
