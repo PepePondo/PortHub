@@ -11,7 +11,7 @@ recorded separately.
 | 2 Source and build contract | Done 2026-12-15; Darkwood's setup confirmed on the Retroid |
 | 3 Device compatibility | Built 2026-12-15; committed before the maintainer's test |
 | 4 Setup orchestration and bridge | Built 2026-12-16; committed before the real-game test, so the gate is still open |
-| 5 Pilots and Silksong | Not started. Silksong is on hold: no Steam or GOG copy |
+| 5 Pilots and Silksong | In progress: GOG Linux downloads built 2026-12-16, Enter the Gungeon's GOG copy plays; Silksong on hold |
 | 6 Manual Steam Cloud | Not started |
 | 7 Settings, drivers, mods and touch | Not started |
 | 8 Recipe migration | Not started |
@@ -302,3 +302,31 @@ Phase 4, the setup state machine and bridge.
 
 Emulator note: v7api29 can start apps with a 16 MB heap, and PortHub then crashes loading its catalog. As root:
 `stop; setprop dalvik.vm.heapgrowthlimit 256m; start`.
+
+## Phase 5: in progress (2026-12-16)
+
+**Implemented**
+- GOG Linux downloads (`gog/GogInstaller.kt`, `GogClient.downloadLinux`). GOG's Galaxy downloads have no Linux builds (checked
+  in its public data for Silksong, Prison Architect, Stardew Valley, Darkwood and Enter the Gungeon): each has one installer
+  script with a zip at the end. PortHub reads the zip's index with range requests and fetches only `data/noarch/game`. The
+  script is never run or stored. Files already right are kept, broken connections carry on, each file's CRC-32 is checked.
+- Recipes that need a Linux build are offered for GOG copies (Enter the Gungeon, Darkwood). Epic stays Windows only.
+- "Verified" counts for the store it was tested with (`verifiedStores`, Steam by default). GOG and Epic copies show Unverified.
+
+**Verified**
+- 154 unit tests; the installer tests use made-up files laid out the way heroic-gogdl reads GOG's installers.
+- Retroid: the release build starts and reads the GOG library.
+- Retroid, with the maintainer's own GOG copy of Enter the Gungeon (build 52808885701057069): Set up downloaded the Linux build,
+  built and installed the game, and it plays. Its first save went to `PortHub/Enter the Gungeon/Saves`.
+
+**Not verified**
+- Cancelling and continuing a real GOG download (not confirmed either way).
+- Darkwood's GOG copy.
+- The same Windows game from two stores: needs a game the maintainer owns twice.
+
+**Limits**
+- Installers in several parts, and DLC sold with an installer of its own, aren't downloaded.
+- GOG's whole-installer MD5 isn't checked, as the whole installer is never downloaded. HTTPS and the CRCs stand in for it.
+
+**On hold**
+- Silksong: no Steam or GOG Linux copy to test with.

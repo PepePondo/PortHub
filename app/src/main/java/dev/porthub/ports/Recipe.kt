@@ -43,6 +43,8 @@ data class Recipe(
      * else (ports from the wider community, generic installers) shows an "Unverified" badge.
      */
     val verified: Boolean = false,
+    /** The stores whose copy [verified] was earned with. A copy from another store can be a different build. */
+    val verifiedStores: List<dev.porthub.store.Store> = listOf(dev.porthub.store.Store.STEAM),
     /**
      * Why PortHub can't set this port up (no installable APK, or it needs a different release of the game).
      * Shown instead of the setup steps; a hand-written entry also keeps the generic recipe from being offered.
@@ -463,11 +465,13 @@ class RecipeRepository(val all: List<Recipe>) {
 
     /** Steam games match by app id; GOG/Epic games by title against [Recipe.game]. */
     fun forGame(g: dev.porthub.store.LibraryGame): List<Recipe> = matching(g).map { r ->
-        val windowsOnly = g.store == dev.porthub.store.Store.GOG || g.store == dev.porthub.store.Store.EPIC
+        if (r.verified && g.store != dev.porthub.store.Store.BACKUP && g.store !in r.verifiedStores) r.copy(verified = false) else r
+    }.map { r ->
+        val systems = g.store.platforms
         // Said before gigabytes of the wrong files are downloaded.
-        if (windowsOnly && r.needsGameFiles && r.platform != dev.porthub.builds.Platform.WINDOWS && r.unavailable == null) r.copy(
-            unavailable = "Needs the game's ${r.platform.label} build. PortHub can only download the Windows build from " +
-                "${g.store.label}, so this works with the Steam copy only.",
+        if (systems != null && r.needsGameFiles && r.platform !in systems && r.unavailable == null) r.copy(
+            unavailable = "Needs the game's ${r.platform.label} build. From ${g.store.label}, PortHub can only download " +
+                "${systems.joinToString(" and ") { it.label }} builds, so this works with the Steam copy only.",
         ) else if (r.unavailable == null) blocked(r)?.let { r.copy(unavailable = it) } ?: r else r
     }
 

@@ -215,8 +215,12 @@ class BuildTest {
 
     @Test fun windowsStoresSayWhenAPortNeedsAnotherSystemsBuild() {
         val repo = RecipeRepository(recipes)
-        val gog = repo.forGame(LibraryGame(Store.GOG, "1", "Darkwood")).single { it.id == "darkwood-unity" }
-        assertTrue("Linux" in gog.unavailable!!)
+        val epic = repo.forGame(LibraryGame(Store.EPIC, "1", "Darkwood")).single { it.id == "darkwood-unity" }
+        assertTrue("Linux" in epic.unavailable!!)
+        val gog = LibraryGame(Store.GOG, "1", "Darkwood")
+        val onGog = repo.forGame(gog).single { it.id == "darkwood-unity" }
+        assertNull(onGog.unavailable)
+        assertEquals(Platform.LINUX, onGog.buildRequest(gog, "public").platform)
         assertNull(repo.forGame(LibraryGame(Store.STEAM, "274520", "Darkwood")).single { it.id == "darkwood-unity" }.unavailable)
         assertFalse(repo.forGame(LibraryGame(Store.GOG, "2", "FTL: Faster Than Light")).any { it.unavailable?.contains("Linux") == true })
     }

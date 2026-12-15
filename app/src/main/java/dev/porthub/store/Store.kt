@@ -10,7 +10,16 @@ import kotlinx.serialization.Serializable
 import java.io.File
 
 /** Where a game comes from. [BACKUP] is the user's own ROM / console dumps, not a shop. */
-enum class Store(val label: String) { STEAM("Steam"), GOG("GOG"), EPIC("Epic"), BACKUP("Consoles") }
+enum class Store(val label: String) {
+    STEAM("Steam"), GOG("GOG"), EPIC("Epic"), BACKUP("Consoles");
+
+    /** The systems whose builds PortHub can download from a store other than Steam; null: no such limit is known. */
+    val platforms: Set<Platform>? get() = when (this) {
+        GOG -> setOf(Platform.WINDOWS, Platform.LINUX)
+        EPIC -> setOf(Platform.WINDOWS)
+        STEAM, BACKUP -> null
+    }
+}
 
 /** One owned game from any store. [id] is the store's own id (Steam app id, GOG product id, Epic app name). */
 @Serializable

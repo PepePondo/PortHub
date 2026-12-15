@@ -67,7 +67,7 @@ class EpicClient(context: Context, private val http: OkHttpClient, private val s
     private val cacheFile = File(context.filesDir, "epic_library.json")
     private val tokenLock = Mutex()
 
-    override val platforms = setOf(Platform.WINDOWS)
+    override val platforms = Store.EPIC.platforms!!
     override val account: String? get() = prefs.getString(KEY_USER, null)?.let { accountKey(Store.EPIC, it) }
 
     private val _signedIn = MutableStateFlow(prefs.getString(KEY_REFRESH, null) != null)

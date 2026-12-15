@@ -68,7 +68,7 @@ class GogClient(context: Context, private val http: OkHttpClient, private val sc
     private val cacheFile = File(context.filesDir, "gog_library.json")
     private val tokenLock = Mutex()
 
-    override val platforms = setOf(Platform.WINDOWS)
+    override val platforms = Store.GOG.platforms!!
     override val account: String? get() = prefs.getString(KEY_USER, null)?.let { accountKey(Store.GOG, it) }
 
     private val _signedIn = MutableStateFlow(prefs.getString(KEY_REFRESH, null) != null)
@@ -185,8 +185,9 @@ class GogClient(context: Context, private val http: OkHttpClient, private val sc
         game: LibraryGame, request: BuildRequest, dir: File, onProgress: (Float, String) -> Unit,
     ): StoreBuild =
         withContext(Dispatchers.IO) {
-            check(request.platform in platforms) { "PortHub only downloads Windows files from GOG" }
+            check(request.platform in platforms) { "PortHub can't download ${request.platform.label} files from GOG" }
             dir.mkdirs()
+            if (request.platform == Platform.LINUX) return@withContext downloadLinux(game, dir, onProgress)
             onProgress(0f, "Finding the Windows build…")
             val builds = getJson("$CONTENT/products/${game.id}/os/windows/builds?&generation=2").jsonObject
             val items = builds["items"]?.jsonArray?.map { it.jsonObject }.orEmpty()
@@ -258,6 +259,76 @@ class GogClient(context: Context, private val http: OkHttpClient, private val sc
                 files = rest.map { FileEntry(it.path, it.size, it.hash) },
             )
         }
+
+    /**
+     * GOG's Galaxy downloads have no Linux builds, only an installer script per game: see [GogInstaller]. Files that are
+     * already right are kept, so an interrupted download carries on.
+     */
+    private suspend fun downloadLinux(game: LibraryGame, dir: File, onProgress: (Float, String) -> Unit): StoreBuild {
+        onProgress(0f, "Finding the Linux build…")
+        val installers = getJson("https://api.gog.com/products/${game.id}?expand=downloads").jsonObject["downloads"]?.jsonObject
+            ?.get("installers")?.jsonArray?.map { it.jsonObject }.orEmpty().filter { it.str("os") == "linux" }
+        check(installers.isNotEmpty()) { "GOG has no Linux version of ${game.name}" }
+        val chosen = installers.firstOrNull { it.str("language") == "en" } ?: installers.first()
+        val parts = chosen["files"]?.jsonArray?.map { it.jsonObject }.orEmpty()
+        check(parts.size == 1) { "GOG splits the Linux installer of ${game.name} into ${parts.size} parts, which PortHub can't read yet" }
+        val downlink = parts.single().str("downlink") ?: throw IOException("GOG didn't return a download link")
+        check(Uri.parse(downlink).let { it.scheme == "https" && it.host == "api.gog.com" }) { "GOG returned an unexpected download link" }
+
+        // The link is signed and stops working after a while, so it's renewed whenever GOG refuses it.
+        val link = java.util.concurrent.atomic.AtomicReference(installerUrl(downlink))
+        fun open(from: Long, length: Long): java.io.InputStream {
+            val url = link.get()
+            val r = http.newCall(
+                Request.Builder().url(url).header("User-Agent", USER_AGENT).header("Range", "bytes=$from-${from + length - 1}").build(),
+            ).execute()
+            if (r.code == 206) return r.body.byteStream()
+            r.close()
+            if (r.code == 401 || r.code == 403 || r.code == 410) kotlinx.coroutines.runBlocking { link.compareAndSet(url, installerUrl(downlink)) }
+            throw IOException(if (r.code == 200) "GOG's server sent the whole installer instead of a part" else "GOG returned HTTP ${r.code} for the installer")
+        }
+        val size = http.newCall(Request.Builder().url(link.get()).header("User-Agent", USER_AGENT).header("Range", "bytes=0-0").build()).execute().use { r ->
+            r.header("Content-Range")?.substringAfterLast('/')?.toLongOrNull() ?: throw IOException("GOG returned HTTP ${r.code} for the installer")
+        }
+
+        onProgress(0f, "Reading file list…")
+        val installer = GogInstaller(size, ::open)
+        val entries = installer.entries()
+        val job = currentCoroutineContext()
+        val missing = entries.filterNot { e ->
+            job.ensureActive()
+            val f = File(dir, e.path)
+            f.isFile && f.length() == e.size && dev.porthub.builds.BuildCheck.hash(f, "crc32") == e.file.hash
+        }
+        val needed = missing.sumOf { it.size }
+        check(dir.usableSpace > needed + (256L shl 20)) {
+            "Not enough space: ${game.name} needs ${needed / (1L shl 30) + 1} GB more, and ${dir.usableSpace / (1L shl 30)} GB is free"
+        }
+        val total = entries.sumOf { it.packed }.coerceAtLeast(1)
+        val done = AtomicLong(total - missing.sumOf { it.packed })
+        val meter = SpeedMeter()
+        fun report(force: Boolean = false) {
+            if (meter.shouldEmit(force)) onProgress((done.get().toFloat() / total).coerceAtMost(1f), meter.line(done.get()))
+        }
+        val gate = Semaphore(PARALLEL / 2)
+        coroutineScope {
+            installer.batches(missing).map { batch ->
+                async { gate.withPermit { installer.extract(batch, dir) { n -> job.ensureActive(); done.addAndGet(n); report() } } }
+            }.awaitAll()
+        }
+        report(force = true)
+        onProgress(1f, "Download complete")
+        return StoreBuild(
+            buildId = null, version = chosen.str("version"),
+            manifests = mapOf((chosen.str("id") ?: "installer") to "$size"), files = entries.map { it.file },
+        )
+    }
+
+    private suspend fun installerUrl(downlink: String): String {
+        val url = getJson(downlink).jsonObject.str("downlink") ?: throw IOException("GOG didn't return a download link")
+        check(url.startsWith("https://")) { "GOG returned an unexpected download link" }
+        return url
+    }
 
     private suspend fun fetchFile(
         dir: File, f: GogFile, endpoints: List<JsonObject>, done: AtomicLong, report: (Boolean) -> Unit,

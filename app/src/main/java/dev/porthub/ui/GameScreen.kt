@@ -892,7 +892,7 @@ private fun RecipeCard(
             if (!recipe.verified) {
                 Text(
                     if (game.store == dev.porthub.store.Store.BACKUP) "Unverified: PortHub hasn't tested this setup yet, so it may not work."
-                    else "Unverified: PortHub hasn't tested this setup with the Steam version yet, so it may not work.",
+                    else "Unverified: PortHub hasn't tested this setup with the ${game.store.label} version yet, so it may not work.",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

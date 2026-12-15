@@ -95,6 +95,16 @@ class OffersTest {
         assertTrue(offers(steam(881100, "Noita")).recipes.all { it.unavailable != null })
     }
 
+    @Test fun `Linux recipes take GOG's Linux build but not Epic's Windows one, and are verified per store`() {
+        val onGog = offers(gog("Darkwood")).recipes.single { it.id == "darkwood-unity" }
+        assertEquals(null, onGog.unavailable)
+        assertFalse("tested with Steam's copy only", onGog.verified)
+        assertTrue(offers(steam(274520, "Darkwood")).recipes.single { it.id == "darkwood-unity" }.verified)
+        assertTrue("tested with both", offers(gog("Enter the Gungeon")).recipes.single { it.id == "etg-unity" }.verified)
+        val onEpic = offers(LibraryGame(Store.EPIC, "x", "Enter the Gungeon")).recipes.single { it.id == "etg-unity" }
+        assertTrue("Linux" in onEpic.unavailable!!)
+    }
+
     @Test fun `Launchers that download from Steam don't match a GOG copy`() {
         val o = offers(gog("Project Zomboid"))
         assertEquals(emptySet<String>(), o.recipeIds())

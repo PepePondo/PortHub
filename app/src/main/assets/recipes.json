@@ -3655,7 +3655,7 @@
     },
     {
       "id": "etg-unity",
-      "verified": true,
+      "verified": true, "verifiedStores": ["STEAM", "GOG"],
       "name": "Enter the Gungeon (PortHub Unity runner)",
       "game": "Enter the Gungeon",
       "steamAppIds": [

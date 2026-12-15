@@ -52,6 +52,14 @@ object BuildCheck {
             "sha1" -> MessageDigest.getInstance("SHA-1")
             "sha256" -> MessageDigest.getInstance("SHA-256")
             "md5" -> MessageDigest.getInstance("MD5")
+            "crc32" -> {
+                val crc = java.util.zip.CRC32()
+                file.inputStream().use { i ->
+                    val buf = ByteArray(1 shl 18)
+                    while (true) { val n = i.read(buf); if (n < 0) break; crc.update(buf, 0, n) }
+                }
+                return "crc32:%08x".format(crc.value)
+            }
             else -> return null
         }
         file.inputStream().use { i ->
