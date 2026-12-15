@@ -101,20 +101,87 @@ class Actions(private val ctx: Context) {
             )
             if (!answer.await()) return@launchJob "Cancelled"
             if (uri != null) hadesSaves().restore(uri)
-            else hadesSaves().fromSteam(s.cloudSaves, false) { msg -> s.jobs.update(key) { it.copy(message = msg) } }
+            else hadesSaves().fromSteam(s.cloudSaves) { msg -> s.jobs.update(key) { it.copy(message = msg) } }
         }
     }
 
-    /**
-     * Downloads the game's Steam Cloud saves (never uploads): into [recipe]'s save folder when it maps them
-     * ([Recipe.saves]), else (or with no recipe) mirrored to Internal storage/PortHub/<game>/Steam Cloud.
-     */
-    fun pullCloudSaves(game: LibraryGame, recipe: Recipe?) {
+    /** Both copies of a game's saves changed: the player picks one, or null to leave both. */
+    class SaveChoice(val game: String, val plan: dev.porthub.saves.SavePlan, val canUpload: Boolean, val result: CompletableDeferred<dev.porthub.saves.Side?>)
+
+    private val _saveChoice = MutableStateFlow<SaveChoice?>(null)
+    val saveChoice: StateFlow<SaveChoice?> = _saveChoice
+
+    fun completeSaveChoice(side: dev.porthub.saves.Side?) {
+        _saveChoice.value?.result?.complete(side)
+        _saveChoice.value = null
+    }
+
+    private fun gameFolder(game: LibraryGame) =
+        game.name.replace(Regex("[^A-Za-z0-9 ._-]"), "").trim().ifEmpty { "Game${game.steamAppId}" }
+
+    private fun saveBackups(game: LibraryGame, recipe: Recipe) =
+        java.io.File(android.os.Environment.getExternalStorageDirectory(), "PortHub/${gameFolder(game)}/Save backups/${recipe.id}")
+
+    /** Scoped to the Steam account, the game, the port and its app: none of them may pass for another's last sync. */
+    private fun saveSync(game: LibraryGame, recipe: Recipe): dev.porthub.saves.SaveSync {
+        val appId = requireNotNull(game.steamAppId)
+        val account = s.steam.steamId64() ?: throw java.io.IOException("Sign in to Steam first")
+        val scope = "$account-$appId-${recipe.id}-${s.installer.knownPackage(recipe)}".replace(Regex("[^A-Za-z0-9._-]"), "_")
+        return dev.porthub.saves.SaveSync(
+            s.cloudSaves, appId, requireNotNull(recipe.saves),
+            root = java.io.File(android.os.Environment.getExternalStorageDirectory(), recipe.saves.target),
+            backups = saveBackups(game, recipe),
+            state = java.io.File(ctx.filesDir, "save-sync/$scope.json"),
+            staging = java.io.File(ctx.cacheDir, "save-sync/$scope"),
+        )
+    }
+
+    /** Throws when the port's saves can't be touched now. Only ports with a bridge can say they're open. */
+    private suspend fun requireSavesFree(recipe: Recipe) {
+        if (!s.placer.hasAllFilesAccess()) throw java.io.IOException("PortHub needs All files access to reach the saves")
+        if (s.jobs.isRunning(setupKey(recipe))) throw java.io.IOException("Wait for Set up to finish first")
+        if (portStatus(recipe)?.running == true) throw java.io.IOException("Quit ${recipe.name} first, then try again")
+    }
+
+    /** Compares the port's saves with Steam Cloud and brings the older side up to date. Only ever started by the player. */
+    fun syncSaves(game: LibraryGame, recipe: Recipe) {
+        launchJob(cloudKey(game), "Syncing saves") { key ->
+            s.steam.awaitOnline()
+            val r = saveSync(game, recipe).sync(
+                choose = { plan ->
+                    val answer = CompletableDeferred<dev.porthub.saves.Side?>()
+                    _saveChoice.value = SaveChoice(game.name, plan, recipe.saves!!.upload, answer)
+                    try { answer.await() } finally { _saveChoice.value = null }
+                },
+                safe = { requireSavesFree(recipe) },
+                progress = { m -> s.jobs.update(key) { it.copy(message = m) } },
+            ) ?: return@launchJob "Cancelled. Nothing was changed."
+            when (r.from) {
+                null -> "Saves on this device match Steam Cloud"
+                dev.porthub.saves.Side.CLOUD -> "Copied ${r.files} save file(s) from Steam Cloud"
+                dev.porthub.saves.Side.DEVICE -> "Sent ${r.files} save file(s) to Steam Cloud"
+            } + (r.backup?.let { ". What they replaced is kept under \"${it.name}\"" } ?: "") +
+                (if (r.goneFromCloud > 0) ". ${r.goneFromCloud} file(s) on this device are no longer in Steam Cloud; they were left alone" else "")
+        }
+    }
+
+    /** The port's save backups, newest first. */
+    fun listSaveBackups(game: LibraryGame, recipe: Recipe): List<java.io.File> =
+        saveBackups(game, recipe).listFiles { f -> f.isDirectory }.orEmpty().sortedByDescending { it.name }
+
+    fun restoreSaves(game: LibraryGame, recipe: Recipe, backup: java.io.File) {
+        launchJob(cloudKey(game), "Restoring saves") {
+            val kept = saveSync(game, recipe).restore(backup) { requireSavesFree(recipe) }
+            "Restored the saves from ${backup.name}" + (kept?.let { ". What they replaced is kept under \"${it.name}\"" } ?: "")
+        }
+    }
+
+    /** Keeps a separate copy of the game's cloud files in PortHub/<game>/Steam Cloud. No port reads it. */
+    fun copyCloudSaves(game: LibraryGame) {
         val appId = game.steamAppId ?: return
-        val folder = game.name.replace(Regex("[^A-Za-z0-9 ._-]"), "").trim().ifEmpty { "Game$appId" }
-        val mirror = java.io.File(android.os.Environment.getExternalStorageDirectory(), "PortHub/$folder/Steam Cloud")
+        val mirror = java.io.File(android.os.Environment.getExternalStorageDirectory(), "PortHub/${gameFolder(game)}/Steam Cloud")
         launchJob(cloudKey(game), "Getting Steam Cloud saves") { key ->
-            val r = s.cloudSaves.pull(appId, recipe?.saves, mirror) { m -> s.jobs.update(key) { it.copy(message = m) } }
+            val r = s.cloudSaves.pull(appId, null, mirror) { m -> s.jobs.update(key) { it.copy(message = m) } }
             val where = r.folder.path.removePrefix(android.os.Environment.getExternalStorageDirectory().path).trimStart('/')
             "Copied ${r.copied} Steam Cloud file(s) to Internal storage/$where" +
                 (if (r.skipped > 0) ", ${r.skipped} already up to date" else "") +
@@ -231,7 +298,6 @@ class Actions(private val ctx: Context) {
     private suspend fun runSetUp(game: LibraryGame, recipe: Recipe, refreshSteam: Boolean, key: String): String {
             val journal = s.journal
             preflight(recipe, key)
-            val firstHadesInstall = recipe.hadesAudio != null && !s.installer.isInstalled(HadesSetup.PACKAGE)
             var localPlan: dev.porthub.ports.DataPlacer.Plan? = null
             if (recipe.hadesAudio != null) {
                 check(game.steamAppId == 1145360)
@@ -306,17 +372,6 @@ class Actions(private val ctx: Context) {
                 runCatching { track(homeKey(recipe), "Adding ${game.name} to the home screen") { doHomeApp(game, recipe, it) } }
             }
             if (recipe.hadesAudio != null) {
-                if (firstHadesInstall) {
-                    s.jobs.update(key) { it.copy(message = "Checking Steam Cloud saves", setupStep = 3) }
-                    val saveStatus = try {
-                        kotlinx.coroutines.withTimeoutOrNull(30_000) {
-                            hadesSaves().fromSteam(s.cloudSaves, true) { msg -> s.jobs.update(key) { it.copy(message = msg) } }
-                        }
-                    } catch (e: kotlinx.coroutines.CancellationException) {
-                        throw e
-                    } catch (_: Exception) { null } ?: "Cloud import unavailable. Retry from the cloud menu."
-                    s.jobs.set(cloudKey(game), JobState("Hades saves", message = saveStatus, running = false))
-                }
                 s.jobs.update(key) { it.copy(setupStep = 3, message = if (foreground.value) "Opening Hades" else "Return to PortHub to open Hades") }
                 foreground.first { it }
             }

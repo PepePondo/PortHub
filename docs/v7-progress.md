@@ -321,7 +321,8 @@ Emulator note: v7api29 can start apps with a 16 MB heap, and PortHub then crashe
 
 **Not verified**
 - Cancelling and continuing a real GOG download (not confirmed either way).
-- Darkwood's GOG copy.
+- Darkwood's GOG copy: the maintainer skipped this test on 2026-12-16, so it stays Unverified. The Phase 4 checks on a real game
+  (declined install, rebuild, game open) are still to do with it.
 - The same Windows game from two stores: needs a game the maintainer owns twice.
 
 **Limits**
@@ -330,3 +331,38 @@ Emulator note: v7api29 can start apps with a 16 MB heap, and PortHub then crashe
 
 **On hold**
 - Silksong: no Steam or GOG Linux copy to test with.
+
+## Phase 6: in progress (2026-12-16)
+
+**Implemented**
+- Manual sync (`saves/SavePlan.kt`, `saves/SaveSync.kt`): compares SHA-1 of the device's file, the cloud's file and the last
+  synced state. One side changed: that side is copied. Both changed, or different and never synced: the player picks.
+  All of a game's files go the same way, because games split one save over several files.
+- What gets replaced is backed up first, on either side (`PortHub/<game>/Save backups/<recipe>`), and can be restored in
+  the panel. Downloads are checked before the first file changes; a cut-off one is undone next time, unless the game was played since.
+- The cloud is listed again before anything is written and after an upload. Part uploads are reported as such.
+- Last synced state is kept per Steam account, game, recipe and installed app.
+- Cloud icon opens a panel: Sync now, Restore a backup, Only keep a copy in PortHub. Nothing syncs by itself.
+- Hades no longer imports cloud saves on its first install. It keeps its own import, export and restore.
+- Upload transport with JavaSteam 1.8.0 (batch, file, commit, finish). GameNative's `SteamAutoCloud.kt` (GPL-3.0) was read for
+  the order of the calls; no code was copied.
+
+**Uploads are off** (`SaveSpec.upload`, no recipe sets it) until a round trip with a disposable save has worked.
+
+**Verified**
+- 167 unit tests. The 13 for sync use a made-up cloud: first sync, never-synced copies, same size, wrong clocks, cloud changing
+  midway, part upload, damaged download, missing files, cut-off download, restore, unreadable record.
+- Retroid: the release build installs over Phase 5 and starts.
+- Retroid, with the maintainer's own Steam account and Enter the Gungeon (2026-12-16): Sync now copied the cloud's saves over a
+  newer, never-synced save on the device. The replaced save's backup has the MD5 it had before, and the game opened afterwards
+  and ran with the new saves in place.
+
+**Not verified**
+- Sending saves to the real Steam Cloud. The upload calls have never been run.
+- Cancel and Restore a backup on a device (not confirmed either way); the panel with a controller. Offline, quota, full storage, switching accounts.
+
+**Limits**
+- Only ports with a bridge can say they're open. For the others the panel asks the player to quit the game first.
+- Saves the cloud has no file for yet (a new slot) aren't sent, and the panel doesn't mention them.
+- Hades isn't part of the two-way sync.
+- Steam has no lock PortHub can take: a PC saving in the moment between the last check and the upload isn't noticed.

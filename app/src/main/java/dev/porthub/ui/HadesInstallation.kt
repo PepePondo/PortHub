@@ -77,7 +77,7 @@ internal fun HadesInstallation(
                 installed && cached -> "Steam download saved on this device. Reinstall without downloading the game again."
                 installed -> "Game files are stored in Hades. Your local saves stay on this device."
                 cached -> "PortHub will check the saved download and build Hades on this device."
-                else -> "PortHub downloads the Steam files, builds the Android app and imports your Steam Cloud saves. Allow about 8 GiB."
+                else -> "PortHub downloads the Steam files, and builds the Android app. Allow about 8 GiB."
             }, style = MaterialTheme.typography.bodyMedium)
             if (!installed) Text("Android will ask you to confirm installation.", color = SetupPurple)
             if (installed || cached) {
@@ -96,7 +96,7 @@ internal fun HadesInstallation(
             }
             if (expanded) {
                 Text(recipe.notes, style = MaterialTheme.typography.bodySmall, color = subtle)
-                Text("Quit Hades before using the cloud menu. Exports and backups appear in Files → PortHub Saves. Steam Cloud is download-only.",
+                Text("Quit Hades before using the cloud menu. Exports and backups appear in Files → PortHub Saves. PortHub only copies Hades saves from Steam Cloud, never to it.",
                     style = MaterialTheme.typography.bodySmall, color = subtle)
             }
         }

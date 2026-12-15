@@ -27,13 +27,10 @@ class HadesSaves(private val ctx: Context, private val bridge: PortBridge, priva
         }
     }
 
-    suspend fun fromSteam(steam: SteamCloudSaves, first: Boolean, progress: (String) -> Unit) =
+    suspend fun fromSteam(steam: SteamCloudSaves, progress: (String) -> Unit) =
         withContext(Dispatchers.IO) {
             val files = steam.list(APP_ID).mapNotNull { file -> slot(file.path)?.let { it to file } }
-            if (files.isEmpty()) {
-                if (first) return@withContext "No Steam Cloud profiles"
-                throw IOException("No Hades profiles in Steam Cloud")
-            }
+            if (files.isEmpty()) throw IOException("No Hades profiles in Steam Cloud")
             check(files.distinctBy { it.first }.size == files.size) { "Multiple cloud saves for the same slot" }
             val dir = java.nio.file.Files.createTempDirectory(ctx.cacheDir.toPath(), "hades-saves").toFile()
             try {
@@ -49,7 +46,7 @@ class HadesSaves(private val ctx: Context, private val bridge: PortBridge, priva
                     name to dest
                 }
                 ensureActive()
-                transfer(if (first) "first" else "import", incoming)
+                transfer("import", incoming)
             } finally {
                 dir.deleteRecursively()
             }
@@ -95,21 +92,19 @@ class HadesSaves(private val ctx: Context, private val bridge: PortBridge, priva
         var completed = false
         try {
             val extras = Bundle()
-            if (method != "first") {
-                val root = File(ctx.filesDir, HadesDocuments.ROOT)
-                java.nio.file.Files.createDirectories(root.toPath())
-                val kind = if (method == "export") "Export" else "Backup"
-                val stamp = java.text.SimpleDateFormat("yyyy-MM-dd_HH-mm-ss-SSS", java.util.Locale.US).format(java.util.Date())
-                for (slot in 1..4) {
-                    val name = "Profile$slot.sav"
-                    if (method != "export" && name !in files) continue
-                    val copy = File(root, "${kind}_${stamp}_$name")
-                    check(copy.createNewFile()) { "Cannot create save copy" }
-                    snapshots.add(copy)
-                    val fd = ParcelFileDescriptor.open(copy, ParcelFileDescriptor.MODE_WRITE_ONLY)
-                    descriptors.add(fd)
-                    extras.putParcelable("out:$name", fd)
-                }
+            val root = File(ctx.filesDir, HadesDocuments.ROOT)
+            java.nio.file.Files.createDirectories(root.toPath())
+            val kind = if (method == "export") "Export" else "Backup"
+            val stamp = java.text.SimpleDateFormat("yyyy-MM-dd_HH-mm-ss-SSS", java.util.Locale.US).format(java.util.Date())
+            for (slot in 1..4) {
+                val name = "Profile$slot.sav"
+                if (method != "export" && name !in files) continue
+                val copy = File(root, "${kind}_${stamp}_$name")
+                check(copy.createNewFile()) { "Cannot create save copy" }
+                snapshots.add(copy)
+                val fd = ParcelFileDescriptor.open(copy, ParcelFileDescriptor.MODE_WRITE_ONLY)
+                descriptors.add(fd)
+                extras.putParcelable("out:$name", fd)
             }
             files.forEach { (name, file) ->
                 val fd = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)

@@ -156,7 +156,16 @@ data class BackupSpec(
  * (relative to [cloud]) are left out: some games sync more than saves, like NW.js's browser profile.
  */
 @Serializable
-data class SaveSpec(val cloud: String, val target: String, val exclude: List<String> = emptyList())
+data class SaveSpec(
+    val cloud: String,
+    val target: String,
+    val exclude: List<String> = emptyList(),
+    /**
+     * Sync may also send the device's saves to Steam. Only after a round trip was tested: saves made here load on a PC,
+     * and the game doesn't sync with Steam by itself at the same time. Files the cloud doesn't have yet are never sent.
+     */
+    val upload: Boolean = false,
+)
 
 @Serializable
 data class SteamSpec(

@@ -103,7 +103,7 @@ Without these, PortHub can't set the port up at all.
 
 ### Saves
 
-PortHub can pull Steam Cloud saves into the port's save folder, but only if the port keeps saves in shared storage
+PortHub can sync Steam Cloud saves with the port's save folder when the player asks, but only if the port keeps saves in shared storage
 in the PC layout (say `Internal storage/PortHub/<Game>/Saves`). Saves in the app's private folder can't be reached.
 
 ### What PortHub can't do
@@ -220,8 +220,8 @@ embed build.
   port expects (OpenXcom).
 - **Home apps:** runner-based games (Gravity Circuit, Axiom Verge, Cobalt Core) get their own app icon, since some
   handheld launchers ignore pinned shortcuts.
-- **Steam Cloud saves:** pulled into the port's save folder where it keeps saves in shared storage (see
-  [Recipes](#recipes)).
+- **Steam Cloud saves:** copied into the port's save folder when you press Sync now, where the port keeps saves in shared
+  storage (see [Recipes](#recipes)). PortHub asks if both copies changed, and backs up what it replaces.
 - **Smarter downloads:** an existing Steam download is checked locally instead of fetched again.
 
 ## Console ports from your own backups
@@ -270,9 +270,10 @@ from a console release only; their page points to the Consoles tab.
 | `primary` | `true` leads the game page even if Semi-auto, `false` folds a 1-Click installer away. |
 | `experimental`, `unavailable` | A warning badge; or why it can't be set up (shown instead of the steps, with a link). |
 | `backup` | Console ports: `system`, `n64Ids`, `sha1`, `titleIds`, `fileName`. |
+| `saves.upload` | Sync may also send the device's saves to Steam. Off by default; only for games where a round trip to a PC was tested. No recipe has it yet. |
 | `saves.cloud`, `saves.target` | Steam Cloud files under `cloud` (with its root token, e.g. `%GameInstall%Save/`) go to `Internal storage/<target>`, the port's save folder. Without it, cloud saves are mirrored to `Internal storage/PortHub/<game>/Steam Cloud/<token>/...`. |
 
-**Steam Cloud saves** (download only, `SteamCloudSaves.kt`). A mapping is only possible when the port keeps saves
+**Steam Cloud saves** (`saves/SaveSync.kt`, `SteamCloudSaves.kt`). Sync only runs when the player presses Sync now. A mapping is only possible when the port keeps saves
 in shared storage in the PC layout; ports that save in their own app folder can't be reached. Debug builds log a
 game's real cloud paths: `adb shell am start -n dev.porthub/.MainActivity --es porthub_cloud_list "<app ids>"`.
 Checked 2026-12-06 against every Steam recipe:

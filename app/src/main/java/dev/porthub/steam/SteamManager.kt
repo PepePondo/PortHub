@@ -525,6 +525,12 @@ class SteamManager(context: Context, private val scope: CoroutineScope) {
     }
 
     /** The signed-in account's SteamID64, or null when not signed in. */
+    /** Names this device to Steam Cloud, so it can tell devices apart. Random, made once. */
+    fun cloudClientId(): Long {
+        prefs.getLong("cloud_client", 0).takeIf { it != 0L }?.let { return it }
+        return (java.security.SecureRandom().nextLong() ushr 1).coerceAtLeast(1).also { prefs.edit().putLong("cloud_client", it).apply() }
+    }
+
     fun steamId64(): Long? = client.steamID?.takeIf { it.isValid }?.convertToUInt64()
 
     /** Games in the user's Steam Family library (with names), or none if they aren't in a family. */
