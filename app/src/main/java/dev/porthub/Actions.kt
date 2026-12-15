@@ -1,5 +1,15 @@
 package dev.porthub
 
+import dev.porthub.builds.BuildCheck
+import dev.porthub.builds.BuildInspector
+import dev.porthub.builds.BuildRecord
+import dev.porthub.builds.BuildRequest
+import dev.porthub.builds.FileEntry
+import dev.porthub.builds.StoreBuild
+import dev.porthub.builds.WrongBuildException
+import dev.porthub.builds.accountKey
+import dev.porthub.steam.SteamBuilds
+import dev.porthub.store.StoreDownloader
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -15,6 +25,8 @@ import dev.porthub.store.LibraryGame
 import dev.porthub.store.Store
 import dev.porthub.steam.rootMessage
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -171,6 +183,9 @@ class Actions(private val ctx: Context) {
 
     fun branchFor(recipe: Recipe, game: LibraryGame) = s.recipes.chooseBranch(recipe, game.branches)
 
+    /** The build [recipe] needs of [game]. */
+    fun requestFor(recipe: Recipe, game: LibraryGame) = recipe.buildRequest(game, branchFor(recipe, game))
+
     // ------------------------------------------------------------------ one-tap
 
     /** Download → install (if needed) → copy → launch. */
@@ -183,8 +198,7 @@ class Actions(private val ctx: Context) {
                 check(game.steamAppId == 1145360)
                 (recipe.unavailable ?: HadesSetup.incompatibility(ctx))?.let { error(it) }
                 s.jobs.update(key) { it.copy(message = "Looking for downloaded files") }
-                if (!refreshSteam && s.files.isDownloaded(game) &&
-                    s.files.downloadedBranch(game) == branchFor(recipe, game)) {
+                if (!refreshSteam && s.files.isDownloadedFor(game, requestFor(recipe, game))) {
                     val plan = s.placer.plan(s.files.dir(game), recipe.data)
                     if (HadesSetup.canReuse(ctx, plan)) localPlan = plan
                     else s.files.markStarted(game) // Force chunk checks instead of trusting Steam's install record.
@@ -397,32 +411,167 @@ class Actions(private val ctx: Context) {
 
     // ------------------------------------------------------------------- bodies
 
-    private suspend fun doDownload(game: LibraryGame, recipe: Recipe, key: String): String {
+    private suspend fun doDownload(game: LibraryGame, recipe: Recipe, key: String): String = withContext(Dispatchers.IO) {
         val dir = s.files.dir(game)
         val progress: (Float, String) -> Unit = { p, msg -> s.jobs.update(key) { it.copy(progress = p, message = msg) } }
-        // Read before markStarted clears it: a finished download of the same branch keeps Steam's install record.
-        val completed = s.files.isDownloaded(game)
-        val completedBranch = s.files.downloadedBranch(game)
-        if (game.store != Store.STEAM) s.files.markStarted(game)
-        return when (game.store) {
+        val request = requestFor(recipe, game)
+        when (game.store) {
             Store.STEAM -> {
-                val branch = branchFor(recipe, game)
+                val branch = request.branch!!
+                // Read before markStarted clears it. Steam's own install record is kept only while the files it describes
+                // are still right; without it, every file is checked against Steam's list.
+                val intact = intactSteamDownload(game, recipe, request, key)
                 s.steamDownloads.download(
                     game.steamAppId!!, dir, recipe.steam.os, branch, recipe.steam.osArch, recipe.steam.depots,
                     files = recipe.steam.files,
-                    previousRunCompleted = completed && completedBranch == branch, onProgress = progress,
+                    previousRunCompleted = intact, onProgress = progress,
                     onReady = {
                         s.files.markStarted(game)
                         if (recipe.hadesAudio != null) HadesSetup.invalidate(ctx)
                     },
                 )
-                s.files.markDone(game, branch)
+                val build = SteamBuilds.read(dir, recipe.steam.files)
+                // Without Steam's list the download still works; its files are just all checked again next time.
+                if (build == null) android.util.Log.w("PortHub", "Steam's file list for ${game.key} couldn't be read")
+                val record = BuildRecord.of(request, build ?: StoreBuild(), accountOf(game), System.currentTimeMillis())
+                val damaged = BuildCheck.damaged(record.build.files, contents = false) { locate(game, recipe, record, it) }
+                check(damaged.isEmpty()) {
+                    "Steam's download finished, but ${damaged.size} files are missing or incomplete (${damaged.first()}). Try again to fetch them."
+                }
+                if (build != null) removeStale(dir, SteamBuilds.read(dir)?.files)
+                s.files.markDone(game, branch, record)
+                inspect(game, recipe, record)
                 "Downloaded and verified (branch: $branch)"
             }
-            Store.GOG -> { s.gog.download(game, dir, progress); s.files.markDone(game); "Downloaded and verified from GOG" }
-            Store.EPIC -> { s.epic.download(game, dir, progress); s.files.markDone(game); "Downloaded and verified from Epic" }
-            Store.BACKUP -> { val msg = s.backups.import(game, recipe, dir, progress); s.files.markDone(game); msg }
+            Store.GOG, Store.EPIC -> {
+                val store: StoreDownloader = if (game.store == Store.GOG) s.gog else s.epic
+                check(request.platform in store.platforms) {
+                    "${recipe.name} needs the game's ${request.platform.label} build, and PortHub can only download " +
+                        "${store.platforms.joinToString { it.label }} files from ${game.store.label}"
+                }
+                s.files.markStarted(game)
+                val build = store.download(game, request, dir, progress)
+                removeStale(dir, build.files)
+                // Read after the download: signing in again, or a first download since updating, has named the account by now.
+                val record = BuildRecord.of(request, build, store.account, System.currentTimeMillis())
+                s.files.markDone(game, record = record)
+                inspect(game, recipe, record)
+                "Downloaded and verified from ${game.store.label}"
+            }
+            Store.BACKUP -> {
+                s.files.markStarted(game)
+                val msg = s.backups.import(game, recipe, dir, progress); s.files.markDone(game); msg
+            }
         }
+    }
+
+    private fun accountOf(game: LibraryGame): String? = when (game.store) {
+        Store.STEAM -> s.steam.steamId64()?.let { accountKey(Store.STEAM, it.toString()) }
+        Store.GOG -> s.gog.account
+        Store.EPIC -> s.epic.account
+        Store.BACKUP -> null
+    }
+
+    /**
+     * Where [path] of [record]'s build is now: in the download, or already moved to where the port reads it, for setups
+     * that move the files ([dev.porthub.ports.DataSpec.move]) and were interrupted, or finished before.
+     */
+    private fun locate(game: LibraryGame, recipe: Recipe, record: BuildRecord, path: String): java.io.File? {
+        val file = java.io.File(s.files.dir(game), path)
+        val target = recipe.data.target
+        if (file.exists() || !recipe.data.move || target == null) return file
+        val there = s.files.placing(target) ?: s.files.placedBuild(target)?.fingerprint
+        return if (there == record.fingerprint) java.io.File(java.io.File(s.placer.sharedRoot(), target), path) else file
+    }
+
+    /** Deletes what an earlier build left in the download folder, which is PortHub's own: no saves or settings are there. */
+    private fun removeStale(dir: java.io.File, files: List<FileEntry>?) {
+        if (files.isNullOrEmpty()) return
+        val stale = BuildCheck.stale(dir, files)
+        stale.forEach { it.delete() }
+        if (stale.isNotEmpty()) android.util.Log.i("PortHub", "removed ${stale.size} files of an earlier build from $dir")
+    }
+
+    /**
+     * Whether the Steam files on the device are still exactly the last finished download for [request]. A download from
+     * before PortHub kept records is checked in full once, against the file list Steam sent with it.
+     */
+    private fun intactSteamDownload(game: LibraryGame, recipe: Recipe, request: BuildRequest, key: String): Boolean {
+        if (!s.files.isDownloaded(game)) return false
+        val record = s.files.record(game) ?: adoptSteamDownload(game, recipe, request, key) ?: return false
+        if (record.build.files.isEmpty()) return false
+        val why = BuildCheck.mismatch(record, request, accountOf(game))
+            ?: BuildCheck.damaged(record.build.files, contents = false) { locate(game, recipe, record, it) }
+                .takeIf { it.isNotEmpty() }?.let { "${it.size} files are missing or changed size" }
+        if (why != null) android.util.Log.i("PortHub", "checking every file of ${game.key}: $why")
+        return why == null
+    }
+
+    /** Gives a finished Steam download without a record one, if every file still matches Steam's list for it. */
+    private fun adoptSteamDownload(game: LibraryGame, recipe: Recipe, request: BuildRequest, key: String): BuildRecord? {
+        if (s.files.downloadedBranch(game) != request.branch) return null
+        val dir = s.files.dir(game)
+        val build = SteamBuilds.read(dir, request.files) ?: return null
+        if (request.depots.isNotEmpty() && build.manifests.keys != request.depots.map { it.toString() }.toSet()) return null
+        val found = BuildInspector.inspect(dir)
+        if (found.platforms.isNotEmpty() && request.platform !in found.platforms) return null
+        val total = build.files.sumOf { it.size }.coerceAtLeast(1)
+        s.jobs.update(key) { it.copy(progress = 0f, message = "Checking the files you already have") }
+        val damaged = BuildCheck.damaged(build.files, contents = true, onProgress = { done ->
+            s.jobs.update(key) { it.copy(progress = (done.toFloat() / total).coerceAtMost(1f)) }
+        }) { java.io.File(dir, it) }
+        s.jobs.update(key) { it.copy(progress = null) }
+        if (damaged.isNotEmpty()) {
+            android.util.Log.i("PortHub", "old download of ${game.key}: ${damaged.size} files don't match Steam's list")
+            return null
+        }
+        // Whose account it was isn't known, so it isn't claimed.
+        return BuildRecord.of(request, build, account = null, savedAt = System.currentTimeMillis())
+            .also { s.files.markDone(game, request.branch, it) }
+    }
+
+    /** Looks inside the download and throws, saying what's different, unless it's a build [recipe] works with. */
+    private fun inspect(game: LibraryGame, recipe: Recipe, record: BuildRecord) {
+        val unity = recipe.unity
+        val found = BuildInspector.inspect(s.files.dir(game), unity?.dataDir)
+        BuildCheck.requirePlatform(found, record.request, game.name)
+        if (unity != null) BuildCheck.requireUnity(found, unity.player.version, unity.il2cpp != null, game.name)
+        if (recipe.builds.isNotEmpty()) {
+            val variant = BuildCheck.match(recipe.builds, record, found, { locate(game, recipe, record, it) }, game.name)
+            android.util.Log.i("PortHub", "${recipe.id}: build ${variant.id}")
+        }
+    }
+
+    /**
+     * The download's record, once it's known to be complete and the build [recipe] needs; every step that uses the files
+     * asks for it. Null for console backups, whose dumps are checked by their own hashes.
+     */
+    private suspend fun checkedBuild(game: LibraryGame, recipe: Recipe, key: String): BuildRecord? = withContext(Dispatchers.IO) {
+        if (game.store == Store.BACKUP) return@withContext null
+        check(s.files.isDownloaded(game)) { "The game files aren't fully downloaded yet. Download them first." }
+        val request = requestFor(recipe, game)
+        val record = s.files.record(game)
+            ?: (if (game.store == Store.STEAM) adoptSteamDownload(game, recipe, request, key) else null)
+            ?: error("These files were downloaded by an older PortHub and couldn't be checked. Run the download step again: files that are still right aren't downloaded twice.")
+        BuildCheck.mismatch(record, request, accountOf(game))?.let {
+            throw WrongBuildException("The downloaded files can't be used for ${recipe.name}: $it. Run the download step again to get the right ones.")
+        }
+        val damaged = BuildCheck.damaged(record.build.files, contents = false) { locate(game, recipe, record, it) }
+        check(damaged.isEmpty()) {
+            "${damaged.size} downloaded files are missing or incomplete (${damaged.first()}). Run the download step again to fetch them."
+        }
+        inspect(game, recipe, record)
+        record
+    }
+
+    /** For [target]: whether a downloaded file is the same in the build copied there last. True when that isn't known. */
+    private fun unchangedSince(game: LibraryGame, target: String, record: BuildRecord?): (java.io.File) -> Boolean {
+        val before = s.files.placedBuild(target)
+        if (record == null || before == null || before.fingerprint == record.fingerprint) return { true }
+        val root = s.files.dir(game)
+        val old = before.build.files.associate { it.path.lowercase() to it.hash }
+        val new = record.build.files.associate { it.path.lowercase() to it.hash }
+        return { f -> f.relativeTo(root).invariantSeparatorsPath.lowercase().let { p -> p in new && new[p] == old[p] } }
     }
 
     /**
@@ -452,7 +601,11 @@ class Actions(private val ctx: Context) {
             s.unityPlayer.termsAccepted = true
         }
         val progress: (Float?, String) -> Unit = { p, m -> s.jobs.update(key) { it.copy(progress = p, message = m) } }
-        val apk = s.unityBuilder.build(recipe, s.files.dir(game), folderName(game), progress)
+        val record = checkedBuild(game, recipe, key)
+        val target = "PortHub/${folderName(game)}"
+        record?.let { s.files.markPlacing(target, it) }
+        val apk = s.unityBuilder.build(recipe, s.files.dir(game), folderName(game), unchangedSince(game, target, record), progress)
+        record?.let { s.files.markPlacedBuild(target, it) }
         installGameApp(game, recipe, spec.packageName, apk, key)
         return "Installed ${game.name}. Its bundles and saves are in Internal storage/PortHub/${folderName(game)}"
     }
@@ -551,6 +704,7 @@ class Actions(private val ctx: Context) {
      */
     private suspend fun doEmbedBuild(game: LibraryGame, recipe: Recipe, key: String): String {
         val spec = requireNotNull(recipe.embed)
+        checkedBuild(game, recipe, key)
         val plan = s.placer.plan(s.files.dir(game), recipe.data)
         check(plan.missing.isEmpty()) { "Missing ${plan.missing.joinToString()}. Is the download complete?" }
         val files = s.embedBuilder.embedded(plan, spec)
@@ -609,7 +763,21 @@ class Actions(private val ctx: Context) {
             // Big console dumps (Switch) are used where they are; the port's own importer reads them.
             return "Nothing to copy: pick ${game.meta["path"]} when the port asks"
         }
-        val plan = s.placer.plan(s.files.dir(game), recipe.data)
+        val record = checkedBuild(game, recipe, key)
+        val target = recipe.data.target.orEmpty()
+        // checkedBuild found every file, so ones not in the download were moved into place by an earlier run.
+        val resumed = recipe.data.move && record != null &&
+            record.fingerprint == (s.files.placing(target) ?: s.files.placedBuild(target)?.fingerprint)
+        val plan = s.placer.plan(s.files.dir(game), recipe.data).let { if (resumed) it.copy(missing = emptyList()) else it }
+        if (resumed && plan.files.isEmpty()) {
+            s.files.markPlacedBuild(target, record!!)
+            return "The game files are already in place"
+        }
+        // Some missing files may only be another edition's; none of them at all is another game or build.
+        val required = recipe.data.requiredFiles
+        if (required.isNotEmpty() && plan.missing.size == required.size) throw WrongBuildException(
+            "This copy of ${game.name} has none of the files ${recipe.name} needs (${required.joinToString()}). Your download was kept.",
+        )
         check(plan.files.isNotEmpty()) { "No files matched ${recipe.data.include}. Is the download complete?" }
 
         if (recipe.data.mode == "saf") {
@@ -630,9 +798,11 @@ class Actions(private val ctx: Context) {
             return warn(plan.missing) + "Copied ${plan.files.size} files" + afterPlaced(game)
         }
 
-        val dest = s.placer.copyToShared(plan, recipe.data) { p, f ->
+        record?.let { s.files.markPlacing(target, it) }
+        val dest = s.placer.copyToShared(plan, recipe.data, unchangedSince(game, target, record)) { p, f ->
             s.jobs.update(key) { it.copy(progress = p, message = f) }
         }
+        record?.let { s.files.markPlacedBuild(target, it) }
         val extras = s.installer.resolveExtras(recipe.apk)
         for (extra in extras) {
             s.jobs.update(key) { it.copy(progress = null, message = "Downloading ${extra.fileName}") }

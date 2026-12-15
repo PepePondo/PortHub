@@ -850,7 +850,8 @@ private fun RecipeCard(
     val setupJob = jobs[actions.setupKey(recipe)]
     val isoJob = jobs[actions.isoKey(recipe)]
 
-    val downloaded = s.files.isDownloaded(game) && dlJob?.running != true
+    val request = actions.requestFor(recipe, game)
+    val downloaded = s.files.isDownloadedFor(game, request) && dlJob?.running != true
     val pkg = s.installer.knownPackage(recipe)
     val installed = s.installer.isInstalled(pkg)
     val placed = dataJob?.let { !it.running && it.error == null } == true
@@ -1049,9 +1050,9 @@ private fun RecipeCard(
                 detail = if (isBackup) {
                     "From ${game.meta["path"]}" + if (game.meta["kind"] == "n64") " (saved as .z64)" else ""
                 } else if (game.store == dev.porthub.store.Store.STEAM) {
-                    "${recipe.steam.os.replaceFirstChar { it.uppercase() }} depots, branch '$branch'" +
-                        (s.files.downloadedBranch(game)?.let { if (it != branch) " (have '$it')" else "" } ?: "")
-                } else "Windows files from ${game.store.label}",
+                    "${recipe.platform.label} depots, branch '$branch'" +
+                        (if (!downloaded && s.files.isDownloaded(game)) " (you have ${s.files.record(game)?.request?.label ?: "branch '${s.files.downloadedBranch(game)}'"})" else "")
+                } else "${recipe.platform.label} files from ${game.store.label}",
                 job = dlJob,
                 // Inside Set up the download has no handle of its own: stopping it stops the setup.
                 canCancel = !busy,

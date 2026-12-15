@@ -4,6 +4,8 @@ import android.content.Context
 import android.net.Uri
 import android.os.Environment
 import androidx.documentfile.provider.DocumentFile
+import dev.porthub.builds.BuildPaths
+import dev.porthub.builds.WrongBuildException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -28,7 +30,13 @@ class DataPlacer(private val context: Context) {
     fun plan(source: File, spec: DataSpec): Plan = planFiles(source, spec)
 
     /** Copy into a folder in shared storage ("shared" and "stage" modes). */
-    suspend fun copyToShared(plan: Plan, spec: DataSpec, onProgress: (Float, String) -> Unit): File =
+    /**
+     * [unchanged]: whether a file of the download is the same in the build copied there before. Only then can a copy
+     * that's already there be kept, which also keeps changes the port made to it.
+     */
+    suspend fun copyToShared(
+        plan: Plan, spec: DataSpec, unchanged: (File) -> Boolean = { true }, onProgress: (Float, String) -> Unit,
+    ): File =
         withContext(Dispatchers.IO) {
             check(hasAllFilesAccess()) { "PortHub needs ${FileAccess.label} to write to shared storage" }
             val dest = File(sharedRoot(), requireNotNull(spec.target))
@@ -54,7 +62,7 @@ class DataPlacer(private val context: Context) {
             }
             val needed = plan.files.sumOf { (file, rel) ->
                 val out = File(dest, rel)
-                if (out.exists() && out.length() == file.length()) 0L else file.length()
+                if (out.exists() && out.length() == file.length() && unchanged(file)) 0L else file.length()
             }
             val free = sharedRoot().usableSpace
             // Moving needs room for one file at a time (each is deleted from the download once copied).
@@ -67,7 +75,7 @@ class DataPlacer(private val context: Context) {
                 ensureActive()
                 val out = File(dest, rel)
                 // Skip only files already copied from this exact source (same size, not older).
-                if (out.exists() && out.length() == file.length() && out.lastModified() >= file.lastModified()) {
+                if (out.exists() && out.length() == file.length() && out.lastModified() >= file.lastModified() && unchanged(file)) {
                     done += file.length(); continue
                 }
                 out.parentFile?.mkdirs()
@@ -123,24 +131,35 @@ class DataPlacer(private val context: Context) {
             val root = spec.rootMarker?.let { findRoot(source, it) ?: return Plan(emptyList(), 0, listOf(it)) } ?: source
             val globs = spec.include.map(::globToRegex)
             val files = root.walkTopDown()
-                .filter { it.isFile }
+                // Links could point outside the download.
+                .filter { it.isFile && !java.nio.file.Files.isSymbolicLink(it.toPath()) }
                 .map { it to it.relativeTo(root).invariantSeparatorsPath }
                 .filter { (_, rel) -> globs.any { it.matches(rel) } }
                 .filterNot { (_, rel) -> rel.startsWith(".DepotDownloader") || rel.startsWith("depotdownloader") }
                 .toList()
+            BuildPaths.unique(files, { it.second }, { it.first })
             val names = files.map { it.second.lowercase() }
             val missing = spec.requiredFiles.filter { req ->
                 val r = req.lowercase()
-                names.none { it == r || it.endsWith("/$r") }
+                // Some recipes name a folder (Singularity's "Binaries").
+                names.none { it == r || it.endsWith("/$r") || it.startsWith("$r/") || "/$r/" in it }
             }
             return Plan(files, files.sumOf { it.first.length() }, missing)
         }
 
-        /** The shallowest folder under [source] (itself included) that holds [marker], ignoring case. */
+        /**
+         * The shallowest folder under [source] (itself included) that holds [marker], ignoring case. Throws when two
+         * folders at that depth do: either could be the game, and picking one would be a guess.
+         */
         fun findRoot(source: File, marker: String): File? {
             var level = listOf(source)
             while (level.isNotEmpty()) {
-                level.firstOrNull { dir -> dir.list()?.any { it.equals(marker, ignoreCase = true) } == true }?.let { return it }
+                val roots = level.filter { dir -> dir.list()?.any { it.equals(marker, ignoreCase = true) } == true }
+                if (roots.size > 1) throw WrongBuildException(
+                    "The download has more than one folder that could be the game: " +
+                        roots.joinToString { it.relativeTo(source).invariantSeparatorsPath } + ". Your download was kept.",
+                )
+                roots.firstOrNull()?.let { return it }
                 level = level.flatMap { d -> d.listFiles()?.filter { it.isDirectory && !it.name.startsWith(".") }.orEmpty() }
                     .sortedBy { it.name.lowercase() }
             }

@@ -9,6 +9,12 @@ import dev.porthub.security.clearWebSignIns
 import dev.porthub.security.getSecret
 import dev.porthub.security.putSecret
 import dev.porthub.security.sealLegacy
+import dev.porthub.builds.BuildPaths
+import dev.porthub.builds.BuildRequest
+import dev.porthub.builds.FileEntry
+import dev.porthub.builds.Platform
+import dev.porthub.builds.StoreBuild
+import dev.porthub.builds.accountKey
 import dev.porthub.store.LibraryGame
 import dev.porthub.store.LoginPages
 import dev.porthub.store.SpeedMeter
@@ -61,6 +67,9 @@ class GogClient(context: Context, private val http: OkHttpClient, private val sc
     private val secrets = SecretCodec(KeystoreCipher()).also { prefs.sealLegacy(it, KEY_ACCESS, KEY_REFRESH) }
     private val cacheFile = File(context.filesDir, "gog_library.json")
     private val tokenLock = Mutex()
+
+    override val platforms = setOf(Platform.WINDOWS)
+    override val account: String? get() = prefs.getString(KEY_USER, null)?.let { accountKey(Store.GOG, it) }
 
     private val _signedIn = MutableStateFlow(prefs.getString(KEY_REFRESH, null) != null)
     val signedIn: StateFlow<Boolean> = _signedIn
@@ -124,6 +133,7 @@ class GogClient(context: Context, private val http: OkHttpClient, private val sc
         prefs.edit()
             .putSecret(secrets, KEY_ACCESS, access)
             .apply { j.str("refresh_token")?.let { putSecret(secrets, KEY_REFRESH, it) } }
+            .apply { j.str("user_id")?.let { putString(KEY_USER, it) } }
             .putLong(KEY_EXPIRES, System.currentTimeMillis() + (expiresIn - 120) * 1000)
             .apply()
     }
@@ -171,8 +181,11 @@ class GogClient(context: Context, private val http: OkHttpClient, private val sc
 
     // ----------------------------------------------------------------- download
 
-    override suspend fun download(game: LibraryGame, dir: File, onProgress: (Float, String) -> Unit) =
+    override suspend fun download(
+        game: LibraryGame, request: BuildRequest, dir: File, onProgress: (Float, String) -> Unit,
+    ): StoreBuild =
         withContext(Dispatchers.IO) {
+            check(request.platform in platforms) { "PortHub only downloads Windows files from GOG" }
             dir.mkdirs()
             onProgress(0f, "Finding the Windows build…")
             val builds = getJson("$CONTENT/products/${game.id}/os/windows/builds?&generation=2").jsonObject
@@ -192,23 +205,23 @@ class GogClient(context: Context, private val http: OkHttpClient, private val sc
             check(depots.isNotEmpty()) { "No English Windows depot found for ${game.name}" }
 
             val endpoints = secureLinks(baseProduct)
-            val files = ArrayList<GogFile>()
+            val listed = ArrayList<GogFile>()
             for (depot in depots) {
                 onProgress(0f, "Reading file list…")
                 val dm = getZlibJson("$CDN/content-system/v2/meta/${galaxyPath(depot.str("manifest")!!)}")
                     .jsonObject["depot"]!!.jsonObject
                 val sfc = dm["smallFilesContainer"]?.jsonObject?.let { parseChunks(it["chunks"]) }
                 val sfcFile = sfc?.let { GogFile(".sfc/${depot.str("manifest")}", it, null) }
-                if (sfcFile != null) files += sfcFile
+                if (sfcFile != null) listed += sfcFile
                 for (item in dm["items"]!!.jsonArray.map { it.jsonObject }) {
-                    val path = item.str("path")!!.replace('\\', '/').trimStart('/')
+                    val path = BuildPaths.normalize(item.str("path")!!)
                     when (item.str("type")) {
                         "DepotFile" -> {
                             val flags = item["flags"]?.jsonArray?.map { it.jsonPrimitive.content }.orEmpty()
                             if ("support" in flags) continue // installer support files, not game data
                             val ref = item["sfcRef"]?.jsonObject
                             val chunks = parseChunks(item["chunks"])
-                            files += if (ref != null && chunks.isEmpty() && sfcFile != null) {
+                            listed += if (ref != null && chunks.isEmpty() && sfcFile != null) {
                                 GogFile(path, emptyList(), SfcRef(sfcFile, ref.long("offset"), ref.long("size")))
                             } else GogFile(path, chunks, null)
                         }
@@ -218,6 +231,9 @@ class GogClient(context: Context, private val http: OkHttpClient, private val sc
                 }
             }
 
+            // GOG's own notes about a game (goggame-<id>.info) can differ between its depots, as Serious Sam: The Second
+            // Encounter's do. No port reads them, so the first one is kept.
+            val files = BuildPaths.unique(listed, { it.path }, { if (BuildPaths.isGogNote(it.path)) null else it.hash })
             val total = files.sumOf { f -> f.chunks.sumOf { it.compressedSize } }.coerceAtLeast(1)
             val done = AtomicLong(0)
             val meter = SpeedMeter()
@@ -235,6 +251,12 @@ class GogClient(context: Context, private val http: OkHttpClient, private val sc
             File(dir, ".sfc").deleteRecursively()
             report(force = true)
             onProgress(1f, "Download complete")
+            StoreBuild(
+                buildId = build.str("build_id"),
+                version = build.str("version_name"),
+                manifests = depots.associate { (it.str("productId") ?: baseProduct) + "/" + it.str("manifest") to it.str("manifest")!! },
+                files = rest.map { FileEntry(it.path, it.size, it.hash) },
+            )
         }
 
     private suspend fun fetchFile(
@@ -363,7 +385,14 @@ class GogClient(context: Context, private val http: OkHttpClient, private val sc
 
     private data class GogChunk(val md5: String, val size: Long, val compressedMd5: String, val compressedSize: Long)
     private data class SfcRef(val container: GogFile, val offset: Long, val size: Long)
-    private data class GogFile(val path: String, val chunks: List<GogChunk>, val sfc: SfcRef?)
+    private data class GogFile(val path: String, val chunks: List<GogChunk>, val sfc: SfcRef?) {
+        val size: Long get() = sfc?.size ?: chunks.sumOf { it.size }
+
+        /** GOG lists a hash per chunk, not per file: this one names the content without being a hash of the file itself. */
+        val hash: String get() = "gog:" + md5(
+            (sfc?.let { r -> r.container.chunks.joinToString { it.md5 } + "@${r.offset}+${r.size}" } ?: chunks.joinToString { it.md5 }).toByteArray(),
+        )
+    }
 
     companion object {
         private const val TAG = "GogClient"
@@ -377,6 +406,7 @@ class GogClient(context: Context, private val http: OkHttpClient, private val sc
         private const val PARALLEL = 8
         private const val KEY_ACCESS = "access_token"
         private const val KEY_REFRESH = "refresh_token"
+        private const val KEY_USER = "user_id"
         private const val KEY_EXPIRES = "expires_at"
         private val LibJson = Json { ignoreUnknownKeys = true }
 

@@ -1,6 +1,11 @@
 package dev.porthub.store
 
 import android.content.Context
+import dev.porthub.builds.BuildRecord
+import dev.porthub.builds.BuildRequest
+import dev.porthub.builds.Platform
+import dev.porthub.builds.StoreBuild
+import dev.porthub.builds.StoreProductRef
 import kotlinx.serialization.Serializable
 import java.io.File
 
@@ -18,6 +23,7 @@ data class LibraryGame(
     val meta: Map<String, String> = emptyMap(),
 ) {
     val key: String get() = "${store.name}:$id"
+    val product: StoreProductRef get() = StoreProductRef(store, id, meta["namespace"], meta["catalogItemId"])
     val steamAppId: Int? get() = if (store == Store.STEAM) id.toIntOrNull() else null
     /** A supported console port the user hasn't added a backup for yet (see Backups.placeholders). */
     val isPlaceholder: Boolean get() = meta["placeholder"] == "true"
@@ -31,6 +37,7 @@ data class LibraryGame(
 /** Where a game's downloaded files live, and whether the last download finished. */
 class GameFiles(private val context: Context) {
     private val prefs = context.getSharedPreferences("game_files", Context.MODE_PRIVATE)
+    private val records = BuildRecords(File(context.filesDir, "builds"))
 
     fun dir(game: LibraryGame): File {
         val relative = "${game.store.name.lowercase()}/${game.id}"
@@ -45,12 +52,40 @@ class GameFiles(private val context: Context) {
     fun isDownloaded(game: LibraryGame) = prefs.getBoolean("done_${game.key}", false) && dir(game).exists()
     fun downloadedBranch(game: LibraryGame): String? = prefs.getString("branch_${game.key}", null)
 
-    fun markStarted(game: LibraryGame) = prefs.edit().putBoolean("done_${game.key}", false).apply()
-    fun markDone(game: LibraryGame, branch: String? = null) =
+    /** Which build the finished download is. Null for downloads made by versions that didn't keep this, until they're checked. */
+    fun record(game: LibraryGame): BuildRecord? = if (isDownloaded(game)) records.read(game.key) else null
+
+    /** The finished download can serve [request], as far as the records say. */
+    fun isDownloadedFor(game: LibraryGame, request: BuildRequest): Boolean = isDownloaded(game) &&
+        (record(game)?.let { it.request.selection == request.selection }
+            ?: (game.store != Store.STEAM || downloadedBranch(game) == request.branch))
+
+    fun markStarted(game: LibraryGame) {
+        prefs.edit().putBoolean("done_${game.key}", false).apply()
+        records.write(game.key, null)
+    }
+
+    /** The record is written before the flag, so a finished download never has an older build's record. */
+    fun markDone(game: LibraryGame, branch: String? = null, record: BuildRecord? = null) {
+        records.write(game.key, record)
         prefs.edit().putBoolean("done_${game.key}", true).putString("branch_${game.key}", branch).apply()
+    }
+
+    /** The build last copied in full to [target], a folder in shared storage. Null: none, or before PortHub kept this. */
+    fun placedBuild(target: String): BuildRecord? = records.read("placed:$target")
+
+    /** The build being copied to [target] now, or when the last copy was interrupted. */
+    fun placing(target: String): String? = prefs.getString("placing_$target", null)
+
+    fun markPlacing(target: String, record: BuildRecord) = prefs.edit().putString("placing_$target", record.fingerprint).apply()
+    fun markPlacedBuild(target: String, record: BuildRecord) {
+        records.write("placed:$target", record)
+        prefs.edit().remove("placing_$target").apply()
+    }
 
     fun delete(game: LibraryGame) {
         dir(game).deleteRecursively()
+        records.write(game.key, null)
         prefs.edit().remove("done_${game.key}").remove("branch_${game.key}").remove("kept_${game.key}").apply()
     }
 
@@ -78,9 +113,46 @@ class GameFiles(private val context: Context) {
         }
 }
 
-/** Downloads a game's Windows files into [GameFiles.dir]. Throws on failure. */
+/** Downloads a game's files into [GameFiles.dir]. Throws on failure. */
 interface StoreDownloader {
-    suspend fun download(game: LibraryGame, dir: File, onProgress: (Float, String) -> Unit)
+    /** The systems whose builds this store's downloader can get. */
+    val platforms: Set<Platform>
+
+    /** Names the signed-in account ([dev.porthub.builds.accountKey]); null when not signed in or not known yet. */
+    val account: String?
+
+    /** Fetches the newest build that answers [request], re-checks files already in [dir], and says which build it is. */
+    suspend fun download(game: LibraryGame, request: BuildRequest, dir: File, onProgress: (Float, String) -> Unit): StoreBuild
+}
+
+/** One JSON file per [BuildRecord]. Read once, then kept in memory: the game page asks on every redraw. */
+class BuildRecords(private val dir: File) {
+    private val cache = java.util.concurrent.ConcurrentHashMap<String, java.util.Optional<BuildRecord>>()
+
+    private fun file(key: String) = File(dir, java.net.URLEncoder.encode(key, "UTF-8") + ".json")
+
+    /** Null when there's none or it can't be read; the files it described are then checked again. */
+    fun read(key: String): BuildRecord? = cache.getOrPut(key) {
+        java.util.Optional.ofNullable(
+            runCatching { RecordJson.decodeFromString(BuildRecord.serializer(), file(key).readText()) }.getOrNull()
+                ?.takeIf { it.schema == 1 },
+        )
+    }.orElse(null)
+
+    fun write(key: String, record: BuildRecord?) {
+        val f = file(key)
+        if (record == null) f.delete() else {
+            dir.mkdirs()
+            val tmp = File(dir, f.name + ".tmp")
+            tmp.writeText(RecordJson.encodeToString(BuildRecord.serializer(), record))
+            if (!tmp.renameTo(f)) { f.delete(); check(tmp.renameTo(f)) { "Couldn't save the download's record" } }
+        }
+        cache[key] = java.util.Optional.ofNullable(record)
+    }
+
+    private companion object {
+        val RecordJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+    }
 }
 
 /** Progress text shared by the downloaders: "412 MB · 5.8 MB/s". */

@@ -8,7 +8,7 @@ recorded separately.
 |---|---|
 | 0 Baseline and safety contract | Done 2026-12-15 |
 | 1 GOG authentication | Done 2026-12-15; GOG sign-in confirmed on the Retroid |
-| 2 Source and build contract | Not started |
+| 2 Source and build contract | Done 2026-12-15; Darkwood's setup confirmed on the Retroid |
 | 3 Device compatibility | Not started |
 | 4 Setup orchestration and bridge | Not started |
 | 5 Pilots and Silksong | Not started. Silksong is on hold: no Steam or GOG copy |
@@ -166,3 +166,61 @@ No stored data changed format. Going back to 0.3.13 needs no migration.
 ### Next
 
 Phase 2, source and build contract.
+
+## Phase 2: source and build contract (2026-12-15)
+
+Branch `claude/v7`, on top of `42533c5`.
+
+### What changed
+
+- **Models** (`builds/BuildModels.kt`): `StoreProductRef`, `BuildRequest`, `StoreBuild`, `BuildRecord` and `BuildVariant`, without Android types.
+  `Recipe` gained two optional fields, `canonicalGameId` and `builds`. No bundled recipe uses them yet, and all load unchanged.
+- **Download records** (`BuildRecords`, `GameFiles` in `Store.kt`): one JSON file per game in PortHub's private storage with the request,
+  store build ID, manifests, every file's size and hash, a hash of the account ID, and a fingerprint. A download is reused
+  only for the same product, platform, branch, depots, files and account.
+- **Old downloads:** a Steam download with only the old done flag is checked once against the SHA-1 list Steam left beside it. If every file
+  matches it gets a record; otherwise Steam checks it chunk by chunk. Old GOG and Epic downloads are checked when Set up or
+  the download step next runs. Nothing is deleted or downloaded twice because of the change.
+- **Stores:** GOG and Epic report the build they fetched. Unsafe paths are refused, and so are two different files under one
+  name. An Epic file list that fails its checksum is refused; before, it was only logged. Files an earlier build left in PortHub's
+  download folder are deleted.
+- **Wrong builds** (`BuildInspector`, `BuildCheck`): after downloading and before using the files, PortHub reads program headers (Windows, Linux,
+  macOS), Unity's exact version and Mono or IL2CPP. A mismatch stops setup, names the difference and keeps the files. GOG and Epic copies of
+  games whose port needs a Linux or Mac build are marked as not supported before any download.
+- **Copies in shared storage:** PortHub remembers which build it copied. When the build changes, files whose store hash changed are
+  replaced even if size and date look right; files that didn't change keep any edits the port made.
+- **Interrupted moves** (Hades II): files already moved count as present, so setup carries on where it stopped.
+
+### Tested
+
+| Check | Result |
+|---|---|
+| Unit tests | 127 pass, 20 new: product ID collisions, changed file of the same size, missing DLC file, wrong platform, wrong Unity version, unsafe paths, ambiguous root, unreadable record, account change, variants |
+| Steam record reader, on the maintainer's Darkwood files (PC) | 525 files, 4.8 GB, all match Steam's SHA-1 list; Linux, Unity 2021.3.30f1, Mono |
+| Unity versions, 7 of 8 Unity recipes (copies on the PC) | Same as the recipe's. Stacklands not compared: no copy there |
+| Public GOG file lists of 24 supported titles | No unsafe paths. One clash, in Serious Sam: The Second Encounter's `goggame` notes, which is now allowed |
+| Recipe check | 108 ok, 0 failed, 26 skipped |
+| Lint | The 4 old Android 8 errors in `ApkInstaller.kt` remain; none new |
+| Retroid | Installs over the Phase 1 build and starts; accounts kept. The maintainer ran Set up on Darkwood again: the old 4.5 GB download was kept, the app was rebuilt, the game's stored data wasn't copied again, and it works |
+
+### Found on the way
+
+- Singularity's required "files" are folders, so PortHub always reported them missing. Folders now count.
+- A recipe whose required files are all missing now stops instead of copying anyway. If only some are missing it still warns and goes on.
+- On GOG, Gravity Circuit doesn't have the `win64_steam` folder its recipe needs, and the search for Celeste, Fallout and Hollow Knight found other products.
+  Phase 5 or 8 needs the right product IDs.
+
+### Not tested
+
+- A real setup with the new code on a device from GOG or Epic, and a first Steam download.
+- A real wrong build on a device, a game update that changes the build, and switching accounts.
+- The Thor.
+
+### Not done
+
+- `sources[]` and `runnerProfiles[]` from R11: the recipe's existing `steam`, `unity`, `embed` and `macos` fields still do that job. Phase 8 decides per recipe.
+- Local PC import, and GOG's Linux installers (Phase 5).
+
+### Next
+
+Phase 3, device compatibility.

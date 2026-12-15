@@ -60,7 +60,26 @@ data class Recipe(
     val macos: MacosSpec? = null,
     /** Android audio libraries for the optional Steam Hades runner. */
     val hadesAudio: FmodSpec? = null,
+    /** Names the game across stores; null: its first Steam app id stands for it. Never proof of owning a store's copy. */
+    val canonicalGameId: String? = null,
+    /**
+     * The builds this recipe is known to work with; a download must be exactly one of them. Empty: any build that has what
+     * the other fields ask for.
+     */
+    val builds: List<dev.porthub.builds.BuildVariant> = emptyList(),
 ) {
+    val gameId: String get() = canonicalGameId ?: steamAppIds.firstOrNull()?.let { "steam:$it" } ?: id
+
+    /** The system whose build this port needs, from any store. */
+    val platform: dev.porthub.builds.Platform get() =
+        dev.porthub.builds.Platform.of(steam.os) ?: dev.porthub.builds.Platform.WINDOWS
+
+    /** What to ask [g]'s store for. GOG and Epic have no branches, depots or file lists to choose from. */
+    fun buildRequest(g: dev.porthub.store.LibraryGame, branch: String) =
+        if (g.store == dev.porthub.store.Store.STEAM) {
+            dev.porthub.builds.BuildRequest(g.product, platform, steam.osArch, branch, steam.depots, steam.files)
+        } else dev.porthub.builds.BuildRequest(g.product, platform)
+
     /** "none" recipes are launchers that fetch the game from Steam themselves. */
     val needsGameFiles: Boolean get() = data.mode != "none"
 
@@ -440,7 +459,16 @@ class RecipeRepository(val all: List<Recipe>) {
     fun forApp(appId: Int): List<Recipe> = all.filter { appId in it.steamAppIds }
 
     /** Steam games match by app id; GOG/Epic games by title against [Recipe.game]. */
-    fun forGame(g: dev.porthub.store.LibraryGame): List<Recipe> = all.filter { r ->
+    fun forGame(g: dev.porthub.store.LibraryGame): List<Recipe> = matching(g).map { r ->
+        val windowsOnly = g.store == dev.porthub.store.Store.GOG || g.store == dev.porthub.store.Store.EPIC
+        // Said before gigabytes of the wrong files are downloaded.
+        if (windowsOnly && r.needsGameFiles && r.platform != dev.porthub.builds.Platform.WINDOWS && r.unavailable == null) r.copy(
+            unavailable = "Needs the game's ${r.platform.label} build. PortHub can only download the Windows build from " +
+                "${g.store.label}, so this works with the Steam copy only.",
+        ) else r
+    }
+
+    private fun matching(g: dev.porthub.store.LibraryGame): List<Recipe> = all.filter { r ->
         val appId = g.steamAppId
         if (r.hadesAudio != null) g.store == dev.porthub.store.Store.STEAM && appId == 1145360
         else if (g.store == dev.porthub.store.Store.BACKUP) {
