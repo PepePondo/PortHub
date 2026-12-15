@@ -357,7 +357,8 @@ Emulator note: v7api29 can start apps with a 16 MB heap, and PortHub then crashe
 - Upload transport with JavaSteam 1.8.0 (batch, file, commit, finish). GameNative's `SteamAutoCloud.kt` (GPL-3.0) was read for
   the order of the calls; no code was copied.
 
-**Uploads are off** (`SaveSpec.upload`, no recipe sets it) until a round trip with a disposable save has worked.
+**Uploads are off** (`SaveSpec.upload`, no recipe sets it). Sending works (below); a game gets it once a save sent from Android has
+loaded on a PC.
 
 **Verified**
 - 170 unit tests. The 16 for sync use a made-up cloud: first sync, never-synced copies, same size, wrong clocks, cloud changing
@@ -368,10 +369,14 @@ Emulator note: v7api29 can start apps with a 16 MB heap, and PortHub then crashe
 - Retroid, with the maintainer's own Steam account and Enter the Gungeon (2026-12-16): Sync now copied the cloud's saves over a
   newer, never-synced save on the device. The replaced save's backup has the MD5 it had before, and the game opened afterwards
   and ran with the new saves in place.
+- Retroid, real Steam Cloud, with the maintainer's OK (2026-12-16): a temporary build sent a changed copy of one old Gungeon
+  backup file (`SlotA.backup.52h52m`, 202 KB), listed and downloaded it again with the right SHA-1, then did the same with the
+  original. Name, time and platform mask stayed as they were, and the game's three other cloud files didn't change. This tested the
+  transport (`SteamCloudSaves.upload`), not Sync now's upload path. The test code isn't in the repository.
 - Retroid: the maintainer looked at the redrawn panel and approved it (2026-12-16).
 
 **Not verified**
-- Sending saves to the real Steam Cloud. The upload calls have never been run.
+- A real save sent from Android and loaded on a PC. Uploads of several files at once, and big files sent in blocks.
 - Cancel, Restore, Export and Import on a device; the panel with a controller. Offline, quota, full storage, switching accounts.
 
 **Limits**
