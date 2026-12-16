@@ -39,6 +39,11 @@ data class Recipe(
     /** Not yet confirmed to work with the Steam release; shown as a warning badge. */
     val experimental: Boolean = false,
     /**
+     * The port's author hasn't published its code. The game page says so, and Set up asks before the first install.
+     * PortHub never hosts such a port: its APK has to come from the author's own page.
+     */
+    val noSource: Boolean = false,
+    /**
      * Set up and played end to end on a device by PortHub's makers, or a port they made themselves. Everything
      * else (ports from the wider community, generic installers) shows an "Unverified" badge.
      */

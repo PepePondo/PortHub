@@ -129,6 +129,7 @@
     },
     {
       "id": "stardew-cinderbox",
+      "noSource": true,
       "catalogId": "stardew-cinderbox",
       "name": "Stardew Valley (Cinderbox)",
       "game": "Stardew Valley",
@@ -1212,6 +1213,7 @@
     },
     {
       "id": "dmc3-recomp",
+      "noSource": true,
       "name": "Devil May Cry 3 SE (Recompiled)",
       "game": "Devil May Cry 3 Special Edition",
       "aliases": [
@@ -2425,6 +2427,7 @@
     },
     {
       "id": "gdroid",
+      "noSource": true,
       "catalogId": "gdroid",
       "name": "Garry's Mod (GDroid)",
       "game": "Garry's Mod",
@@ -2968,6 +2971,7 @@
     },
     {
       "id": "repo-evr",
+      "noSource": true,
       "catalogId": "repo-ev-r",
       "name": "R.E.P.O. (R.E.P.O.E.V.R)",
       "game": "R.E.P.O.",

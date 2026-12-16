@@ -904,6 +904,13 @@ private fun RecipeCard(
                     )
                 }
             }
+            if (recipe.noSource) {
+                Text(
+                    "No public source: the author hasn't shared this port's code, so PortHub can't check what's in the app.",
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
             if (!recipe.verified) {
                 Text(
                     if (game.store == dev.porthub.store.Store.BACKUP) "Unverified: PortHub hasn't tested this setup yet, so it may not work."

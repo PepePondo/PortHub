@@ -516,4 +516,4 @@ The record for each recipe is [recipe-migration.md](recipe-migration.md).
 Accounts > "Download to the SD card" (off by default, shown only with a card). `GameFiles.settle` fixes a download's place before it starts;
 existing downloads stay put, and a download whose card is gone starts again in internal storage. Hades 1 always stays internal (its app reads
 the download through a provider). Ports' own copies still go to internal storage. Tested with Torchlight on a 128 GB exFAT card. Not tested:
-pulling the card during or after a download, GOG and Epic downloads, Unity builds, and Hades II (its files are moved) from the card. 214 unit tests pass.
+pulling the card during or after a download, GOG and Epic downloads, Unity builds, and Hades II (its files are moved) from the card. 215 unit tests pass.

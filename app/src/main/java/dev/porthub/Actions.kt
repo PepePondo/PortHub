@@ -767,6 +767,19 @@ class Actions(private val ctx: Context) {
             fit = s.device.check(recipe, release)
         }
         check(fit.blocks.isEmpty()) { fit.blocks.joinToString(" ") }
+        if (recipe.noSource && !installed && !s.device.acceptedNoSource(recipe)) {
+            s.jobs.update(key) { it.copy(progress = null, message = "Waiting for your answer…") }
+            val accepted = CompletableDeferred<Boolean>()
+            _confirmRequest.value = ConfirmRequest(
+                title = "${recipe.name} has no public source",
+                text = "Its author shares the app but not its code, so PortHub can't check what's in it. " +
+                    "It comes from the author's page, github.com/${recipe.apk.repo}. Install it only if you trust them.",
+                confirm = "Install anyway",
+                result = accepted,
+            )
+            check(accepted.await()) { "Not set up: ${recipe.name} has no public source" }
+            s.device.acceptNoSource(recipe)
+        }
         if (installed || fit.advice.isEmpty() || !s.device.warnings || s.device.wasWarned(recipe, fit)) return
         s.jobs.update(key) { it.copy(progress = null, message = "Waiting for your answer…") }
         val answer = CompletableDeferred<Boolean>()

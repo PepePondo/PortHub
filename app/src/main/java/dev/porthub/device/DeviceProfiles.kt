@@ -116,6 +116,10 @@ class DeviceProfiles(private val context: Context, scope: CoroutineScope) {
     fun wasWarned(recipe: Recipe, c: Compatibility) = prefs.getBoolean(warningKey(recipe, c), false)
     fun markWarned(recipe: Recipe, c: Compatibility) = prefs.edit().putBoolean(warningKey(recipe, c), true).apply()
 
+    /** The player chose to install this port although its code isn't public. */
+    fun acceptedNoSource(recipe: Recipe) = prefs.getBoolean("no_source_${recipe.id}", false)
+    fun acceptNoSource(recipe: Recipe) = prefs.edit().putBoolean("no_source_${recipe.id}", true).apply()
+
     /** Ask before setting up a game that may not work here. What's proven not to work is always stopped. */
     var warnings: Boolean
         get() = prefs.getBoolean("warnings", true)

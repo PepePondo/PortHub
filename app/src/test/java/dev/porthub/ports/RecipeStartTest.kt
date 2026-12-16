@@ -34,6 +34,13 @@ class RecipeStartTest {
         assertEquals(listOf("xash3d-half-life"), recipe("cs16-client").companions)
     }
 
+    /** PortHub points at these authors' own releases and never hosts their apps. */
+    @Test fun portsWithoutSourceComeFromTheirAuthors() {
+        val closed = recipes.filter { it.noSource }
+        assertEquals(setOf("stardew-cinderbox", "dmc3-recomp", "gdroid", "repo-evr"), closed.map { it.id }.toSet())
+        closed.forEach { assertTrue(it.id, it.apk.repo != null && !it.apk.repo!!.startsWith("PepePondo/") && !it.verified) }
+    }
+
     @Test fun aRecipeStartsOneWay() {
         recipes.forEach { r -> assertTrue(r.id, r.launch == null || r.start == null) }
         assertNotNull(recipe("xash3d-half-life").start)

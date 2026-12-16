@@ -123,7 +123,7 @@ Only the ones with a Retroid date have been set up on a device. They keep the Un
 | `endless-mobile` | STANDALONE | Semi-auto or manual |  | Not started |
 | `opennevada` | ADAPTER | Semi-auto or manual |  | Not started |
 | `impulse-fonv` | BLOCKED | Not available |  | Blocked |
-| `gdroid` | RETAIN | 1-Click |  | Held: its repository has no source, only a README and APKs; the user decides |
+| `gdroid` | RETAIN | 1-Click |  | No public source; kept with a warning. Set up not tested |
 | `gta-v-vulkan` | BLOCKED | Not available |  | Blocked |
 | `revc-android-evolved` | RETAIN | 1-Click |  | Set up tested, needs a longer play |
 | `glassline` | BLOCKED | Not available |  | Blocked |
@@ -188,4 +188,5 @@ Only the ones with a Retroid date have been set up on a device. They keep the Un
 
 GitHub finds no code in these repositories, so their APKs can't be checked: `gdroid` (tinsarfal/GDroid, only a README),
 `stardew-cinderbox` (Ekyso/Cinderbox), `dmc3-recomp` (sindufha/Devil-may-cry-3-recomp), `repo-evr` (Zhes-20/R.E.P.O.E.V.R).
-All four were listed before this check. Keeping, marking or removing them is the user's decision.
+The user decided: keep them with a warning, as long as PortHub never hosts their code or APKs. `"noSource": true` in a recipe shows the note on
+the game page and asks before the first install. Every future port whose repository has no code gets it too, if it's listed at all.
