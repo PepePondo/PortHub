@@ -109,6 +109,16 @@ internal fun V4Shot(name: String) {
             val key = open
             if (key == null) dev.porthub.ui.LibraryScreen(home, { home = it }, { open = it }, {}) else dev.porthub.ui.GameScreen(key, s.actions, { open = null }) { open = it }
         }
+        "owned" -> {
+            // Two ports, not set up, as if the player had it on Steam.
+            androidx.compose.runtime.remember {
+                val field = s.steam.javaClass.getDeclaredField("_library").apply { isAccessible = true }
+                @Suppress("UNCHECKED_CAST")
+                (field.get(s.steam) as kotlinx.coroutines.flow.MutableStateFlow<List<dev.porthub.steam.OwnedGame>>).value =
+                    listOf(dev.porthub.steam.OwnedGame(504230, "Celeste", null, null, listOf("public")))
+            }
+            dev.porthub.ui.GameScreen("STEAM:504230", s.actions, {}) {}
+        }
         else -> Text("No such screen: $name")
     } }
 }
@@ -117,7 +127,7 @@ internal fun V4Shot(name: String) {
 @Composable
 private fun Page(game: LibraryGame, status: Pair<String, androidx.compose.ui.graphics.Color>?, recipe: Recipe, action: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) =
     Column(Modifier.fillMaxSize().padding(top = 80.dp, bottom = 40.dp)) {
-        LaunchLayout({ dev.porthub.ui.StoreArt(game, it) }, game.name, status, "Steam · Unity player · ${recipe.name}", dev.porthub.ui.GamePage.LAUNCH, {}, action) {
+        LaunchLayout({ dev.porthub.ui.StoreArt(game, it) }, game.name, status, "Steam · Unity player · ${recipe.name}", dev.porthub.ui.GamePage.LAUNCH, {}, false, action) {
             dev.porthub.ui.RowCard(listOf(
                 { dev.porthub.ui.CompatibilityRow(recipe) },
                 { dev.porthub.ui.IconRow(androidx.compose.material.icons.Icons.Outlined.Cloud, "Steam Cloud", "Manual sync available") {} },

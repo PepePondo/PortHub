@@ -17,6 +17,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -42,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.porthub.PortHubApp
 import dev.porthub.ports.Recipe
+import dev.porthub.ports.SetupLevel
 import dev.porthub.setup.SetupView
 import dev.porthub.setup.StageState
 import dev.porthub.store.LibraryGame
@@ -75,21 +80,23 @@ private fun GameTabs(page: GamePage, onPage: (GamePage) -> Unit) = Row(Modifier.
 /**
  * The game's first screen: art, its name with the [status] beside it, the one thing to do next ([action]), then the tabs and
  * the open tab's [content]. Held sideways the art goes beside the name, so the tabs are in view without scrolling.
+ * [compact]: small art, which leaves the room to the tab.
  */
 @Composable
 internal fun LaunchLayout(
-    art: @Composable (Modifier) -> Unit, title: String, status: Pair<String, Color>?, meta: String, page: GamePage, onPage: (GamePage) -> Unit,
+    art: @Composable (Modifier) -> Unit, title: String, status: Pair<String, Color>?, meta: String, page: GamePage, onPage: (GamePage) -> Unit, compact: Boolean,
     action: @Composable ColumnScope.() -> Unit, content: @Composable () -> Unit,
 ) = BoxWithConstraints(Modifier.fillMaxSize(), Alignment.TopCenter) {
     val wide = maxWidth >= 600.dp && maxWidth > maxHeight
-    val words: @Composable (Modifier) -> Unit = { size ->
+    val big = if (compact) 22.sp else 26.sp
+    val words: @Composable (Modifier, Boolean) -> Unit = { size, withAction ->
         Column(size, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             FlowRow(Modifier.fillMaxWidth().padding(horizontal = 4.dp), Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
-                Text(title, fontSize = 26.sp, lineHeight = 31.sp, fontWeight = FontWeight.Bold)
+                Text(title, fontSize = big, lineHeight = big * 1.2f, fontWeight = FontWeight.Bold)
                 status?.let { (text, color) -> Text(text, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium, color = color) }
             }
             Text(meta, Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle)
-            action()
+            if (withAction) action()
         }
     }
     Column(
@@ -97,12 +104,21 @@ internal fun LaunchLayout(
             .padding(horizontal = if (wide) Dim.gutter else 16.dp).padding(top = 4.dp, bottom = 20.dp),
         verticalArrangement = Arrangement.spacedBy(Dim.gap),
     ) {
-        if (wide) Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
-            art(Modifier.weight(0.42f).aspectRatio(616f / 353f).clip(Corner))
-            words(Modifier.weight(0.58f))
+        val shape = Modifier.aspectRatio(616f / 353f).clip(Corner)
+        val apart = Arrangement.spacedBy(20.dp)
+        if (wide && compact) Row(horizontalArrangement = apart, verticalAlignment = Alignment.CenterVertically) {
+            art(Modifier.weight(0.2f).then(shape))
+            words(Modifier.weight(0.38f), false)
+            Column(Modifier.weight(0.42f), Arrangement.spacedBy(6.dp), content = action)
+        } else if (wide) Row(horizontalArrangement = apart, verticalAlignment = Alignment.CenterVertically) {
+            art(Modifier.weight(0.42f).then(shape))
+            words(Modifier.weight(0.58f), true)
+        } else if (compact) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            art(Modifier.weight(0.4f).then(shape))
+            words(Modifier.weight(0.6f), true)
         } else {
-            art(Modifier.fillMaxWidth().aspectRatio(616f / 353f).clip(Corner))
-            words(Modifier.fillMaxWidth())
+            art(Modifier.fillMaxWidth().then(shape))
+            words(Modifier.fillMaxWidth(), true)
         }
         GameTabs(page, onPage)
         content()
@@ -171,18 +187,29 @@ internal fun runsOn(recipe: Recipe): String = when {
     else -> "Android port"
 }
 
-/** The known facts about a port. What PortHub doesn't know isn't listed. */
+/** One row of a [FactTable]. */
+internal class Fact(val label: String, val value: String)
+
+/** A bordered table: names on the left, values on the right. */
 @Composable
-internal fun PortFacts(facts: List<Pair<String, String>>) = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-    for ((label, value) in facts) Row(Modifier.padding(horizontal = 8.dp).semantics(mergeDescendants = true) {}) {
-        Text(label, Modifier.widthIn(min = 130.dp, max = 180.dp), color = PanelColors.subtle)
-        Text(value, Modifier.weight(1f))
+internal fun FactTable(facts: List<Fact>, modifier: Modifier = Modifier) = Column(modifier.fillMaxWidth().clip(Corner).border(1.dp, PanelColors.line, Corner)) {
+    facts.forEachIndexed { i, f ->
+        if (i > 0) HorizontalDivider(color = PanelColors.line)
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).semantics(mergeDescendants = true) {}) {
+            Text(
+                f.label, Modifier.width(104.dp).fillMaxHeight().background(PanelColors.item).padding(horizontal = 12.dp, vertical = 9.dp),
+                style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
+            )
+            FitText(
+                f.value, Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 9.dp), style = MaterialTheme.typography.bodyMedium,
+            )
+        }
     }
 }
 
-internal fun portFacts(game: LibraryGame, recipe: Recipe, installed: Boolean, level: String?): List<Pair<String, String>> {
-    val s = PortHubApp.services
-    val info = if (installed) runCatching { PortHubApp.instance.packageManager.getPackageInfo(s.installer.knownPackage(recipe)!!, 0) }.getOrNull() else null
+/** The finer facts about a port, for Installer details. What PortHub doesn't know isn't listed. */
+internal fun portFacts(game: LibraryGame, recipe: Recipe, level: SetupLevel?): List<Fact> {
+    val info = packageOf(recipe)
     val abi = when (info?.applicationInfo?.nativeLibraryDir?.substringAfterLast('/')) {
         "arm64" -> "ARM64"
         "arm" -> "ARM 32-bit"
@@ -190,16 +217,28 @@ internal fun portFacts(game: LibraryGame, recipe: Recipe, installed: Boolean, le
         "x86" -> "x86"
         else -> null
     }
-    val backup = game.store == dev.porthub.store.Store.BACKUP
     return listOfNotNull(
-        "Version" to (info?.versionName ?: "Not installed"),
-        "Source" to if (backup || !recipe.needsGameFiles) game.badge else "${game.store.label} / ${recipe.platform.label}",
-        abi?.let { "Architecture" to it },
-        ("Renderer" to "Vulkan").takeIf { recipe.macos != null },
-        level?.let { "Setup" to it },
-        "Tested" to if (recipe.verified) "Yes, by PortHub" else "Not by PortHub yet",
+        Fact("Status", info?.let { listOfNotNull("Installed", it.versionName?.let { v -> "version $v" }).joinToString(", ") } ?: "Not installed"),
+        level?.let {
+            Fact("Setup", it.label + when (it) {
+                SetupLevel.ONE_CLICK -> ": PortHub does everything"
+                SetupLevel.SEMI_AUTO -> ": one step left in the port"
+                SetupLevel.MANUAL -> ": you copy the game files yourself"
+            })
+        },
+        Fact("Tested", when {
+            recipe.verified -> "Yes, by PortHub"
+            game.store == dev.porthub.store.Store.BACKUP -> "Not yet, so it may not work"
+            else -> "Not with the ${game.store.label} version yet, so it may not work"
+        }),
+        if (recipe.macos != null) Fact("Renderer", "Vulkan") else null,
+        abi?.let { Fact("Processor", it) },
+        info?.let { Fact("App", it.packageName) },
     )
 }
+
+private fun packageOf(recipe: Recipe) = PortHubApp.services.installer.knownPackage(recipe)
+    ?.let { runCatching { PortHubApp.instance.packageManager.getPackageInfo(it, 0) }.getOrNull() }
 
 /** Everything about a game that isn't playing it or setting it up (V4 design, page 5). [updates]: why looking for game updates is greyed out. */
 @Composable

@@ -49,7 +49,7 @@ object PanelShots {
             activity.setContent { PortHubTheme { Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), Alignment.Center) { Show(panel) } } }
         }
         // The whole app, to drive by hand or with `input`.
-        Thread.sleep(if (panel == "v4-app") 150_000 else 15_000)
+        Thread.sleep(if (panel == "v4-app" || panel == "v4-owned") 100_000 else 15_000)
     }
 
     @Composable private fun Show(panel: String) {

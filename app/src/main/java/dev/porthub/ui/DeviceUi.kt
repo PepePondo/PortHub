@@ -38,6 +38,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -136,27 +137,6 @@ private fun WarningsSwitch() {
     }
 }
 
-/** Game page: whether this device meets what the installer needs. */
-@Composable
-internal fun DeviceFit(recipe: Recipe) {
-    val device = PortHubApp.services.device
-    val profile by device.profile.collectAsStateWithLifecycle()
-    val fit = remember(recipe, profile) { device.check(recipe) }
-    Text(
-        when (fit.fit) {
-            Fit.LIMITED -> "${fit.fit.label}: ${fit.advice.joinToString(" ")}"
-            Fit.BLOCKED -> fit.blocks.joinToString(" ")
-            else -> fit.fit.label
-        },
-        style = MaterialTheme.typography.bodySmall,
-        color = when (fit.fit) {
-            Fit.BLOCKED -> MaterialTheme.colorScheme.error
-            Fit.LIMITED -> MaterialTheme.colorScheme.tertiary
-            else -> MaterialTheme.colorScheme.onSurfaceVariant
-        },
-    )
-}
-
 /** The Overview's first row: the verdict, opening what's known about the device behind it. */
 @Composable
 internal fun CompatibilityRow(recipe: Recipe) {
@@ -175,7 +155,8 @@ internal fun CompatibilityRow(recipe: Recipe) {
     ) { open = true }
     if (open) PanelDialog({ open = false }) {
         Text("Compatibility", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        DeviceFit(recipe)
+        Text(fit.fit.label)
+        (fit.blocks + fit.advice).forEach { Text(it, color = if (fit.fit == Fit.BLOCKED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.tertiary) }
         DeviceRows(profile)
         PanelButton("Close", { open = false })
     }

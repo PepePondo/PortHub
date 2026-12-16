@@ -45,7 +45,11 @@ import androidx.compose.ui.window.DialogProperties
 internal object PanelColors {
     val panel = Color(0xFF17171E)
     val item = Color(0xFF26252F)
+    val line = Color(0xFF3A3846)
     val selected = Color(0xFF3F3253)
+    val notice = Color(0xFF11253F)
+    val noticeLine = Color(0xFF4DA3FF)
+    val noticeInk = Color(0xFF9CCBFF)
     val good = Color(0xFFA4D007)
     val subtle = Color(0xFFC0BDCF)
 }
