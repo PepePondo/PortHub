@@ -26,12 +26,15 @@ data class DeviceProfile(
     val vulkan: String? = null,
     val vulkanDriver: String? = null,
     val vulkanExtensions: List<String> = emptyList(),
+    /** What every core can do, in Linux's names ("i8mm"). Empty: not known. */
+    val cpuFeatures: List<String> = emptyList(),
     /** The graphics probe has run, whether or not the drivers answered. */
     val probed: Boolean = false,
-    val schema: Int = SCHEMA,
+    /** [SCHEMA] when made by this version. Not the default: PortJson leaves defaults out, and old files must not pass for new. */
+    val schema: Int = 0,
 ) {
     companion object {
-        const val SCHEMA = 1
+        const val SCHEMA = 2
         const val NONE = "none"
     }
 }
@@ -48,9 +51,12 @@ data class PortNeeds(
     val vulkan: String? = null,
 )
 
-/** A graphics need written down by hand. [tested] when PortHub's own runner has it; otherwise it's what the port's page says. */
+/**
+ * A need written down by hand. For graphics, [tested] is when PortHub's own runner has it; otherwise it's what the port's
+ * page says. [cpu] is a processor feature that [release] was seen to crash without; a later release may not need it.
+ */
 @Serializable
-data class NeedRule(val recipe: String, val vulkan: String? = null, val gles: String? = null, val tested: Boolean = false, val evidence: String)
+data class NeedRule(val recipe: String, val vulkan: String? = null, val gles: String? = null, val cpu: String? = null, val release: String? = null, val tested: Boolean = false, val evidence: String)
 
 /** Something seen to go wrong with [recipe] on [model]. */
 @Serializable
@@ -129,6 +135,13 @@ object CompatibilityResolver {
             val source = if (n.tested) "" else " (says the port's page)"
             graphics("Vulkan", n.vulkan, device.vulkan, n.tested, source)
             graphics("OpenGL ES", n.gles, device.gles, n.tested, source)
+            if (n.cpu != null) {
+                known = true
+                if (device.cpuFeatures.isEmpty()) unknown = true
+                else if (n.cpu !in device.cpuFeatures) {
+                    advice += "Release ${n.release} crashes on processors without ${n.cpu}, like this device's. A newer release may fix it."
+                }
+            }
         }
         val issues = rules.issues.filter { it.recipe == recipe.id && it.model.equals(device.model, ignoreCase = true) }.map { it.text }
         advice += issues

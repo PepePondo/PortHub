@@ -2,6 +2,12 @@
  "version": 1,
  "needs": [
   {
+   "recipe": "gzselaco",
+   "cpu": "i8mm",
+   "release": "v0.4.0",
+   "evidence": "its VP9 video decoder runs vpx_convolve8_horiz_neon_i8mm unchecked: SIGILL at the intro on our Retroid Pocket 5 (Snapdragon 865), 2026-12-16"
+  },
+  {
    "recipe": "hades2-macos",
    "vulkan": "1.1",
    "tested": true,

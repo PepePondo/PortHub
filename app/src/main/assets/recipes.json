@@ -156,7 +156,12 @@
           "Stardew Valley.dll"
         ]
       },
-      "notes": "Cinderbox finds the game by itself."
+      "notes": "Cinderbox finds the files PortHub copied, so it needs no zip or Steam sign-in.",
+      "portSteps": [
+        "In Cinderbox, choose a language and theme and allow file access.",
+        "Turn on Desktop (Zip/Steam) and tap Next.",
+        "When it asks for SMAPI, the mod loader, tap Download Latest. Cinderbox has no way to skip it."
+      ]
     },
     {
       "id": "doukutsu-rs-cave-story",
@@ -169,7 +174,7 @@
       "steam": {
         "os": "windows",
         "branches": [
-          "public"
+          "legacy"
         ]
       },
       "apk": {
@@ -183,12 +188,14 @@
         "include": [
           "data/**"
         ],
-        "safHint": "content://io.github.doukutsu_rs.documents/document/%2Fdata%2Fuser%2F0%2Fio.github.doukutsu_rs%2Ffiles"
+        "requiredFiles": [
+          "stage.tbl"
+        ],
+        "safHint": "content://io.github.doukutsu_rs.documents/document/%2Fdata%2Fdata%2Fio.github.doukutsu_rs%2Ffiles"
       },
-      "notes": "When the folder picker opens, tap 'Use this folder' and allow access. Adds the Cave Story+ content; the freeware version is built in. The 2026 remaster isn't supported yet.",
+      "notes": "When the folder picker opens, tap 'Use this folder' and allow access. The port can't read the 2026 remaster, so PortHub downloads Steam's legacy version.",
       "portSteps": [
-        "When PortHub opens the folder picker on doukutsu-rs's game-data folder, tap 'Use this folder' and allow access.",
-        "Then open doukutsu-rs with Launch below."
+        "When PortHub opens the folder picker on doukutsu-rs's folder, tap 'Use this folder' and allow access."
       ]
     },
     {
@@ -2466,7 +2473,7 @@
           "gta-vc.exe"
         ]
       },
-      "notes": "Allow All files access when asked."
+      "notes": "Allow All files access when asked, then press Play again. The first new game converts its textures for a few seconds: don't touch anything until it's done, or it freezes and you have to start it again."
     },
     {
       "id": "glassline",
@@ -2990,7 +2997,7 @@
         "cloud": "%GameInstall%Save/",
         "target": "Selaco/savegames"
       },
-      "notes": "Needs Vulkan 1.1 and a controller. About 1.2 GB."
+      "notes": "Needs Vulkan 1.1 and a controller. About 3.3 GB. Allow All files access when asked, then press Play again."
     },
     {
       "id": "slaytheamethyst",

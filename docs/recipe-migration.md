@@ -25,8 +25,13 @@ A change here counts as done only after its device test.
 | `cs16-client` | Set up installs Xash3D too; first Play opens it to ask for file access | Read in both ports' source | Set up and play, without Half-Life set up first |
 | `tf15-client` | Same as Counter-Strike | Read in both ports' source | Set up and play; settings apart from Counter-Strike's |
 | `gdroid` | File check | Folders named in the port's README | Set up and play |
+| `ftl-pocket-wormhole` | None needed | Retroid 2026-12-16: clean Set up from Steam, file access, menu, a run started; 60 fps | Sound, saves, an update |
+| `revc-android-evolved` | Notes: Play again after file access; don't touch the first texture conversion | Retroid 2026-12-16: clean Set up from Steam, Play, new game, walking; 60 fps. A press during the first conversion froze it 2 times of 2, 3 of 3 untouched ones finished | Sound, saves, an update; tell the port's author about the freeze |
+| `doukutsu-rs-cave-story` | Steam's `legacy` branch, because the port can't read the 2026 remaster; file check for `stage.tbl`; folder picker opens in the right place | Retroid 2026-12-16: clean Set up from Steam, new game up to the first room; 60 fps. The old recipe ended in the port's error screen | Sound, saves, an update; copying takes about 5 minutes |
+| `gzselaco` | Size and notes; warning for processors without i8mm | Retroid 2026-12-16: Set up works, release v0.4.0 crashes at the intro video (SIGILL in `vpx_convolve8_horiz_neon_i8mm`; the Snapdragon 865 has no i8mm) | A device with i8mm, such as the Thor; tell the port's author |
+| `stardew-cinderbox` | Now Semi-auto, with its wizard's steps | Retroid 2026-12-16: Set up works and Cinderbox accepts the copied files, then it insists on downloading SMAPI. Stopped there | The game itself, after the maintainer's OK for SMAPI. Its GitHub page has no source code |
 
-Only Deus Ex and Alabaster Dawn have been set up on a device with the change. They keep the Unverified badge until the maintainer has played them.
+Only the ones with a Retroid date have been set up on a device. They keep the Unverified badge until the maintainer has played them.
 
 ## All recipes
 
@@ -35,8 +40,8 @@ Only Deus Ex and Alabaster Dawn have been set up on a device with the change. Th
 | `xash3d-half-life` | RETAIN | 1-Click |  | Changed, needs a device test |
 | `celeste-android` | RETAIN | 1-Click | yes | Verified before V7, not rechecked |
 | `shovel-knight-pc` | ADAPTER | Semi-auto or manual |  | Not started |
-| `stardew-cinderbox` | RETAIN | 1-Click |  | Not started |
-| `doukutsu-rs-cave-story` | ADAPTER | Semi-auto or manual |  | Not started |
+| `stardew-cinderbox` | RETAIN | Semi-auto or manual |  | Set up tested up to SMAPI |
+| `doukutsu-rs-cave-story` | ADAPTER | Semi-auto or manual |  | Set up tested, needs a longer play |
 | `julius-caesar3` | ADAPTER | Semi-auto or manual |  | Not started |
 | `openmw-morrowind` | ADAPTER | Semi-auto or manual |  | Not started |
 | `serious-sam-tfe` | RETAIN | 1-Click |  | Not started |
@@ -44,7 +49,7 @@ Only Deus Ex and Alabaster Dawn have been set up on a device with the change. Th
 | `re3-gta3` | RETAIN | 1-Click |  | Not started |
 | `unreal-gold` | ADAPTER | Semi-auto or manual |  | Changed, needs a device test |
 | `ut99-goty` | ADAPTER | Semi-auto or manual |  | Changed, needs a device test |
-| `ftl-pocket-wormhole` | RETAIN | 1-Click |  | Not started |
+| `ftl-pocket-wormhole` | RETAIN | 1-Click |  | Set up tested, needs a longer play |
 | `osbm-starbound` | ADAPTER | Semi-auto or manual |  | Not started |
 | `dualsouls-hollow-knight` | ADAPTER | Semi-auto or manual |  | Not started |
 | `system-shock-ee` | RETAIN | 1-Click |  | Changed, needs a device test |
@@ -108,7 +113,7 @@ Only Deus Ex and Alabaster Dawn have been set up on a device with the change. Th
 | `impulse-fonv` | BLOCKED | Not available |  | Blocked |
 | `gdroid` | RETAIN | 1-Click |  | Changed, needs a device test |
 | `gta-v-vulkan` | BLOCKED | Not available |  | Blocked |
-| `revc-android-evolved` | RETAIN | 1-Click |  | Not started |
+| `revc-android-evolved` | RETAIN | 1-Click |  | Set up tested, needs a longer play |
 | `glassline` | BLOCKED | Not available |  | Blocked |
 | `runnerrecompiled` | BLOCKED | Not available |  | Blocked |
 | `mnbtool` | ADAPTER | Semi-auto or manual |  | Not started |
@@ -126,7 +131,7 @@ Only Deus Ex and Alabaster Dawn have been set up on a device with the change. Th
 | `pridroid-gog` | UPSTREAM | Semi-auto or manual |  | Not started |
 | `pridroid-steam` | BLOCKED | Not available |  | Blocked |
 | `repo-evr` | ADAPTER | Semi-auto or manual |  | Not started |
-| `gzselaco` | RETAIN | 1-Click |  | Not started |
+| `gzselaco` | RETAIN | 1-Click |  | Crashes on the Retroid, needs a newer chip |
 | `slaytheamethyst` | ADAPTER | Semi-auto or manual |  | Not started |
 | `rsdkv5-sonic-mania` | BLOCKED | Not available |  | Blocked |
 | `spelunky-classic-hd` | STANDALONE | Semi-auto or manual |  | Not started |

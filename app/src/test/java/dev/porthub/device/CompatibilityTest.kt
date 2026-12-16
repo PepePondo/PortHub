@@ -73,6 +73,26 @@ class CompatibilityTest {
         assertEquals(Fit.BLOCKED, check(r = rules(needs).copy(needs = listOf(said.copy(tested = true)))).fit)
     }
 
+    @Test fun aMissingCpuFeatureWarnsButNeverBlocks() {
+        val r = CompatibilityRules(needs = listOf(NeedRule("p", cpu = "i8mm", release = "v1", evidence = "")))
+        assertEquals(Fit.LIMITED, check(retroid.copy(cpuFeatures = listOf("asimd")), r).fit)
+        assertEquals(Fit.MEETS, check(retroid.copy(cpuFeatures = listOf("asimd", "i8mm")), r).fit)
+        assertEquals(Fit.UNKNOWN, check(retroid, r).fit)
+    }
+
+    @Test fun aSavedProfileKeepsItsSchema() {
+        val saved = PortJson.encodeToString(DeviceProfile.serializer(), retroid.copy(schema = DeviceProfile.SCHEMA))
+        assertEquals(DeviceProfile.SCHEMA, PortJson.decodeFromString(DeviceProfile.serializer(), saved).schema)
+        // Files from before it was written down don't pass for new ones.
+        assertEquals(0, PortJson.decodeFromString(DeviceProfile.serializer(), PortJson.encodeToString(DeviceProfile.serializer(), retroid)).schema)
+    }
+
+    @Test fun onlyWhatEveryCoreCanDoCounts() {
+        val info = "processor\t: 0\nFeatures\t: fp asimd\nprocessor\t: 7\nFeatures\t: fp asimd i8mm\n"
+        assertEquals(listOf("asimd", "fp"), DeviceProfiles.cpuFeatures(info))
+        assertEquals(emptyList<String>(), DeviceProfiles.cpuFeatures("Hardware : x"))
+    }
+
     @Test fun versionsCompareAsNumbers() {
         assertTrue(CompatibilityResolver.atLeast("1.10", "1.9"))
         assertTrue(CompatibilityResolver.atLeast("3.0", "2.1"))

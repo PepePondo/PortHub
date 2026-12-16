@@ -53,6 +53,8 @@ class DeviceProfiles(private val context: Context, scope: CoroutineScope) {
             webView = runCatching { android.webkit.WebView.getCurrentWebViewPackage()?.let { "${it.packageName} ${it.versionName}" } }.getOrNull(),
             gles = if (gles > 0) "${gles shr 16}.${gles and 0xFFFF}" else null,
             vulkan = declaredVulkan(),
+            cpuFeatures = runCatching { cpuFeatures(File("/proc/cpuinfo").readText()) }.getOrDefault(emptyList()),
+            schema = DeviceProfile.SCHEMA,
         )
     }
 
@@ -145,5 +147,12 @@ class DeviceProfiles(private val context: Context, scope: CoroutineScope) {
         ).joinToString("\n")
     }
 
-    private companion object { const val TAG = "DeviceProfiles" }
+    internal companion object {
+        private const val TAG = "DeviceProfiles"
+
+        /** What every core in /proc/cpuinfo can do. */
+        fun cpuFeatures(cpuinfo: String): List<String> = cpuinfo.lines().filter { it.startsWith("Features") }
+            .map { it.substringAfter(':').trim().split(' ').filter(String::isNotEmpty).toSet() }
+            .reduceOrNull { a, b -> a intersect b }.orEmpty().sorted()
+    }
 }

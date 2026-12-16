@@ -14,7 +14,7 @@ recorded separately.
 | 5 Pilots and Silksong | In progress: GOG Linux downloads built 2026-12-16, Enter the Gungeon's GOG copy plays; Silksong on hold |
 | 6 Manual Steam Cloud | Committed 2026-12-16; uploads on for Enter the Gungeon only |
 | 7 Settings, drivers, mods and touch | Built 2026-12-16; drivers and touch still need the maintainer's test |
-| 8 Recipe migration | In progress: 16 recipes changed, 2 set up on the Retroid |
+| 8 Recipe migration | In progress: 20 recipes changed, 7 set up on the Retroid (5 run), 80 not started |
 | 9 Supporter Preview | Not started |
 
 ## Phase 0: baseline (2026-12-15)
@@ -479,12 +479,17 @@ The record for each recipe is [recipe-migration.md](recipe-migration.md).
 - DOOM 3 and Quake 4 go to `diii4a/doom3` and `diii4a/quake4`. idTech4A++ reads those by default now; PortHub copied to `diii4a`, where
   a fresh install doesn't look. A game already copied to the old folder has to be set up again.
 - File checks for 13 recipes that had none, and a longer one for Prototype, so another game's download is refused before it is copied.
+- Cave Story+ uses Steam's `legacy` branch and opens the folder picker on the port's folder. Stardew Valley is Semi-auto now.
+- The device profile knows the processor's features, and a rule can name one that a release crashes without (Selaco). It only warns.
+- The saved profile now holds its version. It never did, so a newer PortHub would have kept using an old profile.
 
 **Verified**
-- 197 unit tests. Retroid: PortHub's answer about another app's file access agrees with Android's for 9 installed apps.
+- 200 unit tests. Retroid: PortHub's answer about another app's file access agrees with Android's for 9 installed apps.
 - Retroid: the release build installs over the last one and starts.
 - Retroid, clean Set up from Steam of Deus Ex and Alabaster Dawn, with Play from PortHub. Alabaster Dawn starts by itself after file access is allowed.
+- Retroid, clean Set up from Steam of FTL, Vice City and Cave Story+, each played a little. Selaco sets up but its release crashes on
+  this chip, and its page now says so. Stardew Valley sets up until Cinderbox asks for SMAPI.
 
 **Not verified**
-- Set up, start and play of the other 14 changed recipes; sound and saves in Deus Ex and Alabaster Dawn.
+- Set up, start and play of the other 14 changed recipes; sound, saves and updates in the five games that run.
 - Half-Life, Counter-Strike and Team Fortress Classic can't be set up at the moment: since 2026-12-16 00:59 UTC Xash3D's rolling release has no Android app.
