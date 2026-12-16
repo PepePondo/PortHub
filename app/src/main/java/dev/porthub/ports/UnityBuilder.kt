@@ -575,6 +575,9 @@ class UnityBuilder(
     fun signingCertificate(): ByteArray? =
         KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.getCertificate(KEY_ALIAS)?.encoded
 
+    /** A file from PortHub's assets/ports, for [ApkPatch.dex]. */
+    internal fun portAsset(name: String): ByteArray = context.assets.open("ports/$name").use { it.readBytes() }
+
     /** Signs with PortHub's game-signing key, created in Android's keystore on first use (it never leaves the device). */
     internal fun sign(unsigned: File, signed: File) {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }

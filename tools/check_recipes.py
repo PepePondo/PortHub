@@ -102,6 +102,12 @@ def check(recipe):
         raise CheckError("no apk.repo")
     pattern = apk.get("assetPattern", r"\.apk$")
     rel = fetch_release(repo, apk.get("tag", "latest"), pattern)
+    if apk.get("patch"):
+        # PortHub's fix only fits the file it was made for.
+        name = pick(rel, pattern)
+        digest = next(a.get("digest") for a in rel["assets"] if a["name"] == name)
+        if digest and digest != "sha256:" + apk["patch"]["sha256"]:
+            raise CheckError(f"{name} isn't the file apk.patch was made for")
     picked = [pick(rel, pattern)] + [pick(rel, p) for p in apk.get("extraAssets", [])]
     return f"{rel.get('tag_name')}: {', '.join(picked)}"
 

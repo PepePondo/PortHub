@@ -286,7 +286,8 @@
       "notes": "In OpenMW, tap 'Automatic'. Includes Tribunal and Bloodmoon from the GOTY edition. arm64.",
       "portSteps": [
         "Open OpenMW with Launch below and allow file access when it asks.",
-        "Tap 'Automatic': it finds Internal storage/PortHub/Morrowind by itself. If it doesn't, choose the game folder and pick Internal storage/PortHub/Morrowind (the folder with Morrowind.ini, not Data Files)."
+        "Tap 'Automatic': it finds Internal storage/PortHub/Morrowind by itself. If it doesn't, choose the game folder and pick Internal storage/PortHub/Morrowind (the folder with Morrowind.ini, not Data Files). Checking the files takes about a minute.",
+    "With a controller, turn on Controls > Handheld Mode before you tap Play: without it, A only clicks where the mouse cursor is."
       ]
     },
     {
@@ -527,11 +528,12 @@
           "packed.pak"
         ]
       },
-      "notes": "In the launcher, tap 'Pick packed.pak' and select Internal storage/PortHub/Starbound/assets/packed.pak.",
+      "notes": "The port keeps its own copy of packed.pak (about 900 MB), so you can delete Internal storage/PortHub/Starbound once it's imported. If a window is bigger than the screen, lower Interface Scale under Options > Graphics in the game.",
       "portSteps": [
         "Open OpenStarbound with Launch below.",
         "Tap 'Pick packed.pak'.",
-        "Pick Internal storage/PortHub/Starbound/assets/packed.pak."
+        "Pick Internal storage/PortHub/Starbound/assets/packed.pak, then tap Launch.",
+    "On a 1080p screen, first set Options > Graphics > Interface Scale to 1.75 and tap Apply, or the button that finishes a new character is off screen."
       ]
     },
     {
@@ -1374,16 +1376,21 @@
         "mode": "stage",
         "target": "PortHub/Heroes III",
         "include": [
-          "**"
+          "Data/**",
+          "Maps/**",
+          "Mp3/**"
         ],
-        "requiredFiles": []
+        "requiredFiles": [
+          "Data/H3bitmap.lod"
+        ]
       },
-      "experimental": true,
-      "notes": "Needs the Complete edition (GOG), not the Steam HD Edition. In VCMI, import existing data from Internal storage/PortHub/Heroes III.",
+      "verified": true,
+      "notes": "Needs the Complete edition (GOG), not the Steam HD Edition. In VCMI, use Copy existing data on Internal storage/PortHub/Heroes III. VCMI keeps its own copy, so the game takes about 1 GB twice.",
       "portSteps": [
         "Open VCMI with Launch below.",
-        "Choose to import existing game data.",
-        "Pick Internal storage/PortHub/Heroes III."
+        "Choose your language, then Copy existing data.",
+        "Pick Internal storage/PortHub/Heroes III.",
+        "Choose which VCMI mods to add, if any, then Finish and Play."
       ]
     },
     {
@@ -1798,14 +1805,30 @@
         "mode": "shared",
         "target": "diii4a/doom3",
         "include": [
-          "base/**"
+          "base/*.pk4"
         ],
         "requiredFiles": [
           "base/pak000.pk4"
-        ]
+        ],
+        "defaults": {
+          "base/DoomConfig.cfg": [
+            "bind \"JOY1\" \"_moveup\"",
+            "bind \"JOY2\" \"_movedown\"",
+            "bind \"JOY3\" \"_impulse13\"",
+            "bind \"JOY4\" \"_impulse11\"",
+            "bind \"JOY5\" \"_impulse19\"",
+            "bind \"JOY8\" \"_speed\"",
+            "bind \"JOY10\" \"_impulse15\"",
+            "bind \"JOY11\" \"_impulse14\"",
+            "bind \"JOY12\" \"savegame quick\"",
+            "bind \"JOY13\" \"loadgame quick\"",
+            "bind \"JOY16\" \"_zoom\"",
+            "bind \"JOY17\" \"_attack\""
+          ]
+        }
       },
-      "experimental": true,
-      "notes": "Allow storage access when asked, then start the game from idTech4A++.",
+      "verified": true,
+      "notes": "Allow storage access when asked, then start the game from idTech4A++. Back opens the menu. In menus, the right stick moves the pointer and the round touch button at the bottom right clicks.",
       "start": {
         "activity": "com.n0n3m4.DIII4A.GameLauncher",
         "extras": {
@@ -2306,13 +2329,18 @@
         "include": [
           "base/**"
         ],
-        "requiredFiles": []
+        "requiredFiles": [
+          "base/_common.resources"
+        ]
       },
-      "experimental": true,
-      "notes": "Pick Internal storage/PortHub/DOOM 3 BFG in the launcher. Needs OpenGL ES 3.0; best on Adreno.",
+      "verified": true,
+      "notes": "Saves stay in Classic Core's own folder, so uninstalling it deletes them. Needs OpenGL ES 3.2; best on Adreno. Archived; this is the last release.",
       "portSteps": [
-        "Open Classic Core with Launch below.",
-        "Pick the base folder in Internal storage/PortHub/DOOM 3 BFG."
+        "Open Classic Core with Launch below, press Grant permission and allow access to all files.",
+        "Set Active engine to Classic_RBDOOM_3_BFG.",
+        "Set Path to Doom 3 BFG resources to Internal storage/PortHub/DOOM 3 BFG (the folder that holds base).",
+        "To play with a controller, turn on Hide screen controls.",
+        "Press the round play button. You press it each time you start the game."
       ]
     },
     {
@@ -2591,6 +2619,7 @@
         "requiredFiles": []
       },
       "experimental": true,
+      "noSource": true,
       "notes": "Pick Internal storage/PortHub/Mount and Blade Warband in the launcher.",
       "portSteps": [
         "Open M&BTool with Launch below.",
@@ -2834,8 +2863,81 @@
       },
       "apk": {
         "repo": "Cleverdee/pop-sot-android",
-        "tag": "latest",
-        "assetPattern": "^PrinceOfPersiaSoT-.*\\.apk$"
+        "tag": "v0.1.2",
+        "assetPattern": "^PrinceOfPersiaSoT-.*\\.apk$",
+        "patch": {
+          "sha256": "fdb36ad59eb5b61217bf385648bc08bb9d43430d20773efeec973eae4688750c",
+          "entry": "lib/arm64-v8a/libpop3.so",
+          "changes": [
+            {
+              "offset": 27269776,
+              "from": "bc6e1994",
+              "to": "1f2003d5",
+              "why": "Pressing Play closed the app: it read the game's program after freeing it"
+            },
+            {
+              "offset": 7027112,
+              "from": "21160054",
+              "to": "1f2003d5",
+              "why": "The game asked the controller for its make and model, got no answer and dropped it: carry on instead"
+            },
+            {
+              "offset": 7027124,
+              "from": "0cc10011",
+              "to": "acf68052",
+              "why": "Its make, one of the two the game has buttons for"
+            },
+            {
+              "offset": 7027136,
+              "from": "4c496cb8",
+              "to": "ac62a072",
+              "why": "Its model"
+            },
+            {
+              "offset": 27362360,
+              "from": "097b9752739e40f90910a072680240f9096969b8",
+              "to": "739e40f9680240f9c80100b4092d609129d94bb9",
+              "why": "The touch buttons asked what the game was doing before it had started, which closed it now and then"
+            },
+            {
+              "offset": 27335624,
+              "from": "487b1f53",
+              "to": "48731d53",
+              "why": "Buttons as on the Xbox: LB looks around"
+            },
+            {
+              "offset": 27335648,
+              "from": "e9030139",
+              "to": "e9070139",
+              "why": "X attacks"
+            },
+            {
+              "offset": 27335656,
+              "from": "e81b0139",
+              "to": "e81f0139",
+              "why": "LB looks around"
+            },
+            {
+              "offset": 27335664,
+              "from": "e81f0139",
+              "to": "e81b0139",
+              "why": "Right trigger runs along walls and blocks"
+            },
+            {
+              "offset": 27335684,
+              "from": "ea070139",
+              "to": "ea030139",
+              "why": "A jumps"
+            },
+            {
+              "offset": 2717464,
+              "from": "0600040003000200",
+              "to": "0600040001000200",
+              "why": "Left trigger rewinds"
+            }
+          ],
+          "dex": "pop-sot-controls.dex"
+        }
       },
       "data": {
         "mode": "stage",
@@ -2848,7 +2950,7 @@
         ]
       },
       "experimental": true,
-      "notes": "Pick Internal storage/PortHub/Prince of Persia SoT in the app. Tested with GOG; Steam may differ.",
+      "notes": "PortHub fixes two bugs in the port: it closed when you pressed Play, and controllers did nothing. The touch buttons hide while you use a controller, and in menus it moves the cursor. The app is signed by PortHub, so the author's updates won't install over it.",
       "portSteps": [
         "Open the app with Launch below.",
         "Pick Internal storage/PortHub/Prince of Persia SoT; the app copies it in."
@@ -2870,8 +2972,27 @@
       },
       "apk": {
         "repo": "Cleverdee/pop-ww-android",
-        "tag": "latest",
-        "assetPattern": "^PrinceOfPersiaWW-.*\\.apk$"
+        "tag": "v0.1.8",
+        "assetPattern": "^PrinceOfPersiaWW-.*\\.apk$",
+        "patch": {
+          "sha256": "588505d781f60d738648062878e268bdae9c991adf715288d40d394efc976edd",
+          "entry": "lib/arm64-v8a/libpop3.so",
+          "changes": [
+            {
+              "offset": 43531084,
+              "from": "b16d1994",
+              "to": "1f2003d5",
+              "why": "Pressing Play closed the app: it read the game's program after freeing it"
+            },
+            {
+              "offset": 43622772,
+              "from": "89409252739246f9491ba072680240f9096969b8",
+              "to": "739246f9680240f9c80100b409a57691290542b9",
+              "why": "The touch buttons asked what the game was doing before it had started, which closed it now and then"
+            }
+          ],
+          "dex": "pop-ww-controls.dex"
+        }
       },
       "data": {
         "mode": "stage",
@@ -2884,7 +3005,7 @@
         ]
       },
       "experimental": true,
-      "notes": "Pick Internal storage/PortHub/Prince of Persia WW in the app. Tested with GOG; Steam may differ.",
+      "notes": "PortHub fixes a bug in the port that closes it when you press Play, so the app is signed by PortHub and the author's updates won't install over it. The author tested the GOG copy; the Steam copy may differ.",
       "portSteps": [
         "Open the app with Launch below.",
         "Pick Internal storage/PortHub/Prince of Persia WW; the app copies it in."
@@ -2906,8 +3027,26 @@
       },
       "apk": {
         "repo": "Cleverdee/pop-t2t-android",
-        "tag": "latest",
-        "assetPattern": "^PrinceOfPersiaT2T-.*\\.apk$"
+        "tag": "v0.1.8",
+        "assetPattern": "^PrinceOfPersiaT2T-.*\\.apk$",
+        "patch": {
+          "sha256": "44fc2ac4ed7def5ccff372c085610b0fac4a71f41a623f50d83be2bd02825206",
+          "entry": "lib/arm64-v8a/libpop3.so",
+          "changes": [
+            {
+              "offset": 50033652,
+              "from": "0b6d1994",
+              "to": "1f2003d5",
+              "why": "Pressing Play closed the app: it read the game's program after freeing it"
+            },
+            {
+              "offset": 50124840,
+              "from": "89079b5208a541f9c91ca072080140f90a6969b8",
+              "to": "08a541f9080140f9a81400b409b579912a3d48b9",
+              "why": "The touch buttons asked what the game was doing before it had started, which closed it now and then"
+            }
+          ]
+        }
       },
       "data": {
         "mode": "stage",
@@ -2920,7 +3059,7 @@
         ]
       },
       "experimental": true,
-      "notes": "Pick Internal storage/PortHub/Prince of Persia T2T if asked.",
+      "notes": "PortHub fixes a bug in the port that closes it when you press Play, so the app is signed by PortHub and the author's updates won't install over it. The author tested the GOG copy; the Steam copy may differ.",
       "portSteps": [
         "Open the app with Launch below.",
         "If it asks, pick Internal storage/PortHub/Prince of Persia T2T."
@@ -3039,42 +3178,6 @@
         "target": "Selaco/savegames"
       },
       "notes": "Needs Vulkan 1.1 and a controller. About 3.3 GB. Allow All files access when asked, then press Play again."
-    },
-    {
-      "id": "slaytheamethyst",
-      "catalogId": "slaytheamethyst",
-      "name": "Slay the Spire (SlayTheAmethyst)",
-      "game": "Slay the Spire",
-      "steamAppIds": [
-        646570
-      ],
-      "steam": {
-        "os": "windows",
-        "branches": [
-          "public"
-        ]
-      },
-      "apk": {
-        "repo": "ModinMobileSTS/SlayTheAmethystModded",
-        "tag": "latest",
-        "assetPattern": "^SlayTheAmethyst-release-[\\w.-]+(?<!-full)\\.apk$"
-      },
-      "data": {
-        "mode": "stage",
-        "target": "PortHub/Slay the Spire",
-        "include": [
-          "desktop-1.0.jar"
-        ],
-        "requiredFiles": [
-          "desktop-1.0.jar"
-        ]
-      },
-      "experimental": true,
-      "notes": "Pick Internal storage/PortHub/Slay the Spire/desktop-1.0.jar when asked.",
-      "portSteps": [
-        "Open SlayTheAmethyst with Launch below.",
-        "When it asks for the game file, pick Internal storage/PortHub/Slay the Spire/desktop-1.0.jar."
-      ]
     },
     {
       "id": "rsdkv5-sonic-mania",

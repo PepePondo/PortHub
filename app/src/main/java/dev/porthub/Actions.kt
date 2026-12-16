@@ -425,7 +425,7 @@ class Actions(private val ctx: Context) {
                 journal.step(recipe.id, SetupStep.BUILD)
                 s.jobs.update(key) { it.copy(message = "Step 2 of 2: adding ${game.name} to the port's app") }
                 track(apkKey(recipe), "Building ${recipe.name}") { doEmbedBuild(game, recipe, it) }
-            } else if (!s.installer.isInstalled(s.installer.knownPackage(recipe))) {
+            } else if (needsInstall(recipe)) {
                 journal.step(recipe.id, SetupStep.INSTALL)
                 s.jobs.update(key) { it.copy(message = "Step 2 of 3: installing the port") }
                 track(apkKey(recipe), "Installing ${recipe.name}") { doInstall(recipe, it) }
@@ -556,7 +556,7 @@ class Actions(private val ctx: Context) {
         if (!safe) s.gameSettings.markApplied(recipe, dev.porthub.ports.GameSettings.LAUNCH)
         game?.let { s.history.played(it.key) }
         // Semi-automatic: float the steps left to do inside the port over it (when the player turned that on).
-        if (!recipe.automatic) StepOverlay.show(ctx, recipe.name, StepOverlay.overlaySteps(recipe.stepsInPort()))
+        if (!recipe.automatic) StepOverlay.show(ctx, recipe.name, StepOverlay.overlaySteps(dev.porthub.ports.withStorageName(recipe.stepsInPort(), dev.porthub.ports.storageName(ctx))))
         return true
     }
 
@@ -1187,11 +1187,59 @@ class Actions(private val ctx: Context) {
             val found = s.installer.packageNameOf(file)
             check(found == expected) { file.delete(); "${apk.fileName} is ${found ?: "not an app"}, not $expected, so it wasn't installed" }
         }
-        s.jobs.update(key) { it.copy(progress = null, message = "Confirm the install in Android's dialog…") }
-        val pkg = s.installer.install(file)
-        s.installer.rememberPackage(recipe.id, pkg)
-        file.delete()
-        return "Installed $pkg"
+        val ready = recipe.apk.patch?.let { patched(it, file, recipe, key) } ?: file
+        try {
+            replaceOtherKey(recipe, ready, key)
+            s.jobs.update(key) { it.copy(progress = null, message = "Confirm the install in Android's dialog…") }
+            val pkg = s.installer.install(ready)
+            s.installer.rememberPackage(recipe.id, pkg)
+            return "Installed $pkg"
+        } finally {
+            ready.delete()
+            file.delete()
+        }
+    }
+
+    /** False when [recipe]'s app is installed, unless it's the author's own copy of one that PortHub fixes. */
+    private fun needsInstall(recipe: Recipe): Boolean {
+        val pkg = s.installer.knownPackage(recipe)
+        if (pkg == null || !s.installer.isInstalled(pkg)) return true
+        return recipe.apk.patch != null && (s.unityBuilder.signingCertificate()?.let { s.installer.signedByOtherKey(pkg, it) } ?: true)
+    }
+
+    /** The author's APK with PortHub's fix in it, signed with PortHub's own key. */
+    private suspend fun patched(patch: dev.porthub.ports.ApkPatch, file: java.io.File, recipe: Recipe, key: String): java.io.File = withContext(Dispatchers.IO) {
+        s.jobs.update(key) { it.copy(progress = null, message = "Fixing ${recipe.name}…") }
+        check(s.installer.sha256(file) == patch.sha256) {
+            file.delete()
+            "${file.name} isn't the version PortHub's fix was made for, so it wasn't installed"
+        }
+        patch.apply(file)
+        patch.dex?.let { name -> patch.addDex(file, s.unityBuilder.portAsset(name)) }
+        java.io.File(file.parentFile, "fixed-${file.name}").also { s.unityBuilder.sign(file, it) }
+    }
+
+    /**
+     * Android won't replace the author's copy of a port with one PortHub fixed, or the other way round: they're signed
+     * with different keys. The old one has to be uninstalled, which deletes its data, so the player is asked.
+     */
+    private suspend fun replaceOtherKey(recipe: Recipe, apk: java.io.File, key: String) {
+        val pkg = s.installer.packageNameOf(apk) ?: return
+        val cert = s.unityBuilder.signingCertificate() ?: return
+        if (!s.installer.isInstalled(pkg) || s.installer.signedByOtherKey(pkg, cert) != (recipe.apk.patch != null)) return
+        s.jobs.update(key) { it.copy(progress = null, message = "Waiting for you to replace ${recipe.name}…") }
+        val answer = CompletableDeferred<Boolean>()
+        _confirmRequest.value = ConfirmRequest(
+            title = "Replace ${recipe.name}",
+            text = (if (recipe.apk.patch != null) "The author's own version of ${recipe.name} is installed. "
+                else "The version of ${recipe.name} that PortHub fixed is installed. ") +
+                "Android can't update one to the other, so it has to be uninstalled first. That deletes its saves and " +
+                "the game files it imported.",
+            confirm = "Uninstall and continue",
+            result = answer,
+        )
+        check(answer.await()) { "${recipe.name} wasn't changed" }
+        check(s.installer.uninstall(pkg)) { "${recipe.name} wasn't uninstalled" }
     }
 
     private suspend fun doPlace(game: LibraryGame, recipe: Recipe, key: String): String {

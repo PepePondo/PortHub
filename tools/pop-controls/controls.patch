@@ -1,0 +1,143 @@
+--- a/GameActivity.java
++++ b/GameActivity.java
+@@ -7,6 +7,7 @@
+ import android.util.Log;
+ import android.view.InputDevice;
+ import android.view.KeyEvent;
++import android.view.MotionEvent;
+ import android.view.View;
+ import android.view.ViewGroup;
+ import android.view.WindowManager;
+@@ -133,6 +134,18 @@
+         if (mOverlay != null) mOverlay.setControllerConnected(pad);
+     }
+ 
++    /* added by PortHub: see TouchOverlay.padKey */
++    @Override
++    public boolean dispatchKeyEvent(KeyEvent e) {
++        return (mOverlay != null && mOverlay.padKey(e)) || super.dispatchKeyEvent(e);
++    }
++
++    @Override
++    public boolean dispatchGenericMotionEvent(MotionEvent e) {
++        if (mOverlay != null) mOverlay.padMotion(e);
++        return super.dispatchGenericMotionEvent(e);
++    }
++
+     @Override public void onInputDeviceAdded(int id) { updateOverlay(); }
+     @Override public void onInputDeviceRemoved(int id) { updateOverlay(); }
+     @Override public void onInputDeviceChanged(int id) { updateOverlay(); }
+--- a/TouchOverlay.java
++++ b/TouchOverlay.java
+@@ -10,6 +10,8 @@
+ import android.graphics.RectF;
+ import android.os.SystemClock;
+ import android.util.SparseArray;
++import android.view.InputDevice;
++import android.view.KeyEvent;
+ import android.view.MotionEvent;
+ import android.view.View;
+ 
+@@ -267,6 +269,7 @@
+                 if (p != 5) mFieldPreview = false;
+                 if (p == 1) GameActivity.reachedMenu(getContext());
+                 mPhase = p;
++                mPhaseAt = SystemClock.uptimeMillis();
+             }
+             setLayout(mClassic ? L_PAD : phaseLayout());
+             postDelayed(this, 80);
+@@ -312,6 +315,94 @@
+         invalidate();
+     }
+ 
++    /* ------------------------------------------------------------------ controller (added by PortHub) */
++
++    /* The game reads a controller in play only, so in its menus the stick and d-pad move the cursor, A clicks and
++       B or Start is Escape. Start also skips a film. Using the controller hides the touch controls again. */
++    private static final boolean PAD_MENUS = true;   /* build.sh: false where the game's menus read the controller */
++    private static final int PAD_TICK = 16;
++    private static final float PAD_SPEED = 5, PAD_DEADZONE = 0.25f;
++    private float mPadX, mPadY, mHatX, mHatY, mPadFracX, mPadFracY;
++    private int mPadKeysX, mPadKeysY;
++    private boolean mPadClick, mPadEscape, mPadSkip, mPadTicking;
++    private long mPhaseAt;
++
++    private void padUsed() {
++        boolean touching = mHeld.size() > 0 || mStickPointer >= 0 || mMousePointer >= 0;
++        if (mHidden || touching || mEdit || mSettings) return;
++        mHidden = true;
++        invalidate();
++    }
++
++    /* true: used here, not for the game */
++    boolean padKey(KeyEvent e) {
++        int code = e.getKeyCode();
++        boolean dpad = code >= KeyEvent.KEYCODE_DPAD_UP && code <= KeyEvent.KEYCODE_DPAD_RIGHT;
++        if (!KeyEvent.isGamepadButton(code) && !(dpad && e.isFromSource(InputDevice.SOURCE_GAMEPAD))) return false;
++        boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
++        if (down) padUsed();
++        boolean menu = PAD_MENUS && mPhase == 1 && !mEdit && !mSettings;
++        switch (code) {
++        case KeyEvent.KEYCODE_DPAD_LEFT: mPadKeysX = down ? -1 : 0; padCursor(); return false;
++        case KeyEvent.KEYCODE_DPAD_RIGHT: mPadKeysX = down ? 1 : 0; padCursor(); return false;
++        case KeyEvent.KEYCODE_DPAD_UP: mPadKeysY = down ? -1 : 0; padCursor(); return false;
++        case KeyEvent.KEYCODE_DPAD_DOWN: mPadKeysY = down ? 1 : 0; padCursor(); return false;
++        case KeyEvent.KEYCODE_BUTTON_A:
++            if (down && menu && !mPadClick) { mPadClick = true; nativeTouchMouse(1, 0, 0); return true; }
++            if (!down && mPadClick) { mPadClick = false; nativeTouchMouse(0, 0, 0); return true; }
++            return mPadClick;
++        case KeyEvent.KEYCODE_BUTTON_B:
++        case KeyEvent.KEYCODE_BUTTON_START:
++            if (down && menu && !mPadEscape) { mPadEscape = true; nativeKey(KEY_ESCAPE, true); return true; }
++            if (!down && mPadEscape) { mPadEscape = false; nativeKey(KEY_ESCAPE, false); return true; }
++            if (code == KeyEvent.KEYCODE_BUTTON_START && down && mPhase == 2 && !mPadSkip) {
++                mPadSkip = true;
++                if (SystemClock.uptimeMillis() - mPhaseAt > 300) nativeSkipMovie();
++                return true;
++            }
++            if (!down && mPadSkip && code == KeyEvent.KEYCODE_BUTTON_START) { mPadSkip = false; return true; }
++            return mPadEscape || mPadSkip;
++        default: return false;
++        }
++    }
++
++    void padMotion(MotionEvent e) {
++        if (!e.isFromSource(InputDevice.SOURCE_JOYSTICK) || e.getActionMasked() != MotionEvent.ACTION_MOVE) return;
++        mPadX = e.getAxisValue(MotionEvent.AXIS_X);
++        mPadY = e.getAxisValue(MotionEvent.AXIS_Y);
++        mHatX = e.getAxisValue(MotionEvent.AXIS_HAT_X);
++        mHatY = e.getAxisValue(MotionEvent.AXIS_HAT_Y);
++        for (int a : PAD_AXES) if (Math.abs(e.getAxisValue(a)) > 0.5f) { padUsed(); break; }
++        padCursor();
++    }
++    private static final int[] PAD_AXES = { MotionEvent.AXIS_X, MotionEvent.AXIS_Y, MotionEvent.AXIS_Z, MotionEvent.AXIS_RZ,
++        MotionEvent.AXIS_HAT_X, MotionEvent.AXIS_HAT_Y, MotionEvent.AXIS_LTRIGGER, MotionEvent.AXIS_RTRIGGER };
++
++    private static float padAxis(float stick, float hat, int key) {
++        if (hat != 0 || key != 0) return 0.6f * (hat != 0 ? hat : key);
++        float m = Math.abs(stick);
++        float v = Math.max(0, (m - PAD_DEADZONE) / (1 - PAD_DEADZONE));
++        return Math.signum(stick) * v * v;
++    }
++
++    private void padCursor() {
++        if (PAD_MENUS && !mPadTicking && mPhase == 1) { mPadTicking = true; post(mPadTick); }
++    }
++
++    private final Runnable mPadTick = new Runnable() {
++        @Override public void run() {
++            float x = padAxis(mPadX, mHatX, mPadKeysX), y = padAxis(mPadY, mHatY, mPadKeysY);
++            if (mPhase != 1 || mEdit || mSettings || (x == 0 && y == 0)) { mPadTicking = false; mPadFracX = mPadFracY = 0; return; }
++            mPadFracX += x * PAD_SPEED;
++            mPadFracY += y * PAD_SPEED;
++            int dx = (int) mPadFracX, dy = (int) mPadFracY;
++            mPadFracX -= dx;
++            mPadFracY -= dy;
++            if (dx != 0 || dy != 0) nativeTouchMouse(-1, dx, dy);
++            postDelayed(this, PAD_TICK);
++        }
++    };
++
+     /* ------------------------------------------------------------------ placement */
+ 
+     @Override

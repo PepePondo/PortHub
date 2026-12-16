@@ -20,14 +20,19 @@
    "evidence": "the game's only graphics API in the recipe is Vulkan (m_GraphicsAPIs=21)"
   },
   {
+   "recipe": "open-amalur",
+   "vulkan": "1.3",
+   "evidence": "the port's README and android/src/VulkanSupport.java (v0.1.46): its renderer needs Vulkan 1.3; its APK doesn't declare it"
+  },
+  {
    "recipe": "acb-android",
    "vulkan": "1.1",
    "evidence": "the port's README; its APK doesn't declare it"
   },
   {
    "recipe": "classic-core-doom3-bfg",
-   "gles": "3.0",
-   "evidence": "the port's README; its APK doesn't declare it"
+   "gles": "3.2",
+   "evidence": "the port's 4.3.0 release notes (its README still says 3.0); its APK doesn't declare it"
   }
  ],
  "issues": [
@@ -840,14 +845,6 @@
    "minSdk": 28,
    "gles": "2.0",
    "vulkan": "1.1"
-  },
-  "slaytheamethyst": {
-   "release": "v1.6.9",
-   "apk": "SlayTheAmethyst-release-1.6.9.apk",
-   "abis": [
-    "arm64-v8a"
-   ],
-   "minSdk": 26
   },
   "snap64recomp": {
    "release": "v1.1.9",

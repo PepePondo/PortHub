@@ -18,8 +18,11 @@ A change here counts as done only after its device test.
 | `proto-re` | File check covers everything the port needs at start | Same list as in the port | Set up and play |
 | `openblood2` | File check | Same file the port looks for | Set up and play |
 | `torchlight-rekindled` | File check | Same file the port looks for | Passed 2026-12-16 |
-| `idtech4a-doom3` | Folder corrected to `diii4a/doom3`; file check; opens with DOOM 3 chosen. Now Semi-auto: the player starts it from the launcher | Read in the source of release v1.1.0harmattan73 | Set up and play |
-| `idtech4a-quake4` | Folder corrected to `diii4a/quake4`; file check; opens with Quake 4 chosen | Read in the source of release v1.1.0harmattan73 | Set up and play |
+| `idtech4a-doom3` | Folder corrected to `diii4a/doom3`; file check; opens with DOOM 3 chosen; copies only `base/*.pk4`; Set up adds `base/DoomConfig.cfg` with controller buttons when there is none (the port binds none). Now Semi-auto: the player starts it from the launcher | Retroid 2026-12-16: Set up from Steam (download on the SD card), launcher opens with DOOM 3 chosen, file access, new game up to the first walk in Mars City; 60 fps. Set up again wrote the button file and kept the saves; the game read it. With simulated controller input: R2 attacks, D-pad up quick saves, a quick save loads after a restart. The user played it and reported everything working, sound included. Start can't open the menu and R2 can't click in menus: the engine takes only Escape and the mouse button there, so Back and the touch fire button do it | The other buttons one by one with the corrected file, D-pad down to quick load, an update |
+| `idtech4a-quake4` | Folder corrected to `diii4a/quake4`; file check; opens with Quake 4 chosen | Read in the source of release v1.1.0harmattan73. The engine reads its buttons from `Quake4Config.cfg` in `q4base`, with the same JOY names as DOOM 3 | Set up and play; check the pak names and Quake 4's own impulse numbers against the game files before adding `defaults` |
+| `vcmi-homm3` | Copies only `Data`, `Maps` and `Mp3` (what VCMI imports); checks for `Data/H3bitmap.lod`, which the HD Edition lacks; steps name VCMI's own buttons | Retroid 2026-12-17: Set up from GOG, VCMI 1.7.5 imports the folder, a scenario plays at 60 fps by touch, the autosave loads after a restart. A, B and the D-pad work with simulated input. The user tried the sound and the sticks and reported both working. Set up again passes the new file check and keeps the save | A first Set up with the shorter file list (the second one found the old files in place), an update. The game takes about 1 GB twice (PortHub's copy and VCMI's) |
+| `classic-core-doom3-bfg` | Checks for `base/_common.resources`; graphics rule raised to OpenGL ES 3.2, as the 4.3.0 release notes say. Steps rewritten from the real launcher: file access, engine, folder (the one above `base`), screen controls. Support for the port has ended | Retroid 2026-12-17: Set up from Steam (7 GB, download on the SD card); opening film, walking and turning with the controller at 60 fps; saved from the Start menu, and after a restart the launcher kept its settings and the save loaded in the same spot. Saves are in `Android/data/com.mobilerpgpack.phone/files/doombfa/base/savegame` | Sound, combat, the two expansions, PortHub's save backup |
+| `pop-sot-android` | Note says the port closes on Play | Retroid 2026-12-17: Set up downloads v0.1.2, checks its SHA-256, fixes it on the device (`apk.patch`: crash on Play, occasional crash at start, controller ignored, Xbox button order, plus `pop-sot-controls.dex` from `tools/pop-controls`) and signs it. Import, menus and the first scenes play at 60 fps. By controller: move, camera, A, B, X, right trigger, both bumpers, Start, menu cursor; touch buttons hide. 8 of 8 starts. Not checked: Y, left trigger, sound, a save after a restart | Those four, then Verified. `pop-ww-android` and `pop-t2t-android` only have the crash on Play fixed; not run |
 | `opensgolf` | File check | Folders named in the port's README | Set up and play |
 | `alabaster-dawn` | File check; Play goes straight into the game instead of the port's list | Retroid 2026-12-16: clean Set up from Steam, file access, then the game starts by itself. With the same files: new game up to the story intro, about 60 fps. Saves: an autosave loads after a restart. Kept inside the app unless the player picks a saves folder | Sound, a longer session, an update |
 | `cs16-client` | Set up installs Xash3D too; first Play opens it to ask for file access | Read in both ports' source | Set up and play, without Half-Life set up first |
@@ -54,14 +57,14 @@ Only the ones with a Retroid date have been set up on a device. They keep the Un
 | `stardew-cinderbox` | RETAIN | Semi-auto or manual |  | Plays on the Retroid |
 | `doukutsu-rs-cave-story` | ADAPTER | Semi-auto or manual |  | Set up tested, needs a longer play |
 | `julius-caesar3` | ADAPTER | Semi-auto or manual |  | Not started |
-| `openmw-morrowind` | ADAPTER | Semi-auto or manual |  | Not started |
+| `openmw-morrowind` | ADAPTER | Semi-auto or manual |  | Set up tested (2026-12-16, download on the SD card): Automatic finds the folder, new game, save loads after a restart, 60 fps on the ship (no outdoor area tried). Character creation was ended with the console to reach the save menu |
 | `serious-sam-tfe` | RETAIN | 1-Click |  | Set up tested, needs a longer play |
 | `serious-sam-tse` | RETAIN | 1-Click |  | Set up tested, needs a longer play |
 | `re3-gta3` | RETAIN | 1-Click |  | Set up tested, needs a longer play |
 | `unreal-gold` | ADAPTER | Unavailable |  | Can't run Steam's or GOG's version |
 | `ut99-goty` | ADAPTER | Unavailable |  | Can't run Steam's or GOG's version |
 | `ftl-pocket-wormhole` | RETAIN | 1-Click |  | Set up tested, needs a longer play |
-| `osbm-starbound` | ADAPTER | Semi-auto or manual |  | Not started |
+| `osbm-starbound` | ADAPTER | Semi-auto or manual |  | Set up tested (2026-12-16): file import, new character, touch stick, character loads after a restart, 60 fps. v1.1's automatic interface size is too big for 1080p; the steps say how to change it. The author's source has a fix that isn't released |
 | `dualsouls-hollow-knight` | ADAPTER | Semi-auto or manual |  | Not started |
 | `system-shock-ee` | RETAIN | 1-Click |  | Changed, needs a device test |
 | `rimdroid` | UPSTREAM | Semi-auto or manual |  | Not started |
@@ -89,7 +92,7 @@ Only the ones with a Retroid date have been set up on a device. They keep the Un
 | `fallout1-ce` | RETAIN | 1-Click |  | Set up tested, needs a longer play |
 | `fallout2-ce` | RETAIN | 1-Click |  | Set up tested, needs a longer play |
 | `openrct2` | RETAIN | 1-Click |  | Changed, needs a device test |
-| `vcmi-homm3` | ADAPTER | Semi-auto or manual |  | Not started |
+| `vcmi-homm3` | ADAPTER | Semi-auto or manual |  | Played on the Retroid 2026-12-17, an update left |
 | `open-amalur` | ADAPTER | Semi-auto or manual |  | Not started |
 | `openomsi` | RETAIN | Semi-auto or manual |  | Changed, needs a device test |
 | `openxray-stalker` | ADAPTER | Semi-auto or manual |  | Not started |
@@ -102,7 +105,7 @@ Only the ones with a Retroid date have been set up on a device. They keep the Un
 | `ra2-engine` | RETAIN | 1-Click |  | Not started |
 | `openblood2` | RETAIN | 1-Click |  | Changed, needs a device test |
 | `torchlight-rekindled` | RETAIN | 1-Click | yes | Set up tested (2026-12-16, download on the SD card): new game, save and load after a restart, 60 fps |
-| `idtech4a-doom3` | ADAPTER | Semi-auto or manual |  | Changed, needs a device test |
+| `idtech4a-doom3` | ADAPTER | Semi-auto or manual |  | Tested on the Retroid 2026-12-16, an update left |
 | `idtech4a-quake4` | ADAPTER | Semi-auto or manual |  | Changed, needs a device test |
 | `re1996-android` | ADAPTER | Semi-auto or manual |  | Not started |
 | `opensgolf` | RETAIN | 1-Click |  | Changed, needs a device test |
@@ -118,9 +121,9 @@ Only the ones with a Retroid date have been set up on a device. They keep the Un
 | `cs16-client` | ADAPTER | Semi-auto or manual |  | Changed, needs a device test |
 | `tf15-client` | ADAPTER | Semi-auto or manual |  | Changed, needs a device test |
 | `classic-core-doom` | ADAPTER | Semi-auto or manual |  | Not started |
-| `classic-core-doom3-bfg` | ADAPTER | Semi-auto or manual |  | Not started |
+| `classic-core-doom3-bfg` | ADAPTER | Semi-auto or manual |  | Plays on the Retroid; sound not checked |
 | `gzdoom` | BLOCKED | Not available |  | Blocked |
-| `endless-mobile` | STANDALONE | 1-Click |  | Not started |
+| `endless-mobile` | STANDALONE | 1-Click |  | Set up tested (2026-12-16): new pilot, take-off, save loads after a restart, 60 fps. After the keyboard closes, the bottom 5% of the picture stays cut off until the next start (the port's fault) |
 | `opennevada` | ADAPTER | Semi-auto or manual |  | Not started |
 | `impulse-fonv` | BLOCKED | Not available |  | Blocked |
 | `gdroid` | RETAIN | 1-Click |  | No public source; kept with a warning. Set up not tested |
@@ -137,14 +140,13 @@ Only the ones with a Retroid date have been set up on a device. They keep the Un
 | `pvz-dlc-edition` | BLOCKED | Not available |  | Blocked |
 | `pvz-fusion` | BLOCKED | Not available |  | Blocked |
 | `postal-2-android` | BLOCKED | Not available |  | Blocked |
-| `pop-sot-android` | ADAPTER | Semi-auto or manual |  | Not started |
+| `pop-sot-android` | ADAPTER | Semi-auto or manual |  | Plays with PortHub's fixes; sound and saves to check |
 | `pop-ww-android` | ADAPTER | Semi-auto or manual |  | Not started |
 | `pop-t2t-android` | ADAPTER | Semi-auto or manual |  | Not started |
 | `pridroid-gog` | UPSTREAM | Semi-auto or manual |  | Not started |
 | `pridroid-steam` | BLOCKED | Not available |  | Blocked |
 | `repo-evr` | ADAPTER | Semi-auto or manual |  | Not started |
 | `gzselaco` | RETAIN | 1-Click |  | Crashes on the Retroid, needs a newer chip |
-| `slaytheamethyst` | ADAPTER | Semi-auto or manual |  | Not started |
 | `rsdkv5-sonic-mania` | BLOCKED | Not available |  | Blocked |
 | `spelunky-classic-hd` | STANDALONE | 1-Click |  | Set up tested (2026-12-16): first level plays, 30 fps; the game has no mid-run saves |
 | `openjkdf2` | RETAIN | 1-Click |  | Set up tested, needs a longer play |
@@ -197,3 +199,42 @@ Both were set up from Steam on the Retroid. Unreal Gold first stops on Steam's `
 stops because v226's scripts lack what the v200 engine expects. The author says v226 (Steam and GOG) "never will be" compatible (Unreal-Android issue 7).
 UT99-Android checks for file version 68 and Steam's v436 files are version 69; its author supports v400 only (UT99-Android issues 3 and 5).
 Both recipes are `unavailable` now. If either port adds support, test again.
+
+Steam has one public version of each and no older ones to choose (checked 2026-12-16). Two ways to run the versions Steam sells:
+
+- `lscardinali/UnrealTournament-Android` (MIT, with source, 2026-11-22, 1 star) runs OldUnreal's official arm64 Linux builds (469 and 227) inside an app,
+  for both games, with a controller. OldUnreal patches the v436 files Steam sells. But the app only installs from a CD image it downloads itself
+  (OldUnreal's mirrors, then archive.org); it can't import a Steam folder yet. It needs that import added, in a fork or by its author.
+  Tried on the Retroid 2026-12-16 (Unreal Gold v1.1, SD card): installs, menus and play work with the controller at 60 fps, and a quick save
+  loads after a restart. Sound was playing but nobody has listened to it. Found on the way:
+  - One of its three mirrors, `files2.oldunreal.net`, gave about 5 KB/s; restarting the app draws another mirror and resumes.
+  - The 227 patch comes from GitHub and was slow on the device. A copy fetched on the PC (SHA-256 checked) was pushed into its download folder instead.
+  - On each start the bottom 54 pixels stay black and cover the health display: SDL starts at 1920x972, before the navigation bar hides.
+    Going Home and back once fills the screen.
+- `dpjudas/SurrealEngine` (open source, 1157 stars) is a new engine for both games, with no Android version.
+
+## Slay the Spire's port (2026-12-16)
+
+SlayTheAmethyst offers an "Automatic download (Recommended)" that needs no sign-in. Its source (`SteamStsDepotKeyResolver`, `CloudControlConfig`) shows why that
+works: the author's server hands out Steam's decryption key for the game, also to accounts that don't own it. PortHub's recipe downloaded the player's own copy instead,
+and its steps named "Import local desktop-1.0.jar". While open, the app also reports a hashed device ID, device model, Android version and player name to the
+author's server (`GamePresenceReporter`); there's no switch for it.
+The maintainer decided to drop it (2026-12-16): the recipe is gone and `Catalog.UNLISTED` hides the OpenPortsGames entry. Slay the Spire would need a port of our own, later.
+
+## Remaining Semi-auto ports checked before testing (2026-12-16)
+
+Read from GitHub and from the APKs' file tables (range requests; none of these APKs was downloaded or installed).
+
+Three contain the game itself, so they install without owning it. The maintainer keeps them listed until our own ports, built from the player's Steam files, are ready (2026-12-16). Not set up or tested:
+
+- `oni-mobile` (VitorCdSouza, 1 star): 1,146 MB. Holds `data.unity3d` (649 MB) and every sound bank. Its release notes call it complete.
+- `buckshot-roulette-mobile` (officialmelon, 49 stars): 350 MB. Holds the game's scenes, music and textures; so does its repository.
+- `repo-evr` (Zhes-20, 45 stars, no source): 602 MB. Holds `data.unity3d` (327 MB), sound data and the game's compiled code.
+
+The others:
+
+- `mnbtool` (remixer-dec, 8 stars): the repository has the mod kit and website; the README says launcher sources "may be provided in the future". Now has the no-source warning.
+- `open-amalur` (Mokomis, 24 stars, MIT): source in the repository. Not tested: it needs Vulkan 1.3 and the Retroid's driver has 1.1; PortHub now says so before Set up. The author's two Retroid test builds (v0.1.26, with a Turnip driver) are 20 releases old. Needs a device such as the Thor.
+- `pop-sot-android`, `pop-ww-android`, `pop-t2t-android` (Cleverdee, 5, 12 and 17 stars, MIT): source in the repositories; most open issues are crashes.
+- `openxray-stalker` (rolipayr15, 6 stars): a development preview; its README says the full story can't be played yet.
+- `classic-core-doom`, `classic-core-doom3-bfg` (sandstranger, 121 stars, GPL-3.0): the APK also carries 416 MB of `openpr06/basepr` files for another game (Prey 2006). Those are openPR06's own menus and loading screens, not the game: its README asks for the player's copy of Prey.

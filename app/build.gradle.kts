@@ -1,3 +1,12 @@
+import com.android.build.api.instrumentation.AsmClassVisitorFactory
+import com.android.build.api.instrumentation.ClassContext
+import com.android.build.api.instrumentation.ClassData
+import com.android.build.api.instrumentation.InstrumentationParameters
+import com.android.build.api.instrumentation.InstrumentationScope
+import org.objectweb.asm.ClassVisitor
+import org.objectweb.asm.MethodVisitor
+import org.objectweb.asm.Opcodes
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -98,7 +107,36 @@ val macosTemplateAsset = tasks.register<TemplateAsset>("macosTemplateAsset") {
     apkDir.set(project(":macos-template").layout.buildDirectory.dir("outputs/apk/release"))
     assetPath.set("macos/macos-template.apk")
 }
+/** Makes JavaSteam's DepotManifest.saveToFile write through dev.porthub.steam.ManifestFile, which says why. */
+abstract class BufferedManifest : AsmClassVisitorFactory<InstrumentationParameters.None> {
+    override fun isInstrumentable(classData: ClassData) = classData.className == "in.dragonbra.javasteam.types.DepotManifest"
+
+    override fun createClassVisitor(classContext: ClassContext, nextClassVisitor: ClassVisitor): ClassVisitor =
+        object : ClassVisitor(Opcodes.ASM9, nextClassVisitor) {
+            private var replaced = 0
+
+            override fun visitMethod(access: Int, name: String, descriptor: String, signature: String?, exceptions: Array<out String>?): MethodVisitor? {
+                val next = super.visitMethod(access, name, descriptor, signature, exceptions)
+                if (name != "saveToFile") return next
+                return object : MethodVisitor(Opcodes.ASM9, next) {
+                    override fun visitMethodInsn(opcode: Int, owner: String, name: String, descriptor: String, isInterface: Boolean) {
+                        if (name == "serialize" && descriptor == "(Ljava/io/OutputStream;)V") {
+                            replaced++
+                            super.visitMethodInsn(Opcodes.INVOKESTATIC, "dev/porthub/steam/ManifestFile", "write", "(L$owner;Ljava/io/OutputStream;)V", false)
+                        } else super.visitMethodInsn(opcode, owner, name, descriptor, isInterface)
+                    }
+                }
+            }
+
+            override fun visitEnd() {
+                check(replaced == 1) { "JavaSteam's DepotManifest.saveToFile changed: see whether BufferedManifest is still needed" }
+                super.visitEnd()
+            }
+        }
+}
+
 androidComponents {
+    onVariants { it.instrumentation.transformClassesWith(BufferedManifest::class.java, InstrumentationScope.ALL) {} }
     onVariants { variant ->
         variant.sources.assets?.addGeneratedSourceDirectory(macosTemplateAsset, TemplateAsset::outDir)
         variant.sources.assets?.addGeneratedSourceDirectory(unityTemplateAsset, TemplateAsset::outDir)
@@ -134,4 +172,11 @@ dependencies {
     implementation("androidx.documentfile:documentfile:1.1.0")
     implementation("com.google.zxing:core:3.5.3")
     implementation("io.coil-kt:coil-compose:2.7.0")
+}
+
+// The unit tests read these files themselves, so Gradle has to be told: without this it skips the tests when only a
+// recipe changed.
+tasks.withType<Test>().configureEach {
+    inputs.files(fileTree("src/main/assets") { include("*.json") }, "../tools/hades-runner/recipe.json")
+        .withPropertyName("recipes").withPathSensitivity(PathSensitivity.RELATIVE)
 }

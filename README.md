@@ -285,7 +285,6 @@ Checked 2026-12-06 against every Steam recipe:
 | Stacklands (Unity runner, APK built on a PC) | `%WinAppDataLocalLow%sokpop/Stacklands/` | `PortHub/Stacklands/Saves` | Mapped (tested) |
 | Skyrim (Skyrim_Android) | `%WinMyDocuments%My Games/Skyrim/Saves/` | `<game>/port/save/Documents/My Games/Skyrim/Saves` | Mapped |
 | RimWorld, Valheim (RimDroid, ValDroid) | | | The launchers sync Steam Cloud themselves |
-| Slay the Spire (SlayTheAmethyst) | `%WinAppDataRoaming%SlayTheSpire/preferences` | the launcher's own | The launcher has its own Steam Cloud support |
 | Hollow Knight (dualsouls) | `%WinAppDataLocalLow%Team Cherry/Hollow Knight/` | app folder | Mirror; import with the port's Save Files screen |
 | Alabaster Dawn | `%WinAppDataLocal%Default/`, `Backups/` | a folder you pick | Mirror; pick `Steam Cloud/WinAppDataLocal` as the saves folder |
 | Slay the Spire 2, Axiom Verge, Plants vs. Zombies, FTL | no root token, or a format the port doesn't read | app folder | Mirror only; their PortHub forks would need a save folder in shared storage |

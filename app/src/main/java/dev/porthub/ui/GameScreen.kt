@@ -1142,7 +1142,7 @@ private fun RecipeCard(
             }
             // Semi-automatic: what's left to do inside the port, spelled out.
             val portSteps = if (recipe.automatic || (game.isPlaceholder && input?.noPick == true)) emptyList()
-                else recipe.stepsInPort()
+                else dev.porthub.ports.withStorageName(recipe.stepsInPort(), dev.porthub.ports.storageName(ctx))
             if (portSteps.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text("Finish in the port", fontWeight = FontWeight.SemiBold)

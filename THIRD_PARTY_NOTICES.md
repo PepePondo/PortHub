@@ -35,6 +35,7 @@ No graphics driver is part of PortHub. The player adds driver packages themselve
 
 ## Other
 
+- `app/src/main/assets/ports/pop-*-controls.dex` are each two classes of pop-sot-android and pop-ww-android (https://github.com/Cleverdee, MIT, Copyright (c) 2026 Dhaiwat Pandya) with the changes in `tools/pop-controls/controls.patch`; full licence in `app/src/main/assets/ports/pop-sot-LICENSE.txt`.
 - `tools/unity-runner/patcher/layouts-*.json` are Unity type layouts taken from UnityPy (https://github.com/K0lb3/UnityPy, MIT).
 - The Gradle wrapper (`gradlew`, `gradle-wrapper.jar`) is Apache-2.0.
 - Catalog data © OpenPortsGames contributors, CC BY 4.0 (https://openportsgames.com), loaded at runtime.

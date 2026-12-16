@@ -208,7 +208,10 @@ class SteamManager(context: Context, private val scope: CoroutineScope) {
             }
             override fun onError(clazz: Class<*>, message: String?, throwable: Throwable?) {
                 Log.e("JavaSteam", "${clazz.simpleName}: $message", throwable)
-                if (clazz.simpleName == "DepotDownloader") lastDownloadError = message ?: throwable?.rootMessage()
+                // A depot the account doesn't have (a language, an extra) is skipped; it's never why a download stalls.
+                if (clazz.simpleName == "DepotDownloader" && message?.endsWith("is not available from this account.") != true) {
+                    lastDownloadError = message ?: throwable?.rootMessage()
+                }
             }
         })
         callbacks.subscribe(ConnectedCallback::class.java) { onConnected() }
