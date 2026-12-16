@@ -6,6 +6,10 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -68,7 +72,7 @@ internal fun TouchSetting(recipe: Recipe, installed: Boolean, status: Result<Por
     val ready = status?.getOrNull()?.touch == true
     LaunchedEffect(recipe.id, ready) { if (ready) kept = Result.success(s.actions.touch(recipe)) }
     when {
-        !recipe.touch -> Text("PortHub's touch controls don't work with this game yet. Use a controller.", color = PanelColors.subtle)
+        !recipe.touch -> FlatRow("Touch controls", later = "Not ready for this game yet. Use a controller.")
         !installed -> Text("Set the game up first. Its touch controls can be changed here after that.", color = PanelColors.subtle)
         status == null || ready && kept == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
         !ready -> {
@@ -196,16 +200,20 @@ internal fun TouchEditor(saved: TouchSettings, onSave: suspend (TouchSettings) -
         }
     }
     val config = LocalConfiguration.current
-    // On a phone or handheld held sideways the whole layout has to be in view, so the rest goes beside it.
-    if (config.screenHeightDp < 600 && config.screenWidthDp > config.screenHeightDp) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        canvas(Modifier.height((config.screenHeightDp * 0.52f).dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) { basics(); checks() }
+    val inspector: @Composable () -> Unit = { if (control != null && !testing) ControlCard(edit, control, ::touched) }
+    // Held sideways, the whole layout stays in view and what can be changed about it goes beside it, scrolling on its own.
+    if (config.screenWidthDp > config.screenHeightDp) BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val high = minOf((config.screenHeightDp * 0.56f).dp, maxWidth * 0.6f / shape)
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            canvas(Modifier.height(high))
+            Column(Modifier.weight(1f).height(high).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) { inspector(); basics(); checks() }
+        }
     } else {
         canvas(Modifier.fillMaxWidth())
+        inspector()
         basics()
         checks()
     }
-    if (control != null && !testing) ControlCard(edit, control, ::touched)
 
     Rows(listOf(
         { Feel("Dead zone ${(profile.deadzone * 100).roundToInt()}%", profile.deadzone, 0f..0.5f, onStart = edit::begin) { edit.profile().deadzone = it; touched() } },
@@ -225,7 +233,7 @@ internal fun TouchEditor(saved: TouchSettings, onSave: suspend (TouchSettings) -
             Link("Redo", !testing && remember(tick, edit) { edit.canRedo() }) { edit.redo(); touched() }
             Link(if (testing) "Stop testing" else "Test inputs") { testing = !testing; pressed = "" }
         }
-        PanelButton(if (changed) "Save" else "Saved", {
+        PanelButton(if (changed) "Save layout" else "Saved", {
             saving = true
             scope.launch {
                 try {
@@ -235,7 +243,7 @@ internal fun TouchEditor(saved: TouchSettings, onSave: suspend (TouchSettings) -
                     if (said == null) { kept = now.toJson(); Toast.makeText(ctx, "Saved. The game uses it the next time it's opened.", Toast.LENGTH_SHORT).show() }
                 } finally { saving = false }
             }
-        }, Modifier.size(width = 130.dp, height = 48.dp), primary = changed, enabled = changed && !saving)
+        }, Modifier.width(160.dp), primary = changed, enabled = changed && !saving)
     }
     if (said != null) Text(said!!, color = MaterialTheme.colorScheme.tertiary)
 }

@@ -101,7 +101,7 @@ internal fun LibraryContent(
         else "Other drivers only work on 64-bit Qualcomm devices (Adreno), so games here use Android's own.",
         style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle,
     )
-    DriverRow("Android's own driver", listOf("The safe choice"), global == DriverPolicy.SYSTEM, busy == null) { onGlobal(DriverPolicy.SYSTEM) }
+    DriverRow("Android's own driver", listOf("Default. The one ports are tested with"), global == DriverPolicy.SYSTEM, busy == null) { onGlobal(DriverPolicy.SYSTEM) }
     val ctx = LocalContext.current
     for (d in installed) {
         val ok = usable(d)
@@ -169,7 +169,7 @@ internal fun DriverSettingContent(
     choices: List<Pair<String, String?>>, own: String?, news: String?, failed: Boolean, onPick: (String?) -> Unit, onLibrary: () -> Unit, onRetry: () -> Unit,
 ) {
     val at = choices.indexOfFirst { it.second == own }.coerceAtLeast(0)
-    Rows(listOf {
+    FlatRows(listOf {
         Picker("Graphics driver", choices.map { it.first } + "Manage drivers", at, { if (it < choices.size) onPick(choices[it].second) else onLibrary() }) { open ->
             SettingRow("Graphics driver", choices[at].first, onClick = open)
         }

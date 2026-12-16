@@ -39,6 +39,8 @@ No graphics driver is part of PortHub. The player adds driver packages themselve
 - `tools/unity-runner/patcher/layouts-*.json` are Unity type layouts taken from UnityPy (https://github.com/K0lb3/UnityPy, MIT).
 - The Gradle wrapper (`gradlew`, `gradle-wrapper.jar`) is Apache-2.0.
 - Catalog data © OpenPortsGames contributors, CC BY 4.0 (https://openportsgames.com), loaded at runtime.
+- Store, system and console logos (`app/src/main/res/drawable/logo_*.xml`) are from Simple Icons 9.0.0 (https://simpleicons.org), CC0 1.0.
+  The logos are trademarks of their owners and only say which store, system or console is meant.
 - Console covers are loaded at runtime from libretro-thumbnails and the Nintendo eShop CDN; none are bundled.
 
 PortHub contains no game code or game data. Ports it installs are separate apps under their own licences. PortHub

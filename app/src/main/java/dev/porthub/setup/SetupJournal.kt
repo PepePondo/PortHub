@@ -42,6 +42,8 @@ data class SetupRecord(
     val signer: String? = null,
     val built: BuiltApp? = null,
     val updatedAt: Long = 0,
+    /** The steps this setup got to, in order. One it went past without is work that was already done. Empty in older records. */
+    val ran: List<SetupStep> = emptyList(),
 )
 
 /** Where each port's last setup got to, kept in [dir] so it outlives PortHub's process. One file per recipe. */
@@ -61,13 +63,13 @@ class SetupJournal(private val dir: File, private val now: () -> Long = System::
     /** Starts over at the first step. What's known about the installed app and an unconfirmed build is kept. */
     fun begin(recipe: String, game: String, name: String) = put(
         (get(recipe) ?: SetupRecord(recipe, game, name))
-            .copy(game = game, name = name, step = SetupStep.PREFLIGHT, status = SetupStatus.RUNNING, error = null),
+            .copy(game = game, name = name, step = SetupStep.PREFLIGHT, status = SetupStatus.RUNNING, error = null, ran = listOf(SetupStep.PREFLIGHT)),
     )
 
     /** Changes [recipe]'s record; does nothing for a port that's being worked on outside a setup and has none. */
     fun update(recipe: String, change: (SetupRecord) -> SetupRecord) { get(recipe)?.let { put(change(it)) } }
 
-    fun step(recipe: String, step: SetupStep) = update(recipe) { it.copy(step = step) }
+    fun step(recipe: String, step: SetupStep) = update(recipe) { it.copy(step = step, ran = if (step in it.ran) it.ran else it.ran + step) }
     fun stop(recipe: String, error: String?) = update(recipe) { it.copy(status = SetupStatus.STOPPED, error = error) }
     fun done(recipe: String) = update(recipe) { it.copy(status = SetupStatus.DONE, error = null, built = null) }
 

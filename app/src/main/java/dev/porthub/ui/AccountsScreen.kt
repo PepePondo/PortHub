@@ -93,9 +93,12 @@ fun AccountsScreen(onSignIn: (Store) -> Unit, onDone: (() -> Unit)?) {
             BackupsCard()
             SystemFilesCard()
             SwitchKeysCard()
-            StorageCard()
-            UpdatesCard()
-            LastCrashReportCard()
+            // In Settings too, which can't be opened before the first sign-in.
+            if (onDone == null) {
+                StorageCard()
+                UpdatesCard()
+                LastCrashReportCard()
+            }
             if (onDone != null) {
                 Button(onClick = onDone, modifier = Modifier.align(Alignment.End)) { Text("Done") }
             }
@@ -105,7 +108,7 @@ fun AccountsScreen(onSignIn: (Store) -> Unit, onDone: (() -> Unit)?) {
 
 /** Where downloads go, and whether they're deleted as soon as setup has copied the game files for the port. */
 @Composable
-private fun StorageCard() {
+internal fun StorageCard() {
     val s = PortHubApp.services
     var deleteAfter by remember { mutableStateOf(s.files.deleteAfterSetup) }
     var onCard by remember { mutableStateOf(s.files.downloadsOnCard) }
@@ -147,7 +150,7 @@ private fun StorageCard() {
 
 /** The most recent "PortHub closed unexpectedly" report, so testers can copy it any time. */
 @Composable
-private fun LastCrashReportCard() {
+internal fun LastCrashReportCard() {
     val ctx = LocalContext.current
     val report = remember { dev.porthub.CrashReports.last(ctx) } ?: return
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
