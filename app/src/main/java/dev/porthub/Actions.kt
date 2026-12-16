@@ -619,16 +619,11 @@ class Actions(private val ctx: Context) {
     fun cacheKey(recipe: Recipe) = "cache:${recipe.id}"
     fun reportKey(recipe: Recipe) = "report:${recipe.id}"
 
-    /** Names of the mods in the game's own Mods folder, for games PortHub knows have a mod loader. */
-    fun installedMods(game: LibraryGame, recipe: Recipe): List<String> {
-        if (recipe.unity?.mods.isNullOrEmpty()) return emptyList()
-        val dirs = java.io.File(s.unityBuilder.savesDir(folderName(game)), "Mods").listFiles { f -> f.isDirectory }.orEmpty()
-        return dirs.map { d ->
-            runCatching {
-                val manifest = dev.porthub.ports.PortJson.parseToJsonElement(java.io.File(d, "manifest.json").readText()) as kotlinx.serialization.json.JsonObject
-                (manifest["name"] as kotlinx.serialization.json.JsonPrimitive).content.take(80)
-            }.getOrNull()?.ifBlank { null } ?: d.name
-        }.sortedBy { it.lowercase() }
+    /** The game's mods, for games whose mod loader reads a folder PortHub can reach; null for the others. */
+    fun mods(game: LibraryGame, recipe: Recipe): dev.porthub.ports.ModFolder? {
+        val dir = recipe.mods?.let { java.io.File(s.placer.sharedRoot(), it.dir) }
+            ?: recipe.unity?.takeIf { it.mods.isNotEmpty() }?.let { java.io.File(s.unityBuilder.savesDir(folderName(game)), "Mods") }
+        return dir?.let { dev.porthub.ports.ModFolder(it) }
     }
 
     /** What PortHub keeps in its own storage to build the port's app again. Never the game's files or saves. */

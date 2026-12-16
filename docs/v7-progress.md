@@ -14,7 +14,7 @@ recorded separately.
 | 5 Pilots and Silksong | In progress: GOG Linux downloads built 2026-12-16, Enter the Gungeon's GOG copy plays; Silksong on hold |
 | 6 Manual Steam Cloud | Committed 2026-12-16; uploads on for Enter the Gungeon only |
 | 7 Settings, drivers, mods and touch | Built 2026-12-16; drivers and touch still need the maintainer's test |
-| 8 Recipe migration | In progress: 20 recipes changed, 7 set up on the Retroid (5 run), 80 not started |
+| 8 Recipe migration | In progress: 25 recipes changed, 8 set up on the Retroid (6 run, saves checked in 5), 75 not started |
 | 9 Supporter Preview | Not started |
 
 ## Phase 0: baseline (2026-12-15)
@@ -404,7 +404,11 @@ Enter the Gungeon.
   Minions, controller-as-mouse for VA-11 HALL-A.
 - `ports/GameSettings.kt` keeps what was chosen per recipe, apart from what the port was last started with. The home-screen app has
   its own copy of the settings, so the page offers to update it.
-- Mods: lists the game's Mods folder and opens the game (Stacklands, which has its own mod menu).
+- Mods (`ports/ModFolder.kt`): every mod in the game's Mods folder with an on/off switch and, when it has a `config.json`, its options. Off moves
+  the mod to `Mods (off)` next to it. Options are written to the mod's own file; the first version is kept and can be put back. Set up again
+  keeps both. Stacklands and Stardew Valley (`mods.dir` in the recipe). Tested 2026-12-16 on the Retroid with Stardew's SMAPI mods and a test
+  mod: switch, options and restore, all kept after PortHub restarts. Not tested: Stacklands, and a game running with the changes. Slay the
+  Spire 2's mods are inside its app.
 - Saves: manual only, always ask, backups, import and export. Advanced: set up again, clear the build cache, export a report
   (device, port, settings, last log, without Steam ids and email addresses).
 - Graphics tab for Mono Unity games: frame rate limit (30, 60) for Enter the Gungeon and Darkwood, resolution (720p, 900p) for

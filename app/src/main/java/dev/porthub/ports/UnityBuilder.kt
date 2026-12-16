@@ -371,13 +371,15 @@ class UnityBuilder(
 
     /**
      * Copies PortHub's mods for the game ([UnitySpec.mods], folders in assets/unity/mods) to [dest], the Mods folder
-     * the game's own mod loader reads, replacing older copies.
+     * the game's own mod loader reads, replacing older copies. One the player switched off stays off, and keeps its options.
      */
     private fun installMods(mods: List<String>, dest: File) {
         for (mod in mods) {
-            val out = File(dest, mod).apply { deleteRecursively(); mkdirs() }
+            val out = ModFolder(dest).folder(mod)
+            out.listFiles()?.filter { it.name !in ModFolder.SETTINGS_FILES }?.forEach { it.deleteRecursively() }
+            out.mkdirs()
             for (name in context.assets.list("unity/mods/$mod").orEmpty())
-                context.assets.open("unity/mods/$mod/$name").use { i -> File(out, name).outputStream().use { i.copyTo(it) } }
+                context.assets.open("unity/mods/$mod/$name").takeUnless { name in ModFolder.SETTINGS_FILES && File(out, name).exists() }?.use { i -> File(out, name).outputStream().use { i.copyTo(it) } }
         }
     }
 

@@ -13,7 +13,7 @@ A change here counts as done only after its device test.
 | `unreal-gold` | File check | Same files the port looks for | Set up and play; maps load from Steam's v226 |
 | `ut99-goty` | File check | Same files the port looks for | The port only takes its folder from its own picker, so this stays Semi-auto until it offers another way |
 | `system-shock-ee` | File check | Same folders the port imports | Set up and play |
-| `opende-deus-ex` | File check; package name, so PortHub sees it installed. Now Semi-auto: OpenDE always opens its own menu first | Retroid 2026-12-16: clean Set up from Steam, file access, Play, main menu. With the same files: training map walked with touch, 60 fps | Sound, saves, a longer session, an update |
+| `opende-deus-ex` | File check; package name, so PortHub sees it installed. Now Semi-auto: OpenDE always opens its own menu first | Retroid 2026-12-16: clean Set up from Steam, file access, Play, main menu. With the same files: training map walked with touch, 60 fps. Saves: a quick save loads after a restart. They are in the app's own folder and go when it is uninstalled | Sound, a longer session, an update |
 | `openrct2` | File check | Same file the port looks for | Set up and play |
 | `proto-re` | File check covers everything the port needs at start | Same list as in the port | Set up and play |
 | `openblood2` | File check | Same file the port looks for | Set up and play |
@@ -21,15 +21,20 @@ A change here counts as done only after its device test.
 | `idtech4a-doom3` | Folder corrected to `diii4a/doom3`; file check; opens with DOOM 3 chosen. Now Semi-auto: the player starts it from the launcher | Read in the source of release v1.1.0harmattan73 | Set up and play |
 | `idtech4a-quake4` | Folder corrected to `diii4a/quake4`; file check; opens with Quake 4 chosen | Read in the source of release v1.1.0harmattan73 | Set up and play |
 | `opensgolf` | File check | Folders named in the port's README | Set up and play |
-| `alabaster-dawn` | File check; Play goes straight into the game instead of the port's list | Retroid 2026-12-16: clean Set up from Steam, file access, then the game starts by itself. With the same files: new game up to the story intro, about 60 fps | Sound, saves, a longer session, an update |
+| `alabaster-dawn` | File check; Play goes straight into the game instead of the port's list | Retroid 2026-12-16: clean Set up from Steam, file access, then the game starts by itself. With the same files: new game up to the story intro, about 60 fps. Saves: an autosave loads after a restart. Kept inside the app unless the player picks a saves folder | Sound, a longer session, an update |
 | `cs16-client` | Set up installs Xash3D too; first Play opens it to ask for file access | Read in both ports' source | Set up and play, without Half-Life set up first |
 | `tf15-client` | Same as Counter-Strike | Read in both ports' source | Set up and play; settings apart from Counter-Strike's |
 | `gdroid` | File check | Folders named in the port's README | Set up and play |
-| `ftl-pocket-wormhole` | None needed | Retroid 2026-12-16: clean Set up from Steam, file access, menu, a run started; 60 fps | Sound, saves, an update |
+| `ftl-pocket-wormhole` | None needed | Retroid 2026-12-16: clean Set up from Steam, file access, menu, a run started; 60 fps. Saves: Save+Quit, restart, Continue loads the run. Kept inside the app; it has its own export. Closing the app mid-run without Save+Quit loses the run | Sound, an update |
 | `revc-android-evolved` | Notes: Play again after file access; don't touch the first texture conversion | Retroid 2026-12-16: clean Set up from Steam, Play, new game, walking; 60 fps. A press during the first conversion froze it 2 times of 2, 3 of 3 untouched ones finished | Sound, saves, an update; tell the port's author about the freeze |
-| `doukutsu-rs-cave-story` | Steam's `legacy` branch, because the port can't read the 2026 remaster; file check for `stage.tbl`; folder picker opens in the right place | Retroid 2026-12-16: clean Set up from Steam, new game up to the first room; 60 fps. The old recipe ended in the port's error screen | Sound, saves, an update; copying takes about 5 minutes |
+| `doukutsu-rs-cave-story` | Steam's `legacy` branch, because the port can't read the 2026 remaster; file check for `stage.tbl`; folder picker opens in the right place | Retroid 2026-12-16: clean Set up from Steam, new game up to the first room; 60 fps. The old recipe ended in the port's error screen. Saves: a save point's save loads after a restart. Kept inside the app | Sound, an update; copying takes about 5 minutes |
 | `gzselaco` | Size and notes; warning for processors without i8mm | Retroid 2026-12-16: Set up works, release v0.4.0 crashes at the intro video (SIGILL in `vpx_convolve8_horiz_neon_i8mm`; the Snapdragon 865 has no i8mm) | A device with i8mm, such as the Thor; tell the port's author |
-| `stardew-cinderbox` | Now Semi-auto, with its wizard's steps | Retroid 2026-12-16: Set up works and Cinderbox accepts the copied files, then it insists on downloading SMAPI. Stopped there | The game itself, after the maintainer's OK for SMAPI. Its GitHub page has no source code |
+| `stardew-cinderbox` | Now Semi-auto, with its wizard's steps | Retroid 2026-12-16: Set up works, SMAPI installed, then it insists on a second download, Cinderbox Essentials. Stopped there. PortHub's Mods tab lists and switches its two SMAPI mods | The game itself, after the maintainer's OK for Cinderbox Essentials. Its GitHub page has no source code |
+| `sts2-mobile-launcher` | Now Semi-auto, with its steps | Retroid 2026-12-16: clean Set up from Steam (v0.111.1), import, a fight; 60 fps. Saves: the run continues after a restart. Our fork says it goes straight into the game but doesn't: an update notice on every start, a compatibility pack to accept once, Launch Game every time | Fix the fork: no upstream update notice, accept the bundled pack, really start the game. Its mods are inside the app, so PortHub can't list them. Sound, an update |
+| `openomsi` | File check; now Semi-auto: the game starts from the port's launcher | Read in the port's docs | Set up and play |
+| `spore-re` | GOG copies only; the Steam entry says why not; file check matches the port's own | The port's README and `re/target.sha256` name one GOG program file | Set up and play with a GOG copy |
+| `singularity-recomp` | File check; now Semi-auto: the game starts from the port's launcher | Read in the port's source. Its APK contains six Microsoft and PhysX DLLs and the game's icon (its issue 10; checked in the APK's file list) | Maintainer decides whether PortHub should offer it |
+| `openxcom-android` | File check | Same file the port looks for | Set up and play |
 
 Only the ones with a Retroid date have been set up on a device. They keep the Unverified badge until the maintainer has played them.
 
@@ -40,7 +45,7 @@ Only the ones with a Retroid date have been set up on a device. They keep the Un
 | `xash3d-half-life` | RETAIN | 1-Click |  | Changed, needs a device test |
 | `celeste-android` | RETAIN | 1-Click | yes | Verified before V7, not rechecked |
 | `shovel-knight-pc` | ADAPTER | Semi-auto or manual |  | Not started |
-| `stardew-cinderbox` | RETAIN | Semi-auto or manual |  | Set up tested up to SMAPI |
+| `stardew-cinderbox` | RETAIN | Semi-auto or manual |  | Set up tested up to Cinderbox Essentials |
 | `doukutsu-rs-cave-story` | ADAPTER | Semi-auto or manual |  | Set up tested, needs a longer play |
 | `julius-caesar3` | ADAPTER | Semi-auto or manual |  | Not started |
 | `openmw-morrowind` | ADAPTER | Semi-auto or manual |  | Not started |
@@ -80,10 +85,11 @@ Only the ones with a Retroid date have been set up on a device. They keep the Un
 | `openrct2` | RETAIN | 1-Click |  | Changed, needs a device test |
 | `vcmi-homm3` | ADAPTER | Semi-auto or manual |  | Not started |
 | `open-amalur` | ADAPTER | Semi-auto or manual |  | Not started |
-| `openomsi` | RETAIN | 1-Click |  | Not started |
+| `openomsi` | RETAIN | Semi-auto or manual |  | Changed, needs a device test |
 | `openxray-stalker` | ADAPTER | Semi-auto or manual |  | Not started |
 | `syxdroid` | UPSTREAM | Semi-auto or manual |  | Not started |
-| `spore-re` | RETAIN | 1-Click |  | Not started |
+| `spore-re` | RETAIN | 1-Click |  | Changed, needs a GOG copy to test |
+| `spore-re-steam` | BLOCKED | Not available |  | Blocked |
 | `ff7recomp` | UPSTREAM | Semi-auto or manual |  | Not started |
 | `proto-re` | RETAIN | Semi-auto or manual |  | Changed, needs a device test |
 | `skyrim-androidborn` | UPSTREAM | Semi-auto or manual |  | Not started |
@@ -141,12 +147,12 @@ Only the ones with a Retroid date have been set up on a device. They keep the Un
 | `oblivion-android` | ADAPTER | Semi-auto or manual |  | Not started |
 | `skyrim-android-ttom` | ADAPTER | Semi-auto or manual |  | Not started |
 | `openlara` | BLOCKED | Not available |  | Blocked |
-| `openxcom-android` | RETAIN | 1-Click |  | Not started |
+| `openxcom-android` | RETAIN | 1-Click |  | Changed, needs a device test |
 | `openmw-official` | BLOCKED | Not available |  | Blocked |
 | `openmw-android-sisah2` | ADAPTER | Semi-auto or manual |  | Not started |
 | `rotating-art-celeste` | ADAPTER | Semi-auto or manual |  | Not started |
 | `serious-sam-tse-aarcangeli` | RETAIN | 1-Click |  | Not started |
-| `sts2-mobile-launcher` | RETAIN | 1-Click |  | Not started |
+| `sts2-mobile-launcher` | RETAIN | Semi-auto or manual |  | Set up tested, fork needs a fix |
 | `zomdroid-etonedemid` | UPSTREAM | Semi-auto or manual |  | Not started |
 | `zomdroid-liamelui` | UPSTREAM | Semi-auto or manual |  | Not started |
 | `gravity-circuit-love` | RETAIN | 1-Click | yes | Verified before V7, not rechecked |
@@ -167,7 +173,7 @@ Only the ones with a Retroid date have been set up on a device. They keep the Un
 | `acb-android` | ADAPTER | Semi-auto or manual |  | Not started |
 | `protodroid` | ADAPTER | Semi-auto or manual |  | Not started |
 | `re5-recomp` | MANUAL | Semi-auto or manual |  | Not started |
-| `singularity-recomp` | RETAIN | 1-Click |  | Not started |
+| `singularity-recomp` | RETAIN | Semi-auto or manual |  | Changed, maintainer to decide |
 | `snap64recomp` | IMPORT | Semi-auto or manual |  | Not started |
 | `srw64-marchwind` | IMPORT | Semi-auto or manual |  | Not started |
 | `risk-of-rain-2-unity` | RETAIN | 1-Click | yes | Verified before V7, not rechecked |

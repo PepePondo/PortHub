@@ -156,11 +156,15 @@
           "Stardew Valley.dll"
         ]
       },
+      "mods": {
+        "dir": "StardewValley/desktop/Mods"
+      },
       "notes": "Cinderbox finds the files PortHub copied, so it needs no zip or Steam sign-in.",
       "portSteps": [
         "In Cinderbox, choose a language and theme and allow file access.",
         "Turn on Desktop (Zip/Steam) and tap Next.",
-        "When it asks for SMAPI, the mod loader, tap Download Latest. Cinderbox has no way to skip it."
+        "When it asks for SMAPI, the mod loader, tap Download Latest. Cinderbox has no way to skip it.",
+        "It then asks for Cinderbox Essentials, its own mod pack. Tap Download."
       ]
     },
     {
@@ -1435,11 +1439,17 @@
           "**"
         ],
         "requiredFiles": [
-          "Omsi.exe"
+          "Omsi.exe",
+          "maps",
+          "Vehicles"
         ]
       },
       "experimental": true,
-      "notes": "Allow storage access when asked."
+      "notes": "Allow All files access when asked, then start the game from openOMSI's own launcher.",
+      "portSteps": [
+        "Allow All files access when asked.",
+        "Tap Start in openOMSI's launcher."
+      ]
     },
     {
       "id": "openxray-stalker",
@@ -1510,15 +1520,6 @@
       "aliases": [
         "Spore Collection"
       ],
-      "steamAppIds": [
-        17390
-      ],
-      "steam": {
-        "os": "windows",
-        "branches": [
-          "public"
-        ]
-      },
       "apk": {
         "repo": "VinTeRuS/spore-re",
         "tag": "latest",
@@ -1534,11 +1535,38 @@
           "bp1content/**"
         ],
         "requiredFiles": [
-          "SporebinEP1/SporeApp.exe"
+          "SporebinEP1/SporeApp.exe",
+          "Data/Spore_Game.package",
+          "Data/Spore_Graphics.package",
+          "Data/Spore_Content.package",
+          "DataEP1/Spore_EP1_Data.package"
         ]
       },
       "experimental": true,
-      "notes": "Needs Galactic Adventures."
+      "notes": "Needs GOG's Spore Collection 3.1.0.22, with Galactic Adventures. Allow All files access when asked."
+    },
+    {
+      "id": "spore-re-steam",
+      "name": "Spore (spore-re)",
+      "steamAppIds": [
+        17390
+      ],
+      "steam": {
+        "os": "windows",
+        "branches": [
+          "public"
+        ]
+      },
+      "apk": {
+        "repo": "VinTeRuS/spore-re",
+        "tag": "latest",
+        "assetPattern": "^spore\\.apk$"
+      },
+      "data": {
+        "mode": "none"
+      },
+      "unavailable": "This port only works with the GOG release of Spore, not the Steam one.",
+      "notes": ""
     },
     {
       "id": "ff7recomp",
@@ -3293,7 +3321,9 @@
         "include": [
           "**"
         ],
-        "requiredFiles": [],
+        "requiredFiles": [
+          "TERRAIN/UFO1.PCK"
+        ],
         "rootMarker": "GEODATA"
       },
       "experimental": true,
@@ -3473,7 +3503,13 @@
       },
       "primary": true,
       "experimental": true,
-      "notes": "Goes straight into the game, no second Steam sign-in. Allow All files access when asked. Needs about 4.6 GB free while importing. arm64."
+      "notes": "Uses the files PortHub copied, no second Steam sign-in. Allow All files access when asked. Needs about 4.6 GB free while importing. arm64.",
+      "portSteps": [
+        "Allow All files access when asked. The import then runs by itself.",
+        "If a launcher update is offered, tap Later.",
+        "Tap Launch Game, then 'Use recommendation and continue'.",
+        "If the game asks to load mods, Cancel is fine."
+      ]
     },
     {
       "id": "zomdroid-etonedemid",
@@ -4499,12 +4535,16 @@
           "Engine/**"
         ],
         "requiredFiles": [
-          "Binaries",
+          "Binaries/Singularity.exe",
           "RvGame"
         ]
       },
       "experimental": true,
-      "notes": "Tested with the GOG release; the Steam one is unverified. Grant All files access when it asks."
+      "notes": "The port is made for the GOG release; the Steam one is untested. The game starts from the port's own launcher.",
+      "portSteps": [
+        "Allow All files access when asked.",
+        "Start the game from the port's launcher."
+      ]
     },
     {
       "id": "snap64recomp",

@@ -17,13 +17,17 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -36,15 +40,19 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -57,6 +65,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -64,6 +74,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.porthub.JobState
 import dev.porthub.PortHubApp
 import dev.porthub.ports.GameSettings
+import dev.porthub.ports.Mod
+import dev.porthub.ports.ModFolder
+import dev.porthub.ports.ModOption
 import dev.porthub.ports.OptionSpec
 import dev.porthub.ports.OptionTab
 import dev.porthub.ports.PortStatus
@@ -71,6 +84,7 @@ import dev.porthub.ports.Recipe
 import dev.porthub.store.LibraryGame
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** The tabs of a game's settings, after the plan's UI references (V7 pages 32 and 34). A tab with nothing to offer isn't shown. */
@@ -109,12 +123,15 @@ internal fun GameSettingsPage(
     val status by produceState<Result<PortStatus?>?>(null, r.id, driversChanged, here) {
         if (here) value = Result.success((if (ownDriver) actions.sendDriver(r) else null) ?: actions.portStatus(r))
     }
-    val mods by produceState(emptyList<String>(), r.id, here) { value = withContext(Dispatchers.IO) { if (here) actions.installedMods(game, r) else emptyList() } }
+    val modFolder = remember(r, game) { actions.mods(game, r) }
+    var modsChanged by remember { mutableIntStateOf(0) }
+    // Null: no mod loader PortHub can reach, or it hasn't made its folder yet.
+    val mods by produceState<List<Mod>?>(null, r.id, here, modsChanged) { value = withContext(Dispatchers.IO) { modFolder?.takeIf { here && it.exists() }?.list() } }
     val tabs = SettingsTab.entries.filter {
         when (it) {
             SettingsTab.GRAPHICS -> ownDriver || options.any { o -> o.tab == OptionTab.GRAPHICS }
             SettingsTab.CONTROLS -> r.touch || r.needsController || options.any { o -> o.tab == OptionTab.CONTROLS }
-            SettingsTab.MODS -> mods.isNotEmpty()
+            SettingsTab.MODS -> mods != null
             SettingsTab.SAVES -> here && game.steamAppId != null && (r.saves != null || r.hadesAudio != null)
             SettingsTab.ADVANCED -> true
         }
@@ -144,7 +161,20 @@ internal fun GameSettingsPage(
                     old = old && tab == SettingsTab.GRAPHICS, onSetUp = { onSetUp(r); onDone() },
                 ) { o, v -> s.gameSettings.set(r, o, v); changed += 1 }
             }
-            SettingsTab.MODS -> ModsTab(mods) { actions.launchPort(r, game) }
+            SettingsTab.MODS -> {
+                val scope = rememberCoroutineScope()
+                var error by remember(r) { mutableStateOf<String?>(null) }
+                fun change(what: ModFolder.() -> Unit) {
+                    val folder = modFolder ?: return
+                    scope.launch {
+                        error = withContext(Dispatchers.IO) { runCatching { folder.what() }.exceptionOrNull()?.let { it.message ?: "That didn't work" } }
+                        modsChanged += 1
+                    }
+                }
+                val edited by produceState(emptySet<String>(), mods) { value = withContext(Dispatchers.IO) { mods.orEmpty().filter { modFolder?.changed(it.id) == true }.map { it.id }.toSet() } }
+                ModsTab(mods.orEmpty(), edited, error, onSwitch = { m, on -> change { set(m.id, on) } },
+                    onOption = { m, o, v -> change { setOption(m.id, o, v) } }, onRestore = { m -> change { restore(m.id) } })
+            }
             SettingsTab.SAVES -> SavesTab(
                 hades = r.hadesAudio != null,
                 onSync = { saves = SavesPage.MAIN }, onBackups = { saves = SavesPage.BACKUPS }, onLocal = { saves = SavesPage.LOCAL },
@@ -283,20 +313,78 @@ internal fun OptionsTab(
     }
 }
 
+/** [edited]: the mods whose options PortHub changed. */
 @Composable
-internal fun ModsTab(mods: List<String>, onOpen: () -> Unit) {
+internal fun ModsTab(
+    mods: List<Mod>, edited: Set<String>, error: String?, onSwitch: (Mod, Boolean) -> Unit, onOption: (Mod, ModOption, String) -> Unit, onRestore: (Mod) -> Unit,
+) {
+    var openId by rememberSaveable { mutableStateOf<String?>(null) }
+    mods.firstOrNull { it.id == openId }?.let { m ->
+        PanelDialog({ openId = null }) { ModOptions(m, m.id in edited, { o, v -> onOption(m, o, v) }, { onRestore(m) }, { openId = null }) }
+    }
     Text("Installed mods", fontWeight = FontWeight.Bold)
+    if (mods.isEmpty()) Text("No mods yet.", style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle)
+    if (error != null) Text(error, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
     Rows(mods.map { m ->
         {
-            Column(Modifier.fillMaxWidth().background(PanelColors.item, PanelItemShape).padding(horizontal = 14.dp, vertical = 10.dp)) {
-                Text(m, fontWeight = FontWeight.Bold)
-                Text("In the game's Mods folder", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+            Column(Modifier.fillMaxWidth().background(PanelColors.item, PanelItemShape).padding(horizontal = 14.dp, vertical = 8.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().focusRing(PanelItemShape).clip(PanelItemShape).toggleable(m.on, role = Role.Switch) { onSwitch(m, it) }.heightIn(min = 48.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(m.name, fontWeight = FontWeight.Bold)
+                        Text(
+                            listOf(if (m.on) "Enabled" else "Disabled", m.version, m.author).filter { it.isNotEmpty() }.joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall, color = if (m.on) MaterialTheme.colorScheme.primary else PanelColors.subtle,
+                        )
+                    }
+                    Switch(m.on, onCheckedChange = null)
+                }
+                if (m.options.isNotEmpty()) Text(
+                    if (m.options.size == 1) "1 option" else "${m.options.size} options",
+                    Modifier.fillMaxWidth().focusRing(PanelItemShape).clip(PanelItemShape).clickable { openId = m.id }.heightIn(min = 48.dp).wrapContentHeight(),
+                    color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold,
+                )
             }
         }
     })
-    PanelButton("Open the game's own mod manager", onOpen, primary = true)
-    Text("Starts the game: mods are switched on and off in its Mods menu. Mods run code by their makers, so only add ones you trust.",
-        style = MaterialTheme.typography.bodySmall, color = PanelColors.subtle)
+    Text(
+        "Changes apply the next time the game starts. Close it first. Many mods only make their options once the game has run with them. " +
+            "Mods run code by their makers, so only add ones you trust.",
+        style = MaterialTheme.typography.bodySmall, color = PanelColors.subtle,
+    )
+}
+
+@Composable
+internal fun ModOptions(mod: Mod, edited: Boolean, onSet: (ModOption, String) -> Unit, onRestore: () -> Unit, onDone: () -> Unit) {
+    Text(mod.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+    for (o in mod.options) key(o.path) {
+        if (o.kind == ModOption.Kind.SWITCH) Row(
+            Modifier.fillMaxWidth().focusRing(PanelItemShape).clip(PanelItemShape).background(PanelColors.item)
+                .toggleable(o.value == "true", role = Role.Switch) { onSet(o, it.toString()) }.heightIn(min = 48.dp).padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(o.name, Modifier.weight(1f))
+            Switch(o.value == "true", onCheckedChange = null)
+        } else {
+            var text by remember(o.value) { mutableStateOf(o.value) }
+            val fits = o.parse(text) != null
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    text, { text = it }, Modifier.weight(1f), singleLine = true, isError = !fits, label = { Text(o.name) },
+                    supportingText = if (fits) null else ({ Text(if (o.kind == ModOption.Kind.WHOLE) "Needs a whole number" else "Needs a number") }),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = if (o.kind == ModOption.Kind.TEXT) KeyboardType.Text else KeyboardType.Decimal, imeAction = ImeAction.Done,
+                    ),
+                    keyboardActions = KeyboardActions { if (fits && text != o.value) onSet(o, text) },
+                )
+                if (text != o.value) PanelButton("Save", { onSet(o, text) }, Modifier.width(96.dp), primary = true, enabled = fits)
+            }
+        }
+    }
+    if (edited) PanelButton("Put the original options back", onRestore)
+    PanelButton("Done", onDone)
 }
 
 @Composable

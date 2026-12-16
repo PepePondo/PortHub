@@ -66,6 +66,8 @@ data class Recipe(
     val macos: MacosSpec? = null,
     /** What the game's Settings page can change about the port. */
     val settings: SettingsSpec? = null,
+    /** Where the port's mod loader keeps its mods, for ports PortHub doesn't build itself. */
+    val mods: ModsSpec? = null,
     /** Android audio libraries for the optional Steam Hades runner. */
     val hadesAudio: FmodSpec? = null,
     /** Names the game across stores; null: its first Steam app id stands for it. Never proof of owning a store's copy. */

@@ -85,7 +85,11 @@ object PanelShots {
         val options = listOf("Touch overlay", "Controller layout", "Vibration").map { OptionSpec(it, OptionTab.CONTROLS, it, "a", choices) }
         SettingsFrame("SilksongAndroid", listOf("SilksongAndroid"), {}, SettingsTab.entries, tab, {}, FocusRequester(), {}, if (tab == SettingsTab.CONTROLS) ({}) else null) {
             when (tab) {
-                SettingsTab.MODS -> ModsTab(listOf("AutoMap", "Healthbar & Damage Show", "Completionist Map")) {}
+                SettingsTab.MODS -> ModsTab(
+                    listOf("AutoMap" to true, "Healthbar & Damage Show" to false, "Completionist Map" to true).map { (n, on) ->
+                        dev.porthub.ports.Mod(n, n, "1.2", "", on, listOf(dev.porthub.ports.ModOption(listOf("ShowHealth"), "true", dev.porthub.ports.ModOption.Kind.SWITCH)))
+                    }, emptySet(), null, { _, _ -> }, { _, _, _ -> }, {},
+                )
                 SettingsTab.SAVES -> SavesTab(false, {}, {}, {})
                 SettingsTab.ADVANCED -> AdvancedTab(true, true, 61_000_000, emptyList(), {}, {}, {}, onSafe = {})
                 SettingsTab.GRAPHICS -> {
