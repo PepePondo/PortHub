@@ -34,6 +34,18 @@ class SetupLevelTest {
         assertEquals(SetupLevel.SEMI_AUTO, SetupLevel.of(withSteps))
     }
 
+    @Test fun portsWithTheirGameInsideAreOneClickAndOnesThatNeedAComputerAreManual() {
+        assertEquals(SetupLevel.SEMI_AUTO, SetupLevel.of(recipe("none")))
+        assertEquals(SetupLevel.ONE_CLICK, SetupLevel.of(recipe("none").copy(gameIncluded = true)))
+        assertEquals(SetupLevel.MANUAL, SetupLevel.of(recipe("none").copy(needsComputer = true)))
+    }
+
+    /** They only run releases older than the ones Steam and GOG sell. */
+    @Test fun theUnrealPortsCantUseAStoreCopy() {
+        val recipes = RecipeRepository.parse(File("src/main/assets/recipes.json").readText())
+        for (id in listOf("unreal-gold", "ut99-goty")) assertNull(id, SetupLevel.of(recipes.single { it.id == id }))
+    }
+
     @Test fun celesteIsOneClickThroughCelesteAndroidWithTheGameInside() {
         // PortHub builds CelesteAndroid with the game embedded; it imports the game by itself on first start.
         val recipes = RecipeRepository.parse(File("src/main/assets/recipes.json").readText())

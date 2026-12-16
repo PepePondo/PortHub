@@ -28,7 +28,10 @@ following third-party software, each under its own licence. All of them are comp
 | `libshaderxlat.so` | `tools/unity-runner/shaderxlat` + Unity's HLSLcc (https://github.com/Unity-Technologies/HLSLcc) | MIT (HLSLcc) |
 | `libporthub_macos.so` | `tools/macos-runner`; its shader translator uses dxil-spirv (https://github.com/HansKristian-Work/dxil-spirv) with the bc-decoder, glslang SPIR-V builder and SPIRV-Headers code it bundles | MIT (dxil-spirv, bc-decoder, SPIRV-Headers), BSD-3-Clause (glslang SPIR-V builder) |
 | `libc++_shared.so` | The Android NDK's LLVM libc++, used by `libporthub_macos.so` | Apache-2.0 with LLVM exception |
+| `libgpuprobe.so`, `libhook_impl.so`, `libmain_hook.so` | `tools/gpu-probe` and AdrenoTools (https://github.com/bylaws/libadrenotools, commit `8fae8ce`, with linkernsbypass), which is also part of `libporthub_macos.so`; full licence in `app/src/main/assets/adrenotools-LICENSE.txt` | BSD-2-Clause (AdrenoTools, linkernsbypass) |
 | `libunityprep.so` | `tools/unity-runner/patcher`, compiled with .NET Native AOT; uses Mono.Cecil (https://github.com/jbevain/cecil) and K4os.Compression.LZ4 (https://github.com/MiloszKrajewski/K4os.Compression.LZ4) | MIT (.NET runtime, Mono.Cecil, K4os LZ4) |
+
+No graphics driver is part of PortHub. The player adds driver packages themselves.
 
 ## Other
 

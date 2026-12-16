@@ -1,0 +1,98 @@
+package dev.porthub.setup
+
+import dev.porthub.ports.RecipeRepository
+import dev.porthub.ports.SetupLevel
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+
+class SetupJournalTest {
+    @get:Rule val tmp = TemporaryFolder()
+    private val dir get() = File(tmp.root, "setup")
+    private fun reopened() = SetupJournal(dir)
+    private val app = BuiltApp("/x.apk", "aa", "pkg", "in", 5)
+
+    @Test fun aSetupCutOffByACrashIsInterruptedAtItsStep() {
+        SetupJournal(dir).apply { begin("r", "STEAM:1", "Game"); step("r", SetupStep.BUILD) }
+        val r = reopened()["r"]!!
+        assertEquals(SetupStatus.INTERRUPTED, r.status)
+        assertEquals(SetupStep.BUILD, r.step)
+        assertEquals("Game", r.name)
+    }
+
+    @Test fun stoppedAndFinishedSetupsStayThatWay() {
+        SetupJournal(dir).apply {
+            begin("a", "g", "A"); step("a", SetupStep.ACQUIRE); stop("a", "No space")
+            begin("b", "g", "B"); done("b")
+        }
+        assertEquals(SetupStatus.STOPPED to "No space", reopened()["a"]!!.let { it.status to it.error })
+        assertEquals(SetupStatus.DONE, reopened()["b"]!!.status)
+    }
+
+    @Test fun settingUpAgainKeepsAnUnconfirmedBuildAndDropsTheError() {
+        val j = SetupJournal(dir)
+        j.begin("r", "g", "G"); j.update("r") { it.copy(built = app) }; j.stop("r", "The install wasn't confirmed")
+        val again = reopened().apply { begin("r", "g", "G") }["r"]!!
+        assertEquals(app, again.built)
+        assertNull(again.error)
+        assertEquals(SetupStep.PREFLIGHT, again.step)
+        assertNull(j.apply { done("r") }["r"]!!.built)
+    }
+
+    @Test fun stepsOutsideASetupLeaveNoRecord() {
+        val j = SetupJournal(dir)
+        j.step("r", SetupStep.INSTALL)
+        assertNull(j["r"])
+        assertTrue(dir.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test fun aDamagedRecordIsIgnored() {
+        SetupJournal(dir).begin("r", "g", "G")
+        dir.listFiles()!!.single().writeText("{\"recipe\":")
+        assertNull(reopened()["r"])
+    }
+
+    // --------------------------------------------------------------- readiness
+
+    private val done = SetupRecord("r", "g", "G", status = SetupStatus.DONE, signer = "me")
+    private fun of(record: SetupRecord? = done, signer: String? = "me", placing: Boolean = false, automatic: Boolean = true) =
+        Readiness.of(record, signer, placing, automatic)
+
+    @Test fun anInstalledAppAloneIsntReady() {
+        assertEquals(Readiness.READY, of())
+        assertEquals(Readiness.STEPS_LEFT, of(automatic = false))
+        assertEquals(Readiness.UNFINISHED, of(placing = true))
+        assertEquals(Readiness.UNFINISHED, of(done.copy(step = SetupStep.BUILD, status = SetupStatus.INTERRUPTED)))
+        assertEquals(Readiness.NOT_INSTALLED, of(signer = null))
+        assertEquals(Readiness.REPLACED, of(signer = "other"))
+        assertEquals("set up by an older PortHub", Readiness.UNKNOWN, of(record = null))
+    }
+
+    @Test fun refusingTheFirstQuestionLeavesAWorkingGameReady() {
+        val j = SetupJournal(dir)
+        j.begin("r", "g", "G"); j.step("r", SetupStep.BUILD); j.update("r") { it.copy(signer = "me") }; j.done("r")
+        j.begin("r", "g", "G"); j.stop("r", "Not set up")
+        assertEquals(Readiness.READY, of(j["r"]))
+        assertEquals("never set up", Readiness.UNKNOWN, of(done.copy(status = SetupStatus.STOPPED, signer = null)))
+        j.step("r", SetupStep.BUILD)
+        assertEquals(Readiness.UNFINISHED, of(j["r"]))
+    }
+
+    // ------------------------------------------------------------------ labels
+
+    @Test fun portsThatAskForSomethingArentOneClick() {
+        val recipes = RecipeRepository.parse(File("src/main/assets/recipes.json").readText())
+        val asks = Regex("(?i)\\b(pick|choose|select|tap)\\b")
+        for (r in recipes.filter { it.unavailable == null && SetupLevel.of(it) == SetupLevel.ONE_CLICK }) {
+            // "no folder picking", "unless you pick" and controls ("A clicks") describe the port rather than ask for anything.
+            val sentence = r.notes.split(". ").firstOrNull { asks.containsMatchIn(it) && !it.contains("unless") }
+            assertNull("${r.id} is 1-Click but says: $sentence", sentence)
+        }
+        assertNotNull(recipes.single { it.id == "idtech4a-quake4" }.portSteps.firstOrNull())
+    }
+}

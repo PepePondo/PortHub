@@ -46,6 +46,18 @@ class DataPlacerTest {
         assertEquals(listOf("base/pak000.pk4"), plan.files.map { it.second })
     }
 
+    @Test fun leftoversAreRemovedAndWhatThePortNeedsStays() {
+        val dest = tmp.newFolder("GameFiles")
+        listOf("Stardew Valley.dll", "SkiaSharp.dll", "notes.txt", "Content/a.xnb", "Content/b.dll").forEach { file(dest, it) }
+        DataPlacer.removeLeftovers(
+            dest, DataSpec(mode = "shared", target = "x", include = listOf("Content/**", "Stardew Valley.dll"), remove = listOf("*.dll")),
+        )
+        assertEquals(
+            listOf("Content/a.xnb", "Content/b.dll", "Stardew Valley.dll", "notes.txt"),
+            dest.walkTopDown().filter { it.isFile }.map { it.relativeTo(dest).invariantSeparatorsPath }.sorted().toList(),
+        )
+    }
+
     @Test fun writeZipKeepsRelativePathsAndLeavesNoPartFile() {
         val dl = tmp.newFolder("download")
         file(dl, "REPO_Data/globalgamemanagers", "ggm")

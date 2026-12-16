@@ -32,7 +32,12 @@ Routes:
 Also:
 
 - Two Slay the Spire 2 files (`profile.save`, `settings.save`) come back with no download URL; find out why
+- Saves per game version: a game may keep separate saves for its beta, in another folder or another Steam Cloud path. Sync, backups and
+  Import / export use one `saves` block per recipe, whichever of `steam.versions` is chosen. Before a recipe gets both, check where each
+  version saves; if they differ, the block has to depend on the version. Slay the Spire 2 uses one folder for both, and its recipe has no `saves`.
   (another device holding them, or a quirk of the request).
 - Upload (phone → cloud), with conflict checks against the cloud's timestamps and a confirmation, after
   download-only has proven itself.
 - Ports that save in `Android/data/<app>` can't be written by PortHub (scoped storage) except through routes 2 or 4.
+
+- **Port app downloads can't resume** (`ApkInstaller.download`): a dropped connection starts the file again, which hurts when GitHub is slow (75 KB/s on 2026-12-16, 95 MB took over 20 minutes). The progress line shows no speed or size either.

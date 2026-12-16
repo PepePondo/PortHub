@@ -25,9 +25,20 @@
         "target": "xash",
         "include": [
           "valve/**"
+        ],
+        "requiredFiles": [
+          "valve/liblist.gam",
+          "valve/halflife.wad"
         ]
       },
-      "notes": "Base game only. Expansions need their own folders."
+      "notes": "Base game only. Expansions need their own folders. The first start opens Xash3D to ask for file access; later ones open Half-Life.",
+      "start": {
+        "activity": "su.xash.engine.XashActivity",
+        "extras": {
+          "gamedir": "valve"
+        },
+        "needsFileAccess": true
+      }
     },
     {
       "id": "celeste-android",
@@ -118,6 +129,7 @@
     },
     {
       "id": "stardew-cinderbox",
+      "noSource": true,
       "catalogId": "stardew-cinderbox",
       "name": "Stardew Valley (Cinderbox)",
       "game": "Stardew Valley",
@@ -139,13 +151,34 @@
         "mode": "shared",
         "target": "StardewValley/desktop/GameFiles",
         "include": [
-          "**"
+          "Content/**",
+          "Stardew Valley.dll",
+          "StardewValley.GameData.dll",
+          "BmFont.dll",
+          "Lidgren.Network.dll",
+          "xTile.dll"
+        ],
+        "remove": [
+          "*.dll"
         ],
         "requiredFiles": [
           "Stardew Valley.dll"
         ]
       },
-      "notes": "Cinderbox finds the game by itself."
+      "saves": {
+        "cloud": "%WinAppDataRoaming%StardewValley/Saves/",
+        "target": "StardewValley/desktop/Saves"
+      },
+      "mods": {
+        "dir": "StardewValley/desktop/Mods"
+      },
+      "notes": "Cinderbox finds the files PortHub copied, so it needs no zip or Steam sign-in.",
+      "portSteps": [
+        "In Cinderbox, choose a language and theme and allow file access.",
+        "Turn on Desktop (Zip/Steam) and tap Next.",
+        "When it asks for SMAPI, the mod loader, tap Download Latest. Cinderbox has no way to skip it.",
+        "It then asks for Cinderbox Essentials, its own mod pack. Tap Download, untick the extra mods you don't want, and tap Confirm."
+      ]
     },
     {
       "id": "doukutsu-rs-cave-story",
@@ -158,7 +191,7 @@
       "steam": {
         "os": "windows",
         "branches": [
-          "public"
+          "legacy"
         ]
       },
       "apk": {
@@ -172,12 +205,14 @@
         "include": [
           "data/**"
         ],
-        "safHint": "content://io.github.doukutsu_rs.documents/document/%2Fdata%2Fuser%2F0%2Fio.github.doukutsu_rs%2Ffiles"
+        "requiredFiles": [
+          "stage.tbl"
+        ],
+        "safHint": "content://io.github.doukutsu_rs.documents/document/%2Fdata%2Fdata%2Fio.github.doukutsu_rs%2Ffiles"
       },
-      "notes": "When the folder picker opens, tap 'Use this folder' and allow access. Adds the Cave Story+ content; the freeware version is built in. The 2026 remaster isn't supported yet.",
+      "notes": "When the folder picker opens, tap 'Use this folder' and allow access. The port can't read the 2026 remaster, so PortHub downloads Steam's legacy version.",
       "portSteps": [
-        "When PortHub opens the folder picker on doukutsu-rs's game-data folder, tap 'Use this folder' and allow access.",
-        "Then open doukutsu-rs with Launch below."
+        "When PortHub opens the folder picker on doukutsu-rs's folder, tap 'Use this folder' and allow access."
       ]
     },
     {
@@ -348,7 +383,7 @@
           "gta3.exe"
         ]
       },
-      "notes": "Allow All files access when asked. Use port v1.0.7 or later: v1.0.6 breaks saves.",
+      "notes": "Allow All files access when asked, then press Play again. Use port v1.0.7 or later: v1.0.6 breaks saves.",
       "experimental": true
     },
     {
@@ -379,9 +414,16 @@
           "Textures/**",
           "Sounds/**",
           "Music/**"
+        ],
+        "requiredFiles": [
+          "System/Core.u",
+          "System/Engine.u",
+          "System/UnrealI.u",
+          "System/UnrealShare.u"
         ]
       },
-      "notes": "If asked, pick Internal storage/Unreal. The port targets v200 data and Steam has v226, so some content may not load.",
+      "unavailable": "This port only runs the original 1998 release (v200). Steam and GOG sell v226, which the port's author says will never work.",
+      "notes": "",
       "experimental": true
     },
     {
@@ -412,15 +454,17 @@
           "Textures/**",
           "Sounds/**",
           "Music/**"
+        ],
+        "requiredFiles": [
+          "System/Core.u",
+          "System/Engine.u",
+          "System/Botpack.u",
+          "Maps/CityIntro.unr"
         ]
       },
-      "notes": "Tap 'Select UT99 folder' and pick Internal storage/PortHub/UnrealTournament. The port targets v400 and Steam has v436, so some content may not load.",
-      "experimental": true,
-      "portSteps": [
-        "Open UT99 with Launch below.",
-        "Tap 'Select UT99 folder'.",
-        "Pick Internal storage/PortHub/UnrealTournament."
-      ]
+      "unavailable": "This port only runs the original release (v400). Steam sells the newer v436, whose files the port refuses.",
+      "notes": "",
+      "experimental": true
     },
     {
       "id": "ftl-pocket-wormhole",
@@ -556,6 +600,10 @@
         "include": [
           "res/data/**",
           "res/sound/**"
+        ],
+        "requiredFiles": [
+          "res/data",
+          "res/sound"
         ]
       },
       "notes": "PortHub's build imports the game by itself. Allow All files access on first launch. Installs alongside the original app. Android 13+, arm64.",
@@ -1132,7 +1180,8 @@
       "apk": {
         "repo": "JMAccorsi/OpenDE-Android",
         "tag": "newest",
-        "assetPattern": "\\.apk$"
+        "assetPattern": "\\.apk$",
+        "packageName": "com.opende.deusex"
       },
       "data": {
         "mode": "shared",
@@ -1144,13 +1193,21 @@
           "Sounds/**",
           "Music/**"
         ],
-        "requiredFiles": []
+        "requiredFiles": [
+          "System/DeusEx.u",
+          "System/Engine.u"
+        ]
       },
       "experimental": true,
-      "notes": "Game of the Year Edition. Allow storage access when asked."
+      "notes": "Game of the Year Edition. OpenDE finds the copied game once it has file access.",
+      "portSteps": [
+        "Tap 'Allow File Access', turn it on and come back.",
+        "Tap Play in OpenDE."
+      ]
     },
     {
       "id": "dmc3-recomp",
+      "noSource": true,
       "name": "Devil May Cry 3 SE (Recompiled)",
       "game": "Devil May Cry 3 Special Edition",
       "aliases": [
@@ -1292,7 +1349,9 @@
         "include": [
           "**"
         ],
-        "requiredFiles": []
+        "requiredFiles": [
+          "Data/g1.dat"
+        ]
       },
       "experimental": true,
       "notes": "Triple Thrill Pack from Steam or GOG. Allow storage access when asked."
@@ -1388,11 +1447,17 @@
           "**"
         ],
         "requiredFiles": [
-          "Omsi.exe"
+          "Omsi.exe",
+          "maps",
+          "Vehicles"
         ]
       },
       "experimental": true,
-      "notes": "Allow storage access when asked."
+      "notes": "Allow All files access when asked, then start the game from openOMSI's own launcher.",
+      "portSteps": [
+        "Allow All files access when asked.",
+        "Tap Start in openOMSI's launcher."
+      ]
     },
     {
       "id": "openxray-stalker",
@@ -1463,15 +1528,6 @@
       "aliases": [
         "Spore Collection"
       ],
-      "steamAppIds": [
-        17390
-      ],
-      "steam": {
-        "os": "windows",
-        "branches": [
-          "public"
-        ]
-      },
       "apk": {
         "repo": "VinTeRuS/spore-re",
         "tag": "latest",
@@ -1487,11 +1543,38 @@
           "bp1content/**"
         ],
         "requiredFiles": [
-          "SporebinEP1/SporeApp.exe"
+          "SporebinEP1/SporeApp.exe",
+          "Data/Spore_Game.package",
+          "Data/Spore_Graphics.package",
+          "Data/Spore_Content.package",
+          "DataEP1/Spore_EP1_Data.package"
         ]
       },
       "experimental": true,
-      "notes": "Needs Galactic Adventures."
+      "notes": "Needs GOG's Spore Collection 3.1.0.22, with Galactic Adventures. Allow All files access when asked."
+    },
+    {
+      "id": "spore-re-steam",
+      "name": "Spore (spore-re)",
+      "steamAppIds": [
+        17390
+      ],
+      "steam": {
+        "os": "windows",
+        "branches": [
+          "public"
+        ]
+      },
+      "apk": {
+        "repo": "VinTeRuS/spore-re",
+        "tag": "latest",
+        "assetPattern": "^spore\\.apk$"
+      },
+      "data": {
+        "mode": "none"
+      },
+      "unavailable": "This port only works with the GOG release of Spore, not the Steam one.",
+      "notes": ""
     },
     {
       "id": "ff7recomp",
@@ -1547,12 +1630,22 @@
           "scripts/**"
         ],
         "requiredFiles": [
+          "prototypeenginef.dll",
           "proto_uv.dat",
-          "prototypeenginef.dll"
+          "cementfiles.p3d",
+          "skuinfo.p3d",
+          "art.rcf",
+          "cells.rcf",
+          "scripts.rcf",
+          "shaders.rcf",
+          "00woi.rcf"
         ]
       },
       "experimental": true,
-      "notes": "On the setup screen, tap 'Allow file access'."
+      "notes": "On the setup screen, tap 'Allow file access'.",
+      "portSteps": [
+        "Tap 'Allow file access' on the setup screen."
+      ]
     },
     {
       "id": "skyrim-androidborn",
@@ -1642,7 +1735,9 @@
         "include": [
           "**"
         ],
-        "requiredFiles": []
+        "requiredFiles": [
+          "BLOOD2.REZ"
+        ]
       },
       "experimental": true,
       "notes": "Allow storage access when asked."
@@ -1674,7 +1769,9 @@
           "*.zip",
           "music/**"
         ],
-        "requiredFiles": []
+        "requiredFiles": [
+          "pak.zip"
+        ]
       },
       "experimental": true,
       "notes": "PortHub's build finds the game by itself. Allow All files access on first launch. Installs alongside the original app. Android 12+, arm64."
@@ -1699,14 +1796,25 @@
       },
       "data": {
         "mode": "shared",
-        "target": "diii4a",
+        "target": "diii4a/doom3",
         "include": [
           "base/**"
         ],
-        "requiredFiles": []
+        "requiredFiles": [
+          "base/pak000.pk4"
+        ]
       },
       "experimental": true,
-      "notes": "Allow storage access when asked."
+      "notes": "Allow storage access when asked, then start the game from idTech4A++.",
+      "start": {
+        "activity": "com.n0n3m4.DIII4A.GameLauncher",
+        "extras": {
+          "game": "doom3"
+        }
+      },
+      "portSteps": [
+        "Allow storage access, then start the game."
+      ]
     },
     {
       "id": "idtech4a-quake4",
@@ -1728,14 +1836,25 @@
       },
       "data": {
         "mode": "shared",
-        "target": "diii4a",
+        "target": "diii4a/quake4",
         "include": [
           "q4base/**"
         ],
-        "requiredFiles": []
+        "requiredFiles": [
+          "q4base"
+        ]
       },
       "experimental": true,
-      "notes": "Choose Quake IV in idTech4A++. Allow storage access when asked."
+      "notes": "PortHub opens idTech4A++ with Quake 4 chosen. Allow storage access when asked, then start the game.",
+      "portSteps": [
+        "Check that Quake 4 is chosen, allow storage access, then start the game."
+      ],
+      "start": {
+        "activity": "com.n0n3m4.DIII4A.GameLauncher",
+        "extras": {
+          "game": "quake4"
+        }
+      }
     },
     {
       "id": "re1996-android",
@@ -1781,7 +1900,11 @@
         "include": [
           "**"
         ],
-        "requiredFiles": []
+        "requiredFiles": [
+          "Data",
+          "Flics",
+          "Sounds"
+        ]
       },
       "experimental": true,
       "notes": "PortHub's build imports the game on first start. Allow All files access when asked. Installs alongside the original app. arm64."
@@ -1871,13 +1994,23 @@
         "include": [
           "**"
         ],
-        "requiredFiles": []
+        "requiredFiles": [
+          "package.json",
+          "terra"
+        ]
       },
       "experimental": true,
-      "notes": "PortHub's build plays it with no folder picking. Allow All files access on first launch. Saves stay in the app unless you pick a folder. Installs alongside the original app."
+      "notes": "PortHub's build plays it with no folder picking. Allow All files access on first launch. Saves stay in the app unless you pick a folder. Installs alongside the original app.",
+      "start": {
+        "activity": "io.github.moronigranja.alabasterdawn.PortActivity",
+        "extras": {
+          "game": "ada"
+        }
+      }
     },
     {
       "id": "barony-android",
+      "needsComputer": true,
       "catalogId": "barony-android",
       "name": "Barony (Android port)",
       "game": "Barony",
@@ -1926,7 +2059,10 @@
         ]
       },
       "experimental": true,
-      "notes": "GOG BioShock Classic (patch 1.1) only. Select Internal storage/BioShock/game under Game data."
+      "notes": "GOG BioShock Classic (patch 1.1) only. Select Internal storage/BioShock/game under Game data.",
+      "portSteps": [
+        "Under Game data, select Internal storage/BioShock/game."
+      ]
     },
     {
       "id": "bioshock-classic-steam",
@@ -2004,6 +2140,7 @@
     },
     {
       "id": "callofrecomp",
+      "needsComputer": true,
       "catalogId": "call-of-duty-1-5-android",
       "name": "Call of Duty (CallofRecomp)",
       "game": "Call of Duty",
@@ -2057,7 +2194,14 @@
           "cstrike/liblist.gam"
         ]
       },
-      "notes": "Also needs Xash3D FWGS (set up Half-Life, or github.com/FWGS/xash3d-fwgs)."
+      "notes": "Runs in Xash3D FWGS, which Set up also installs. Counter-Strike starts once Xash3D has file access.",
+      "companions": [
+        "xash3d-half-life"
+      ],
+      "portSteps": [
+        "The first start opens Xash3D: allow file access there.",
+        "Come back and tap Play again for Counter-Strike."
+      ]
     },
     {
       "id": "tf15-client",
@@ -2089,7 +2233,14 @@
           "tfc/liblist.gam"
         ]
       },
-      "notes": "Also needs Xash3D FWGS (set up Half-Life, or github.com/FWGS/xash3d-fwgs)."
+      "notes": "Runs in Xash3D FWGS, which Set up also installs. Team Fortress Classic starts once Xash3D has file access.",
+      "companions": [
+        "xash3d-half-life"
+      ],
+      "portSteps": [
+        "The first start opens Xash3D: allow file access there.",
+        "Come back and tap Play again for Team Fortress Classic."
+      ]
     },
     {
       "id": "classic-core-doom",
@@ -2190,6 +2341,7 @@
     },
     {
       "id": "endless-mobile",
+      "gameIncluded": true,
       "catalogId": "endless-sky-android",
       "name": "Endless Sky (Endless Mobile)",
       "game": "Endless Sky",
@@ -2272,6 +2424,7 @@
     },
     {
       "id": "gdroid",
+      "noSource": true,
       "catalogId": "gdroid",
       "name": "Garry's Mod (GDroid)",
       "game": "Garry's Mod",
@@ -2297,7 +2450,11 @@
           "sourceengine/**",
           "platform/**"
         ],
-        "requiredFiles": []
+        "requiredFiles": [
+          "garrysmod",
+          "sourceengine",
+          "platform"
+        ]
       },
       "notes": "GDroid can also download the game from Steam itself."
     },
@@ -2356,7 +2513,7 @@
           "gta-vc.exe"
         ]
       },
-      "notes": "Allow All files access when asked."
+      "notes": "Allow All files access when asked, then press Play again. The first new game converts its textures for a few seconds: don't touch anything until it's done, or it freezes and you have to start it again."
     },
     {
       "id": "glassline",
@@ -2461,7 +2618,10 @@
         ]
       },
       "experimental": true,
-      "notes": "Needs the 2005 PC game, not the 2012 Steam version. Pick a language in the launcher."
+      "notes": "Needs the 2005 PC game, not the 2012 Steam version. Pick a language in the launcher.",
+      "portSteps": [
+        "Pick a language in the launcher, then start the game."
+      ]
     },
     {
       "id": "noitadroid-gog",
@@ -2484,7 +2644,11 @@
         ]
       },
       "experimental": true,
-      "notes": "Needs GOG build 20250125-1640 exactly. The app builds the game on the device. Sound needs FMOD 2.01.23 for Android (see the port's page)."
+      "notes": "Needs GOG build 20250125-1640 exactly. The app builds the game on the device. Sound needs FMOD 2.01.23 for Android (see the port's page).",
+      "portSteps": [
+        "Let the app build the game.",
+        "For sound, add FMOD 2.01.23 for Android as the port's page describes."
+      ]
     },
     {
       "id": "noitadroid-steam",
@@ -2804,6 +2968,7 @@
     },
     {
       "id": "repo-evr",
+      "noSource": true,
       "catalogId": "repo-ev-r",
       "name": "R.E.P.O. (R.E.P.O.E.V.R)",
       "game": "R.E.P.O.",
@@ -2873,7 +3038,7 @@
         "cloud": "%GameInstall%Save/",
         "target": "Selaco/savegames"
       },
-      "notes": "Needs Vulkan 1.1 and a controller. About 1.2 GB."
+      "notes": "Needs Vulkan 1.1 and a controller. About 3.3 GB. Allow All files access when asked, then press Play again."
     },
     {
       "id": "slaytheamethyst",
@@ -2937,6 +3102,7 @@
     },
     {
       "id": "spelunky-classic-hd",
+      "gameIncluded": true,
       "catalogId": "spelunky-classic-hd-android",
       "name": "Spelunky Classic HD",
       "game": "Spelunky",
@@ -2986,8 +3152,14 @@
           "**"
         ],
         "requiredFiles": [
-          "JK.EXE"
+          "Episode/JK1.GOB",
+          "Resource/Res1hi.gob",
+          "Resource/Res2.gob",
+          "Resource/JK_.CD"
         ]
+      },
+      "start": {
+        "activity": "org.openjkdf2.app.PortHubLauncher"
       },
       "experimental": true,
       "notes": "PortHub's build runs the game in place. Allow All files access on first launch. Installs alongside the original app. arm64."
@@ -3169,7 +3341,9 @@
         "include": [
           "**"
         ],
-        "requiredFiles": [],
+        "requiredFiles": [
+          "TERRAIN/UFO1.PCK"
+        ],
         "rootMarker": "GEODATA"
       },
       "experimental": true,
@@ -3331,6 +3505,16 @@
         "os": "windows",
         "branches": [
           "public"
+        ],
+        "versions": [
+          {
+            "branch": "public",
+            "label": "Stable"
+          },
+          {
+            "branch": "public-beta",
+            "label": "Beta"
+          }
         ]
       },
       "data": {
@@ -3349,7 +3533,10 @@
       },
       "primary": true,
       "experimental": true,
-      "notes": "Goes straight into the game, no second Steam sign-in. Allow All files access when asked. Needs about 4.6 GB free while importing. arm64."
+      "mods": {
+        "dir": "PortHub/Slay the Spire 2/Mods"
+      },
+      "notes": "Allow All files access when asked; the game then imports and starts by itself. Needs about 4.6 GB free while importing. Has the stable and beta game versions (its settings, Advanced). arm64."
     },
     {
       "id": "zomdroid-etonedemid",
@@ -3447,6 +3634,15 @@
         "gamePath": "PortHub/Gravity Circuit/game.love",
         "touch": "dpad=arrows;A=Z:Jump;B=X:Attack;X=C:Hook;Y=SPACE:Special;R=CTRL_LEFT:Run;START=ENTER:Pause"
       },
+      "settings": {
+        "version": 1,
+        "options": [
+          {"id": "touch", "tab": "controls", "name": "Touch overlay", "default": "auto", "choices": [
+            {"value": "auto", "label": "Automatic (hides for a controller)"},
+            {"value": "off", "label": "Off", "extras": {"porthub_touch": null}}
+          ]}
+        ]
+      },
       "experimental": true,
       "notes": "Runs natively on LÖVE. Allow All files access on first launch. On-screen controls until you use a controller. No Steam achievements. arm64/armv7."
     },
@@ -3490,6 +3686,15 @@
         "gamePath": "PortHub/Boneraiser Minions",
         "title": "Boneraiser Minions",
         "layout": [{"type": "AnalogJoystick", "positionX": 0.14, "positionY": 0.6875, "scale": 0.42, "stick": "LEFT"}, {"type": "Key", "positionX": 0.84, "positionY": 0.86, "scale": 0.17, "binding": {"type": "GamepadButton", "device": 0, "button": 0}}, {"type": "Key", "positionX": 0.93, "positionY": 0.68, "scale": 0.17, "binding": {"type": "GamepadButton", "device": 0, "button": 1}}, {"type": "Key", "positionX": 0.75, "positionY": 0.68, "scale": 0.17, "binding": {"type": "GamepadButton", "device": 0, "button": 2}}, {"type": "Key", "positionX": 0.84, "positionY": 0.5, "scale": 0.17, "binding": {"type": "GamepadButton", "device": 0, "button": 3}}, {"type": "Key", "positionX": 0.07, "positionY": 0.28, "scale": 0.13, "binding": {"type": "GamepadButton", "device": 0, "button": 4}}, {"type": "Key", "positionX": 0.93, "positionY": 0.28, "scale": 0.13, "binding": {"type": "GamepadButton", "device": 0, "button": 5}}, {"type": "Key", "positionX": 0.42, "positionY": 0.92, "scale": 0.11, "binding": {"type": "GamepadButton", "device": 0, "button": 8}}, {"type": "Key", "positionX": 0.58, "positionY": 0.92, "scale": 0.11, "binding": {"type": "GamepadButton", "device": 0, "button": 9}}, {"type": "Menu", "positionX": 0.95625, "positionY": 0.0625, "scale": 0.106}, {"type": "FastForward", "positionX": 0.9, "positionY": 0.0625, "scale": 0.107, "speed": 2.0, "toggle": true}]
+      },
+      "settings": {
+        "version": 1,
+        "options": [
+          {"id": "touch", "tab": "controls", "name": "Touch overlay", "default": "auto", "choices": [
+            {"value": "auto", "label": "On"},
+            {"value": "menu", "label": "Menu buttons only", "extras": {"porthub_layout": "[{\"type\": \"Menu\", \"positionX\": 0.95625, \"positionY\": 0.0625, \"scale\": 0.106}, {\"type\": \"FastForward\", \"positionX\": 0.9, \"positionY\": 0.0625, \"scale\": 0.107, \"speed\": 2.0, \"toggle\": true}]"}}
+          ]}
+        ]
       },
       "saves": {
         "cloud": "%WinAppDataLocal%Boneraiser_Minions/",
@@ -3538,6 +3743,15 @@
         "title": "VA-11 HALL-A",
         "padMouse": true,
         "layout": [{"type": "Menu", "positionX": 0.95625, "positionY": 0.0625, "scale": 0.106}, {"type": "FastForward", "positionX": 0.9, "positionY": 0.0625, "scale": 0.107, "speed": 2.0, "toggle": true}]
+      },
+      "settings": {
+        "version": 1,
+        "options": [
+          {"id": "pad-mouse", "tab": "controls", "name": "Controller moves the mouse", "default": "on", "choices": [
+            {"value": "on", "label": "On"},
+            {"value": "off", "label": "Off", "flags": {"porthub_pad_mouse": false}}
+          ]}
+        ]
       },
       "saves": {
         "cloud": "",
@@ -3636,12 +3850,22 @@
     },
     {
       "id": "etg-unity",
-      "verified": true,
+      "verified": true, "verifiedStores": ["STEAM", "GOG"],
       "name": "Enter the Gungeon (PortHub Unity runner)",
       "game": "Enter the Gungeon",
       "steamAppIds": [
         311690
       ],
+      "settings": {
+        "version": 1,
+        "options": [
+          {"id": "fps", "tab": "graphics", "name": "Frame rate limit", "default": "game", "choices": [
+            {"value": "game", "label": "Game default"},
+            {"value": "30", "label": "30 FPS (saves battery)", "runner": {"fps": 30}},
+            {"value": "60", "label": "60 FPS", "runner": {"fps": 60}}
+          ]}
+        ]
+      },
       "steam": {
         "os": "linux",
         "branches": [
@@ -3660,7 +3884,8 @@
       },
       "saves": {
         "cloud": "%WinAppDataLocalLow%Dodge Roll/Enter the Gungeon/",
-        "target": "PortHub/Enter the Gungeon/Saves"
+        "target": "PortHub/Enter the Gungeon/Saves",
+        "upload": true
       },
       "unity": {
         "player": {
@@ -3992,6 +4217,21 @@
       "steamAppIds": [
         274520
       ],
+      "settings": {
+        "version": 1,
+        "options": [
+          {"id": "resolution", "tab": "graphics", "name": "Resolution", "default": "game", "choices": [
+            {"value": "game", "label": "Game default"},
+            {"value": "720", "label": "720p (faster)", "runner": {"height": 720}},
+            {"value": "900", "label": "900p", "runner": {"height": 900}}
+          ]},
+          {"id": "fps", "tab": "graphics", "name": "Frame rate limit", "default": "game", "choices": [
+            {"value": "game", "label": "Game default"},
+            {"value": "30", "label": "30 FPS (saves battery)", "runner": {"fps": 30}},
+            {"value": "60", "label": "60 FPS", "runner": {"fps": 60}}
+          ]}
+        ]
+      },
       "steam": {
         "os": "linux",
         "branches": [
@@ -4251,7 +4491,10 @@
       },
       "experimental": true,
       "primary": false,
-      "notes": "Another Prototype port, reading the same Internal storage/Prototype folder as proto-re. Built for Steam build 19788432. Allow file access when it asks, then tap Check Again."
+      "notes": "Another Prototype port, reading the same Internal storage/Prototype folder as proto-re. Built for Steam build 19788432. Allow file access when it asks, then tap Check Again.",
+      "portSteps": [
+        "Allow file access, then tap Check Again."
+      ]
     },
     {
       "id": "re5-recomp",
@@ -4319,12 +4562,16 @@
           "Engine/**"
         ],
         "requiredFiles": [
-          "Binaries",
+          "Binaries/Singularity.exe",
           "RvGame"
         ]
       },
       "experimental": true,
-      "notes": "Tested with the GOG release; the Steam one is unverified. Grant All files access when it asks."
+      "notes": "The port is made for the GOG release; the Steam one is untested. The game starts from the port's own launcher.",
+      "portSteps": [
+        "Allow All files access when asked.",
+        "Start the game from the port's launcher."
+      ]
     },
     {
       "id": "snap64recomp",

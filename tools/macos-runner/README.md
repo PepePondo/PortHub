@@ -25,12 +25,16 @@ for; the import summary at the top of the log lists any that are missing.
 
 ## Building
 
-Needs the Android NDK r27c, CMake and Ninja, and a dxil-spirv checkout at commit
-`7ce4a2d2aae92fd4a078c10a59178bafa0668af0` (MIT; its submodules aren't needed):
+Needs the Android NDK r27c, CMake and Ninja, a dxil-spirv checkout at commit
+`7ce4a2d2aae92fd4a078c10a59178bafa0668af0` (MIT; its submodules aren't needed) with our changes applied, and AdrenoTools
+(BSD-2-Clause, with its submodule), which loads the player's graphics driver:
 
 ```sh
 git clone https://github.com/HansKristian-Work/dxil-spirv && git -C dxil-spirv checkout 7ce4a2d2aae92fd4a078c10a59178bafa0668af0
-NDK=<android-ndk-r27c> DXIL_SPIRV=$PWD/dxil-spirv ./build.sh
+git -C dxil-spirv apply $PWD/air2spv/dxil-spirv.patch
+git clone https://github.com/bylaws/libadrenotools && git -C libadrenotools checkout 8fae8ce254dfc1344527e05301e43f37dea2df80
+git -C libadrenotools submodule update --init
+NDK=<android-ndk-r27c> DXIL_SPIRV=$PWD/dxil-spirv ADRENOTOOLS=$PWD/libadrenotools ./build.sh
 ```
 
 This writes `libporthub_macos.so` and the NDK's `libc++_shared.so` (the game's libc++ imports bind to it) to

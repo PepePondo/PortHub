@@ -23,6 +23,9 @@ import java.io.OutputStream;
 
 import com.unity3d.player.UnityPlayer;
 
+import dev.porthub.bridge.BridgeProvider;
+import dev.porthub.bridge.Starts;
+
 /**
  * PortHub's activity for a game run on Unity's Android player. It hosts Unity's UnityPlayer view and passes it the
  * activity's lifecycle and input. The game's asset bundles and saves live in shared storage (Internal storage/PortHub/...),
@@ -94,6 +97,13 @@ public class GameActivity extends Activity {
         if (env != null) for (String kv : env.split(";")) {
             int eq = kv.indexOf('=');
             if (eq > 0) try { android.system.Os.setenv(kv.substring(0, eq).trim(), kv.substring(eq + 1).trim(), true); } catch (Exception ignored) { }
+        }
+        // The player's settings in PortHub (BridgeProvider keeps them): the patched game reads these when it sets its display.
+        // In safe mode it starts as if none were set.
+        boolean safe = Starts.begin(this).safe;
+        if (!safe) for (String name : BridgeProvider.SETTINGS) {
+            int value = BridgeProvider.setting(this, name);
+            if (value > 0) try { android.system.Os.setenv("PORTHUB_" + name.toUpperCase(java.util.Locale.ROOT), Integer.toString(value), true); } catch (Exception ignored) { }
         }
         seedPlayerPrefs(property("prefs"));
         if ("on".equals(property("fmod"))) loadFmod();
@@ -288,12 +298,26 @@ public class GameActivity extends Activity {
         else if (player != null) { if (modern) player.destroy(); else player.quit(); }
         super.onDestroy();
     }
+    /** A minute on screen: past the logos and the first loading, where a broken build would have crashed. */
+    private static final long RAN_AFTER_MS = 60_000;
+    private final Runnable ran = () -> Starts.ran(this);
+    /** Long enough for the engine, its graphics and the game's first scene; a crash later isn't a failed start. */
+    private static final long STARTED_AFTER_MS = 20_000;
+    private final Runnable started = () -> Starts.ok(this);
+
     @Override protected void onPause() {
         super.onPause(); resumed = false;
+        getWindow().getDecorView().removeCallbacks(ran);
+        getWindow().getDecorView().removeCallbacks(started);
+        if (player != null || player23 != null) Starts.ok(this);
         if (player23 != null) call23("pause", new Class<?>[0]); else if (player != null) player.pause();
     }
     @Override protected void onResume() {
         super.onResume(); resumed = true;
+        if (player != null || player23 != null) {
+            getWindow().getDecorView().postDelayed(ran, RAN_AFTER_MS);
+            getWindow().getDecorView().postDelayed(started, STARTED_AFTER_MS);
+        }
         if (player23 != null) call23("resume", new Class<?>[0]); else if (player != null) player.resume();
     }
     @Override protected void onStart() { super.onStart(); if (player != null && !modern && !legacy5) player.start(); }

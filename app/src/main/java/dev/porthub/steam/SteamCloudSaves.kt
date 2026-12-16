@@ -18,8 +18,8 @@ import java.util.Locale
 import java.util.zip.ZipInputStream
 
 /**
- * Steam Cloud saves, download only for now: lists a game's cloud files with the user's own Steam sign-in and copies
- * them to the phone. Nothing is ever uploaded or deleted in the cloud.
+ * Steam Cloud saves, with the user's own Steam sign-in: lists a game's cloud files, copies them to the device, and replaces
+ * them when SaveSync asks. Nothing is ever deleted in the cloud. [pull] only downloads, for keeping a separate copy.
  *
  * Cloud file paths start with a root token (`%GameInstall%Saves/slot0.celeste`, `%WinAppDataLocal%Game/...`).
  * Without a recipe mapping, files are mirrored under the game's PortHub folder with the token as the first folder
@@ -27,9 +27,10 @@ import java.util.zip.ZipInputStream
  * [SaveSpec], files under its `cloud` prefix go straight into the port's save folder. Files that would be replaced
  * are first copied to a dated backup folder next to it.
  */
-class SteamCloudSaves(private val steam: SteamManager) {
+class SteamCloudSaves(private val steam: SteamManager) : dev.porthub.saves.CloudTransport {
     /** [path]: with its root token, for placing it; [name]: as Steam stores it, for downloading it. */
-    data class CloudFile(val path: String, val name: String, val size: Int, val timestamp: Long, val sha: ByteArray)
+    data class CloudFile(val path: String, val name: String, val size: Int, val timestamp: Long, val sha: ByteArray,
+        /** Which systems Steam sends the file to, as Steam's own bit mask. */ val platforms: Int = -1)
 
     data class Result(val copied: Int, val skipped: Int, val failed: Int, val backedUp: Int, val folder: File, val backup: File?)
 
@@ -37,14 +38,14 @@ class SteamCloudSaves(private val steam: SteamManager) {
     private val cloud: SteamCloud by lazy { steam.client.getHandler(SteamCloud::class.java)!! }
 
     /** Every file the game keeps in the user's Steam Cloud. */
-    suspend fun list(appId: Int): List<CloudFile> {
+    override suspend fun list(appId: Int): List<CloudFile> {
         steam.awaitOnline()
         val changes = cloud.getAppFileListChange(appId).await()
         val prefixes = changes.pathPrefixes
         // Steam also lists files that were deleted or forgotten in the cloud; only persisted ones can be downloaded.
         return changes.files.filter { it.persistState == ECloudStoragePersistState.k_ECloudStoragePersistStatePersisted }.map { f ->
             val prefix = prefixes.getOrNull(f.pathPrefixIndex).orEmpty()
-            CloudFile(path = prefix + f.filename, name = f.filename, size = f.rawFileSize, timestamp = f.timestamp.time / 1000, sha = f.shaFile)
+            CloudFile(path = prefix + f.filename, name = f.filename, size = f.rawFileSize, timestamp = f.timestamp.time / 1000, sha = f.shaFile, platforms = f.platformsToSync)
         }
     }
 
@@ -88,7 +89,70 @@ class SteamCloudSaves(private val steam: SteamManager) {
         Result(copied, skipped, failed, backedUp, root, backup.takeIf { backedUp > 0 })
     }
 
-    internal suspend fun download(appId: Int, file: CloudFile, dest: File) {
+    /**
+     * Sends [files] as one batch, the way Steam's own client does. Each goes to the exact cloud path it came from. Steam
+     * may apply a batch only in part, so the caller checks the list afterwards (SaveSync).
+     */
+    override suspend fun upload(appId: Int, files: Map<CloudFile, File>, onProgress: (String) -> Unit) = withContext(Dispatchers.IO) {
+        steam.awaitOnline()
+        val batch = cloud.beginAppUploadBatch(
+            appId = appId, machineName = android.os.Build.MODEL ?: "Android", filesToUpload = files.keys.map { it.path },
+            clientId = steam.cloudClientId(), appBuildId = 0,
+        ).await()
+        // A refused request comes back empty instead of failing.
+        if (batch.batchID == 0L) throw IOException("Steam didn't accept the upload")
+        var ok = false
+        try {
+            for ((i, e) in files.entries.withIndex()) {
+                onProgress("Sending ${i + 1}/${files.size}: ${e.key.path.substringAfterLast('/')}")
+                send(appId, batch.batchID, e.key, e.value)
+            }
+            ok = true
+        } finally {
+            // Also when cancelled: an open batch would keep other devices waiting.
+            withContext(kotlinx.coroutines.NonCancellable) {
+                cloud.completeAppUploadBatch(
+                    appId, batch.batchID, if (ok) `in`.dragonbra.javasteam.enums.EResult.OK else `in`.dragonbra.javasteam.enums.EResult.Fail,
+                ).await()
+            }
+        }
+    }
+
+    private suspend fun send(appId: Int, batch: Long, file: CloudFile, from: File) {
+        val bytes = from.readBytes()
+        val sha = java.security.MessageDigest.getInstance("SHA-1").digest(bytes)
+        val info = cloud.beginFileUpload(
+            appId = appId, fileSize = bytes.size, rawFileSize = bytes.size, fileSha = sha, timestamp = Date(from.lastModified()),
+            filename = file.path, platformsToSync = file.platforms, canEncrypt = false, uploadBatchId = batch,
+        ).await()
+        if (info.encryptFile) throw IOException("Steam wants ${file.path} encrypted, which PortHub can't do")
+        // No blocks: Steam already has a file with this content and uses that.
+        if (info.blockRequests.isEmpty()) return
+        val failure = runCatching {
+            for (b in info.blockRequests) {
+                val body = b.explicitBodyData.takeIf { it.isNotEmpty() }
+                    ?: bytes.copyOfRange(b.blockOffset.toInt(), b.blockOffset.toInt() + b.blockLength)
+                if (!b.useHttps) Log.w(TAG, "app $appId: Steam asked for an unencrypted upload")
+                val connection = URL((if (b.useHttps) "https://" else "http://") + b.urlHost + b.urlPath).openConnection() as HttpURLConnection
+                try {
+                    connection.requestMethod = "PUT"
+                    connection.doOutput = true
+                    connection.connectTimeout = 30_000
+                    connection.readTimeout = 60_000
+                    b.requestHeaders.filterNot { it.name.equals("Content-Length", true) || it.name.equals("Host", true) }
+                        .forEach { connection.setRequestProperty(it.name, it.value) }
+                    connection.setFixedLengthStreamingMode(body.size)
+                    connection.outputStream.use { it.write(body) }
+                    if (connection.responseCode !in 200..299) throw IOException("Steam Cloud upload of ${file.path}: HTTP ${connection.responseCode}")
+                } finally { connection.disconnect() }
+            }
+        }.exceptionOrNull()
+        val committed = withContext(kotlinx.coroutines.NonCancellable) { cloud.commitFileUpload(failure == null, appId, sha, file.path).await() }
+        if (failure != null) throw failure
+        if (!committed) throw IOException("Steam didn't keep ${file.path}")
+    }
+
+    override suspend fun download(appId: Int, file: CloudFile, dest: File) {
         val r = runCatching { cloud.clientFileDownload(appId, file.path, ESteamRealm.SteamGlobal).await() }
             .recoverCatching { if (file.path != file.name) cloud.clientFileDownload(appId, file.name, ESteamRealm.SteamGlobal).await() else throw it }
             .getOrElse { throw IOException("Steam Cloud download of ${file.path}: ${it.message ?: it}", it) }

@@ -39,10 +39,21 @@ data class Recipe(
     /** Not yet confirmed to work with the Steam release; shown as a warning badge. */
     val experimental: Boolean = false,
     /**
+     * The port's author hasn't published its code. The game page says so, and Set up asks before the first install.
+     * PortHub never hosts such a port: its APK has to come from the author's own page.
+     */
+    val noSource: Boolean = false,
+    /** The whole game is in the port's app, so installing it is all there is to do. */
+    val gameIncluded: Boolean = false,
+    /** The port imports files the player has to make on a computer first. */
+    val needsComputer: Boolean = false,
+    /**
      * Set up and played end to end on a device by PortHub's makers, or a port they made themselves. Everything
      * else (ports from the wider community, generic installers) shows an "Unverified" badge.
      */
     val verified: Boolean = false,
+    /** The stores whose copy [verified] was earned with. A copy from another store can be a different build. */
+    val verifiedStores: List<dev.porthub.store.Store> = listOf(dev.porthub.store.Store.STEAM),
     /**
      * Why PortHub can't set this port up (no installable APK, or it needs a different release of the game).
      * Shown instead of the setup steps; a hand-written entry also keeps the generic recipe from being offered.
@@ -52,17 +63,56 @@ data class Recipe(
     val saves: SaveSpec? = null,
     /** How to start the port when it's a runner that needs the game's path; null: its launcher icon. */
     val launch: LaunchSpec? = null,
+    /** How to start someone else's port at the right game, when it offers a way; null: its launcher icon. */
+    val start: StartSpec? = null,
+    /** Recipes whose app this port runs in (Counter-Strike's needs Xash3D's). Set up installs the missing ones. */
+    val companions: List<String> = emptyList(),
     /** Set for games PortHub runs on Unity's own Android player: it builds the game's APK on the device. */
     val unity: UnitySpec? = null,
     /** Set for ports that import a game built into their own APK: PortHub adds the game to the port's APK on the device. */
     val embed: EmbedSpec? = null,
     /** Set for macOS games run by PortHub's macOS runner (tools/macos-runner): PortHub builds the game's app on the device. */
     val macos: MacosSpec? = null,
+    /** What the game's Settings page can change about the port. */
+    val settings: SettingsSpec? = null,
+    /** Where the port's mod loader keeps its mods, for ports PortHub doesn't build itself. */
+    val mods: ModsSpec? = null,
     /** Android audio libraries for the optional Steam Hades runner. */
     val hadesAudio: FmodSpec? = null,
+    /** Names the game across stores; null: its first Steam app id stands for it. Never proof of owning a store's copy. */
+    val canonicalGameId: String? = null,
+    /**
+     * The builds this recipe is known to work with; a download must be exactly one of them. Empty: any build that has what
+     * the other fields ask for.
+     */
+    val builds: List<dev.porthub.builds.BuildVariant> = emptyList(),
 ) {
+    val gameId: String get() = canonicalGameId ?: steamAppIds.firstOrNull()?.let { "steam:$it" } ?: id
+
+    /** The system whose build this port needs, from any store. */
+    val platform: dev.porthub.builds.Platform get() =
+        dev.porthub.builds.Platform.of(steam.os) ?: dev.porthub.builds.Platform.WINDOWS
+
+    /** What to ask [g]'s store for. GOG and Epic have no branches, depots or file lists to choose from. */
+    fun buildRequest(g: dev.porthub.store.LibraryGame, branch: String) =
+        if (g.store == dev.porthub.store.Store.STEAM) {
+            dev.porthub.builds.BuildRequest(g.product, platform, steam.osArch, branch, steam.depots, steam.files)
+        } else dev.porthub.builds.BuildRequest(g.product, platform)
+
     /** "none" recipes are launchers that fetch the game from Steam themselves. */
     val needsGameFiles: Boolean get() = data.mode != "none"
+
+    /** The game's app, when PortHub builds it: those answer over the bridge ([PortBridge]). */
+    val bridgePackage: String? get() = unity?.packageName ?: macos?.packageName
+
+    /** The game can load a graphics driver other than Android's own. So far only the macOS runner's games. */
+    val drivers: Boolean get() = macos != null
+
+    /** PortHub's touch controls work in this game. Each runner needs its own way to get them to the game; so far only the macOS runner has. */
+    val touch: Boolean get() = macos != null
+
+    /** PortHub built the game, but has no touch controls for it. Stacklands' own come as a mod. */
+    val needsController: Boolean get() = unity != null && unity.mods.none { "touch" in it }
 
     /**
      * PortHub sets the game up all the way: the port finds the copied files by itself (PortHub's own
@@ -70,7 +120,7 @@ data class Recipe(
      * A shared-folder port that still lists [portSteps] (a notice to accept, a tap to add the game) isn't.
      */
     val automatic: Boolean get() =
-        (data.mode == "shared" || unity != null || embed != null || macos != null) && unavailable == null && portSteps.isEmpty()
+        (data.mode == "shared" || gameIncluded || unity != null || embed != null || macos != null) && unavailable == null && portSteps.isEmpty()
 
     /** The steps to finish inside the port: [portSteps], or generic ones for a staged or picked folder. */
     fun stepsInPort(): List<String> = portSteps.ifEmpty {
@@ -135,7 +185,16 @@ data class BackupSpec(
  * (relative to [cloud]) are left out: some games sync more than saves, like NW.js's browser profile.
  */
 @Serializable
-data class SaveSpec(val cloud: String, val target: String, val exclude: List<String> = emptyList())
+data class SaveSpec(
+    val cloud: String,
+    val target: String,
+    val exclude: List<String> = emptyList(),
+    /**
+     * Sync may also send the device's saves to Steam. Only after a round trip was tested: saves made here load on a PC,
+     * and the game doesn't sync with Steam by itself at the same time. Files the cloud doesn't have yet are never sent.
+     */
+    val upload: Boolean = false,
+)
 
 @Serializable
 data class SteamSpec(
@@ -153,7 +212,16 @@ data class SteamSpec(
      * without its 1080p ones). Empty: every file of the depots.
      */
     val files: List<String> = emptyList(),
+    /**
+     * The versions of the game the port can run, for the player to choose from in the game's settings; the first is what
+     * Set up uses until then. Only list a beta the port says it supports. Empty: no choice.
+     */
+    val versions: List<VersionSpec> = emptyList(),
 )
+
+/** A Steam [branch] (without a password) under the name the player sees. */
+@Serializable
+data class VersionSpec(val branch: String, val label: String)
 
 const val DEFAULT_APK_PATTERN = """\.apk$"""
 
@@ -183,6 +251,11 @@ data class DataSpec(
     val mode: String,
     val target: String? = null,
     val include: List<String> = listOf("**"),
+    /**
+     * Globs of files to delete from [target] when [include] doesn't cover them: left there by a PortHub that copied
+     * more than the port can handle.
+     */
+    val remove: List<String> = emptyList(),
     val requiredFiles: List<String> = emptyList(),
     val safHint: String? = null,
     /**
@@ -227,6 +300,21 @@ data class EmbedSpec(
     val assetsDir: String,
     /** Globs (relative to the game folder) left out of the APK, such as installers the port never reads. */
     val exclude: List<String> = emptyList(),
+)
+
+/**
+ * Starts a port PortHub didn't make at [activity], with the [extras] that activity documents or reads in its source.
+ * Unlike [LaunchSpec] it passes nothing of PortHub's own and gets no home-screen app.
+ */
+@Serializable
+data class StartSpec(
+    val activity: String,
+    val extras: Map<String, String> = emptyMap(),
+    /**
+     * [activity] skips the port's own request for file access, so until the player has allowed it the port is
+     * started from its launcher icon instead.
+     */
+    val needsFileAccess: Boolean = false,
 )
 
 /**
@@ -437,10 +525,24 @@ class RecipeRepository(val all: List<Recipe>) {
         fun parse(text: String): List<Recipe> = PortJson.decodeFromString(RecipeFile.serializer(), text).recipes
     }
 
+    /** Why this device can't run a recipe ([dev.porthub.device.DeviceProfiles.blocked]); null: it can, or that isn't certain. */
+    var blocked: (Recipe) -> String? = { null }
+
     fun forApp(appId: Int): List<Recipe> = all.filter { appId in it.steamAppIds }
 
     /** Steam games match by app id; GOG/Epic games by title against [Recipe.game]. */
-    fun forGame(g: dev.porthub.store.LibraryGame): List<Recipe> = all.filter { r ->
+    fun forGame(g: dev.porthub.store.LibraryGame): List<Recipe> = matching(g).map { r ->
+        if (r.verified && g.store != dev.porthub.store.Store.BACKUP && g.store !in r.verifiedStores) r.copy(verified = false) else r
+    }.map { r ->
+        val systems = g.store.platforms
+        // Said before gigabytes of the wrong files are downloaded.
+        if (systems != null && r.needsGameFiles && r.platform !in systems && r.unavailable == null) r.copy(
+            unavailable = "Needs the game's ${r.platform.label} build. From ${g.store.label}, PortHub can only download " +
+                "${systems.joinToString(" and ") { it.label }} builds, so this works with the Steam copy only.",
+        ) else if (r.unavailable == null) blocked(r)?.let { r.copy(unavailable = it) } ?: r else r
+    }
+
+    private fun matching(g: dev.porthub.store.LibraryGame): List<Recipe> = all.filter { r ->
         val appId = g.steamAppId
         if (r.hadesAudio != null) g.store == dev.porthub.store.Store.STEAM && appId == 1145360
         else if (g.store == dev.porthub.store.Store.BACKUP) {
@@ -455,10 +557,12 @@ class RecipeRepository(val all: List<Recipe>) {
 
     /**
      * The first of the recipe's branches the game has. When the game's branches aren't known (Steam named it only
-     * through its owned-games list), the recipe's preferred branch is tried as is.
+     * through its owned-games list), the recipe's preferred branch is tried as is. [wanted], the player's choice of
+     * [SteamSpec.versions], comes first while the game still has it: betas come and go.
      */
-    fun chooseBranch(recipe: Recipe, available: List<String>): String =
-        if (available.isEmpty()) recipe.steam.branches.firstOrNull() ?: "public"
+    fun chooseBranch(recipe: Recipe, available: List<String>, wanted: String? = null): String =
+        if (wanted != null && recipe.steam.versions.any { it.branch == wanted } && (available.isEmpty() || wanted in available)) wanted
+        else if (available.isEmpty()) recipe.steam.branches.firstOrNull() ?: "public"
         else recipe.steam.branches.firstOrNull { it in available } ?: "public"
 }
 

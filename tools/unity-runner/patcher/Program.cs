@@ -710,13 +710,31 @@ static int Shims(ModuleDefinition mod)
     var getSetRes = FindCall("UnityEngine.Screen", "SetResolution");
     var getCurRes = FindCall("UnityEngine.Screen", "get_currentResolution");
     bool padKeys = Environment.GetEnvironmentVariable("PATCH_PADKEYS") == "1" && (FindCall("UnityEngine.Input", "GetKey") ?? FindCall("UnityEngine.Input", "GetKeyDown")) != null;
-    if (getTypes == null && getRes == null && getSetRes == null && getCurRes == null && !padKeys) return 0;
+    var getVsync = FindCall("UnityEngine.QualitySettings", "set_vSyncCount");
+    var getFps = FindCall("UnityEngine.Application", "set_targetFrameRate");
+    if (getTypes == null && getRes == null && getSetRes == null && getCurRes == null && getVsync == null && getFps == null && !padKeys) return 0;
     var host = new TypeDefinition("", "PortHubShims", TypeAttributes.Public | TypeAttributes.Abstract | TypeAttributes.Sealed | TypeAttributes.BeforeFieldInit, mod.TypeSystem.Object);
     mod.Types.Add(host);
     TypeDefinition Corlib(string ns, string n) => new TypeReference(ns, n, mod, mod.TypeSystem.CoreLibrary).Resolve();
     var dbg = mod.GetTypeReferences().FirstOrDefault(r => r.FullName == "UnityEngine.Debug")?.Resolve();
     var redirect = new Dictionary<string, MethodDefinition>();
-    MethodDefinition? vsyncShim = null;
+    MethodDefinition? vsyncShim = null, fpsShim = null;
+    // The player's settings from PortHub: GameActivity puts them in the environment before the engine starts. 0: not set.
+    MethodDefinition? setting = null;
+    MethodDefinition Setting()
+    {
+        if (setting != null) return setting;
+        var m = new MethodDefinition("Setting", MethodAttributes.Public | MethodAttributes.Static | MethodAttributes.HideBySig, mod.TypeSystem.Int32);
+        m.Parameters.Add(new ParameterDefinition(mod.TypeSystem.String));
+        host.Methods.Add(m);
+        m.Body.InitLocals = true; var v = new VariableDefinition(mod.TypeSystem.Int32); m.Body.Variables.Add(v);
+        var getenv = mod.ImportReference(Corlib("System", "Environment").Methods.First(x => x.Name == "GetEnvironmentVariable" && x.Parameters.Count == 1));
+        var parse = mod.ImportReference(Corlib("System", "Int32").Methods.First(x => x.Name == "TryParse" && x.Parameters.Count == 2 && x.Parameters[0].ParameterType.FullName == "System.String"));
+        var il = m.Body.GetILProcessor();
+        il.Emit(OpCodes.Ldarg_0); il.Emit(OpCodes.Call, getenv); il.Emit(OpCodes.Ldloca, v); il.Emit(OpCodes.Call, parse); il.Emit(OpCodes.Pop);
+        il.Emit(OpCodes.Ldloc, v); il.Emit(OpCodes.Ret);   // TryParse leaves 0 when it fails
+        return setting = m;
+    }
     if (getTypes != null)
     {
         var typeArr = new ArrayType(mod.ImportReference(Corlib("System", "Type")));
@@ -845,18 +863,36 @@ static int Shims(ModuleDefinition mod)
     }
     // PATCH_FPS=60: Android players run at 30 fps unless the game sets a target; desktop games leave it unlimited.
     // Wherever the game sets its vsync option the target is set too (it only counts while vsync is off).
-    if (Environment.GetEnvironmentVariable("PATCH_FPS") is { } fps && FindCall("UnityEngine.QualitySettings", "set_vSyncCount") is { } setVsync)
+    // A frame rate limit from PortHub (PORTHUB_FPS) goes before that and before what the game asks for.
+    if (getVsync is { } setVsync)
     {
         var app = new TypeReference("UnityEngine", "Application", mod, setVsync.DeclaringType.Scope);
-        var setFps = new MethodReference("set_targetFrameRate", mod.TypeSystem.Void, app);
-        setFps.Parameters.Add(new ParameterDefinition(mod.TypeSystem.Int32));
+        var setFps = getFps ?? new MethodReference("set_targetFrameRate", mod.TypeSystem.Void, app);
+        if (getFps == null) setFps.Parameters.Add(new ParameterDefinition(mod.TypeSystem.Int32));
         var m = new MethodDefinition("SetVSync", MethodAttributes.Public | MethodAttributes.Static | MethodAttributes.HideBySig, mod.TypeSystem.Void);
         m.Parameters.Add(new ParameterDefinition(mod.TypeSystem.Int32));
         host.Methods.Add(m);
         var il = m.Body.GetILProcessor();
-        il.Emit(OpCodes.Ldarg_0); il.Emit(OpCodes.Call, setVsync);
-        il.Emit(OpCodes.Ldc_I4, int.Parse(fps)); il.Emit(OpCodes.Call, setFps); il.Emit(OpCodes.Ret);
+        var own = il.Create(OpCodes.Ldarg_0);
+        il.Emit(OpCodes.Ldstr, "PORTHUB_FPS"); il.Emit(OpCodes.Call, Setting()); il.Emit(OpCodes.Brfalse, own);
+        il.Emit(OpCodes.Ldc_I4_0); il.Emit(OpCodes.Call, setVsync);
+        il.Emit(OpCodes.Ldstr, "PORTHUB_FPS"); il.Emit(OpCodes.Call, Setting()); il.Emit(OpCodes.Call, setFps); il.Emit(OpCodes.Ret);
+        il.Append(own); il.Emit(OpCodes.Call, setVsync);
+        if (Environment.GetEnvironmentVariable("PATCH_FPS") is { } fps) { il.Emit(OpCodes.Ldc_I4, int.Parse(fps)); il.Emit(OpCodes.Call, setFps); }
+        il.Emit(OpCodes.Ret);
         vsyncShim = m;
+    }
+    if (getFps != null)
+    {
+        var m = new MethodDefinition("SetTargetFrameRate", MethodAttributes.Public | MethodAttributes.Static | MethodAttributes.HideBySig, mod.TypeSystem.Void);
+        m.Parameters.Add(new ParameterDefinition(mod.TypeSystem.Int32));
+        host.Methods.Add(m);
+        var il = m.Body.GetILProcessor();
+        var own = il.Create(OpCodes.Ldarg_0);
+        il.Emit(OpCodes.Ldstr, "PORTHUB_FPS"); il.Emit(OpCodes.Call, Setting()); il.Emit(OpCodes.Brfalse, own);
+        il.Emit(OpCodes.Ldstr, "PORTHUB_FPS"); il.Emit(OpCodes.Call, Setting()); il.Emit(OpCodes.Call, getFps); il.Emit(OpCodes.Ret);
+        il.Append(own); il.Emit(OpCodes.Call, getFps); il.Emit(OpCodes.Ret);
+        fpsShim = m;
     }
     int n = 0;
     // PATCH_PADKEYS=1: Unity's Android player also reports some gamepad buttons as keyboard keys (Start as Return, the
@@ -903,13 +939,26 @@ static int Shims(ModuleDefinition mod)
         il.Append(swapped); il.Emit(OpCodes.Ldarg_0); il.Emit(OpCodes.Br, rest);
         il.Append(plain); il.Emit(OpCodes.Ldarg_1);
         il.Append(rest);
+        // A height from PortHub (PORTHUB_HEIGHT) replaces the game's, in the same shape.
+        m.Body.InitLocals = true;
+        var vW = new VariableDefinition(mod.TypeSystem.Int32); var vH = new VariableDefinition(mod.TypeSystem.Int32); var vSet = new VariableDefinition(mod.TypeSystem.Int32);
+        foreach (var v in new[] { vW, vH, vSet }) m.Body.Variables.Add(v);
+        var go = il.Create(OpCodes.Ldloc, vW);
+        il.Emit(OpCodes.Stloc, vH); il.Emit(OpCodes.Stloc, vW);
+        il.Emit(OpCodes.Ldstr, "PORTHUB_HEIGHT"); il.Emit(OpCodes.Call, Setting()); il.Emit(OpCodes.Stloc, vSet);
+        il.Emit(OpCodes.Ldloc, vSet); il.Emit(OpCodes.Brfalse, go);
+        il.Emit(OpCodes.Ldloc, vH); il.Emit(OpCodes.Ldc_I4_0); il.Emit(OpCodes.Ble, go);
+        il.Emit(OpCodes.Ldloc, vW); il.Emit(OpCodes.Ldloc, vSet); il.Emit(OpCodes.Mul); il.Emit(OpCodes.Ldloc, vH); il.Emit(OpCodes.Div);
+        il.Emit(OpCodes.Ldc_I4, -2); il.Emit(OpCodes.And); il.Emit(OpCodes.Stloc, vW);
+        il.Emit(OpCodes.Ldloc, vSet); il.Emit(OpCodes.Stloc, vH);
+        il.Append(go); il.Emit(OpCodes.Ldloc, vH);
         for (int k = 2; k < orig.Parameters.Count; k++) il.Emit(OpCodes.Ldarg, m.Parameters[k]);
         il.Emit(OpCodes.Call, orig);
         if (dbg != null)
         {
             var fmt = mod.ImportReference(Corlib("System", "String").Methods.First(x => x.Name == "Format" && x.Parameters.Count == 3 && x.Parameters[1].ParameterType.FullName == "System.Object"));
             il.Emit(OpCodes.Ldstr, "PORTHUB Screen.SetResolution {0}x{1}");
-            il.Emit(OpCodes.Ldarg_0); il.Emit(OpCodes.Box, mod.TypeSystem.Int32); il.Emit(OpCodes.Ldarg_1); il.Emit(OpCodes.Box, mod.TypeSystem.Int32);
+            il.Emit(OpCodes.Ldloc, vW); il.Emit(OpCodes.Box, mod.TypeSystem.Int32); il.Emit(OpCodes.Ldloc, vH); il.Emit(OpCodes.Box, mod.TypeSystem.Int32);
             il.Emit(OpCodes.Call, fmt); il.Emit(OpCodes.Call, mod.ImportReference(dbg.Methods.First(x => x.Name == "Log" && x.Parameters.Count == 1)));
         }
         il.Emit(OpCodes.Ret);
@@ -925,6 +974,11 @@ static int Shims(ModuleDefinition mod)
             { i.OpCode = OpCodes.Call; i.Operand = to; n++; }
             else if (vsyncShim != null && i.Operand is MethodReference v && v.DeclaringType.FullName == "UnityEngine.QualitySettings" && v.Name == "set_vSyncCount")
             { i.Operand = vsyncShim; n++; }
+            else if (fpsShim != null && i.Operand is MethodReference f && f.DeclaringType.FullName == "UnityEngine.Application" && f.Name == "set_targetFrameRate")
+            { i.Operand = fpsShim; n++; }
+    // PortHub reads these lines: it offers a game only the settings that reach it.
+    if (setResShims.Count > 0) Console.WriteLine("  setting: height");
+    if (vsyncShim != null || fpsShim != null) Console.WriteLine("  setting: fps");
     Console.WriteLine($"  shims: redirected {n} calls");
     return n;
 }

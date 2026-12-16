@@ -59,8 +59,16 @@ class MainActivity : ComponentActivity() {
         return super.dispatchGenericMotionEvent(ev)
     }
 
+    /** A game's app asked for its page here (the quick menu's "Game settings"). It can only name itself; nothing is started or changed. */
+    private val openApp = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        openApp.value = intent.getStringExtra("porthub_game_app")
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) openApp.value = intent?.getStringExtra("porthub_game_app")
         if (Build.VERSION.SDK_INT >= 33) notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
 
         val services = PortHubApp.services
@@ -82,6 +90,9 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        // Debug builds: `--es porthub_login GOG` opens that store's sign-in page, signed in or not, to test the page.
+        val debugLogin = if (!BuildConfig.DEBUG) null else intent?.getStringExtra("porthub_login")
+            ?.takeIf { name -> Store.entries.any { it.name == name } }?.let { "login:$it" }
         // Why PortHub closed last time (if it crashed or was killed): shown until copied or dismissed.
         val crashReport = CrashReports.pending(this)
 
@@ -132,11 +143,11 @@ class MainActivity : ComponentActivity() {
                 }
                 val state by services.steam.state.collectAsStateWithLifecycle()
                 val anySignedIn by services.anySignedIn.collectAsStateWithLifecycle()
-                // "library" | "accounts" | "login:STEAM|GOG|EPIC" | "game:<store>:<id>"
+                // "setup" | "library" | "accounts" | "login:STEAM|GOG|EPIC" | "game:<store>:<id>"
                 var screen by rememberSaveable {
                     val hasAccount = services.steam.hasSavedLogin || services.gog.signedIn.value || services.epic.signedIn.value ||
                         services.backups.folders.value.isNotEmpty() || services.backups.files.value.isNotEmpty()
-                    mutableStateOf(if (hasAccount) "library" else "accounts")
+                    mutableStateOf(debugLogin ?: if (hasAccount) "library" else if (!services.device.setupDone) "setup" else "accounts")
                 }
                 val hubState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
                 var home by rememberSaveable { mutableStateOf(true) }
@@ -163,6 +174,7 @@ class MainActivity : ComponentActivity() {
                 }
 
                 // Setup asks a yes/no (e.g. agreeing to Unity's terms before downloading its player).
+                dev.porthub.ui.SaveChoiceDialog()
                 val confirmRequest by actions.confirmRequest.collectAsStateWithLifecycle()
                 confirmRequest?.let { req ->
                     androidx.compose.material3.AlertDialog(
@@ -207,9 +219,20 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(state) {
                     if (state is SteamState.SignedIn && screen == "login:STEAM") screen = "library"
                 }
+                val asked by openApp.collectAsStateWithLifecycle()
+                val owned by services.library.collectAsStateWithLifecycle()
+                LaunchedEffect(asked, owned) {
+                    val recipe = asked?.let { pkg -> services.recipes.all.firstOrNull { it.bridgePackage == pkg } } ?: return@LaunchedEffect
+                    val game = owned.firstOrNull { g -> services.recipes.forGame(g).any { it.id == recipe.id } } ?: return@LaunchedEffect
+                    openApp.value = null
+                    screen = "game:${game.key}"
+                }
                 val firstRun = !anySignedIn && !services.steam.hasSavedLogin
+                val guide by services.device.guideRequested.collectAsStateWithLifecycle()
+                LaunchedEffect(guide) { if (guide) { services.device.guideRequested.value = false; screen = "setup" } }
 
                 when {
+                    screen == "setup" -> dev.porthub.ui.DeviceSetupScreen(onDone = { screen = if (firstRun) "accounts" else "library" })
                     screen == "login:STEAM" -> {
                         BackHandler { services.steam.cancelLogin(); screen = "accounts" }
                         LoginScreen(services.steam, state)

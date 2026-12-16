@@ -44,6 +44,8 @@ class UnityBuilder(
     private val icons: GameIcon,
     /** The signed-in Steam account's SteamID64, or null (for [Il2cppSpec.steamId]). */
     private val steamId: () -> Long? = { null },
+    /** Which PortHub the game's app answers ([PortBridge.hostProperties]). */
+    private val hostProperties: () -> String = { "" },
 ) {
     private val tool get() = File(context.applicationInfo.nativeLibraryDir, "libunityprep.so")
     private val shaderTool get() = File(context.applicationInfo.nativeLibraryDir, "libshaderxlat.so")
@@ -60,14 +62,23 @@ class UnityBuilder(
      */
     fun savesDir(folder: String) = File(placer.sharedRoot(), "PortHub/$folder/Saves")
 
+    /** What's kept between builds of [spec]'s game, and can be downloaded again: Unity's player and class libraries. */
+    fun kept(spec: UnitySpec): List<File> = listOfNotNull(playerFiles.dir(spec.player), spec.classLibs?.let { classLibs.dir(it) })
+
     /** Where [UnitySpec.dataZips] games keep their data: Internal storage/PortHub/<folder>/Data/data<n>.zip. */
     fun dataDir(folder: String) = File(placer.sharedRoot(), "PortHub/$folder/Data")
 
     /** Where [UnitySpec.il2cpp] games keep their code for the IL2CPP loader: Internal storage/PortHub/<folder>/Game. */
     fun il2cppGameDir(folder: String) = File(placer.sharedRoot(), "PortHub/$folder/Game")
 
-    suspend fun build(recipe: Recipe, download: File, folder: String, progress: (Float?, String) -> Unit): File =
-        if (recipe.unity?.il2cpp != null) buildIl2cpp(recipe, download, folder, progress) else withContext(Dispatchers.IO) {
+    /**
+     * [unchanged]: whether a file of the download is the same in the build this game's app was last made from; the copy
+     * of one that isn't is replaced even when its size and date look right.
+     */
+    suspend fun build(
+        recipe: Recipe, download: File, folder: String, unchanged: (File) -> Boolean = { true }, progress: (Float?, String) -> Unit,
+    ): File =
+        if (recipe.unity?.il2cpp != null) buildIl2cpp(recipe, download, folder, unchanged, progress) else withContext(Dispatchers.IO) {
             val spec = requireNotNull(recipe.unity)
             check(tool.exists()) { "This PortHub build doesn't include the Unity tools (arm64 devices only)" }
             if (spec.gles3.isNotEmpty()) check(shaderTool.exists()) { "This PortHub build doesn't include the shader translator" }
@@ -94,6 +105,8 @@ class UnityBuilder(
                 f.writeText(f.readLines().filterNot { l -> l.substringBefore('=') in spec.bootConfigRemove }.joinToString("\n", postfix = "\n"))
             }
             progress(null, "Patching the game")
+            // The player's settings that this game was patched to follow (BridgeProvider.SETTINGS).
+            val settings = sortedSetOf<String>()
             val env = buildMap {
                 put("PATCH_STREAMING", streaming.path)
                 put("PATCH_PERSISTENT", saves.path)
@@ -105,7 +118,9 @@ class UnityBuilder(
                 if (spec.noPadKeyboardKeys) put("PATCH_PADKEYS", "1")
                 if (spec.gameArgs.isNotEmpty()) put("PATCH_ARGS", spec.gameArgs)
             }
-            run("patch", File(game, "Managed").path, File(assets, "bin/Data/Managed").path, spec.stubLibs.joinToString(","), env = env)
+            run("patch", File(game, "Managed").path, File(assets, "bin/Data/Managed").path, spec.stubLibs.joinToString(","), env = env) { line ->
+                if (line.startsWith("  setting: ")) settings += line.substringAfter(": ").trim()
+            }
             if (spec.mods.isNotEmpty()) installMods(spec.mods, File(saves, "Mods"))
             if (spec.settings.isNotEmpty()) run("settings", File(assets, "bin/Data/globalgamemanagers").path, *spec.settings.toTypedArray())
             if (spec.gles3.isNotEmpty()) {
@@ -119,14 +134,14 @@ class UnityBuilder(
                 engine["libunity.so"] = libunity
             }
 
-            val fresh = if (spec.streaming) copyStreaming(game, streaming, spec, progress) else emptyList()
+            val fresh = if (spec.streaming) copyStreaming(game, streaming, spec, unchanged, progress) else emptyList()
             if (spec.gles3Bundles) {
                 val bundles = fresh.filter(::isBundle)
                 if (bundles.isNotEmpty()) convertShaders(bundles, File(work, "shaders"), "Converting the game's bundles", progress)
                 markConverted(streaming, game, bundles)
             }
 
-            if (spec.streamsInShared) storeStreams(game, File(assets, "bin/Data"), dataDir(folder), progress)
+            if (spec.streamsInShared) storeStreams(game, File(assets, "bin/Data"), dataDir(folder), unchanged, progress)
 
             val zips = if (spec.dataZips) writeDataZips(File(assets, "bin/Data"), dataDir(folder), progress) else emptyList()
 
@@ -141,7 +156,7 @@ class UnityBuilder(
             val data = if (zips.isEmpty()) "" else "data=" + zips.joinToString("|") { it.path } + "\n"
             val pad = if (spec.noPadFallbackKeys) "padFallback=off\n" else ""
             val envLine = if (spec.env.isNotEmpty()) "env=${spec.env.joinToString(";")}\n" else ""
-            assemble(unsigned, recipe, spec, assets, dex, icon, "saves=${saves.path}\nargs=${spec.unityArgs}\n$data$pad$envLine${prefsLine(spec)}", engine)
+            assemble(unsigned, recipe, spec, assets, dex, icon, "saves=${saves.path}\nargs=${spec.unityArgs}\nsettings=${settings.joinToString(",")}\n$data$pad$envLine${prefsLine(spec)}", engine)
             progress(null, "Signing the game's app")
             val signed = File(context.cacheDir, "unitybuild/${recipe.id}.apk")
             sign(unsigned, signed)
@@ -165,7 +180,7 @@ class UnityBuilder(
      *  4. builds the APK: PortHub's template, the IL2CPP player's classes and engine, the loader as libil2cpp.so and,
      *     for FMOD games, FMOD's libraries; signed like the other game apps.
      */
-    private suspend fun buildIl2cpp(recipe: Recipe, download: File, folder: String, progress: (Float?, String) -> Unit): File =
+    private suspend fun buildIl2cpp(recipe: Recipe, download: File, folder: String, unchanged: (File) -> Boolean, progress: (Float?, String) -> Unit): File =
         withContext(Dispatchers.IO) {
             val spec = requireNotNull(recipe.unity)
             val il = requireNotNull(spec.il2cpp)
@@ -193,12 +208,12 @@ class UnityBuilder(
                 progress(null, "Copying the game's code")
                 val assembly = File(game.parentFile, "GameAssembly.dll")
                 check(assembly.isFile) { "GameAssembly.dll not found next to ${spec.dataDir}: not an IL2CPP build" }
-                copyIfChanged(assembly, File(gameDir, "GameAssembly.dll"))
+                copyIfChanged(assembly, File(gameDir, "GameAssembly.dll"), unchanged)
                 val il2cppData = File(game, "il2cpp_data")
-                il2cppData.walkTopDown().filter { it.isFile }.forEach { copyIfChanged(it, File(gameDir, "${spec.dataDir}/il2cpp_data/" + it.relativeTo(il2cppData).invariantSeparatorsPath)) }
+                il2cppData.walkTopDown().filter { it.isFile }.forEach { copyIfChanged(it, File(gameDir, "${spec.dataDir}/il2cpp_data/" + it.relativeTo(il2cppData).invariantSeparatorsPath), unchanged) }
                 val stub = File(gameDir, "stub-x64")
                 context.assets.open("unity/il2cpp/stub-x64").use { i -> stub.outputStream().use { i.copyTo(it) } }
-                if (spec.streaming) copyStreaming(game, streaming, spec, progress)
+                if (spec.streaming) copyStreaming(game, streaming, spec, unchanged, progress)
 
                 val zips = if (il.dataZips) writeDataZips(data, dataDir(folder), progress) { it == "boot.config" || it.startsWith("Managed/") } else emptyList()
                 saves.mkdirs()
@@ -240,8 +255,8 @@ class UnityBuilder(
         }
 
     /** Copies [from] to [to] unless [to] already has the same size and is newer (the game folder survives rebuilds). */
-    private fun copyIfChanged(from: File, to: File) {
-        if (to.exists() && to.length() == from.length() && to.lastModified() >= from.lastModified()) return
+    private fun copyIfChanged(from: File, to: File, unchanged: (File) -> Boolean) {
+        if (unchanged(from) && to.exists() && to.length() == from.length() && to.lastModified() >= from.lastModified()) return
         to.parentFile?.mkdirs()
         from.copyTo(to, overwrite = true)
     }
@@ -260,14 +275,7 @@ class UnityBuilder(
     }.distinct()
 
     /** The shallowest folder named [name] inside the download. */
-    private fun findDataDir(root: File, name: String): File? {
-        var level = listOf(root)
-        repeat(4) {
-            level.firstNotNullOfOrNull { d -> File(d, name).takeIf { it.isDirectory } }?.let { return it }
-            level = level.flatMap { it.listFiles()?.filter(File::isDirectory).orEmpty() }
-        }
-        return null
-    }
+    private fun findDataDir(root: File, name: String): File? = dev.porthub.builds.BuildInspector.findDir(root, name)
 
     private suspend fun run(vararg args: String, env: Map<String, String> = emptyMap(), onLine: (String) -> Unit = {}) {
         val r = ProcessRunner.run(listOf(tool.path) + args, env = env, idleLimitMs = 180_000, pollMs = 5_000, onLine = onLine)
@@ -307,10 +315,14 @@ class UnityBuilder(
      * download to [dest] (over 1.9 GB in parts) and points the serialized files in [data] at them. A rebuild keeps the
      * parts that are already there.
      */
-    private suspend fun storeStreams(game: File, data: File, dest: File, progress: (Float?, String) -> Unit) {
+    private suspend fun storeStreams(game: File, data: File, dest: File, unchanged: (File) -> Boolean, progress: (Float?, String) -> Unit) {
         fun isStream(n: String) = ".resS" in n || ".resource" in n
         val total = game.listFiles()?.filter { it.isFile && isStream(it.name) }?.sumOf { it.length() } ?: 0
         dest.mkdirs()
+        // The tool keeps parts by size and date. Parts are named <file> and <file>.1, .2…
+        game.listFiles()?.filter { it.isFile && isStream(it.name) && !unchanged(it) }?.forEach { changed ->
+            dest.listFiles()?.filter { it.name == changed.name || it.name.startsWith(changed.name + ".") }?.forEach { it.delete() }
+        }
         val there = dest.listFiles()?.filter { isStream(it.name) }?.sumOf { it.length() } ?: 0
         val free = dest.usableSpace
         check(free + there > total + (64L shl 20)) {
@@ -359,13 +371,15 @@ class UnityBuilder(
 
     /**
      * Copies PortHub's mods for the game ([UnitySpec.mods], folders in assets/unity/mods) to [dest], the Mods folder
-     * the game's own mod loader reads, replacing older copies.
+     * the game's own mod loader reads, replacing older copies. One the player switched off stays off, and keeps its options.
      */
     private fun installMods(mods: List<String>, dest: File) {
         for (mod in mods) {
-            val out = File(dest, mod).apply { deleteRecursively(); mkdirs() }
+            val out = ModFolder(dest).folder(mod)
+            out.listFiles()?.filter { it.name !in ModFolder.SETTINGS_FILES }?.forEach { it.deleteRecursively() }
+            out.mkdirs()
             for (name in context.assets.list("unity/mods/$mod").orEmpty())
-                context.assets.open("unity/mods/$mod/$name").use { i -> File(out, name).outputStream().use { i.copyTo(it) } }
+                context.assets.open("unity/mods/$mod/$name").takeUnless { name in ModFolder.SETTINGS_FILES && File(out, name).exists() }?.use { i -> File(out, name).outputStream().use { i.copyTo(it) } }
         }
     }
 
@@ -381,7 +395,7 @@ class UnityBuilder(
      * Copies the game's bundles (and [UnitySpec.streamingExtras]) to shared storage; unchanged files are skipped.
      * Returns the files copied. With [UnitySpec.gles3Bundles], a bundle counts as unchanged only once converted.
      */
-    private suspend fun copyStreaming(game: File, dest: File, spec: UnitySpec, progress: (Float?, String) -> Unit): List<File> {
+    private suspend fun copyStreaming(game: File, dest: File, spec: UnitySpec, unchanged: (File) -> Boolean, progress: (Float?, String) -> Unit): List<File> {
         val src = File(game, "StreamingAssets")
         val skip = spec.streamingSkip.map { File(src, it) }
         val files = if (src.isDirectory) src.walkTopDown().onEnter { d -> skip.none { it == d } }.filter { it.isFile }.toList() else emptyList()
@@ -398,7 +412,7 @@ class UnityBuilder(
         for ((from, to) in all) {
             coroutineContext.ensureActive()
             val rel = to.relativeTo(dest).path
-            val same = if (spec.gles3Bundles && from.startsWith(src) && isBundle(from)) to.exists() && converted[rel] == stamp(from)
+            val same = unchanged(from) && if (spec.gles3Bundles && from.startsWith(src) && isBundle(from)) to.exists() && converted[rel] == stamp(from)
                 else to.exists() && to.length() == from.length() && to.lastModified() >= from.lastModified()
             if (!same) {
                 to.parentFile?.mkdirs()
@@ -475,7 +489,7 @@ class UnityBuilder(
             }
             put("classes2.dex", dex.readBytes(), store = false)
             // Read by the template's GameActivity (where the saves folder is).
-            put("assets/porthub.properties", properties.toByteArray(Charsets.UTF_8), store = false)
+            put("assets/porthub.properties", (properties.trimEnd('\n') + "\n" + hostProperties()).toByteArray(Charsets.UTF_8), store = false)
             for ((name, f) in libs) put("lib/${spec.player.abi}/$name", f.readBytes(), store = false)
             // assets/bin: the engine's data; assets/aa: Addressables bundles (IL2CPP games), read in place, so stored
             for (dir in listOf("bin", "aa")) for (f in File(assets, dir).walkTopDown().filter { it.isFile }) {

@@ -525,6 +525,12 @@ class SteamManager(context: Context, private val scope: CoroutineScope) {
     }
 
     /** The signed-in account's SteamID64, or null when not signed in. */
+    /** Names this device to Steam Cloud, so it can tell devices apart. Random, made once. */
+    fun cloudClientId(): Long {
+        prefs.getLong("cloud_client", 0).takeIf { it != 0L }?.let { return it }
+        return (java.security.SecureRandom().nextLong() ushr 1).coerceAtLeast(1).also { prefs.edit().putLong("cloud_client", it).apply() }
+    }
+
     fun steamId64(): Long? = client.steamID?.takeIf { it.isValid }?.convertToUInt64()
 
     /** Games in the user's Steam Family library (with names), or none if they aren't in a family. */
@@ -699,6 +705,7 @@ fun Throwable.rootMessage(): String {
         t = t.cause!!
         t.message?.let { said = it }
     }
+    if (t is java.net.UnknownHostException) return "No internet connection, or the site can't be reached"
     if (t.message != null) return t.message!!
     val why = if (t is java.util.concurrent.CancellationException) "Steam didn't answer in time" else t.javaClass.simpleName
     return said?.let { "$it ($why)" } ?: "$why. Try again in a moment."

@@ -224,6 +224,8 @@ Bomb Rush Cyberfunk (Steam app 1353230) is a Windows build of Unity 2021.3.20f1 
 
 **Resolution:** Android lists display modes in the panel's natural orientation, so on a portrait-panel handheld (Retroid Pocket 5) `Screen.resolutions` gives only 1080x1920. A game that applies it from its video menu gets a portrait surface squeezed into the landscape screen. The patcher's shims turn every listed resolution landscape and swap a portrait width and height passed to `Screen.SetResolution`. When Android offers only the native size, the list also gets 1600x900 and 1280x720 (same shape), so a game's resolution option can trade sharpness for speed.
 
+**PortHub's settings:** `GameActivity` puts the player's choices in the environment as `PORTHUB_HEIGHT` and `PORTHUB_FPS`. The shims for `Screen.SetResolution`, `QualitySettings.vSyncCount` and `Application.targetFrameRate` use them in place of the game's values. A game that never makes those calls can't be changed this way, so the patcher prints a `setting:` line for each one that applies.
+
 **Known gaps:** the instanced variants and the storage-buffer variants of `Particles/Standard` and the post-processing debug shaders are still untranslated. Materials no longer ask for the first, and GLES 3.0 never picks the second. Scripts that call `Graphics.DrawMeshInstanced` would still miss them. To test with adb, send buttons with `input gamepad keyevent`: plain `input keyevent` arrives as a new controller rather than as a button press.
 
 ## Darkwood (Linux, Unity 2021)

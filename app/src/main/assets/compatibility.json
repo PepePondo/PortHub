@@ -1,0 +1,1081 @@
+{
+ "version": 1,
+ "needs": [
+  {
+   "recipe": "gzselaco",
+   "cpu": "i8mm",
+   "release": "v0.4.0",
+   "evidence": "its VP9 video decoder runs vpx_convolve8_horiz_neon_i8mm unchecked: SIGILL at the intro on our Retroid Pocket 5 (Snapdragon 865), 2026-12-16"
+  },
+  {
+   "recipe": "hades2-macos",
+   "vulkan": "1.1",
+   "tested": true,
+   "evidence": "tools/macos-runner/src/mtl.cpp asks for Vulkan 1.1; plays on the Retroid Pocket 5, which has exactly 1.1"
+  },
+  {
+   "recipe": "darkwood-unity",
+   "vulkan": "1.0",
+   "tested": true,
+   "evidence": "the game's only graphics API in the recipe is Vulkan (m_GraphicsAPIs=21)"
+  },
+  {
+   "recipe": "acb-android",
+   "vulkan": "1.1",
+   "evidence": "the port's README; its APK doesn't declare it"
+  },
+  {
+   "recipe": "classic-core-doom3-bfg",
+   "gles": "3.0",
+   "evidence": "the port's README; its APK doesn't declare it"
+  }
+ ],
+ "issues": [
+  {
+   "recipe": "rotating-art-celeste",
+   "model": "Retroid Pocket 5",
+   "text": "It closes right after launch on this model. CelesteAndroid works here.",
+   "evidence": "seen on our Retroid Pocket 5, 2026-12-09"
+  }
+ ],
+ "tested": [
+  {
+   "recipe": "darkwood-unity",
+   "model": "Retroid Pocket 5",
+   "date": "2026-12-15"
+  },
+  {
+   "recipe": "bomb-rush-cyberfunk-unity",
+   "model": "Retroid Pocket 5",
+   "date": "2026-12-07"
+  },
+  {
+   "recipe": "stacklands-unity",
+   "model": "Retroid Pocket 5",
+   "date": "2026-12-10"
+  },
+  {
+   "recipe": "etg-unity",
+   "model": "Retroid Pocket 5",
+   "date": "2026-12-06"
+  },
+  {
+   "recipe": "megabonk-unity",
+   "model": "Retroid Pocket 5",
+   "date": "2026-12-11"
+  },
+  {
+   "recipe": "megabonk-unity",
+   "model": "AYN Thor",
+   "date": "2026-12-11"
+  },
+  {
+   "recipe": "tunic-unity",
+   "model": "Retroid Pocket 5",
+   "date": "2026-12-11"
+  },
+  {
+   "recipe": "tunic-unity",
+   "model": "AYN Thor",
+   "date": "2026-12-11"
+  },
+  {
+   "recipe": "hades2-macos",
+   "model": "Retroid Pocket 5",
+   "date": "2026-12-11"
+  },
+  {
+   "recipe": "celeste-android",
+   "model": "Retroid Pocket 5",
+   "date": "2026-12-09"
+  }
+ ],
+ "ports": {
+  "2s2h-mm": {
+   "release": "v1.1.2P1",
+   "apk": "2s2h.apk",
+   "abis": [
+    "arm64-v8a",
+    "armeabi-v7a",
+    "x86",
+    "x86_64"
+   ],
+   "minSdk": 24,
+   "gles": "3.0"
+  },
+  "acb-android": {
+   "release": "v0.1.14-lazy",
+   "apk": "AssassinsCreedBrotherhood-Android-0.1.14-lazy.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 29
+  },
+  "acnhrecomp": {
+   "release": "v0.12.1",
+   "apk": "ACNHRecomp-v0.12.1-android.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 29,
+   "vulkan": "1.1",
+   "gles": "3.0"
+  },
+  "alabaster-dawn": {
+   "release": "porthub-1",
+   "apk": "radicalfish-ports-porthub.apk",
+   "abis": [],
+   "minSdk": 26
+  },
+  "axiom-verge-ral": {
+   "release": "porthub-15",
+   "apk": "rotating-art-launcher-porthub.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 28,
+   "gles": "2.0"
+  },
+  "banjorecomp-bk": {
+   "release": "android-v0.1.1",
+   "apk": "BanjoRecompiled-v0.1.1-Android-ARM64.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 24
+  },
+  "barony-android": {
+   "release": "5.0.2-android-beta11",
+   "apk": "Barony-Android-Port-5.0.2-android-beta11-arm64-v8a.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 26,
+   "gles": "3.0"
+  },
+  "bioshock-classic-gog": {
+   "release": "v1.0-release",
+   "apk": "bioshock-v-1.0-release-62e87d08.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 26,
+   "gles": "3.2"
+  },
+  "boneraiser-minions-butterscotch": {
+   "release": "porthub-3",
+   "apk": "butterscotch-porthub.apk",
+   "abis": [
+    "arm64-v8a",
+    "armeabi-v7a",
+    "x86_64"
+   ],
+   "minSdk": 24
+  },
+  "buckshot-roulette-mobile": {
+   "release": "v1.0.0",
+   "apk": "Buckshot-Android-cb875a113b6b9a6c685a813f5cba865165f4dfca.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 21,
+   "gles": "3.0",
+   "vulkan": "1.0"
+  },
+  "callofrecomp": {
+   "release": "v0.2.4",
+   "apk": "callofrecomp-arm64.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 26,
+   "gles": "2.0"
+  },
+  "celeste-android": {
+   "release": "v1.1.0",
+   "apk": "CelesteAndroid-1.1.0.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 26,
+   "gles": "3.0"
+  },
+  "classic-core-doom": {
+   "release": "4.3.0",
+   "apk": "Classic_Core_google_release_arm64-v8a_v4.3.0_b152_2026_12_12_23_23.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 24
+  },
+  "classic-core-doom3-bfg": {
+   "release": "4.3.0",
+   "apk": "Classic_Core_google_release_arm64-v8a_v4.3.0_b152_2026_12_12_23_23.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 24
+  },
+  "cobalt-core-ral": {
+   "release": "porthub-15",
+   "apk": "rotating-art-launcher-porthub.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 28,
+   "gles": "2.0"
+  },
+  "conker-recomp": {
+   "release": "android-v0.2.17",
+   "apk": "ConkerRecompiled-Android-v0.2.17-arm64-v8a.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 30,
+   "vulkan": "1.1"
+  },
+  "cs16-client": {
+   "release": "continuous",
+   "apk": "CS16Client-Android.apk",
+   "abis": [
+    "arm64-v8a",
+    "armeabi-v7a",
+    "x86"
+   ],
+   "minSdk": 21
+  },
+  "dk64-recomp": {
+   "release": "v1.0.3-android-r7",
+   "apk": "dk64recomp-android-v1.0.3-android-r7.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 26
+  },
+  "dmc3-recomp": {
+   "release": "v0.30",
+   "apk": "DMC3-v0.30.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 26
+  },
+  "doukutsu-rs-cave-story": {
+   "release": "1.0.0",
+   "apk": "doukutsu-rs_android_1.0.0.universal.apk",
+   "abis": [
+    "arm64-v8a",
+    "armeabi-v7a",
+    "x86",
+    "x86_64"
+   ],
+   "minSdk": 24
+  },
+  "dualsouls-hollow-knight": {
+   "release": "1.0.3",
+   "apk": "dualsouls-v1.0.3-thor-arm64.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 26,
+   "gles": "3.0"
+  },
+  "endless-mobile": {
+   "release": "continuous",
+   "apk": "endless-mobile-debug-latest.apk",
+   "abis": [
+    "arm64-v8a",
+    "armeabi-v7a"
+   ],
+   "minSdk": 21,
+   "gles": "3.0"
+  },
+  "fallout1-ce": {
+   "release": "porthub-2",
+   "apk": "fallout-ce-porthub.apk",
+   "abis": [
+    "arm64-v8a",
+    "armeabi-v7a",
+    "x86",
+    "x86_64"
+   ],
+   "minSdk": 21,
+   "gles": "2.0"
+  },
+  "fallout2-ce": {
+   "release": "porthub-4",
+   "apk": "fallout2-ce-porthub.apk",
+   "abis": [
+    "arm64-v8a",
+    "armeabi-v7a",
+    "x86",
+    "x86_64"
+   ],
+   "minSdk": 21,
+   "gles": "2.0"
+  },
+  "ff7recomp": {
+   "release": "v2.0.46",
+   "apk": "FF7Recomp-2.0.46.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 29,
+   "vulkan": "1.1"
+  },
+  "ff8recomp": {
+   "release": "v0.4.23",
+   "apk": "FF8Recomp-0.4.23.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 29,
+   "vulkan": "1.1"
+  },
+  "ff9recomp": {
+   "release": "v1.0.46",
+   "apk": "FF9Recomp-1.0.46.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 30,
+   "gles": "3.2"
+  },
+  "ftl-pocket-wormhole": {
+   "release": "porthub-3",
+   "apk": "pocket-wormhole-porthub.apk",
+   "abis": [],
+   "minSdk": 26
+  },
+  "gdroid": {
+   "release": "0.1.31",
+   "apk": "GDroid-0.1.31.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 26,
+   "gles": "3.0"
+  },
+  "ghostship-sm64": {
+   "release": "1.0.1",
+   "apk": "app-release.apk",
+   "abis": [
+    "arm64-v8a",
+    "armeabi-v7a"
+   ],
+   "minSdk": 24,
+   "gles": "3.0"
+  },
+  "goemon64-recomp": {
+   "release": "v1.0.8",
+   "apk": "Goemon64Recomp-1.0.8-arm64-v8a.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 28,
+   "vulkan": "1.0"
+  },
+  "gravity-circuit-love": {
+   "release": "porthub-3",
+   "apk": "love-porthub.apk",
+   "abis": [
+    "arm64-v8a",
+    "armeabi-v7a"
+   ],
+   "minSdk": 18,
+   "gles": "2.0"
+  },
+  "gzselaco": {
+   "release": "v0.4.0",
+   "apk": "Selaco-android-0.4.0.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 30,
+   "vulkan": "1.1"
+  },
+  "idtech4a-doom3": {
+   "release": "v1.1.0harmattan73",
+   "apk": "idTech4A++_1.1.0harmattan73_arm64.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 19,
+   "gles": "2.0"
+  },
+  "idtech4a-quake4": {
+   "release": "v1.1.0harmattan73",
+   "apk": "idTech4A++_1.1.0harmattan73_arm64.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 19,
+   "gles": "2.0"
+  },
+  "julius-caesar3": {
+   "release": "v1.8.0",
+   "apk": "julius-1.8.0-android.apk",
+   "abis": [
+    "arm64-v8a",
+    "armeabi-v7a",
+    "x86",
+    "x86_64"
+   ],
+   "minSdk": 21,
+   "gles": "2.0"
+  },
+  "lasrecomp": {
+   "release": "android-v1.2.0",
+   "apk": "LASRecomp-Android-1.2.0.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 30,
+   "vulkan": "1.1"
+  },
+  "mhgu-recomp": {
+   "release": "0.22.4",
+   "apk": "Android-MHGURecomp.0.22.4.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 29,
+   "vulkan": "1.1"
+  },
+  "mnbtool": {
+   "release": "launcher-release",
+   "apk": "mnbtool_v_4_4_armv8.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 24
+  },
+  "nfsmwpc-recompiled": {
+   "release": "v0.1.19",
+   "apk": "NFSMWPC-AndroidEvolved-v0.1.19-arm64.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 29,
+   "vulkan": "1.1"
+  },
+  "noitadroid-gog": {
+   "release": "v0.3.0",
+   "apk": "noitadroid-0.3.0.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 30,
+   "gles": "3.0"
+  },
+  "oblivion-android": {
+   "release": "0.2.7",
+   "apk": "Oblivion-0.2.7.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 28,
+   "gles": "2.0",
+   "vulkan": "1.1"
+  },
+  "oni-mobile": {
+   "release": "b4-e5d52dc",
+   "apk": "oni-mobile.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 26,
+   "gles": "3.0"
+  },
+  "open-amalur": {
+   "release": "v0.1.46",
+   "apk": "open-amalur-android-0.1.46.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 29
+  },
+  "openblood2": {
+   "release": "v0.6.2",
+   "apk": "OpenBlood2-0.6.2-android-arm64.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 29,
+   "vulkan": "1.0"
+  },
+  "opende-deus-ex": {
+   "release": "v0.7.1.1-beta",
+   "apk": "openDE-v0.7.1.1-beta-arm64-v8a.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 26,
+   "gles": "3.0"
+  },
+  "openjkdf2": {
+   "release": "porthub-2",
+   "apk": "openjkdf2-porthub-arm64-v8a.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 19,
+   "gles": "2.0"
+  },
+  "openmw-android-sisah2": {
+   "release": "V0.51-stable",
+   "apk": "omw-debug-e0932bb-arm64.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 21
+  },
+  "openmw-morrowind": {
+   "release": "0.51.0-24",
+   "apk": "OpenMW.0.51-24.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 21
+  },
+  "opennevada": {
+   "release": "Beta",
+   "apk": "OpenNV_beta.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 24,
+   "gles": "3.0",
+   "vulkan": "1.1"
+  },
+  "openomsi": {
+   "release": "v0.3.60.1",
+   "apk": "openOMSI-0.3.60.1-android-arm64.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 26,
+   "gles": "3.0"
+  },
+  "openrct2": {
+   "release": "v0.5.8",
+   "apk": "OpenRCT2-v0.5.8-android.apk",
+   "abis": [
+    "arm64-v8a",
+    "armeabi-v7a",
+    "x86_64"
+   ],
+   "minSdk": 24
+  },
+  "opensgolf": {
+   "release": "porthub-1",
+   "apk": "opensgolf-porthub.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 26,
+   "gles": "3.0"
+  },
+  "openxcom-android": {
+   "release": "v0.2",
+   "apk": "OpenXcom-v1.0-g04ec4c6-arm64-v8a.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 14,
+   "gles": "2.0"
+  },
+  "openxray-stalker": {
+   "release": "v0.7.3",
+   "apk": "app-debug.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 26
+  },
+  "osbm-starbound": {
+   "release": "v1.1",
+   "apk": "oSBM-1.1-android-arm64-v8a.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 26,
+   "gles": "2.0"
+  },
+  "paperboat-pm": {
+   "release": "v1.1.0-airx.1",
+   "apk": "Paperboat-1.1.0-airx.1-arm64.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 24,
+   "gles": "3.0"
+  },
+  "perfectdark-pd": {
+   "release": "2.0.0",
+   "apk": "app-release.apk",
+   "abis": [
+    "arm64-v8a",
+    "armeabi-v7a",
+    "x86",
+    "x86_64"
+   ],
+   "minSdk": 21,
+   "gles": "3.0"
+  },
+  "pop-sot-android": {
+   "release": "v0.1.2",
+   "apk": "PrinceOfPersiaSoT-v0.1.2.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 29
+  },
+  "pop-t2t-android": {
+   "release": "v0.1.8",
+   "apk": "PrinceOfPersiaT2T-v0.1.8.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 29
+  },
+  "pop-ww-android": {
+   "release": "v0.1.8",
+   "apk": "PrinceOfPersiaWW-v0.1.8.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 29
+  },
+  "pridroid-gog": {
+   "release": "0.1.4",
+   "apk": "pridroid-release-0.1.4.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 30
+  },
+  "primerecomp": {
+   "release": "v0.2.1",
+   "apk": "PrimeRecomp-v0.2.1-android.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 30,
+   "vulkan": "1.3"
+  },
+  "project-midas-ge": {
+   "release": "v1.1.5",
+   "apk": "ProjectMidas-v1.1.5-android-universal.apk",
+   "abis": [
+    "arm64-v8a",
+    "armeabi-v7a"
+   ],
+   "minSdk": 26,
+   "gles": "3.0"
+  },
+  "proto-re": {
+   "release": "v0.3.0",
+   "apk": "prototype.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 26,
+   "gles": "2.0",
+   "vulkan": "1.1"
+  },
+  "protodroid": {
+   "release": "protodroid-v0.15",
+   "apk": "prototype.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 26,
+   "gles": "2.0",
+   "vulkan": "1.1"
+  },
+  "pvz-portable": {
+   "release": "porthub-2",
+   "apk": "pvz-portable-porthub-arm64-v8a.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 24,
+   "gles": "2.0"
+  },
+  "ra2-engine": {
+   "release": "porthub-2",
+   "apk": "ra2-engine-porthub.apk",
+   "abis": [
+    "arm64-v8a",
+    "x86_64"
+   ],
+   "minSdk": 21,
+   "gles": "2.0"
+  },
+  "re1996-android": {
+   "release": "v1.11",
+   "apk": "resident-evil-android-1.11.apk",
+   "abis": [],
+   "minSdk": 28,
+   "gles": "2.0"
+  },
+  "re3-gta3": {
+   "release": "v1.0.7",
+   "apk": "RE3-Android-Evolved-v1.0.7.apk",
+   "abis": [
+    "arm64-v8a",
+    "armeabi-v7a"
+   ],
+   "minSdk": 24,
+   "gles": "2.0"
+  },
+  "re5-recomp": {
+   "release": "v0.2.1",
+   "apk": "re5_port_0.2.1.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 29,
+   "vulkan": "1.1"
+  },
+  "repo-evr": {
+   "release": "R.E.P.O.E.V.R.-1.0.0",
+   "apk": "REPOEVR_Mobile_Android.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 28,
+   "gles": "3.0"
+  },
+  "revc-android-evolved": {
+   "release": "v1.0.11",
+   "apk": "app-standard-release.apk",
+   "abis": [
+    "arm64-v8a",
+    "armeabi-v7a"
+   ],
+   "minSdk": 24,
+   "gles": "2.0"
+  },
+  "rimdroid": {
+   "release": "0.3.4",
+   "apk": "rimdroid-release-0.3.4.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 30
+  },
+  "rotating-art-celeste": {
+   "release": "porthub-15",
+   "apk": "rotating-art-launcher-porthub.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 28,
+   "gles": "2.0"
+  },
+  "serious-sam-tfe": {
+   "release": "v1.05.3",
+   "apk": "SeriousSamAndroid-v1.05.3-TFE-release.apk",
+   "abis": [
+    "arm64-v8a",
+    "armeabi-v7a"
+   ],
+   "minSdk": 19,
+   "gles": "2.0"
+  },
+  "serious-sam-tse": {
+   "release": "v1.05.3",
+   "apk": "SeriousSamAndroid-v1.05.3-TSE-release.apk",
+   "abis": [
+    "arm64-v8a",
+    "armeabi-v7a"
+   ],
+   "minSdk": 19,
+   "gles": "2.0"
+  },
+  "serious-sam-tse-aarcangeli": {
+   "release": "v1.04.0",
+   "apk": "SeriousSamRelease-V1.04.0.apk",
+   "abis": [
+    "armeabi-v7a",
+    "x86"
+   ],
+   "minSdk": 19,
+   "gles": "2.0"
+  },
+  "shovel-knight-pc": {
+   "release": "v1.0",
+   "apk": "ShovelKnight-PC-v1.0-android-arm64.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 30,
+   "gles": "2.0"
+  },
+  "singularity-recomp": {
+   "release": "0.2.16",
+   "apk": "Singularity_v0.2.16.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 26
+  },
+  "skyrim-android-ttom": {
+   "release": "0.60.2",
+   "apk": "Skyrim-0.60.2.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 29,
+   "gles": "3.0"
+  },
+  "skyrim-androidborn": {
+   "release": "v1.1.8",
+   "apk": "Skyrim-Androidborn-1.1.8.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 28,
+   "gles": "2.0",
+   "vulkan": "1.1"
+  },
+  "slaytheamethyst": {
+   "release": "v1.6.9",
+   "apk": "SlayTheAmethyst-release-1.6.9.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 26
+  },
+  "snap64recomp": {
+   "release": "v1.1.9",
+   "apk": "Snap64Recomp-1.1.9-android.apk",
+   "abis": [
+    "arm64-v8a",
+    "x86_64"
+   ],
+   "minSdk": 29
+  },
+  "soh-oot": {
+   "release": "v9.3.2-ports.3",
+   "apk": "Ship-of-Harkinian-9.3.2-ports.3-Android.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 24,
+   "gles": "3.0"
+  },
+  "spaghettikart-mk64": {
+   "release": "2.0.0",
+   "apk": "app-release.apk",
+   "abis": [
+    "arm64-v8a",
+    "armeabi-v7a"
+   ],
+   "minSdk": 24,
+   "gles": "3.0"
+  },
+  "spelunky-classic-hd": {
+   "release": "1.2.2",
+   "apk": "spelunky_classic_hd-android-universal.apk",
+   "abis": [
+    "arm64-v8a",
+    "armeabi-v7a",
+    "x86_64"
+   ],
+   "minSdk": 21,
+   "gles": "2.0"
+  },
+  "spore-re": {
+   "release": "v0.1.7",
+   "apk": "spore.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 26,
+   "gles": "2.0",
+   "vulkan": "1.1"
+  },
+  "srw64-marchwind": {
+   "release": "v0.5.4.1",
+   "apk": "Marchwind64-0.5.4.1-android-arm64.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 28,
+   "vulkan": "1.1"
+  },
+  "stardew-cinderbox": {
+   "release": "0.8.1",
+   "apk": "Cinderbox-v0.8.1.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 26,
+   "gles": "2.0"
+  },
+  "starship-sf64": {
+   "release": "v2.0.0",
+   "apk": "starship-v2.0.0.apk",
+   "abis": [
+    "arm64-v8a",
+    "armeabi-v7a"
+   ],
+   "minSdk": 24,
+   "gles": "3.0"
+  },
+  "sts2-launcher": {
+   "release": "0.2.0",
+   "apk": "StS2Launcher-v0.2.0.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 24,
+   "gles": "3.0"
+  },
+  "sts2-mobile-launcher": {
+   "release": "porthub-1",
+   "apk": "sts2-mobile-porthub.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 24,
+   "gles": "3.0"
+  },
+  "system-shock-ee": {
+   "release": "porthub-2",
+   "apk": "system-shock-porthub-arm64-v8a.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 33,
+   "gles": "2.0"
+  },
+  "syxdroid": {
+   "release": "0.1.1",
+   "apk": "syxdroid-release-0.1.1.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 30
+  },
+  "tf15-client": {
+   "release": "continuous",
+   "apk": "TF15Client-Android.apk",
+   "abis": [
+    "arm64-v8a",
+    "armeabi-v7a",
+    "x86"
+   ],
+   "minSdk": 21
+  },
+  "tooie-recomp": {
+   "release": "v1.2.0",
+   "apk": "Tooie-Recompiled-v1.2.0-Android-arm64.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 24
+  },
+  "torchlight-rekindled": {
+   "release": "porthub-1",
+   "apk": "torchlight-porthub.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 31,
+   "gles": "3.2"
+  },
+  "unreal-gold": {
+   "release": "v2.3.1",
+   "apk": "Unreal-Android-OUYA.2.3.1.apk",
+   "abis": [
+    "arm64-v8a",
+    "armeabi-v7a"
+   ],
+   "minSdk": 16,
+   "gles": "2.0"
+  },
+  "ut99-goty": {
+   "release": "v2.3.3",
+   "apk": "UT99.2.3.3.apk",
+   "abis": [
+    "arm64-v8a",
+    "armeabi-v7a"
+   ],
+   "minSdk": 16,
+   "gles": "2.0"
+  },
+  "va-11-hall-a-butterscotch": {
+   "release": "porthub-3",
+   "apk": "butterscotch-porthub.apk",
+   "abis": [
+    "arm64-v8a",
+    "armeabi-v7a",
+    "x86_64"
+   ],
+   "minSdk": 24
+  },
+  "valdroid": {
+   "release": "0.2.2",
+   "apk": "valdroid-release-0.2.2.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 30
+  },
+  "vcmi-homm3": {
+   "release": "1.7.5",
+   "apk": "VCMI-Android-arm64-v8a.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 21
+  },
+  "xash3d-half-life": {
+   "release": "continuous",
+   "apk": "xash3d-fwgs-android.apk",
+   "abis": [
+    "arm64-v8a",
+    "armeabi-v7a",
+    "x86"
+   ],
+   "minSdk": 21,
+   "gles": "1.0"
+  },
+  "zelda64recomp-mm": {
+   "release": "1.0",
+   "apk": "Zelda64-Recompiled-Android-1.0.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 24
+  },
+  "zomdroid": {
+   "release": "v1.5.5",
+   "apk": "zomdroid-release-1.5.5.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 30
+  },
+  "zomdroid-etonedemid": {
+   "release": "v1.9.0",
+   "apk": "zomdroid-release-1.9.0.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 30
+  },
+  "zomdroid-liamelui": {
+   "release": "v1.2.0",
+   "apk": "zomdroid-release-1.2.0.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 30
+  }
+ }
+}

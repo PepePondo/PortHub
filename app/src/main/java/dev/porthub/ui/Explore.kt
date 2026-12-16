@@ -174,6 +174,8 @@ internal fun SettingsScreen(rail: Boolean, menu: () -> Unit) {
                         Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+                Section("Device")
+                DeviceCard()
                 Section("About")
                 UpdatesCard()
                 Spacer(Modifier.height(14.dp))

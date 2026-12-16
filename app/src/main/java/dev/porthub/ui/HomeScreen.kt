@@ -179,6 +179,8 @@ internal fun HomeScreen(
             }
             if (loading) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
             UpdateBanner()
+            DeviceBanner()
+            InterruptedSetupBanner(owned, open)
             if (picks.isNotEmpty()) {
                 Heading(Icons.Outlined.SportsEsports, when {
                     recent.isNotEmpty() -> "Continue playing"
@@ -256,7 +258,7 @@ private fun Modifier.panel(click: () -> Unit) = focusRing(tile).padding(3.dp).cl
 @Composable
 private fun GameTile(r: Shown, modifier: Modifier, open: () -> Unit) {
     Row(modifier.width(213.dp).height(90.dp).panel(open), verticalAlignment = Alignment.CenterVertically) {
-        PortraitCover(r.game, Modifier.size(84.dp))
+        PortraitCover(r.game, Modifier.size(56.dp, 84.dp))
         Column(Modifier.padding(horizontal = 10.dp)) {
             Text(r.game.name, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium, lineHeight = 19.sp)
             Text(when {

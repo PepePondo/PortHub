@@ -2,6 +2,7 @@
 //  - waits for the window, then starts the loader (m0_main) on its own thread with the game files from the app's external dir
 //  - turns gamepad / touch input into m0_pad (read by the SDL stand-ins in sdl.c)
 #define _GNU_SOURCE
+#include <jni.h>
 #include <android/asset_manager.h>
 #include <android/log.h>
 #include <android/native_window.h>
@@ -23,6 +24,9 @@ extern int m0_main(int argc, char **argv, char **envp);
 extern ANativeWindow *volatile m0_window;
 extern char **environ;
 
+// The game got going, or ended by itself: PortHub needn't offer a safe start (dev.porthub.bridge.Starts).
+void m0_started_ok(void) { const char *f = getenv("PORTHUB_STARTING"); if (f) unlink(f); }
+
 static char g_bin[512];
 static int g_started;
 
@@ -35,6 +39,7 @@ static void *game_thread(void *arg) {
     int r = m0_main(2, argv, environ);
     LOGI("game main returned %d", r);
     fflush(stderr);
+    if (r == 0) m0_started_ok();
     _exit(r);
     return NULL;
 }
@@ -162,9 +167,54 @@ static float stick(int a, float v) {
 static int16_t trig(float v) { if (v < 0) v = 0; if (v > 1) v = 1; return (int16_t)(v * 32767); }
 static uint32_t g_hat;          // dpad bits from the hat axes
 static uint32_t g_keys;         // bits from key events
+static int16_t g_axis[6];       // the controller's sticks and triggers
 static int g_l2key, g_r2key;    // digital L2/R2 (keycodes) when the triggers have no axis
+// PortHub's touch controls (dev.porthub.touch), set from Java on the main thread
+static uint32_t g_touch;
+static int16_t g_touch_axis[6];
+static int g_suspended;         // the quick menu is open: the game gets nothing
+static pthread_mutex_t g_in = PTHREAD_MUTEX_INITIALIZER;
 
-static void set_buttons(void) { __atomic_store_n(&m0_pad.buttons, g_keys | g_hat, __ATOMIC_RELAXED); }
+// The controller and the touch controls are one pad to the game. Of two sticks, the one pushed further counts. Call with g_in held.
+static void publish(void) {
+    uint32_t b = g_suspended ? 0 : g_keys | g_hat | g_touch, was = __atomic_exchange_n(&m0_pad.buttons, b, __ATOMIC_RELAXED);
+    if (b & ~was) __atomic_or_fetch(&m0_pad.latched, b & ~was, __ATOMIC_RELAXED);   // a tap shorter than a frame still counts
+    for (int i = 0; i < 6; i += 2) {
+        int16_t *t = g_touch_axis + i, *p = g_axis + i;
+        int use = i < 4 && t[0] * t[0] / 4 + t[1] * t[1] / 4 > p[0] * p[0] / 4 + p[1] * p[1] / 4;
+        for (int k = 0; k < 2; k++) {
+            int16_t v = i == 4 ? (t[k] > p[k] ? t[k] : p[k]) : use ? t[k] : p[k];
+            __atomic_store_n(&m0_pad.axis[i + k], g_suspended ? 0 : v, __ATOMIC_RELAXED);
+        }
+    }
+}
+
+JNIEXPORT void JNICALL Java_dev_porthub_macosrunner_GameActivity_nativePad(JNIEnv *e, jclass c, jint buttons, jfloat lx, jfloat ly, jfloat rx, jfloat ry, jfloat l2, jfloat r2) {
+    (void)e; (void)c;
+    pthread_mutex_lock(&g_in);
+    g_touch = (uint32_t)buttons & 0x7fff;
+    g_touch_axis[0] = ax(lx); g_touch_axis[1] = ax(ly); g_touch_axis[2] = ax(rx); g_touch_axis[3] = ax(ry);
+    g_touch_axis[4] = trig(l2); g_touch_axis[5] = trig(r2);
+    publish();
+    pthread_mutex_unlock(&g_in);
+}
+JNIEXPORT void JNICALL Java_dev_porthub_macosrunner_GameActivity_nativeTouch(JNIEnv *e, jclass c, jfloat x, jfloat y, jboolean down) {
+    (void)e; (void)c;
+    __atomic_store_n(&m0_pad.touch_x, (int)x, __ATOMIC_RELAXED);
+    __atomic_store_n(&m0_pad.touch_y, (int)y, __ATOMIC_RELAXED);
+    __atomic_store_n(&m0_pad.touch_down, down && !__atomic_load_n(&g_suspended, __ATOMIC_RELAXED), __ATOMIC_RELAXED);
+}
+JNIEXPORT void JNICALL Java_dev_porthub_macosrunner_GameActivity_nativeSuspend(JNIEnv *e, jclass c, jboolean on) {
+    (void)e; (void)c;
+    pthread_mutex_lock(&g_in);
+    __atomic_store_n(&g_suspended, on ? 1 : 0, __ATOMIC_RELAXED);
+    if (on) { __atomic_store_n(&m0_pad.touch_down, 0, __ATOMIC_RELAXED); __atomic_store_n(&m0_pad.latched, 0, __ATOMIC_RELAXED); }
+    publish();
+    pthread_mutex_unlock(&g_in);
+    fprintf(stderr, "m0: pad: input %s\n", on ? "held back for the menu" : "back to the game");
+}
+
+static void set_axes(int first, const int16_t *v, int n) { pthread_mutex_lock(&g_in); memcpy(g_axis + first, v, (size_t)n * 2); publish(); pthread_mutex_unlock(&g_in); }
 
 static int32_t on_input(struct android_app *app, AInputEvent *e) {
     (void)app;
@@ -175,13 +225,15 @@ static int32_t on_input(struct android_app *app, AInputEvent *e) {
         int down = act == AKEY_EVENT_ACTION_DOWN;
         if (k == AKEYCODE_VOLUME_UP || k == AKEYCODE_VOLUME_DOWN || k == AKEYCODE_VOLUME_MUTE) return 0;   // let the system handle volume
         __atomic_store_n(&m0_pad.connected, 1, __ATOMIC_RELAXED);
-        if (k == AKEYCODE_BUTTON_L2) { g_l2key = down; __atomic_store_n(&m0_pad.axis[4], (int16_t)(down ? 32767 : 0), __ATOMIC_RELAXED); return 1; }
-        if (k == AKEYCODE_BUTTON_R2) { g_r2key = down; __atomic_store_n(&m0_pad.axis[5], (int16_t)(down ? 32767 : 0), __ATOMIC_RELAXED); return 1; }
+        if (k == AKEYCODE_BUTTON_L2) { g_l2key = down; int16_t v = down ? 32767 : 0; set_axes(4, &v, 1); return 1; }
+        if (k == AKEYCODE_BUTTON_R2) { g_r2key = down; int16_t v = down ? 32767 : 0; set_axes(5, &v, 1); return 1; }
         if (k >= AKEYCODE_DPAD_UP && k <= AKEYCODE_DPAD_RIGHT) fprintf(stderr, "m0: pad: key %d %s (src=%#x)\n", k, down ? "down" : "up", src);
         int b = map_key(k);
         if (b < 0) return 1;
-        if (down) { g_keys |= 1u << b; __atomic_or_fetch(&m0_pad.latched, 1u << b, __ATOMIC_RELAXED); } else g_keys &= ~(1u << b);
-        set_buttons();
+        pthread_mutex_lock(&g_in);
+        if (down) g_keys |= 1u << b; else g_keys &= ~(1u << b);
+        publish();
+        pthread_mutex_unlock(&g_in);
         return 1;   // handled: BACK must not close the activity
     }
     if (type == AINPUT_EVENT_TYPE_MOTION) {
@@ -203,12 +255,11 @@ static int32_t on_input(struct android_app *app, AInputEvent *e) {
                 }
             }
             (void)stick;   // calibration off: the "stick up" bug was the return-value width in sdl.c
-            __atomic_store_n(&m0_pad.axis[0], ax(lx), __ATOMIC_RELAXED); __atomic_store_n(&m0_pad.axis[1], ax(ly), __ATOMIC_RELAXED);
-            __atomic_store_n(&m0_pad.axis[2], ax(rx), __ATOMIC_RELAXED); __atomic_store_n(&m0_pad.axis[3], ax(ry), __ATOMIC_RELAXED);
-            if (!g_l2key) __atomic_store_n(&m0_pad.axis[4], trig(lt > br ? lt : br), __ATOMIC_RELAXED);
-            if (!g_r2key) __atomic_store_n(&m0_pad.axis[5], trig(rt > gs ? rt : gs), __ATOMIC_RELAXED);
+            int16_t v[4] = { ax(lx), ax(ly), ax(rx), ax(ry) }, l2 = trig(lt > br ? lt : br), r2 = trig(rt > gs ? rt : gs);
             g_hat = (hy < -0.5f ? 1u << 11 : 0) | (hy > 0.5f ? 1u << 12 : 0) | (hx < -0.5f ? 1u << 13 : 0) | (hx > 0.5f ? 1u << 14 : 0);
-            set_buttons();
+            if (!g_l2key) set_axes(4, &l2, 1);
+            if (!g_r2key) set_axes(5, &r2, 1);
+            set_axes(0, v, 4);
             return 1;
         }
         if (src & AINPUT_SOURCE_TOUCHSCREEN) {

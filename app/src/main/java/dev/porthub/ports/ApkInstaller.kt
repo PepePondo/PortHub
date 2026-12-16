@@ -21,12 +21,19 @@ import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
 @Serializable
-private data class GhAsset(val name: String, val browser_download_url: String, val size: Long = 0)
+private data class GhAsset(val name: String, val browser_download_url: String, val size: Long = 0, val digest: String? = null)
 
 @Serializable
 private data class GhRelease(val tag_name: String = "", val assets: List<GhAsset> = emptyList())
 
-data class ResolvedApk(val url: String, val fileName: String, val version: String)
+data class ResolvedApk(
+    val url: String, val fileName: String, val version: String,
+    /** The file's SHA-256 as GitHub lists it; null when the source doesn't give one. */
+    val sha256: String? = null,
+)
+
+/** Android's install dialog was declined or never answered. The APK itself is fine. */
+class InstallNotConfirmedException(message: String) : IllegalStateException(message)
 
 /** Resolves a port's APK, downloads it, and installs it through PackageInstaller. */
 class ApkInstaller(private val context: Context, private val http: OkHttpClient) {
@@ -72,7 +79,8 @@ class ApkInstaller(private val context: Context, private val http: OkHttpClient)
                 ?: error("No Android build of $repo matches this device (${abis.joinToString()}).")
             candidates[index]
         }
-        return ResolvedApk(asset.browser_download_url, asset.name, release.tag_name)
+        return ResolvedApk(asset.browser_download_url, asset.name, release.tag_name,
+            asset.digest?.takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:")?.lowercase())
     }
 
     suspend fun resolve(src: ApkSource): ResolvedApk = withContext(Dispatchers.IO) {
@@ -119,6 +127,10 @@ class ApkInstaller(private val context: Context, private val http: OkHttpClient)
                     }
                 }
             }
+        }
+        if (apk.sha256 != null && sha256(tmp) != apk.sha256) {
+            tmp.delete()
+            error("${apk.fileName} doesn't match the file GitHub lists, so it wasn't used. Try again.")
         }
         out.delete()
         check(tmp.renameTo(out)) { "Could not save ${out.name}. Check available storage." }
@@ -200,10 +212,11 @@ class ApkInstaller(private val context: Context, private val http: OkHttpClient)
         waiting.remove(sessionId)
         if (answer == null) {
             runCatching { installer.abandonSession(sessionId) }
-            error("Android's install dialog wasn't answered within ${INSTALL_WAIT_MS / 60_000} minutes, " +
+            throw InstallNotConfirmedException("Android's install dialog wasn't answered within ${INSTALL_WAIT_MS / 60_000} minutes, " +
                 "so the install was stopped. Set up again to retry.")
         }
         val (status, message) = answer
+        if (status == PackageInstaller.STATUS_FAILURE_ABORTED) throw InstallNotConfirmedException("The install wasn't confirmed. Set up again to carry on.")
         if (status != PackageInstaller.STATUS_SUCCESS) error("Install failed: ${message ?: "status $status"}")
         pkg
     }
@@ -233,6 +246,18 @@ class ApkInstaller(private val context: Context, private val http: OkHttpClient)
             if (!isInstalled(pkg)) return true
         }
         return false
+    }
+
+    /** SHA-256 of the certificate [pkg] is signed with; null when it isn't installed. */
+    fun signer(pkg: String?): String? = pkg?.let { PortBridge.signers(context, it).firstOrNull() }
+
+    /** When [pkg] was last installed or updated; 0 when it isn't installed. */
+    fun updatedAt(pkg: String): Long = runCatching { context.packageManager.getPackageInfo(pkg, 0).lastUpdateTime }.getOrDefault(0)
+
+    fun sha256(file: File): String {
+        val md = java.security.MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { s -> val b = ByteArray(1 shl 18); while (true) { val n = s.read(b); if (n < 0) break; md.update(b, 0, n) } }
+        return md.digest().joinToString("") { "%02x".format(it) }
     }
 
     fun launchIntent(pkg: String): Intent? = context.packageManager.getLaunchIntentForPackage(pkg)

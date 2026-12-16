@@ -5,6 +5,7 @@
 extern uint8_t *m0_base;
 extern uint64_t m0_text_vm;
 
+void m0_started_ok(void);   // host.c
 void m0_imports_init(void);
 void m0_imports_report(void);
 void *m0_resolve(const char *lib, const char *sym, int lazy, int weak_import);

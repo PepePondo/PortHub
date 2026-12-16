@@ -90,8 +90,14 @@ class SteamDownloads(private val steam: SteamManager) {
         fun asFraction(v: Float) = if (v > 1f) v / 100f else v
 
         fun listener(wake: CompletableDeferred<Unit>) = object : IDownloadListener {
+            private val folders = java.util.concurrent.atomic.AtomicBoolean()
+
             override fun onStatusUpdate(message: String) {
                 Log.i(TAG, message)
+                // Sent for every file. By the first one, all depots' file lists are here and their folders made.
+                if (message.startsWith("Allocating file: ") || message.startsWith("Validating: ")) synchronized(folders) {
+                    if (folders.compareAndSet(false, true)) clearFolders(dir, SteamBuilds.listed(dir))
+                }
                 report(status = message)
             }
 
@@ -201,6 +207,8 @@ class SteamDownloads(private val steam: SteamManager) {
         }
 
         failure?.let { error ->
+            // As it is, JavaSteam's cancellation would look like the player stopped the setup.
+            if (error.isSteamTimeout()) throw java.io.IOException("Steam didn't answer in time. Try again in a few minutes; what's downloaded is kept.", error)
             // DepotDownloader's wording doesn't say what it looked for, which is what tells a wrong
             // recipe from an account without that build.
             if (error.message?.startsWith("Couldn't find any depots") == true) {
@@ -231,9 +239,22 @@ class SteamDownloads(private val steam: SteamManager) {
 
     companion object {
         private const val TAG = "SteamDownloads"
+
+        /**
+         * Deletes empty folders in [dir] that stand where one of [files] goes. One depot of Fallout 2 lists a folder
+         * "master.dat", another the file, and DepotDownloader makes all folders first, so it couldn't write the file.
+         */
+        internal fun clearFolders(dir: File, files: Collection<String>) {
+            val root = dir.canonicalFile
+            for (path in files) {
+                val f = File(root, path)
+                if (f.isDirectory && f.canonicalFile.startsWith(root) && f.canonicalFile != root) f.delete()
+            }
+        }
         // The first five requests returned no depots during a cold Hades library refresh.
         private const val DEPOT_LIST_ATTEMPTS = 10
-        private const val TIMEOUT_ATTEMPTS = 3
+        // While a library of 1,962 games was still being read (up to 178 seconds), it took seven.
+        private const val TIMEOUT_ATTEMPTS = 10
         private const val STALL_MS = 120_000L
 
         // Count explicitly requested depots before their first chunk arrives. Only the

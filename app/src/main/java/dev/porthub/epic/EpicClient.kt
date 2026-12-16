@@ -10,6 +10,13 @@ import dev.porthub.security.clearWebSignIns
 import dev.porthub.security.getSecret
 import dev.porthub.security.putSecret
 import dev.porthub.security.sealLegacy
+import dev.porthub.builds.BuildPaths
+import dev.porthub.builds.BuildRequest
+import dev.porthub.builds.FileEntry
+import dev.porthub.builds.Platform
+import dev.porthub.builds.StoreBuild
+import dev.porthub.builds.accountKey
+import dev.porthub.builds.hex
 import dev.porthub.store.LibraryGame
 import dev.porthub.store.SpeedMeter
 import dev.porthub.store.Store
@@ -60,11 +67,18 @@ class EpicClient(context: Context, private val http: OkHttpClient, private val s
     private val cacheFile = File(context.filesDir, "epic_library.json")
     private val tokenLock = Mutex()
 
+    override val platforms = Store.EPIC.platforms!!
+    override val account: String? get() = prefs.getString(KEY_USER, null)?.let { accountKey(Store.EPIC, it) }
+
     private val _signedIn = MutableStateFlow(prefs.getString(KEY_REFRESH, null) != null)
     val signedIn: StateFlow<Boolean> = _signedIn
 
     private val _library = MutableStateFlow<List<LibraryGame>>(emptyList())
     val library: StateFlow<List<LibraryGame>> = _library
+
+    private val _libraryError = MutableStateFlow(false)
+    /** The last try to read the library failed, so the list may be empty or out of date. The sign-in itself is fine. */
+    val libraryError: StateFlow<Boolean> = _libraryError
 
     private val _loading = MutableStateFlow(false)
     val loading: StateFlow<Boolean> = _loading
@@ -94,7 +108,8 @@ class EpicClient(context: Context, private val http: OkHttpClient, private val s
     suspend fun completeLogin(code: String) = withContext(Dispatchers.IO) {
         saveTokens(token(FormBody.Builder().add("grant_type", "authorization_code").add("code", code)))
         _signedIn.value = true
-        refreshLibrary()
+        scope.launch { refreshLibrary() }
+        Unit
     }
 
     /** Forgets the tokens and the sign-in page's cookies, and asks Epic to end the session. */
@@ -104,6 +119,7 @@ class EpicClient(context: Context, private val http: OkHttpClient, private val s
         cacheFile.delete()
         _library.value = emptyList()
         _signedIn.value = false
+        _libraryError.value = false
         clearWebSignIns()
         if (access != null) scope.launch(Dispatchers.IO) {
             runCatching {
@@ -144,6 +160,7 @@ class EpicClient(context: Context, private val http: OkHttpClient, private val s
             .putSecret(secrets, KEY_ACCESS, j.str("access_token"))
             .apply { j.str("refresh_token")?.let { putSecret(secrets, KEY_REFRESH, it) } }
             .putLong(KEY_EXPIRES, expires - 120_000)
+            .apply { j.str("account_id")?.let { putString(KEY_USER, it) } }
             .putString("display_name", j.str("displayName"))
             .apply()
     }
@@ -177,10 +194,12 @@ class EpicClient(context: Context, private val http: OkHttpClient, private val s
                     .awaitAll().filterNotNull()
             }.sortedBy { it.name.lowercase() }
             _library.value = games
+            _libraryError.value = false
             cacheFile.writeText(LibJson.encodeToString(ListSerializer(LibraryGame.serializer()), games))
             Log.i(TAG, "library: ${records.size} records, ${games.size} games")
         } catch (t: Throwable) {
             Log.e(TAG, "library refresh failed", t)
+            if (t !is kotlinx.coroutines.CancellationException) _libraryError.value = true
         } finally {
             _loading.value = false
         }
@@ -210,8 +229,11 @@ class EpicClient(context: Context, private val http: OkHttpClient, private val s
 
     // ----------------------------------------------------------------- download
 
-    override suspend fun download(game: LibraryGame, dir: File, onProgress: (Float, String) -> Unit) =
+    override suspend fun download(
+        game: LibraryGame, request: BuildRequest, dir: File, onProgress: (Float, String) -> Unit,
+    ): StoreBuild =
         withContext(Dispatchers.IO) {
+            check(request.platform in platforms) { "PortHub only downloads Windows files from Epic" }
             dir.mkdirs()
             onProgress(0f, "Fetching the manifest…")
             val ns = game.meta["namespace"] ?: error("Missing Epic namespace; refresh the library")
@@ -224,22 +246,29 @@ class EpicClient(context: Context, private val http: OkHttpClient, private val s
             check(manifests.isNotEmpty()) { "Epic returned no manifest for ${game.name}" }
 
             var manifestBytes: ByteArray? = null
+            var altered = false
             for (m in manifests) {
                 val params = m["queryParams"]?.jsonArray?.joinToString("&") {
                     val p = it.jsonObject; "${p.str("name")}=${p.str("value")}"
                 }
                 val url = m.str("uri")!! + (params?.takeIf { it.isNotEmpty() }?.let { "?$it" } ?: "")
-                manifestBytes = runCatching { getBytes(url, auth = false) }.getOrNull() ?: continue
+                val bytes = runCatching { getBytes(url, auth = false) }.getOrNull() ?: continue
+                // The list says what every file should be, so one that isn't the one Epic named can't be trusted.
+                if (expectedSha != null && sha1Hex(bytes) != expectedSha.lowercase()) { altered = true; continue }
+                manifestBytes = bytes
                 break
             }
-            val raw = manifestBytes ?: error("Couldn't download the Epic manifest")
-            if (expectedSha != null && sha1Hex(raw) != expectedSha.lowercase()) {
-                Log.w(TAG, "manifest sha1 differs from the launcher's hash; continuing")
-            }
+            val raw = manifestBytes ?: error(
+                if (altered) "Epic's file list for ${game.name} failed its checksum. Try again in a few minutes."
+                else "Couldn't download the Epic manifest",
+            )
             val manifest = EpicManifest.parse(raw)
             val baseUrls = manifests.map { it.str("uri")!!.substringBeforeLast('/') }.distinct()
 
-            val files = manifest.files.filter { it.symlink == null }
+            val files = BuildPaths.unique(
+                manifest.files.filter { it.symlink == null }.map { it.copy(name = BuildPaths.normalize(it.name)) },
+                { it.name }, { it.sha1.hex() },
+            )
             val total = files.sumOf { it.size }.coerceAtLeast(1)
             val done = AtomicLong(0)
             val meter = SpeedMeter()
@@ -262,6 +291,12 @@ class EpicClient(context: Context, private val http: OkHttpClient, private val s
             }
             report(force = true)
             onProgress(1f, "Download complete")
+            StoreBuild(
+                buildId = info.str("buildVersion"),
+                version = info.str("buildVersion"),
+                manifests = mapOf("manifest" to sha1Hex(raw)),
+                files = files.map { FileEntry(it.name, it.size, "sha1:" + it.sha1.hex()) },
+            )
         }
 
     private suspend fun writeFile(dir: File, f: EpicFile, manifest: EpicManifest, cache: ChunkCache) {
@@ -365,6 +400,7 @@ class EpicClient(context: Context, private val http: OkHttpClient, private val s
         private const val PARALLEL = 8
         private const val KEY_ACCESS = "access_token"
         private const val KEY_REFRESH = "refresh_token"
+        private const val KEY_USER = "account_id"
         private const val KEY_EXPIRES = "expires_at"
         private val LibJson = Json { ignoreUnknownKeys = true }
 

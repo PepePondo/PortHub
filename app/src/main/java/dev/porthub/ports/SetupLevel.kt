@@ -18,6 +18,7 @@ enum class SetupLevel(val label: String) {
         fun of(recipe: Recipe, input: PortInput? = null): SetupLevel? = when {
             recipe.unavailable != null || input?.pick == "gone" -> null
             recipe.automatic -> ONE_CLICK
+            recipe.needsComputer -> MANUAL
             // Ports that read a fixed folder: PortHub extracts the disc image into it.
             input != null && input.iso && input.extractTo != null -> ONE_CLICK
             // Needs no game files at all: setup just installs the port.

@@ -9,7 +9,14 @@ import dev.porthub.security.clearWebSignIns
 import dev.porthub.security.getSecret
 import dev.porthub.security.putSecret
 import dev.porthub.security.sealLegacy
+import dev.porthub.builds.BuildPaths
+import dev.porthub.builds.BuildRequest
+import dev.porthub.builds.FileEntry
+import dev.porthub.builds.Platform
+import dev.porthub.builds.StoreBuild
+import dev.porthub.builds.accountKey
 import dev.porthub.store.LibraryGame
+import dev.porthub.store.LoginPages
 import dev.porthub.store.SpeedMeter
 import dev.porthub.store.Store
 import dev.porthub.store.StoreDownloader
@@ -23,6 +30,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
@@ -60,11 +68,18 @@ class GogClient(context: Context, private val http: OkHttpClient, private val sc
     private val cacheFile = File(context.filesDir, "gog_library.json")
     private val tokenLock = Mutex()
 
+    override val platforms = Store.GOG.platforms!!
+    override val account: String? get() = prefs.getString(KEY_USER, null)?.let { accountKey(Store.GOG, it) }
+
     private val _signedIn = MutableStateFlow(prefs.getString(KEY_REFRESH, null) != null)
     val signedIn: StateFlow<Boolean> = _signedIn
 
     private val _library = MutableStateFlow<List<LibraryGame>>(emptyList())
     val library: StateFlow<List<LibraryGame>> = _library
+
+    private val _libraryError = MutableStateFlow(false)
+    /** The last try to read the library failed, so the list may be empty or out of date. The sign-in itself is fine. */
+    val libraryError: StateFlow<Boolean> = _libraryError
 
     private val _loading = MutableStateFlow(false)
     val loading: StateFlow<Boolean> = _loading
@@ -77,17 +92,15 @@ class GogClient(context: Context, private val http: OkHttpClient, private val sc
 
     // --------------------------------------------------------------------- auth
 
-    /** True when a WebView navigation is GOG's post-login redirect. */
-    fun isLoginRedirect(url: String) = url.startsWith(REDIRECT_PREFIX)
-
-    /** Exchanges the `code` from the login redirect for tokens. */
+    /** Exchanges the `code` from the login redirect for tokens, then reads the library in the background. */
     suspend fun completeLogin(redirectUrl: String) = withContext(Dispatchers.IO) {
-        val code = Uri.parse(redirectUrl).getQueryParameter("code") ?: error("GOG didn't return a login code")
+        val code = LoginPages.gogCode(redirectUrl) ?: error("GOG didn't return a login code")
         val url = "$AUTH/token?client_id=$CLIENT_ID&client_secret=$CLIENT_SECRET&grant_type=authorization_code" +
             "&redirect_uri=${Uri.encode(REDIRECT)}&code=${Uri.encode(code)}"
         saveTokens(getJson(url, auth = false).jsonObject)
         _signedIn.value = true
-        refreshLibrary()
+        scope.launch { refreshLibrary() }
+        Unit
     }
 
     /**
@@ -99,6 +112,7 @@ class GogClient(context: Context, private val http: OkHttpClient, private val sc
         cacheFile.delete()
         _library.value = emptyList()
         _signedIn.value = false
+        _libraryError.value = false
         clearWebSignIns()
     }
 
@@ -114,11 +128,12 @@ class GogClient(context: Context, private val http: OkHttpClient, private val sc
     }
 
     private fun saveTokens(j: JsonObject) {
-        val access = j.str("access_token") ?: error("GOG sign-in failed: ${j.str("error_description") ?: j}")
+        val access = j.str("access_token") ?: error("GOG sign-in failed: ${j.str("error_description") ?: "GOG sent no token"}")
         val expiresIn = j["expires_in"]?.jsonPrimitive?.longOrNull ?: 3600
         prefs.edit()
             .putSecret(secrets, KEY_ACCESS, access)
             .apply { j.str("refresh_token")?.let { putSecret(secrets, KEY_REFRESH, it) } }
+            .apply { j.str("user_id")?.let { putString(KEY_USER, it) } }
             .putLong(KEY_EXPIRES, System.currentTimeMillis() + (expiresIn - 120) * 1000)
             .apply()
     }
@@ -131,17 +146,23 @@ class GogClient(context: Context, private val http: OkHttpClient, private val sc
         try {
             val owned = getJson("https://embed.gog.com/user/data/games").jsonObject["owned"]?.jsonArray
                 ?.mapNotNull { it.jsonPrimitive.longOrNull }.orEmpty()
+            // A game whose details can't be read right now keeps its entry from last time.
+            val known = _library.value.associateBy { it.id }
+            val unread = java.util.concurrent.atomic.AtomicInteger()
             val gate = Semaphore(8)
             val games = coroutineScope {
                 owned.map { id ->
-                    async { gate.withPermit { runCatching { product(id) }.getOrNull() } }
+                    async { gate.withPermit { runCatching { product(id) }.getOrElse { unread.incrementAndGet(); known[id.toString()] } } }
                 }.awaitAll().filterNotNull()
             }.sortedBy { it.name.lowercase() }
+            if (owned.isNotEmpty() && unread.get() == owned.size) throw IOException("GOG's game details couldn't be read")
             _library.value = games
+            _libraryError.value = false
             cacheFile.writeText(LibJson.encodeToString(ListSerializer(LibraryGame.serializer()), games))
             Log.i(TAG, "library: ${owned.size} owned, ${games.size} games")
         } catch (t: Throwable) {
             Log.e(TAG, "library refresh failed", t)
+            if (t !is kotlinx.coroutines.CancellationException) _libraryError.value = true
         } finally {
             _loading.value = false
         }
@@ -160,9 +181,13 @@ class GogClient(context: Context, private val http: OkHttpClient, private val sc
 
     // ----------------------------------------------------------------- download
 
-    override suspend fun download(game: LibraryGame, dir: File, onProgress: (Float, String) -> Unit) =
+    override suspend fun download(
+        game: LibraryGame, request: BuildRequest, dir: File, onProgress: (Float, String) -> Unit,
+    ): StoreBuild =
         withContext(Dispatchers.IO) {
+            check(request.platform in platforms) { "PortHub can't download ${request.platform.label} files from GOG" }
             dir.mkdirs()
+            if (request.platform == Platform.LINUX) return@withContext downloadLinux(game, dir, onProgress)
             onProgress(0f, "Finding the Windows build…")
             val builds = getJson("$CONTENT/products/${game.id}/os/windows/builds?&generation=2").jsonObject
             val items = builds["items"]?.jsonArray?.map { it.jsonObject }.orEmpty()
@@ -181,23 +206,23 @@ class GogClient(context: Context, private val http: OkHttpClient, private val sc
             check(depots.isNotEmpty()) { "No English Windows depot found for ${game.name}" }
 
             val endpoints = secureLinks(baseProduct)
-            val files = ArrayList<GogFile>()
+            val listed = ArrayList<GogFile>()
             for (depot in depots) {
                 onProgress(0f, "Reading file list…")
                 val dm = getZlibJson("$CDN/content-system/v2/meta/${galaxyPath(depot.str("manifest")!!)}")
                     .jsonObject["depot"]!!.jsonObject
                 val sfc = dm["smallFilesContainer"]?.jsonObject?.let { parseChunks(it["chunks"]) }
                 val sfcFile = sfc?.let { GogFile(".sfc/${depot.str("manifest")}", it, null) }
-                if (sfcFile != null) files += sfcFile
+                if (sfcFile != null) listed += sfcFile
                 for (item in dm["items"]!!.jsonArray.map { it.jsonObject }) {
-                    val path = item.str("path")!!.replace('\\', '/').trimStart('/')
+                    val path = BuildPaths.normalize(item.str("path")!!)
                     when (item.str("type")) {
                         "DepotFile" -> {
                             val flags = item["flags"]?.jsonArray?.map { it.jsonPrimitive.content }.orEmpty()
                             if ("support" in flags) continue // installer support files, not game data
                             val ref = item["sfcRef"]?.jsonObject
                             val chunks = parseChunks(item["chunks"])
-                            files += if (ref != null && chunks.isEmpty() && sfcFile != null) {
+                            listed += if (ref != null && chunks.isEmpty() && sfcFile != null) {
                                 GogFile(path, emptyList(), SfcRef(sfcFile, ref.long("offset"), ref.long("size")))
                             } else GogFile(path, chunks, null)
                         }
@@ -207,6 +232,9 @@ class GogClient(context: Context, private val http: OkHttpClient, private val sc
                 }
             }
 
+            // GOG's own notes about a game (goggame-<id>.info) can differ between its depots, as Serious Sam: The Second
+            // Encounter's do. No port reads them, so the first one is kept.
+            val files = BuildPaths.unique(listed, { it.path }, { if (BuildPaths.isGogNote(it.path)) null else it.hash })
             val total = files.sumOf { f -> f.chunks.sumOf { it.compressedSize } }.coerceAtLeast(1)
             val done = AtomicLong(0)
             val meter = SpeedMeter()
@@ -224,7 +252,83 @@ class GogClient(context: Context, private val http: OkHttpClient, private val sc
             File(dir, ".sfc").deleteRecursively()
             report(force = true)
             onProgress(1f, "Download complete")
+            StoreBuild(
+                buildId = build.str("build_id"),
+                version = build.str("version_name"),
+                manifests = depots.associate { (it.str("productId") ?: baseProduct) + "/" + it.str("manifest") to it.str("manifest")!! },
+                files = rest.map { FileEntry(it.path, it.size, it.hash) },
+            )
         }
+
+    /**
+     * GOG's Galaxy downloads have no Linux builds, only an installer script per game: see [GogInstaller]. Files that are
+     * already right are kept, so an interrupted download carries on.
+     */
+    private suspend fun downloadLinux(game: LibraryGame, dir: File, onProgress: (Float, String) -> Unit): StoreBuild {
+        onProgress(0f, "Finding the Linux build…")
+        val installers = getJson("https://api.gog.com/products/${game.id}?expand=downloads").jsonObject["downloads"]?.jsonObject
+            ?.get("installers")?.jsonArray?.map { it.jsonObject }.orEmpty().filter { it.str("os") == "linux" }
+        check(installers.isNotEmpty()) { "GOG has no Linux version of ${game.name}" }
+        val chosen = installers.firstOrNull { it.str("language") == "en" } ?: installers.first()
+        val parts = chosen["files"]?.jsonArray?.map { it.jsonObject }.orEmpty()
+        check(parts.size == 1) { "GOG splits the Linux installer of ${game.name} into ${parts.size} parts, which PortHub can't read yet" }
+        val downlink = parts.single().str("downlink") ?: throw IOException("GOG didn't return a download link")
+        check(Uri.parse(downlink).let { it.scheme == "https" && it.host == "api.gog.com" }) { "GOG returned an unexpected download link" }
+
+        // The link is signed and stops working after a while, so it's renewed whenever GOG refuses it.
+        val link = java.util.concurrent.atomic.AtomicReference(installerUrl(downlink))
+        fun open(from: Long, length: Long): java.io.InputStream {
+            val url = link.get()
+            val r = http.newCall(
+                Request.Builder().url(url).header("User-Agent", USER_AGENT).header("Range", "bytes=$from-${from + length - 1}").build(),
+            ).execute()
+            if (r.code == 206) return r.body.byteStream()
+            r.close()
+            if (r.code == 401 || r.code == 403 || r.code == 410) kotlinx.coroutines.runBlocking { link.compareAndSet(url, installerUrl(downlink)) }
+            throw IOException(if (r.code == 200) "GOG's server sent the whole installer instead of a part" else "GOG returned HTTP ${r.code} for the installer")
+        }
+        val size = http.newCall(Request.Builder().url(link.get()).header("User-Agent", USER_AGENT).header("Range", "bytes=0-0").build()).execute().use { r ->
+            r.header("Content-Range")?.substringAfterLast('/')?.toLongOrNull() ?: throw IOException("GOG returned HTTP ${r.code} for the installer")
+        }
+
+        onProgress(0f, "Reading file list…")
+        val installer = GogInstaller(size, ::open)
+        val entries = installer.entries()
+        val job = currentCoroutineContext()
+        val missing = entries.filterNot { e ->
+            job.ensureActive()
+            val f = File(dir, e.path)
+            f.isFile && f.length() == e.size && dev.porthub.builds.BuildCheck.hash(f, "crc32") == e.file.hash
+        }
+        val needed = missing.sumOf { it.size }
+        check(dir.usableSpace > needed + (256L shl 20)) {
+            "Not enough space: ${game.name} needs ${needed / (1L shl 30) + 1} GB more, and ${dir.usableSpace / (1L shl 30)} GB is free"
+        }
+        val total = entries.sumOf { it.packed }.coerceAtLeast(1)
+        val done = AtomicLong(total - missing.sumOf { it.packed })
+        val meter = SpeedMeter()
+        fun report(force: Boolean = false) {
+            if (meter.shouldEmit(force)) onProgress((done.get().toFloat() / total).coerceAtMost(1f), meter.line(done.get()))
+        }
+        val gate = Semaphore(PARALLEL / 2)
+        coroutineScope {
+            installer.batches(missing).map { batch ->
+                async { gate.withPermit { installer.extract(batch, dir) { n -> job.ensureActive(); done.addAndGet(n); report() } } }
+            }.awaitAll()
+        }
+        report(force = true)
+        onProgress(1f, "Download complete")
+        return StoreBuild(
+            buildId = null, version = chosen.str("version"),
+            manifests = mapOf((chosen.str("id") ?: "installer") to "$size"), files = entries.map { it.file },
+        )
+    }
+
+    private suspend fun installerUrl(downlink: String): String {
+        val url = getJson(downlink).jsonObject.str("downlink") ?: throw IOException("GOG didn't return a download link")
+        check(url.startsWith("https://")) { "GOG returned an unexpected download link" }
+        return url
+    }
 
     private suspend fun fetchFile(
         dir: File, f: GogFile, endpoints: List<JsonObject>, done: AtomicLong, report: (Boolean) -> Unit,
@@ -352,14 +456,20 @@ class GogClient(context: Context, private val http: OkHttpClient, private val sc
 
     private data class GogChunk(val md5: String, val size: Long, val compressedMd5: String, val compressedSize: Long)
     private data class SfcRef(val container: GogFile, val offset: Long, val size: Long)
-    private data class GogFile(val path: String, val chunks: List<GogChunk>, val sfc: SfcRef?)
+    private data class GogFile(val path: String, val chunks: List<GogChunk>, val sfc: SfcRef?) {
+        val size: Long get() = sfc?.size ?: chunks.sumOf { it.size }
+
+        /** GOG lists a hash per chunk, not per file: this one names the content without being a hash of the file itself. */
+        val hash: String get() = "gog:" + md5(
+            (sfc?.let { r -> r.container.chunks.joinToString { it.md5 } + "@${r.offset}+${r.size}" } ?: chunks.joinToString { it.md5 }).toByteArray(),
+        )
+    }
 
     companion object {
         private const val TAG = "GogClient"
         const val CLIENT_ID = "46899977096215655"
         private const val CLIENT_SECRET = "9d85c43b1482497dbbce61f6e4aa173a433796eeae2ca8c5f6129f2dc4de46d9"
         private const val REDIRECT = "https://embed.gog.com/on_login_success?origin=client"
-        private const val REDIRECT_PREFIX = "https://embed.gog.com/on_login_success"
         private const val AUTH = "https://auth.gog.com"
         private const val CONTENT = "https://content-system.gog.com"
         private const val CDN = "https://gog-cdn-fastly.gog.com"
@@ -367,6 +477,7 @@ class GogClient(context: Context, private val http: OkHttpClient, private val sc
         private const val PARALLEL = 8
         private const val KEY_ACCESS = "access_token"
         private const val KEY_REFRESH = "refresh_token"
+        private const val KEY_USER = "user_id"
         private const val KEY_EXPIRES = "expires_at"
         private val LibJson = Json { ignoreUnknownKeys = true }
 

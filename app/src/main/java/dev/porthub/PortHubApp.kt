@@ -88,9 +88,15 @@ class Services(app: Application) {
     val epic = EpicClient(app, http, appScope)
     val files = GameFiles(app)
     val history = dev.porthub.store.PlayHistory(app)
+    val gameSettings = dev.porthub.ports.GameSettings(app)
 
     /** Every owned game across the signed-in stores. */
     val recipes = RecipeRepository(app)
+    val device = dev.porthub.device.DeviceProfiles(app, appScope).also { d ->
+        // An installed game always keeps its Play button, whatever the rules say.
+        recipes.blocked = { r -> d.blocked(r)?.takeUnless { installer.isInstalled(installer.knownPackage(r)) } }
+    }
+    val drivers = dev.porthub.device.DriverRegistry(app, device, appScope)
     val credits = dev.porthub.ports.CreditsRepository(app)
     val catalog = Catalog(app, http)
     val backups = Backups(app, recipes, catalog)
@@ -176,8 +182,10 @@ class Services(app: Application) {
     val placer = DataPlacer(app)
     val unityPlayer = dev.porthub.ports.UnityPlayerFiles(app, http)
     val unityClassLibs = dev.porthub.ports.UnityClassLibs(app, http)
-    val unityBuilder = dev.porthub.ports.UnityBuilder(app, unityPlayer, unityClassLibs, placer, dev.porthub.ports.GameIcon(steam, http), steamId = { steam.steamId64() })
-    val macBuilder = dev.porthub.ports.MacBuilder(app, unityBuilder, placer, dev.porthub.ports.GameIcon(steam, http))
+    val bridge = dev.porthub.ports.PortBridge(app, appScope)
+    val journal = dev.porthub.setup.SetupJournal(java.io.File(app.filesDir, "setup"))
+    val unityBuilder = dev.porthub.ports.UnityBuilder(app, unityPlayer, unityClassLibs, placer, dev.porthub.ports.GameIcon(steam, http), steamId = { steam.steamId64() }, hostProperties = bridge::hostProperties)
+    val macBuilder = dev.porthub.ports.MacBuilder(app, unityBuilder, placer, dev.porthub.ports.GameIcon(steam, http), hostProperties = bridge::hostProperties)
     val homeApps = dev.porthub.ports.HomeApps(app, unityBuilder, dev.porthub.ports.GameIcon(steam, http))
     val embedBuilder = dev.porthub.ports.EmbedBuilder(app, unityBuilder)
     val switchConvert = dev.porthub.backup.SwitchConvert(app)
