@@ -14,9 +14,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -28,15 +27,10 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Folder
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Monitor
-import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.ButtonDefaults
@@ -47,7 +41,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -70,30 +63,67 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.IconButton
+import dev.porthub.ports.PortNames
+import androidx.compose.material.icons.outlined.Build
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.porthub.PortHubApp
 import dev.porthub.StepOverlay
-import dev.porthub.device.Fit
 import dev.porthub.ports.Recipe
 import dev.porthub.ports.SetupLevel
 import dev.porthub.store.LibraryGame
 import dev.porthub.store.Store
 
+/** The room between cards; inside one, related things are [Dim.gap] apart. */
+private val Apart = 24.dp
+
 /**
- * The Installers tab, one card per question: which installer, does it fit, what must be allowed, what setting up does,
- * who made it. Held sideways they sit in two columns.
+ * The Installers tab, one card per question: what must be allowed (first, and gone once it is), which installer, does it fit, what setting up does,
+ * who made it, what else there is. Held sideways they sit in two columns of about the same height.
  */
 @Composable
 internal fun InstallersLayout(
     choose: @Composable () -> Unit, compatibility: @Composable () -> Unit, permissions: @Composable () -> Unit,
-    steps: @Composable () -> Unit, author: @Composable () -> Unit, details: @Composable () -> Unit,
-) = BoxWithConstraints(Modifier.fillMaxWidth()) {
-    val gap = Arrangement.spacedBy(Dim.gap)
-    if (maxWidth >= 600.dp) Row(horizontalArrangement = gap) {
-        Column(Modifier.weight(0.56f), gap) { choose(); steps() }
-        Column(Modifier.weight(0.44f), gap) { compatibility(); permissions(); author(); details() }
-    } else Column(verticalArrangement = gap) { choose(); compatibility(); permissions(); steps(); author(); details() }
+    steps: @Composable () -> Unit, about: @Composable () -> Unit, others: @Composable () -> Unit,
+) = BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+    val apart = Arrangement.spacedBy(Apart)
+    if (maxWidth >= 600.dp) {
+        val (left, right) = remember { FocusRequester() to FocusRequester() }
+        // The D-pad comes in at the installers, and right goes to the second column or nowhere; it would find the top bar's menu otherwise.
+        Row(
+            Modifier.focusProperties { onEnter = { if (requestedFocusDirection == FocusDirection.Down) left.requestFocus(FocusDirection.Down) } }.focusGroup(),
+            Arrangement.spacedBy(16.dp),
+        ) {
+            Column(
+                Modifier.weight(1f).focusRequester(left).focusProperties {
+                    onExit = { if (requestedFocusDirection == FocusDirection.Right && !right.requestFocus(FocusDirection.Right)) cancelFocusChange() }
+                }.focusGroup(), apart,
+            ) { choose(); steps(); about() }
+            Column(
+                Modifier.weight(1f).focusRequester(right).focusProperties {
+                    onExit = { if (requestedFocusDirection == FocusDirection.Right) cancelFocusChange() }
+                }.focusGroup(), apart,
+            ) { permissions(); compatibility(); others() }
+        }
+    } else Column(verticalArrangement = apart) { permissions(); choose(); compatibility(); steps(); about(); others() }
+}
+
+/** Lets a row in a card reach [by] past the card's text on both sides, so its focus ring doesn't cut the words. */
+internal fun Modifier.bleed(by: Dp = 8.dp) = layout { item, limits ->
+    val extra = by.roundToPx()
+    val wide = limits.maxWidth + 2 * extra
+    val placed = item.measure(limits.copy(minWidth = wide, maxWidth = wide))
+    layout(limits.maxWidth, placed.height) { placed.place(-extra, 0) }
 }
 
 @Composable
@@ -102,7 +132,7 @@ internal fun SectionCard(
     background: Color = PanelColors.panel, line: Color = PanelColors.line, ink: Color = Color.White,
     trailing: @Composable () -> Unit = {}, content: @Composable ColumnScope.() -> Unit,
 ) = Column(
-    Modifier.fillMaxWidth().clip(Corner).background(background).border(1.dp, line, Corner).padding(14.dp), Arrangement.spacedBy(10.dp),
+    Modifier.fillMaxWidth().background(background, Corner).border(1.dp, line, Corner).padding(16.dp), Arrangement.spacedBy(Dim.gap),
 ) {
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         if (icon != null) Icon(icon, null, Modifier.size(22.dp), tint = ink)
@@ -122,11 +152,14 @@ internal fun ChooseInstaller(
 ) = SectionCard(if (recipes.size > 1) "Choose an installer" else "Installer") {
     val several = recipes.size > 1
     var open by rememberSaveable(game.key) { mutableStateOf(false) }
+    val ports by PortHubApp.services.catalog.ports.collectAsStateWithLifecycle()
     Column(Modifier.selectableGroup(), Arrangement.spacedBy(8.dp)) {
         for (r in recipes) {
             val on = r == viewed
+            val entry = catalogOf(r, ports)
             val facts = listOfNotNull(
-                "Recommended".takeIf { several && r == best }, "Installed".takeIf { r in installed }, "Can't be installed".takeIf { r.unavailable != null }, runsOn(r),
+                developerOf(r, entry)?.let { "By $it" }, entry?.state,
+                "Recommended".takeIf { several && r == best }, "Installed".takeIf { r in installed }, "Can't be installed".takeIf { r.unavailable != null },
             )
             Row(
                 Modifier.fillMaxWidth().focusRing(Corner).clip(Corner)
@@ -157,7 +190,8 @@ private fun InstallerName(game: LibraryGame, r: Recipe, facts: List<String>, not
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            FitText(r.name, fontWeight = FontWeight.SemiBold)
+            RunnerMark(r)
+            FitText(PortNames.short(r.name, game.name, repoOf(r)), fontWeight = FontWeight.SemiBold)
             levelOf(game, r)?.let { LevelPill(it) }
             if (r.verified) VerifiedPill() else UnverifiedPill()
         }
@@ -176,47 +210,6 @@ private fun VerifiedPill() = Row(
     Icon(Icons.Outlined.VerifiedUser, null, Modifier.size(14.dp), tint = Color(0xFF7FE0A0))
     Text("Verified", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = Color(0xFFBFF0CF))
 }
-
-@Composable
-internal fun CompatibilityCard(game: LibraryGame, recipe: Recipe) {
-    val device = PortHubApp.services.device
-    val profile by device.profile.collectAsStateWithLifecycle()
-    val fit = remember(recipe, profile) { device.check(recipe) }
-    val fits = fit.fit == Fit.TESTED || fit.fit == Fit.MEETS
-    val (word, color) = when (fit.fit) {
-        Fit.TESTED -> "Tested" to PanelColors.good
-        Fit.MEETS -> "Compatible" to PanelColors.good
-        Fit.LIMITED -> "May not work" to MaterialTheme.colorScheme.tertiary
-        Fit.UNKNOWN -> "Not known" to PanelColors.subtle
-        Fit.BLOCKED -> "Can't run it" to MaterialTheme.colorScheme.error
-    }
-    SectionCard("Compatibility", Icons.Outlined.Monitor) {
-        HorizontalDivider(color = PanelColors.line)
-        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(10.dp)) {
-            Cell("Runs on", runsOn(recipe))
-            VerticalDivider(color = PanelColors.line)
-            Cell(
-                "Game files",
-                if (game.store == Store.BACKUP) game.badge else if (!recipe.needsGameFiles) "Fetched by the port" else "${game.store.label} (${recipe.platform.label})",
-            )
-            VerticalDivider(color = PanelColors.line)
-            Cell("This device", word, if (fits) Icons.Filled.CheckCircle else Icons.Outlined.ErrorOutline, color)
-        }
-        // Why it can't run stays in view; tips open on a press.
-        if (fit.blocks.isNotEmpty()) FitText(fit.blocks.joinToString(" "), style = MaterialTheme.typography.bodyMedium, color = color)
-        if (fit.advice.isNotEmpty()) FoldedText(fit.advice.joinToString(" "))
-    }
-}
-
-@Composable
-private fun RowScope.Cell(label: String, value: String, icon: ImageVector? = null, tint: Color = Color.White) =
-    Column(Modifier.weight(if (icon != null) 1.35f else 1f).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(4.dp)) {
-        FitText(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (icon != null) Icon(icon, null, Modifier.padding(top = 1.dp).size(18.dp), tint = tint)
-            FitText(value, style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle)
-        }
-    }
 
 /** Only there while something still has to be allowed. Blue, like nothing else on the page. */
 @Composable
@@ -245,72 +238,8 @@ private fun Permission(icon: ImageVector, label: String, onAllow: () -> Unit) {
         Text(label, Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
         OutlinedButton(
             onAllow, Modifier.focusRing(CircleShape), border = BorderStroke(1.dp, PanelColors.noticeLine),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White), contentPadding = PaddingValues(horizontal = 14.dp),
         ) { Text("Allow") }
-    }
-}
-
-/** The port's GitHub page, as "owner/name". */
-internal fun repoOf(recipe: Recipe): String? =
-    recipe.apk.repo ?: recipe.catalogId?.let { id -> PortHubApp.services.catalog.ports.value.firstOrNull { it.id == id }?.githubRepo }
-
-/** Who made the port, always in view, with their own donation links and the source (assets/credits.json). */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun AuthorCard(recipe: Recipe) {
-    val ctx = LocalContext.current
-    val open = { url: String -> ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-    val credit = repoOf(recipe)?.let { PortHubApp.services.credits.forRepo(it) }
-    if (credit == null && recipe.unity == null && recipe.macos == null && recipe.hadesAudio == null) return
-    SectionCard("Port author", Icons.Outlined.Person) {
-        Column {
-            Text(credit?.author ?: "PortHub", fontWeight = FontWeight.SemiBold)
-            FoldedText(
-                when {
-                    credit == null -> "PortHub's own port of this game."
-                    credit.porthubBuild -> "Made the original port. PortHub installs its own build of it, without the folder picker."
-                    else -> "Made this port."
-                },
-            )
-        }
-        if (recipe.noSource) FitText(
-            "This port's code isn't public, so PortHub can't check what's in the app.",
-            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error,
-        )
-        if (credit != null) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            // Patreon has two addresses for one page: /name and /c/name.
-            val links = credit.donate.distinctBy { it.url.lowercase().trimEnd('/').replace("patreon.com/c/", "patreon.com/") }
-            links.forEach { link ->
-                // Two people on one project can have the same kind of page.
-                val whose = if (links.count { it.label == link.label } > 1) " (${link.url.trimEnd('/').substringAfterLast('/')})" else ""
-                AuthorButton("Support: ${link.label}$whose") { open(link.url) }
-            }
-            AuthorButton(if (recipe.noSource) "Port's page" else "Source code") { open(credit.sourceUrl) }
-        }
-    }
-}
-
-@Composable
-private fun AuthorButton(label: String, onClick: () -> Unit) = OutlinedButton(onClick, Modifier.focusRing(CircleShape)) { Text(label) }
-
-/** The finer facts, folded away. */
-@Composable
-internal fun InstallerDetails(game: LibraryGame, recipe: Recipe, installed: Boolean) {
-    var open by rememberSaveable(game.key) { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().clip(Corner).background(PanelColors.panel).border(1.dp, PanelColors.line, Corner)) {
-        Row(
-            Modifier.fillMaxWidth().focusRing(Corner).clip(Corner).clickable(role = Role.Button) { open = !open }
-                .heightIn(min = Dim.row).padding(horizontal = 14.dp),
-            Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
-        ) {
-            Icon(Icons.Outlined.Info, null, Modifier.size(22.dp))
-            Text("Installer details", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Chevron(open)
-        }
-        if (open) Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp), Arrangement.spacedBy(12.dp)) {
-            val level = levelOf(game, recipe)
-            FactTable(remember(game.key, recipe, level, installed) { portFacts(game, recipe, level) })
-        }
     }
 }
 
@@ -355,7 +284,7 @@ internal fun FoldedText(
 ) {
     var open by rememberSaveable(text) { mutableStateOf(false) }
     var longer by remember(text) { mutableStateOf(false) }
-    Column(modifier.then(if (longer || open) Modifier.focusRing(Corner).clip(Corner).clickable(role = Role.Button) { open = !open } else Modifier)) {
+    Column(modifier.then(if (longer || open) Modifier.bleed().focusRing(Corner).clip(Corner).clickable(role = Role.Button) { open = !open }.padding(horizontal = 8.dp) else Modifier)) {
         above()
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
             val size = Modifier.weight(1f, fill = false)
@@ -374,7 +303,7 @@ internal fun FoldedText(
 internal fun PortSteps(steps: List<String>) {
     val ctx = LocalContext.current
     var open by rememberSaveable { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().clip(Corner).background(PanelColors.item)) {
+    Column(Modifier.fillMaxWidth().background(PanelColors.item, Corner)) {
         Row(
             Modifier.fillMaxWidth().focusRing(Corner).clip(Corner).clickable(role = Role.Button) { open = !open }
                 .heightIn(min = Dim.row).padding(horizontal = 12.dp, vertical = 8.dp),
@@ -407,4 +336,19 @@ internal fun PortSteps(steps: List<String>) {
             }
         }
     }
+}
+
+/** What a step does, as an icon where one says it as well as the words; the words stay for the rest and for screen readers. */
+@Composable
+internal fun StepButton(label: String, enabled: Boolean, onClick: () -> Unit) {
+    val icon = when (label) {
+        "Download", "Install" -> Icons.Outlined.Download
+        "Update / verify", "Reinstall / update", "Build again", "Import again" -> Icons.Outlined.Refresh
+        "Import", "Copy files" -> Icons.Outlined.Folder
+        "Build", "Set up" -> Icons.Outlined.Build
+        else -> null
+    }
+    val ink = MaterialTheme.colorScheme.primary
+    if (icon == null) TextButton(onClick, Modifier.focusRing(CircleShape), enabled) { Text(label) }
+    else IconButton(onClick, Modifier.focusRing(CircleShape), enabled) { Icon(icon, label, tint = if (enabled) ink else PanelColors.subtle.copy(alpha = 0.5f)) }
 }

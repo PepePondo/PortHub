@@ -4,7 +4,6 @@ import androidx.compose.material.icons.outlined.Settings
 import android.text.format.Formatter
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -229,7 +228,7 @@ internal fun SettingsFrame(
             } else Text("$port / Profile", style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle)
         }
         under()
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup()) {
+        Row(Modifier.fillMaxWidth().sideScroll().selectableGroup()) {
             for (t in tabs) PageTab(t.label, t == tab, tabWidth, if (t == tab) Modifier.focusRequester(entry) else Modifier) { onTab(t) }
         }
         HorizontalDivider(color = PanelColors.item)

@@ -114,7 +114,7 @@ internal fun DiscoverScreen(games: List<Shown>, rail: Boolean, menu: () -> Unit,
             }
             if (searching) SearchField(query, { query = it; scope.launch { grid.scrollToItem(0) } },
                 search, ::close, Modifier.fillMaxWidth())
-            Row(Modifier.horizontalScroll(rememberScrollState())) {
+            Row(Modifier.sideScroll()) {
                 Shelf.entries.forEach { item ->
                     FilterChip(selected = shelf == item, onClick = { select(item) }, label = { Text(item.label) },
                         colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primary,
@@ -192,7 +192,7 @@ private fun DiscoverFront(games: List<Shown>, rail: Boolean, menu: () -> Unit, o
                     LinkText("See all", arrow = false, color = PanelColors.subtle) { browse(Shelf.EASY) }
                 }
                 val width = coverWidth(rail)
-                Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { row.forEach { r -> ShelfCover(r.game, width, true, Modifier) { open(r.game.key) } } }
+                Row(Modifier.sideScroll(), Arrangement.spacedBy(8.dp)) { row.forEach { r -> ShelfCover(r.game, width, true, Modifier) { open(r.game.key) } } }
             }
             Text("Browse collections", Modifier.padding(start = 4.dp, top = 8.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             val tiles = listOf<@Composable (Modifier) -> Unit>(

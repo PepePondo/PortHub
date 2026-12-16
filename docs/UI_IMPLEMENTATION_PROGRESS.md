@@ -8,7 +8,7 @@ Plan: "PortHub UI/UX Agent Design Specification v4". Branch `claude/ui-v4`, from
 |---|---|---|
 | Colours, spacing, corners | One palette and one set of sizes for pages and panels | `ui/Theme.kt`, `ui/Panel.kt` |
 | Game page | Art, name with its status, one main action, then the Overview / Installers / Storage tabs. The user's own pictures (2026-12-17) replace the plan's minimal page | `ui/GamePage.kt`, `ui/GameScreen.kt` |
-| Installers tab | One card each: choose an installer, compatibility, permissions (blue, only while needed), setup steps, port author, details. Long text opens on a press, and the steps left inside a port are folded under Show steps. The user's own pictures (2026-12-17); their download sizes and genre are left out because PortHub doesn't know them | `ui/InstallersTab.kt` |
+| Installers tab | One card each: choose an installer, compatibility, permissions (blue, only while needed), setup steps, About this port (developer, version, licence, code, support), console version, community ports with OpenPortsGames' credit below them. Two columns sideways. Stores, systems and consoles show as logos. Long text opens on a press. From the user's pictures (2026-12-17); download sizes are left out because PortHub doesn't know them | `ui/InstallersTab.kt`, `ui/AboutPort.kt`, `ui/Logos.kt` |
 | Manage game | From the top bar's menu | `ui/GamePage.kt` |
 | Setup stages and checklist | From what the setup journal and jobs record, never guessed | `setup/SetupStages.kt`, `setup/SetupJournal.kt` |
 | Activity | Active, needs attention, recent | `ui/ActivityScreen.kt` |

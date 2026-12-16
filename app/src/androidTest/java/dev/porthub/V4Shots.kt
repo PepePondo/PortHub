@@ -109,15 +109,16 @@ internal fun V4Shot(name: String) {
             val key = open
             if (key == null) dev.porthub.ui.LibraryScreen(home, { home = it }, { open = it }, {}) else dev.porthub.ui.GameScreen(key, s.actions, { open = null }) { open = it }
         }
-        "owned" -> {
+        "owned", "owned-pop" -> {
             // Two ports, not set up, as if the player had it on Steam.
             androidx.compose.runtime.remember {
                 val field = s.steam.javaClass.getDeclaredField("_library").apply { isAccessible = true }
                 @Suppress("UNCHECKED_CAST")
                 (field.get(s.steam) as kotlinx.coroutines.flow.MutableStateFlow<List<dev.porthub.steam.OwnedGame>>).value =
-                    listOf(dev.porthub.steam.OwnedGame(504230, "Celeste", null, null, listOf("public")))
+                    listOf(dev.porthub.steam.OwnedGame(504230, "Celeste", null, null, listOf("public")), dev.porthub.steam.OwnedGame(13600, "Prince of Persia: The Sands of Time", null, null, listOf("public")))
             }
-            dev.porthub.ui.GameScreen("STEAM:504230", s.actions, {}) {}
+            var key by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(if (name == "owned") "STEAM:504230" else "STEAM:13600") }
+            androidx.compose.runtime.key(key) { dev.porthub.ui.GameScreen(key, s.actions, {}) { key = it } }
         }
         else -> Text("No such screen: $name")
     } }

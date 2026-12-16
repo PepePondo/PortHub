@@ -18,6 +18,12 @@ data class CatalogDownload(val label: String = "", val url: String = "", val siz
 data class CatalogCover(val src: String? = null)
 
 @Serializable
+data class CatalogRelease(val version: String? = null, val date: String? = null)
+
+@Serializable
+data class CatalogLicense(val spdx: String? = null, val note: String? = null)
+
+@Serializable
 data class CatalogPort(
     val id: String,
     val title: String = "",
@@ -32,7 +38,20 @@ data class CatalogPort(
     val noOriginalGameRequired: Boolean = false,
     /** PortHub's own extras only: which release asset is the APK, when a release has several (a regex). */
     val apkPattern: String? = null,
+    val developers: List<String> = emptyList(),
+    val release: CatalogRelease? = null,
+    val license: CatalogLicense? = null,
+    val genre: String? = null,
+    val publisher: String? = null,
+    /** On OpenPortsGames. False for PortHub's own extras, which have no page or facts there. */
+    val listed: Boolean = true,
 ) {
+    /** Who made it: as the catalog says, else the owner of its repository. */
+    val developer: String? get() = developers.filter { it.isNotBlank() }.joinToString(", ").ifEmpty { githubRepo?.substringBefore('/') }
+
+    /** "Beta". The extras' is only filled in, not checked, so they have none. */
+    val state: String? get() = status?.takeIf { listed && it.isNotBlank() }?.replaceFirstChar { it.uppercase() }
+
     val apkUrl: String? get() = downloads.firstOrNull { it.url.lowercase().substringBefore('?').endsWith(".apk") }?.url
 
     /** "owner/repo" when the port's source is on GitHub (its releases usually carry the APK). */
@@ -54,7 +73,7 @@ class Catalog(private val context: Context, private val http: OkHttpClient) {
     private val _ports = MutableStateFlow<List<CatalogPort>>(emptyList())
     val ports: StateFlow<List<CatalogPort>> = _ports
 
-    private var index = CatalogIndex(emptyList())
+    @Volatile private var index = CatalogIndex(emptyList())
 
     suspend fun load(forceRefresh: Boolean = false) = withContext(Dispatchers.IO) {
         if (cache.exists()) parse(cache.readText())
@@ -77,7 +96,7 @@ class Catalog(private val context: Context, private val http: OkHttpClient) {
     private val extras: List<CatalogPort> by lazy {
         runCatching {
             context.assets.open("extra_ports.json").use {
-                PortJson.decodeFromString(CatalogFile.serializer(), it.readBytes().decodeToString()).ports
+                PortJson.decodeFromString(CatalogFile.serializer(), it.readBytes().decodeToString()).ports.map { p -> p.copy(listed = false) }
             }
         }.getOrDefault(emptyList())
     }
@@ -96,7 +115,12 @@ class Catalog(private val context: Context, private val http: OkHttpClient) {
     fun byId(id: String): CatalogPort? = _ports.value.firstOrNull { it.id == id }
 
     /** Android ports whose original game matches a Steam title. */
-    fun matchesFor(steamName: String): List<CatalogPort> = index.matchesFor(steamName)
+    fun matchesFor(steamName: String): List<CatalogPort> {
+        // Screens ask as soon as the list changes, which can be before its index is there.
+        val now = _ports.value
+        if (index.ports !== now) index = CatalogIndex(now)
+        return index.matchesFor(steamName)
+    }
 
     companion object {
         const val URL = "https://openportsgames.com/api/ports.json"
@@ -133,7 +157,7 @@ class Catalog(private val context: Context, private val http: OkHttpClient) {
 }
 
 /** Looks up catalog ports by their original game's title (no Android dependencies, so it's unit-testable). */
-class CatalogIndex(ports: List<CatalogPort>) {
+class CatalogIndex(val ports: List<CatalogPort>) {
     private val byGame = ports.groupBy { Catalog.normalize(it.game) }
 
     fun matchesFor(storeName: String): List<CatalogPort> {

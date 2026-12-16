@@ -99,7 +99,6 @@ import dev.porthub.setup.SetupStep
 import dev.porthub.Actions
 import dev.porthub.JobState
 import dev.porthub.PortHubApp
-import dev.porthub.ports.CatalogPort
 import dev.porthub.ports.DataSpec
 import dev.porthub.ports.Offers
 import dev.porthub.ports.PortCredit
@@ -376,7 +375,7 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                     LinkText("Play anyway", arrow = false) { if (canPlay) play(selected) }
                 } else PrimaryButton("Play", first, enabled = canPlay, icon = Icons.Outlined.PlayCircle) { play(selected) }
                 check.FailedStartCard(game, selected)
-                if (installedRecipes.size > 1 && page != GamePage.DETAILS) LinkText("${selected.name} / ${installedRecipes.size} installed", onClick = toDetails)
+                if (installedRecipes.size > 1 && page != GamePage.DETAILS) LinkText("${dev.porthub.ports.PortNames.short(selected.name, game.name, repoOf(selected))} / ${installedRecipes.size} installed", onClick = toDetails)
             }
             else -> {
                 val profile by s.device.profile.collectAsStateWithLifecycle()
@@ -418,7 +417,7 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
             }
             port?.let { p -> add {
                 val level = SetupLevel.of(p, if (game.store == dev.porthub.store.Store.BACKUP) s.backups.inputFor(p) else null)
-                IconRow(Icons.Outlined.Inventory2, if (selected != null) "Installed port" else "Port", listOfNotNull(p.name, level?.label).joinToString(" · ")) { page = GamePage.DETAILS }
+                IconRow(Icons.Outlined.Inventory2, if (selected != null) "Installed port" else "Port", listOfNotNull(dev.porthub.ports.PortNames.short(p.name, game.name, repoOf(p)), level?.label).joinToString(" · ")) { page = GamePage.DETAILS }
             } }
             if (isEmpty()) add { Text("No Android port for this game yet.", Modifier.padding(12.dp)) }
         })
@@ -558,8 +557,18 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
         }
     }
 
+    // The same game's console page, where its ports can be set up from the player's own copy.
+    val consolePage = remember(library, consolePorts) {
+        if (consolePorts.isEmpty()) null else library.firstOrNull { it.store == dev.porthub.store.Store.BACKUP && dev.porthub.ports.Catalog.sameGame(it.name, game.name) }
+    }
+    val toConsole = consolePage?.let { page -> { onOpen(page.key) } }
+    // Ports with no installer above.
+    val others = remember(listed, recipes) {
+        val shown = recipes.mapNotNull { catalogOf(it, catalogPorts)?.id }.toSet()
+        listed.filter { it.id !in shown }
+    }
     val details: @Composable () -> Unit = {
-        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
             viewed?.let { r ->
                 val input = if (game.store == dev.porthub.store.Store.BACKUP) s.backups.inputFor(r) else null
                 // The generic "pick it when the port asks" note doesn't fit ports that read files themselves.
@@ -586,29 +595,11 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                             )
                         }
                     },
-                    author = { AuthorCard(r) },
-                    details = { InstallerDetails(game, r, r in installedRecipes) },
+                    about = { AboutPort(game, r, catalogOf(r, catalogPorts), r in installedRecipes, footer = others.none { it.listed }) },
+                    others = { ConsoleVersion(consolePorts, toConsole); CommunityPorts(game, others) },
                 )
-            }
-            if (recipes.isEmpty()) Text("No Android port for this game yet.")
-            if (consolePorts.isNotEmpty()) {
-                val systems = consolePorts.flatMap { it.originalSystems }.distinct().joinToString(" / ")
-                Text(
-                    "The $systems version has ports too (${consolePorts.joinToString { it.title }}). They need your console copy: add it in Settings, Accounts and console files.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            } ?: Column(verticalArrangement = Arrangement.spacedBy(24.dp)) { ConsoleVersion(consolePorts, toConsole); CommunityPorts(game, others) }
             if (game.store == dev.porthub.store.Store.BACKUP && !game.isPlaceholder) BackupCard(game, hasRecipe = recipes.any { it.backup != null })
-            if (listed.isNotEmpty()) {
-                Text("Listed on OpenPortsGames", style = MaterialTheme.typography.titleMedium)
-                listed.forEach { CatalogRow(it) }
-                Text(
-                    "Port data from openportsgames.com (CC BY 4.0).",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
         }
     }
 
@@ -679,9 +670,11 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                     LaunchedEffect(Unit) { runCatching { settingsTab.requestFocus() } }
                     GameSettingsPage(game, withSettings, installedRecipes, settingsTab, tabSteps, onSetUp = { startSetup(it) }) { page = GamePage.LAUNCH }
                 } else if (page in GamePage.tabs || page == GamePage.SETTINGS) {
+                    val about = listed.firstOrNull { it.listed && !it.genre.isNullOrBlank() }
                     LaunchLayout(
-                        { StoreArt(game, it) }, game.name, status, listOfNotNull(game.badge, port?.let(::runsOn), port?.name?.takeIf { it != game.name && page == GamePage.LAUNCH }).joinToString(" · "),
+                        { StoreArt(game, it) }, game.name, status, listOfNotNull(about?.genre?.replaceFirstChar { it.uppercase() }, about?.publisher).joinToString(" · "),
                         page, { page = it }, page != GamePage.LAUNCH && view == null, action,
+                        marks = { SourceMarks(game, port?.takeIf { it.needsGameFiles }, PanelColors.subtle); port?.let { RunnerMark(it, PanelColors.subtle) } },
                     ) { when (page) { GamePage.DETAILS -> details(); GamePage.STORAGE -> storage(); else -> overview() } }
                 } else Column(
                     Modifier.widthIn(max = Dim.column).fillMaxSize().verticalScroll(rememberScrollState())
@@ -980,7 +973,7 @@ private fun RecipeCard(
             ) else Step(
                 done = installed,
                 title = if (recipe.needsGameFiles && !noFiles) "2. Install the port" else "Install the port",
-                detail = if (installed) "Installed: $pkg" else recipe.apk.repo?.let { "From github.com/$it" } ?: "From the catalog",
+                detail = if (installed) "Installed: $pkg" else if (repo != null) "From GitHub (${repo.substringAfter('/')})" else "From the port's own page",
                 job = apkJob,
                 button = if (installed) "Reinstall / update" else "Install",
                 enabled = !gone && s.installer.canInstall(),
@@ -1030,7 +1023,7 @@ private fun Step(
             FoldedText(detail, Modifier.weight(1f), MaterialTheme.typography.bodySmall) {
                 FitText(title.removePrefix("$number. "), fontWeight = FontWeight.SemiBold)
             }
-            TextButton(onClick = onClick, enabled = enabled && job?.running != true, modifier = Modifier.focusRing(RoundedCornerShape(24.dp))) { Text(button) }
+            StepButton(button, enabled && job?.running != true, onClick)
         }
         if (altButton != null) Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
             TextButton(onClick = onAlt, enabled = enabled && job?.running != true, modifier = Modifier.focusRing(RoundedCornerShape(24.dp))) { Text(altButton) }
@@ -1053,25 +1046,6 @@ private fun Step(
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun CatalogRow(port: CatalogPort) {
-    val ctx = LocalContext.current
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(port.title)
-            Text(
-                listOfNotNull(port.status, port.sources.firstOrNull()?.removePrefix("https://")).joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-        }
-        TextButton(onClick = {
-            ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://openportsgames.com/en/ports/${port.id}/")))
-        }) { Text("Details") }
     }
 }
 

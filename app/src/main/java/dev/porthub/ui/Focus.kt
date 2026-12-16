@@ -1,6 +1,10 @@
 package dev.porthub.ui
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.focusable
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -21,7 +25,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
@@ -34,17 +48,55 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 
+/** The room between a focused thing and its ring. */
+private val RingGap = 2.dp
+
 /**
- * A bright outline (and a slight lift) on whatever the D-pad is on, so a controller user can see where they are.
+ * A bright ring with a soft glow around whatever the D-pad is on, so a controller user can see where they are. It sits
+ * just outside, clear of the words and of the thing's own border, and over its neighbours.
  * Works on wrappers too: it lights up when anything inside has focus.
  */
 fun Modifier.focusRing(shape: Shape = RoundedCornerShape(12.dp), width: Dp = 3.dp, scale: Float = 1f): Modifier = composed {
     var focused by remember { mutableStateOf(false) }
-    val color = MaterialTheme.colorScheme.primary
+    val accent = MaterialTheme.colorScheme.primary
+    val bright = lerp(accent, Color.White, 0.45f)
     this
+        .zIndex(if (focused) 1f else 0f)
         .onFocusChanged { focused = it.hasFocus }
         .graphicsLayer { if (focused && scale != 1f) { scaleX = scale; scaleY = scale } }
-        .border(width, if (focused) color else Color.Transparent, shape)
+        .drawWithContent {
+            drawContent()
+            if (focused) {
+                val line = width.toPx()
+                ring(shape, RingGap.toPx() + line * 1.5f, line * 2, accent.copy(alpha = 0.35f))
+                ring(shape, RingGap.toPx() + line / 2, line, bright)
+            }
+        }
+}
+
+/** What a ring and its glow take up around a thing. */
+internal val RingRoom = 10.dp
+
+/** Scrolls sideways, with room at both ends so the first and last things' rings aren't cut off. */
+internal fun Modifier.sideScroll(): Modifier = composed { bleed(RingRoom).horizontalScroll(rememberScrollState()).padding(horizontal = RingRoom) }
+
+/** Moving the focus scrolls far enough to show the whole ring. */
+@OptIn(ExperimentalFoundationApi::class)
+internal class RingScroll(private val room: Float) : BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float) =
+        if (size + 2 * room > containerSize) super.calculateScrollDistance(offset, size, containerSize)
+        else super.calculateScrollDistance(offset - room, size + 2 * room, containerSize)
+}
+
+/** [shape]'s outline, drawn [out] pixels outside it with its corners widened to match. */
+private fun DrawScope.ring(shape: Shape, out: Float, line: Float, color: Color) {
+    val round = (shape.createOutline(size, layoutDirection, this) as? Outline.Rounded)?.roundRect
+    fun r(c: CornerRadius?) = ((c?.x ?: 0f) + out).let { CornerRadius(it, it) }
+    val around = RoundRect(
+        Rect(-out, -out, size.width + out, size.height + out),
+        r(round?.topLeftCornerRadius), r(round?.topRightCornerRadius), r(round?.bottomRightCornerRadius), r(round?.bottomLeftCornerRadius),
+    )
+    drawPath(Path().apply { addRoundRect(around) }, color, style = Stroke(line))
 }
 
 /**

@@ -189,7 +189,7 @@ internal fun HomeScreen(
             shelves.forEachIndexed { at, (name, list, all) ->
                 Spacer(Modifier.height(12.dp))
                 Heading(name, all)
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.sideScroll(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     list.take(12).forEachIndexed { i, r ->
                         val id = "$name|${r.game.key}"
                         val focus = if (id == target) Modifier.focusRequester(back) else if (hero == null && at == 0 && i == 0) Modifier.focusRequester(first) else Modifier
@@ -231,7 +231,7 @@ internal fun HomeScreen(
             }
             if (rail) BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val width = (maxWidth / min(3, stores.size)).coerceAtLeast(170.dp)
-                Row(Modifier.horizontalScroll(rememberScrollState())) {
+                Row(Modifier.sideScroll()) {
                     stores.forEach { StoreTile(it, Modifier.width(width)) }
                 }
             } else stores.forEach { StoreTile(it, Modifier.fillMaxWidth()) }

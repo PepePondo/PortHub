@@ -6,6 +6,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RippleConfiguration
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material.ripple.RippleAlpha
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,17 +28,21 @@ private val Colors = darkColorScheme(
 
 /**
  * Material's focus highlight is a faint 10% tint, easy to lose on a handheld held at arm's length: make the
- * focused button, menu item or list row stand out for D-pad users.
+ * focused button, menu item or list row stand out for D-pad users. Lavender, so it doesn't grey out what's under it.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 private val HandheldRipple = RippleConfiguration(
-    rippleAlpha = RippleAlpha(draggedAlpha = 0.16f, focusedAlpha = 0.32f, hoveredAlpha = 0.08f, pressedAlpha = 0.16f),
+    color = Color(0xFFD3B5FF),
+    rippleAlpha = RippleAlpha(draggedAlpha = 0.16f, focusedAlpha = 0.22f, hoveredAlpha = 0.08f, pressedAlpha = 0.16f),
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun PortHubTheme(content: @Composable () -> Unit) = MaterialTheme(colorScheme = Colors) {
-    CompositionLocalProvider(LocalRippleConfiguration provides HandheldRipple, content = content)
+    val room = with(LocalDensity.current) { RingRoom.toPx() }
+    CompositionLocalProvider(
+        LocalRippleConfiguration provides HandheldRipple, LocalBringIntoViewSpec provides remember(room) { RingScroll(room) }, content = content,
+    )
 }
 
 /** Distances and sizes the screens share (V4 design, page 2). Text wraps or scrolls; controls never get smaller than [touch]. */
