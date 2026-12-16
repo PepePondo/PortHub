@@ -1,6 +1,7 @@
 package dev.porthub.store
 
 import android.content.Context
+import android.os.Environment
 import dev.porthub.builds.BuildRecord
 import dev.porthub.builds.BuildRequest
 import dev.porthub.builds.Platform
@@ -55,7 +56,34 @@ class GameFiles(private val context: Context) {
             val internal = File(context.filesDir, relative)
             if (internal.isDirectory) return internal
         }
-        return File(context.getExternalFilesDir(null) ?: context.filesDir, relative)
+        val internal = File(context.getExternalFilesDir(null) ?: context.filesDir, relative)
+        return if (onCard(game, internal)) card()?.let { File(it, relative) } ?: internal else internal
+    }
+
+    /** Hades' own app reads its download through a provider that only covers internal storage. */
+    private fun onCard(game: LibraryGame, internal: File) = game.steamAppId != 1145360 &&
+        usesCard(prefs.getString("home_${game.key}", null), downloadsOnCard) { internal.exists() }
+
+    /** PortHub's folder on the SD card; null when there's no card, or it isn't ready. */
+    fun card(): File? = context.getExternalFilesDirs(null).drop(1).filterNotNull()
+        .firstOrNull { Environment.getExternalStorageState(it) == Environment.MEDIA_MOUNTED }
+
+    /** Put new downloads on the SD card when there is one (Accounts screen switch). Games already downloaded stay put. */
+    var downloadsOnCard: Boolean
+        get() = prefs.getBoolean("downloads_on_card", false)
+        set(value) = prefs.edit().putBoolean("downloads_on_card", value).apply()
+
+    /**
+     * Fixes where this game's download lives, before any of it is written, and returns the folder. A download whose
+     * card is gone starts again in internal storage; if that card comes back, its old copy is deleted here.
+     */
+    fun settle(game: LibraryGame): File {
+        val dir = dir(game)
+        val card = card()
+        val onCard = card != null && dir.startsWith(card)
+        if (card != null && !onCard) File(card, "${game.store.name.lowercase()}/${game.id}").deleteRecursively()
+        prefs.edit().putString("home_${game.key}", if (onCard) CARD else INTERNAL).apply()
+        return dir
     }
 
     fun isDownloaded(game: LibraryGame) = prefs.getBoolean("done_${game.key}", false) && dir(game).exists()
@@ -95,7 +123,8 @@ class GameFiles(private val context: Context) {
     fun delete(game: LibraryGame) {
         dir(game).deleteRecursively()
         records.write(game.key, null)
-        prefs.edit().remove("done_${game.key}").remove("branch_${game.key}").remove("kept_${game.key}").apply()
+        prefs.edit().remove("done_${game.key}").remove("branch_${game.key}").remove("kept_${game.key}")
+            .remove("home_${game.key}").apply()
     }
 
     /** A port's copy of the game files was made from this download, so playing no longer needs it. */
@@ -120,6 +149,15 @@ class GameFiles(private val context: Context) {
         dir(game).walkTopDown().filter { it.isFile }.sumOf { f ->
             runCatching { android.system.Os.stat(f.path).st_blocks * 512 }.getOrElse { f.length() }
         }
+
+    companion object {
+        private const val CARD = "card"
+        private const val INTERNAL = "internal"
+
+        /** [home]: where the download was put. Null before one starts, and for downloads older than the card choice. */
+        fun usesCard(home: String?, preferCard: Boolean, inInternal: () -> Boolean): Boolean =
+            if (home != null) home == CARD else preferCard && !inInternal()
+    }
 }
 
 /** Downloads a game's files into [GameFiles.dir]. Throws on failure. */

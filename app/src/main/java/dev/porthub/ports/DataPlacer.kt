@@ -65,8 +65,10 @@ class DataPlacer(private val context: Context) {
                 if (out.exists() && out.length() == file.length() && unchanged(file)) 0L else file.length()
             }
             val free = sharedRoot().usableSpace
-            // Moving needs room for one file at a time (each is deleted from the download once copied).
-            val room = if (spec.move) plan.files.maxOfOrNull { it.first.length() } ?: 0L else needed
+            // Moving within one storage needs room for one file at a time (each is deleted from the download once copied).
+            // A download on the SD card frees nothing here.
+            val sameStorage = plan.files.all { (file, _) -> file.startsWith(sharedRoot()) || file.startsWith(context.filesDir) }
+            val room = if (spec.move && sameStorage) plan.files.maxOfOrNull { it.first.length() } ?: 0L else needed
             check(room < free) {
                 "Not enough free storage: copying needs ${needed shr 20} MB, ${free shr 20} MB free. Free up some space and try again."
             }

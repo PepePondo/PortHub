@@ -17,7 +17,7 @@ A change here counts as done only after its device test.
 | `openrct2` | File check | Same file the port looks for | Set up and play |
 | `proto-re` | File check covers everything the port needs at start | Same list as in the port | Set up and play |
 | `openblood2` | File check | Same file the port looks for | Set up and play |
-| `torchlight-rekindled` | File check | Same file the port looks for | Set up again with the check |
+| `torchlight-rekindled` | File check | Same file the port looks for | Passed 2026-12-16 |
 | `idtech4a-doom3` | Folder corrected to `diii4a/doom3`; file check; opens with DOOM 3 chosen. Now Semi-auto: the player starts it from the launcher | Read in the source of release v1.1.0harmattan73 | Set up and play |
 | `idtech4a-quake4` | Folder corrected to `diii4a/quake4`; file check; opens with Quake 4 chosen | Read in the source of release v1.1.0harmattan73 | Set up and play |
 | `opensgolf` | File check | Folders named in the port's README | Set up and play |
@@ -101,7 +101,7 @@ Only the ones with a Retroid date have been set up on a device. They keep the Un
 | `skyrim-androidborn` | UPSTREAM | Semi-auto or manual |  | Not started |
 | `ra2-engine` | RETAIN | 1-Click |  | Not started |
 | `openblood2` | RETAIN | 1-Click |  | Changed, needs a device test |
-| `torchlight-rekindled` | RETAIN | 1-Click | yes | Changed, needs a device test |
+| `torchlight-rekindled` | RETAIN | 1-Click | yes | Set up tested (2026-12-16, download on the SD card): new game, save and load after a restart, 60 fps |
 | `idtech4a-doom3` | ADAPTER | Semi-auto or manual |  | Changed, needs a device test |
 | `idtech4a-quake4` | ADAPTER | Semi-auto or manual |  | Changed, needs a device test |
 | `re1996-android` | ADAPTER | Semi-auto or manual |  | Not started |
@@ -123,7 +123,7 @@ Only the ones with a Retroid date have been set up on a device. They keep the Un
 | `endless-mobile` | STANDALONE | Semi-auto or manual |  | Not started |
 | `opennevada` | ADAPTER | Semi-auto or manual |  | Not started |
 | `impulse-fonv` | BLOCKED | Not available |  | Blocked |
-| `gdroid` | RETAIN | 1-Click |  | Changed, needs a device test |
+| `gdroid` | RETAIN | 1-Click |  | Held: its repository has no source, only a README and APKs; the user decides |
 | `gta-v-vulkan` | BLOCKED | Not available |  | Blocked |
 | `revc-android-evolved` | RETAIN | 1-Click |  | Set up tested, needs a longer play |
 | `glassline` | BLOCKED | Not available |  | Blocked |
@@ -183,3 +183,9 @@ Only the ones with a Retroid date have been set up on a device. They keep the Un
 | `snap64recomp` | IMPORT | Semi-auto or manual |  | Not started |
 | `srw64-marchwind` | IMPORT | Semi-auto or manual |  | Not started |
 | `risk-of-rain-2-unity` | RETAIN | 1-Click | yes | Verified before V7, not rechecked |
+
+## Ports without source (2026-12-16)
+
+GitHub finds no code in these repositories, so their APKs can't be checked: `gdroid` (tinsarfal/GDroid, only a README),
+`stardew-cinderbox` (Ekyso/Cinderbox), `dmc3-recomp` (sindufha/Devil-may-cry-3-recomp), `repo-evr` (Zhes-20/R.E.P.O.E.V.R).
+All four were listed before this check. Keeping, marking or removing them is the user's decision.

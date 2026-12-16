@@ -103,11 +103,13 @@ fun AccountsScreen(onSignIn: (Store) -> Unit, onDone: (() -> Unit)?) {
     }
 }
 
-/** Whether downloads are deleted as soon as setup has copied the game files for the port. */
+/** Where downloads go, and whether they're deleted as soon as setup has copied the game files for the port. */
 @Composable
 private fun StorageCard() {
     val s = PortHubApp.services
     var deleteAfter by remember { mutableStateOf(s.files.deleteAfterSetup) }
+    var onCard by remember { mutableStateOf(s.files.downloadsOnCard) }
+    val cardFree = remember { s.files.card()?.usableSpace }
     Card(Modifier.fillMaxWidth()) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -121,6 +123,23 @@ private fun StorageCard() {
             androidx.compose.material3.Switch(
                 checked = deleteAfter,
                 onCheckedChange = { deleteAfter = it; s.files.deleteAfterSetup = it },
+            )
+        }
+    }
+    if (cardFree != null || onCard) Card(Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Download to the SD card", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                Text(
+                    (if (cardFree != null) "${cardFree shr 30} GB free on the card. " else "No SD card found, so downloads go to internal storage. ") +
+                        "Setup still copies the files a port needs to internal storage. Games you've already downloaded stay where they are.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            androidx.compose.material3.Switch(
+                checked = onCard,
+                onCheckedChange = { onCard = it; s.files.downloadsOnCard = it },
             )
         }
     }

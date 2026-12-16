@@ -781,7 +781,7 @@ class Actions(private val ctx: Context) {
     }
 
     private suspend fun doDownload(game: LibraryGame, recipe: Recipe, key: String): String = withContext(Dispatchers.IO) {
-        val dir = s.files.dir(game)
+        val dir = s.files.settle(game)
         val progress: (Float, String) -> Unit = { p, msg -> s.jobs.update(key) { it.copy(progress = p, message = msg) } }
         val request = requestFor(recipe, game)
         when (game.store) {
