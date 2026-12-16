@@ -223,7 +223,8 @@ class EpicClient(context: Context, private val http: OkHttpClient, private val s
             id = r.str("appName")!!,
             name = item.str("title") ?: return null,
             imageUrl = image,
-            meta = mapOf("namespace" to ns, "catalogItemId" to id),
+            meta = mapOf("namespace" to ns, "catalogItemId" to id) +
+                listOfNotNull(images.firstOrNull { it.str("type") == "DieselGameBoxTall" }?.str("url")?.let { "tall" to it }),
         )
     }
 

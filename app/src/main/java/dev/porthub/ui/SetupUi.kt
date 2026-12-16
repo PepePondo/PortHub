@@ -35,49 +35,38 @@ import dev.porthub.setup.SetupStep
 import dev.porthub.store.LibraryGame
 import kotlinx.coroutines.launch
 
-/**
- * Game page: what's wrong with [recipe]'s setup, if anything, and for a game PortHub built, whether it has run here.
- * Play stays available, since an older install may still work when setting it up again stopped half-way.
- */
+/** What's known about an installed port before Play: whether its setup is whole, and what its app says. */
+internal class PortCheck(val ready: Readiness, val status: PortStatus?, val problem: String?) {
+    /** The last start ended in a crash. Shown until the player has read it. */
+    @Composable
+    fun FailedStartCard(game: LibraryGame, recipe: Recipe) {
+        val s = PortHubApp.services
+        val at = status?.failedAt ?: return
+        var dismissed by remember(at) { mutableStateOf(s.gameSettings.failureDismissed(recipe, at)) }
+        if (!dismissed) FailedStart(recipe, game, status.driver.takeIf { status.driverFailed }, s.actions.canStartSafe(recipe, status)) {
+            s.gameSettings.dismissFailure(recipe, at)
+            dismissed = true
+        }
+    }
+}
+
+/** Play stays possible whatever this says, since an older install may still work when setting it up again stopped half-way. */
 @Composable
-internal fun SetupNotice(game: LibraryGame, recipe: Recipe, installed: Boolean, tick: Int, setup: JobState?, onContinue: () -> Unit) {
-    var dismissed by remember { mutableStateOf(false) }
-    if (setup?.running == true) return
+internal fun rememberPortCheck(game: LibraryGame, recipe: Recipe?, installed: Boolean, tick: Int, setup: JobState?): PortCheck {
     val s = PortHubApp.services
     val records by s.journal.records.collectAsStateWithLifecycle()
-    val record = records[recipe.id]
-    val ready = remember(record, tick, installed, setup) { s.actions.readiness(game, recipe) }
-    val status by produceState<PortStatus?>(null, recipe.id, installed, tick) { value = if (installed) s.actions.portStatus(recipe) else null }
-    val text = when (ready) {
-        Readiness.UNFINISHED -> {
+    val record = recipe?.let { records[it.id] }
+    val ready = remember(recipe, record, tick, installed, setup?.running) { if (recipe == null) Readiness.NOT_INSTALLED else s.actions.readiness(game, recipe) }
+    val status by produceState<PortStatus?>(null, recipe?.id, installed, tick) { value = if (installed && recipe != null) s.actions.portStatus(recipe) else null }
+    return PortCheck(ready, status, when {
+        ready == Readiness.UNFINISHED -> {
             val doing = record?.takeIf { it.status != SetupStatus.DONE && it.step != SetupStep.PREFLIGHT }?.step?.doing ?: "putting the game files in place"
-            val why = record?.error?.let { ": ${it.trimEnd('.')}." } ?: "."
-            // The page already shows the error of a setup that stopped since PortHub was opened.
-            if (!installed && setup != null) null
-            else "Setup stopped while $doing$why" + if (installed) " The game may not work until it's finished." else " Files that are right are kept."
+            "Setup stopped while $doing" + (record?.error?.let { ": ${it.trimEnd('.')}." } ?: ".") + " The game may not work until it's finished."
         }
-        Readiness.REPLACED -> "The installed app isn't the one PortHub set up: it's signed by someone else."
+        ready == Readiness.REPLACED -> "The installed app isn't the one PortHub set up: it's signed by someone else."
+        status?.storage == false -> "Allow storage access when the game asks: its files are in Internal storage."
         else -> null
-    }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (text != null) Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
-        if (text != null && installed && ready == Readiness.UNFINISHED) OutlinedButton(
-            onClick = onContinue, modifier = Modifier.fillMaxWidth().focusRing(RoundedCornerShape(26.dp), scale = 1.02f),
-        ) { Text("Continue setup") }
-        val says = when {
-            status?.running == true -> "The game is open now."
-            status?.storage == false -> "Allow storage access when the game asks: its files are in Internal storage."
-            status?.ran == true && ready == Readiness.READY -> "Ready. It has run on this device."
-            else -> null
-        }
-        status?.failedAt?.takeIf { !dismissed && !s.gameSettings.failureDismissed(recipe, it) }?.let { at ->
-            FailedStart(recipe, game, status?.driver.takeIf { status?.driverFailed == true }, s.actions.canStartSafe(recipe, status)) {
-                s.gameSettings.dismissFailure(recipe, at)
-                dismissed = true
-            }
-        }
-        if (says != null) Text(says, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
+    })
 }
 
 /** The game crashed while starting (V7 page 14). Shown once for each such start. [driver]: the graphics driver it crashed with. */
@@ -120,29 +109,6 @@ internal fun rememberSafeStart(recipe: Recipe, game: LibraryGame, onStarted: () 
             } catch (e: IllegalStateException) {
                 android.widget.Toast.makeText(ctx, e.message, android.widget.Toast.LENGTH_LONG).show()
             }
-        }
-    }
-}
-
-/** Home: a setup that was running when PortHub went away. Setups the player cancelled, or that hadn't begun, aren't brought up. */
-@Composable
-internal fun InterruptedSetupBanner(games: List<Shown>, open: (String) -> Unit) {
-    val s = PortHubApp.services
-    val records by s.journal.records.collectAsStateWithLifecycle()
-    var hidden by rememberSaveable { mutableStateOf(false) }
-    val record = records.values.filter { it.status == SetupStatus.INTERRUPTED && it.step != SetupStep.PREFLIGHT && games.any { g -> g.game.key == it.game } }.maxByOrNull { it.updatedAt }
-    if (hidden || record == null) return
-    Card(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("${record.name} isn't set up yet", fontWeight = FontWeight.SemiBold)
-                Text(
-                    "PortHub closed while ${record.step.doing}. It can carry on from there.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            TextButton(onClick = { hidden = true }, modifier = Modifier.focusRing(RoundedCornerShape(20.dp))) { Text("Later") }
-            TextButton(onClick = { open(record.game) }, modifier = Modifier.focusRing(RoundedCornerShape(20.dp))) { Text("Open") }
         }
     }
 }
