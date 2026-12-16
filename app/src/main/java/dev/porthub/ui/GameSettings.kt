@@ -66,6 +66,7 @@ import dev.porthub.PortHubApp
 import dev.porthub.ports.GameSettings
 import dev.porthub.ports.OptionSpec
 import dev.porthub.ports.OptionTab
+import dev.porthub.ports.PortStatus
 import dev.porthub.ports.Recipe
 import dev.porthub.store.LibraryGame
 import kotlinx.coroutines.Dispatchers
@@ -102,10 +103,16 @@ internal fun GameSettingsPage(
     val old = follows?.let { it.getOrNull() == null } ?: false
     // An option the game's app wouldn't follow isn't shown. One that isn't known yet is.
     val options = r.settings?.usable(r).orEmpty().filter { o -> follows?.getOrNull()?.containsAll(o.runner) ?: true }
+    val ownDriver = r.drivers && s.drivers.supported()
+    var driversChanged by remember { mutableIntStateOf(0) }
+    // Null until the app has answered. Sent on every visit, like the settings.
+    val status by produceState<Result<PortStatus?>?>(null, r.id, driversChanged, here) {
+        if (here) value = Result.success((if (ownDriver) actions.sendDriver(r) else null) ?: actions.portStatus(r))
+    }
     val mods by produceState(emptyList<String>(), r.id, here) { value = withContext(Dispatchers.IO) { if (here) actions.installedMods(game, r) else emptyList() } }
     val tabs = SettingsTab.entries.filter {
         when (it) {
-            SettingsTab.GRAPHICS -> options.any { o -> o.tab == OptionTab.GRAPHICS }
+            SettingsTab.GRAPHICS -> ownDriver || options.any { o -> o.tab == OptionTab.GRAPHICS }
             SettingsTab.CONTROLS -> options.any { o -> o.tab == OptionTab.CONTROLS }
             SettingsTab.MODS -> mods.isNotEmpty()
             SettingsTab.SAVES -> here && game.steamAppId != null && (r.saves != null || r.hadesAudio != null)
@@ -120,16 +127,21 @@ internal fun GameSettingsPage(
     saves?.let { CloudSavesPanel(game, listOf(r), start = it) { saves = null } }
 
     SettingsFrame(r.name, recipes.map { it.name }, { recipeId = recipes[it].id }, tabs, tab, { wanted = it }, entry, onDone,
-        onReset = { s.gameSettings.reset(r); changed += 1 }.takeIf { tab == SettingsTab.GRAPHICS || tab == SettingsTab.CONTROLS },
+        onReset = { s.gameSettings.reset(r); changed += 1; if (ownDriver) { s.drivers.setForGame(r, null); driversChanged += 1 } }.takeIf { tab == SettingsTab.GRAPHICS || tab == SettingsTab.CONTROLS },
     ) {
         when (tab) {
-            SettingsTab.GRAPHICS, SettingsTab.CONTROLS -> OptionsTab(
-                options.filter { (it.tab == OptionTab.GRAPHICS) == (tab == SettingsTab.GRAPHICS) }, values,
-                waiting = remember(r, changed) { s.gameSettings.waiting(r, GameSettings.LAUNCH) },
-                homeApp = remember(r, changed) { actions.hasHomeApp(r) && s.gameSettings.waiting(r, GameSettings.HOME) },
-                onHomeApp = { actions.addToHomeScreen(game, r); onDone() },
-                old = old && tab == SettingsTab.GRAPHICS, onSetUp = { onSetUp(r); onDone() },
-            ) { o, v -> s.gameSettings.set(r, o, v); changed += 1 }
+            SettingsTab.GRAPHICS, SettingsTab.CONTROLS -> {
+                if (tab == SettingsTab.GRAPHICS && ownDriver) DriverSetting(
+                    r, here, status, driversChanged, onSetUp = { onSetUp(r); onDone() }, onChanged = { driversChanged += 1 },
+                )
+                OptionsTab(
+                    options.filter { (it.tab == OptionTab.GRAPHICS) == (tab == SettingsTab.GRAPHICS) }, values,
+                    waiting = remember(r, changed) { s.gameSettings.waiting(r, GameSettings.LAUNCH) },
+                    homeApp = remember(r, changed) { actions.hasHomeApp(r) && s.gameSettings.waiting(r, GameSettings.HOME) },
+                    onHomeApp = { actions.addToHomeScreen(game, r); onDone() },
+                    old = old && tab == SettingsTab.GRAPHICS, onSetUp = { onSetUp(r); onDone() },
+                ) { o, v -> s.gameSettings.set(r, o, v); changed += 1 }
+            }
             SettingsTab.MODS -> ModsTab(mods) { actions.launchPort(r, game) }
             SettingsTab.SAVES -> SavesTab(
                 hades = r.hadesAudio != null,
@@ -138,11 +150,13 @@ internal fun GameSettingsPage(
             SettingsTab.ADVANCED -> {
                 val cleared = jobs[actions.cacheKey(r)]
                 val cache by produceState(0L, r.id, cleared?.running) { value = withContext(Dispatchers.IO) { actions.buildCacheBytes(r) } }
+                val safeStart = rememberSafeStart(r, game)
                 AdvancedTab(
                     builds = r.unity != null || r.macos != null || r.embed != null, installed = here, cache = cache,
                     jobs = listOfNotNull(jobs[actions.setupKey(r)], jobs[actions.reportKey(r)], cleared),
                     onSetUp = { onSetUp(r) }.takeIf { r.unavailable == null && !game.isUnowned },
                     onClear = { actions.clearBuildCache(r) }, onReport = { actions.exportReport(game, r) },
+                    onSafe = safeStart.takeIf { here && actions.canStartSafe(r, status?.getOrNull()) },
                 )
             }
         }
@@ -203,7 +217,7 @@ private fun TabLabel(label: String, selected: Boolean, width: Dp, modifier: Modi
 
 /** Puts settings side by side when there's room, one below the other when there isn't. */
 @Composable
-private fun Rows(items: List<@Composable () -> Unit>) = BoxWithConstraints(Modifier.fillMaxWidth()) {
+internal fun Rows(items: List<@Composable () -> Unit>) = BoxWithConstraints(Modifier.fillMaxWidth()) {
     val columns = if (maxWidth >= 560.dp) 2 else 1
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         for (line in items.chunked(columns)) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -215,7 +229,7 @@ private fun Rows(items: List<@Composable () -> Unit>) = BoxWithConstraints(Modif
 
 /** A setting: its name above a full-width row with its value. Without [onClick] it's only told, and has no arrow. */
 @Composable
-private fun SettingRow(label: String, value: String, enabled: Boolean = true, onClick: (() -> Unit)?) = Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+internal fun SettingRow(label: String, value: String, enabled: Boolean = true, onClick: (() -> Unit)?) = Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
     Text(label, style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle)
     Row(
         Modifier.fillMaxWidth().then(
@@ -231,7 +245,7 @@ private fun SettingRow(label: String, value: String, enabled: Boolean = true, on
 
 /** [button] with a menu of [choices] under it. */
 @Composable
-private fun Picker(label: String, choices: List<String>, selected: Int, onPick: (Int) -> Unit, button: @Composable (open: () -> Unit) -> Unit) = Box {
+internal fun Picker(label: String, choices: List<String>, selected: Int, onPick: (Int) -> Unit, button: @Composable (open: () -> Unit) -> Unit) = Box {
     var open by remember(label) { mutableStateOf(false) }
     button { open = true }
     DropdownMenu(open, { open = false }, containerColor = PanelColors.panel) {
@@ -297,7 +311,7 @@ internal fun SavesTab(hades: Boolean, onSync: () -> Unit, onBackups: () -> Unit,
 
 @Composable
 internal fun AdvancedTab(
-    builds: Boolean, installed: Boolean, cache: Long, jobs: List<JobState>, onSetUp: (() -> Unit)?, onClear: () -> Unit, onReport: () -> Unit,
+    builds: Boolean, installed: Boolean, cache: Long, jobs: List<JobState>, onSetUp: (() -> Unit)?, onClear: () -> Unit, onReport: () -> Unit, onSafe: (() -> Unit)? = null,
 ) {
     val busy = jobs.any { it.running }
     var asking by remember { mutableStateOf(false) }
@@ -310,6 +324,7 @@ internal fun AdvancedTab(
     Rows(buildList {
         if (installed && onSetUp != null) add { SettingRow(if (builds) "Rebuild game" else "Reinstall", "Set up again", !busy) { asking = true } }
         if (cache > 0) add { SettingRow("Clear build cache", "Free ${Formatter.formatShortFileSize(LocalContext.current, cache)}, keep saves", !busy, onClear) }
+        if (onSafe != null) add { SettingRow("Safe mode", "Launch once with default settings", !busy, onSafe) }
         add { SettingRow("Diagnostics", "Export report", !busy, onReport) }
     })
     for (j in jobs) {

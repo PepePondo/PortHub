@@ -1,0 +1,75 @@
+package dev.porthub.bridge;
+
+import android.content.Context;
+
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.FileReader;
+import java.nio.charset.StandardCharsets;
+
+/**
+ * Keeps track of how the game starts, and what it starts with. A file is written just before the engine starts and
+ * removed once the game has drawn for a while or the player leaves it. If it's still there when the game isn't open, the
+ * last start ended in a crash. A graphics driver that was in use then isn't used again until PortHub sets one anew, so
+ * the game also recovers when it's started from the home screen.
+ */
+public final class Starts {
+    static final String STARTING = "porthub_starting", SAFE = "porthub_safe", RAN = "porthub_ran",
+        DRIVER = "porthub_driver", DRIVER_FAILED = "porthub_driver_failed", DRIVER_USED = "porthub_driver_used";
+    /** A safe start PortHub asked for and that never came isn't kept for some later day. */
+    private static final long SAFE_FOR_MS = 120_000;
+
+    /** This start leaves out the player's settings and driver. */
+    public final boolean safe;
+    /** The folder and file name of the graphics driver to load, or null for Android's own. */
+    public final String driverDir, driverLibrary;
+
+    private Starts(boolean safe, String dir, String library) { this.safe = safe; driverDir = dir; driverLibrary = library; }
+
+    /** Call once, right before the engine starts. */
+    public static Starts begin(Context c) {
+        File asked = file(c, SAFE);
+        long age = System.currentTimeMillis() - asked.lastModified();
+        boolean safe = asked.exists() && age >= 0 && age < SAFE_FOR_MS;
+        asked.delete();
+        String[] driver = driver(c);
+        if (driver != null && driver[0].equals(line(c, STARTING, 0))) write(c, DRIVER_FAILED, driver[0]);
+        boolean use = driver != null && !safe && !driver[0].equals(line(c, DRIVER_FAILED, 0));
+        file(c, DRIVER_USED).delete();
+        write(c, STARTING, use ? driver[0] : "-");
+        return use ? new Starts(false, folder(c, driver[0]).getPath(), driver[1]) : new Starts(safe, null, null);
+    }
+
+    /** The game got going, or the player left it. */
+    public static void ok(Context c) { file(c, STARTING).delete(); }
+
+    /** It stayed on screen for a minute. */
+    public static void ran(Context c) { write(c, RAN, "1"); }
+
+    /** Where the engine's own code can do the same as [ok], and say which driver it got. */
+    public static String startingFile(Context c) { return file(c, STARTING).getPath(); }
+    public static String usedFile(Context c) { return file(c, DRIVER_USED).getPath(); }
+
+    /** Id and library of the driver PortHub set, if its file is here. */
+    static String[] driver(Context c) {
+        String id = line(c, DRIVER, 0), library = line(c, DRIVER, 1);
+        return id.isEmpty() || !new File(folder(c, id), library).isFile() ? null : new String[] { id, library };
+    }
+
+    static File folder(Context c, String id) { return new File(new File(c.getFilesDir(), "porthub_drivers"), id); }
+    static File file(Context c, String name) { return new File(c.getFilesDir(), name); }
+
+    static String line(Context c, String name, int n) {
+        try (BufferedReader r = new BufferedReader(new FileReader(file(c, name)))) {
+            for (String s; (s = r.readLine()) != null; ) if (n-- == 0) return s.trim();
+        } catch (java.io.IOException ignored) { }
+        return "";
+    }
+
+    static void write(Context c, String name, String text) {
+        try (FileOutputStream out = new FileOutputStream(file(c, name))) {
+            out.write(text.getBytes(StandardCharsets.UTF_8));
+        } catch (java.io.IOException ignored) { }
+    }
+}

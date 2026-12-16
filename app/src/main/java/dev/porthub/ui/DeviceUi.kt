@@ -82,6 +82,10 @@ internal fun DeviceCard() {
     val profile by device.profile.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
+    val registry = PortHubApp.services.drivers
+    val drivers by registry.installed.collectAsStateWithLifecycle()
+    var library by remember { mutableStateOf(false) }
+    if (library) DriverLibrary { library = false }
     var scanning by remember { mutableStateOf(false) }
     var copied by remember { mutableStateOf(false) }
     Card(Modifier.fillMaxWidth()) {
@@ -89,10 +93,11 @@ internal fun DeviceCard() {
             DeviceRows(profile)
             Row {
                 Text("Graphics driver", Modifier.widthIn(min = 110.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-                Text("Android's own", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                Text(remember(drivers, library) { registry.find(registry.global)?.name ?: "Android's own" }, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
             }
             WarningsSwitch()
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(modifier = Modifier.focusRing(RoundedCornerShape(24.dp)), onClick = { library = true }) { Text("Graphics drivers") }
                 OutlinedButton(enabled = !scanning, modifier = Modifier.focusRing(RoundedCornerShape(24.dp)), onClick = {
                     scanning = true
                     scope.launch { try { device.rescan() } finally { scanning = false } }

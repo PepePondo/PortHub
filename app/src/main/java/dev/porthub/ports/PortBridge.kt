@@ -21,6 +21,18 @@ data class PortStatus(
     val ran: Boolean?,
     /** The numbers it follows ([PortBridge.configure]), e.g. "fps". Null: it's from before PortHub could set any. */
     val settings: Set<String>? = null,
+    /** It can leave out the player's settings for one start ([PortBridge.startSafe]). */
+    val safe: Boolean = false,
+    /** It can load another graphics driver ([PortBridge.setDriver]). */
+    val drivers: Boolean = false,
+    /** The driver it has from PortHub, [dev.porthub.device.InstalledDriver.id]. Null: Android's own. */
+    val driver: String? = null,
+    /** It crashed while starting with [driver], so it starts with Android's own until it's given one again. */
+    val driverFailed: Boolean = false,
+    /** The GPU name that [driver] gave at the last start. Null: it wasn't in use. */
+    val driverUsed: String? = null,
+    /** When the last start began, if it ended in a crash before the game got going. */
+    val failedAt: Long? = null,
 )
 
 /**
@@ -30,7 +42,8 @@ data class PortStatus(
  *
  * Protocol 1: provider "<package>.porthub", methods "capabilities" ([PROTOCOL], [METHODS]) and "status" ("running",
  * "storage", "ran"). "running" is also listed as a method by ports whose answer to it can be trusted.
- * "configure" replaces the numbers listed in the capabilities' "settings". Hades' save provider (HadesSaves) is older and has its own methods, with the same checks.
+ * "configure" replaces the numbers listed in the capabilities' "settings", "safe" has the next start leave them out, and
+ * "driver" gives the game a graphics driver. Hades' save provider (HadesSaves) is older and has its own methods, with the same checks.
  */
 class PortBridge(private val context: Context, private val scope: CoroutineScope) {
 
@@ -54,12 +67,56 @@ class PortBridge(private val context: Context, private val scope: CoroutineScope
                     // The first bridges always answered "not running".
                     if ("running" !in methods && !getBoolean("running")) remove("running")
                     if ("configure" in methods) putStringArray("settings", can.getStringArray("settings").orEmpty())
+                    putBoolean("safe", "safe" in methods)
+                    putBoolean("drivers", "driver" in methods)
                 }
             }.getOrNull()
         }
         val b = withTimeoutOrNull(TIMEOUT_MS) { answer.await() } ?: return null
         fun flag(b: Bundle, key: String) = if (b.containsKey(key)) b.getBoolean(key) else null
-        return PortStatus(flag(b, "running"), flag(b, "storage"), flag(b, "ran"), b.getStringArray("settings")?.toSet())
+        return PortStatus(
+            flag(b, "running"), flag(b, "storage"), flag(b, "ran"), b.getStringArray("settings")?.toSet(), b.getBoolean("safe"),
+            b.getBoolean("drivers"), b.getString("driver")?.ifEmpty { null }, b.getBoolean("driverFailed"), b.getString("driverUsed")?.ifEmpty { null },
+            b.getLong("failedAt").takeIf { it > 0 },
+        )
+    }
+
+    private suspend fun ask(pkg: String, certificate: ByteArray?, method: String, extras: Bundle?, limitMs: Long = TIMEOUT_MS): Bundle? {
+        val authority = "$pkg.porthub"
+        if (!trusted(pkg, authority, certificate)) return null
+        val answer = scope.async(Dispatchers.IO) {
+            runCatching { context.contentResolver.call(Uri.parse("content://$authority"), method, null, extras) }
+                .onFailure { android.util.Log.w("PortBridge", "$pkg refused $method", it) }.getOrNull()
+        }
+        return withTimeoutOrNull(limitMs) { answer.await() }
+    }
+
+    /** Has [pkg] start once without the player's settings and driver, if it's started in the next two minutes. */
+    suspend fun startSafe(pkg: String, certificate: ByteArray?): Boolean = ask(pkg, certificate, "safe", null)?.getBoolean("safe") == true
+
+    /**
+     * Gives [pkg] its own copy of [driver], whose files are in [folder], or has it go back to Android's own (null). The port
+     * gets the files already open, so it needs no access to PortHub's storage. Returns whether it has kept it.
+     */
+    suspend fun setDriver(pkg: String, certificate: ByteArray?, driver: dev.porthub.device.InstalledDriver?, folder: java.io.File?): Boolean {
+        val open = ArrayList<android.os.ParcelFileDescriptor>()
+        try {
+            val extras = Bundle()
+            if (driver != null && folder != null) {
+                val names = driver.files.keys.toList()
+                names.mapTo(open) { android.os.ParcelFileDescriptor.open(java.io.File(folder, it), android.os.ParcelFileDescriptor.MODE_READ_ONLY) }
+                extras.putString("id", driver.id)
+                extras.putString("library", driver.library)
+                extras.putStringArray("names", names.toTypedArray())
+                extras.putStringArray("hashes", names.map { driver.files.getValue(it) }.toTypedArray())
+                extras.putParcelableArrayList("files", open)
+            }
+            return ask(pkg, certificate, "driver", extras, DRIVER_TIMEOUT_MS)?.getString("driver") == driver?.id.orEmpty()
+        } catch (e: java.io.IOException) {
+            return false
+        } finally {
+            open.forEach { runCatching { it.close() } }
+        }
     }
 
     /**
@@ -87,6 +144,8 @@ class PortBridge(private val context: Context, private val scope: CoroutineScope
         const val PROTOCOL = "protocol"
         const val METHODS = "methods"
         private const val TIMEOUT_MS = 5_000L
+        /** Tens of megabytes to copy and check. */
+        private const val DRIVER_TIMEOUT_MS = 60_000L
 
         /** SHA-256 of each certificate [pkg] is signed with, the current one first. Empty when it isn't installed. */
         fun signers(context: Context, pkg: String): List<String> = runCatching {

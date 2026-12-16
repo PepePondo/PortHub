@@ -87,6 +87,12 @@ data class Recipe(
     /** "none" recipes are launchers that fetch the game from Steam themselves. */
     val needsGameFiles: Boolean get() = data.mode != "none"
 
+    /** The game's app, when PortHub builds it: those answer over the bridge ([PortBridge]). */
+    val bridgePackage: String? get() = unity?.packageName ?: macos?.packageName
+
+    /** The game can load a graphics driver other than Android's own. So far only the macOS runner's games. */
+    val drivers: Boolean get() = macos != null
+
     /**
      * PortHub sets the game up all the way: the port finds the copied files by itself (PortHub's own
      * fork, or a port that searches a fixed folder), so nothing has to be picked inside the port.

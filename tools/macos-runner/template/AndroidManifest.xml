@@ -20,5 +20,8 @@
             android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density">
             <meta-data android:name="android.app.lib_name" android:value="porthub_macos" />
         </activity>
+        <!-- Answers PortHub only (BridgeProvider checks the caller), in its own process so the game isn't loaded for it. -->
+        <provider android:name="dev.porthub.bridge.BridgeProvider" android:authorities="dev.porthub.macos.template.porthub"
+            android:exported="true" android:process=":bridge" />
     </application>
 </manifest>

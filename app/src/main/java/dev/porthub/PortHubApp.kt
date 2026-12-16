@@ -96,6 +96,7 @@ class Services(app: Application) {
         // An installed game always keeps its Play button, whatever the rules say.
         recipes.blocked = { r -> d.blocked(r)?.takeUnless { installer.isInstalled(installer.knownPackage(r)) } }
     }
+    val drivers = dev.porthub.device.DriverRegistry(app, device, appScope)
     val credits = dev.porthub.ports.CreditsRepository(app)
     val catalog = Catalog(app, http)
     val backups = Backups(app, recipes, catalog)
@@ -184,7 +185,7 @@ class Services(app: Application) {
     val bridge = dev.porthub.ports.PortBridge(app, appScope)
     val journal = dev.porthub.setup.SetupJournal(java.io.File(app.filesDir, "setup"))
     val unityBuilder = dev.porthub.ports.UnityBuilder(app, unityPlayer, unityClassLibs, placer, dev.porthub.ports.GameIcon(steam, http), steamId = { steam.steamId64() }, hostProperties = bridge::hostProperties)
-    val macBuilder = dev.porthub.ports.MacBuilder(app, unityBuilder, placer, dev.porthub.ports.GameIcon(steam, http))
+    val macBuilder = dev.porthub.ports.MacBuilder(app, unityBuilder, placer, dev.porthub.ports.GameIcon(steam, http), hostProperties = bridge::hostProperties)
     val homeApps = dev.porthub.ports.HomeApps(app, unityBuilder, dev.porthub.ports.GameIcon(steam, http))
     val embedBuilder = dev.porthub.ports.EmbedBuilder(app, unityBuilder)
     val switchConvert = dev.porthub.backup.SwitchConvert(app)

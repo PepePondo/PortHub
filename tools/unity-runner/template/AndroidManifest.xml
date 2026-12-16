@@ -18,7 +18,7 @@
             <meta-data android:name="unityplayer.UnityActivity" android:value="true" />
         </activity>
         <!-- Answers PortHub only (BridgeProvider checks the caller), in its own process so the game isn't loaded for it. -->
-        <provider android:name="dev.porthub.unityrunner.BridgeProvider" android:authorities="dev.porthub.unity.template.porthub"
+        <provider android:name="dev.porthub.bridge.BridgeProvider" android:authorities="dev.porthub.unity.template.porthub"
             android:exported="true" android:process=":bridge" />
     </application>
 </manifest>

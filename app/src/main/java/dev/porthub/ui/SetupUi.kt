@@ -16,10 +16,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -31,6 +33,7 @@ import dev.porthub.setup.Readiness
 import dev.porthub.setup.SetupStatus
 import dev.porthub.setup.SetupStep
 import dev.porthub.store.LibraryGame
+import kotlinx.coroutines.launch
 
 /**
  * Game page: what's wrong with [recipe]'s setup, if anything, and for a game PortHub built, whether it has run here.
@@ -38,6 +41,7 @@ import dev.porthub.store.LibraryGame
  */
 @Composable
 internal fun SetupNotice(game: LibraryGame, recipe: Recipe, installed: Boolean, tick: Int, setup: JobState?, onContinue: () -> Unit) {
+    var dismissed by remember { mutableStateOf(false) }
     if (setup?.running == true) return
     val s = PortHubApp.services
     val records by s.journal.records.collectAsStateWithLifecycle()
@@ -66,7 +70,57 @@ internal fun SetupNotice(game: LibraryGame, recipe: Recipe, installed: Boolean, 
             status?.ran == true && ready == Readiness.READY -> "Ready. It has run on this device."
             else -> null
         }
+        status?.failedAt?.takeIf { !dismissed && !s.gameSettings.failureDismissed(recipe, it) }?.let { at ->
+            FailedStart(recipe, game, status?.driver.takeIf { status?.driverFailed == true }, s.actions.canStartSafe(recipe, status)) {
+                s.gameSettings.dismissFailure(recipe, at)
+                dismissed = true
+            }
+        }
         if (says != null) Text(says, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** The game crashed while starting (V7 page 14). Shown once for each such start. [driver]: the graphics driver it crashed with. */
+@Composable
+internal fun FailedStart(recipe: Recipe, game: LibraryGame, driver: String?, safe: Boolean, onDismiss: () -> Unit) {
+    val s = PortHubApp.services
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("The last start failed", fontWeight = FontWeight.SemiBold)
+            Text(
+                (if (driver != null) "The game crashed while starting with ${s.drivers.find(driver)?.name ?: "another graphics driver"}. It uses Android's own driver from now on."
+                else "The game crashed before it got going.") +
+                    if (safe) " Safe mode starts it once with the default settings. Your game files and saves stay as they are." else "",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (safe) SafeStartButton(recipe, game, onDismiss)
+                TextButton(onClick = onDismiss, modifier = Modifier.focusRing(RoundedCornerShape(20.dp))) { Text("OK") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SafeStartButton(recipe: Recipe, game: LibraryGame, onStarted: () -> Unit) {
+    val start = rememberSafeStart(recipe, game, onStarted)
+    OutlinedButton(onClick = start, modifier = Modifier.focusRing(RoundedCornerShape(24.dp))) { Text("Launch in safe mode") }
+}
+
+/** Starts the game in safe mode, or says why it can't. */
+@Composable
+internal fun rememberSafeStart(recipe: Recipe, game: LibraryGame, onStarted: () -> Unit = {}): () -> Unit {
+    val scope = rememberCoroutineScope()
+    val ctx = LocalContext.current
+    return {
+        scope.launch {
+            try {
+                PortHubApp.services.actions.startSafe(recipe, game)
+                onStarted()
+            } catch (e: IllegalStateException) {
+                android.widget.Toast.makeText(ctx, e.message, android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
     }
 }
 

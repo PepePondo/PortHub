@@ -568,7 +568,7 @@ static id app_shared(Cls *s, SEL _c) {
     return g_NSApp;
 }
 static id app_nextEvent(id self, SEL _c, unsigned long long mask, id until, id mode, long dq) { UNUSED; (void)self; (void)mask; (void)until; (void)mode; (void)dq; return NULL; }
-static void app_terminate(id self, SEL _c, id sender) { UNUSED; (void)self; (void)sender; fprintf(stderr, "m0: -[NSApplication terminate:]\n"); exit(0); }
+static void app_terminate(id self, SEL _c, id sender) { UNUSED; (void)self; (void)sender; fprintf(stderr, "m0: -[NSApplication terminate:]\n"); m0_started_ok(); exit(0); }
 static long app_yes(id self, SEL _c) { UNUSED; (void)self; return 1; }
 static long app_yes1(id self, SEL _c, long a) { UNUSED; (void)self; (void)a; return 1; }
 static id app_windows(id self, SEL _c) { UNUSED; (void)self; return m0_arr_new(); }
@@ -660,6 +660,7 @@ static int f_app_main(int argc, char **argv) {
     MSG(void, del, "applicationDidFinishLaunching:", note);
     fprintf(stderr, "m0: applicationDidFinishLaunching returned\n");
     if (m0_responds(del, sel_intern("applicationWillTerminate:"))) MSG(void, del, "applicationWillTerminate:", note);
+    m0_started_ok();
     exit(0);
 }
 

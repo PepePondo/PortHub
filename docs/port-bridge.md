@@ -3,8 +3,8 @@
 A port can answer a few questions from PortHub through a content provider in its own app. It's optional: PortHub treats a
 port without one as "unknown" and never blocks Play because of it.
 
-PortHub's side is `ports/PortBridge.kt`. The working example is the Unity runner's
-`tools/unity-runner/template/java/dev/porthub/unityrunner/BridgeProvider.java`.
+PortHub's side is `ports/PortBridge.kt`. The working example is
+`tools/bridge/java/dev/porthub/bridge/BridgeProvider.java`, which the Unity runner and the macOS runner share.
 
 ## Protocol 1
 
@@ -15,6 +15,13 @@ Provider authority: `<package>.porthub`, exported. Calls go through `ContentReso
 | `capabilities` | `protocol` (int, 1), `methods` (string array, for example `["status", "running"]`). List `running` only if the answer comes from Android itself. |
 | `status` | `running`: the game is open now. `storage`: it can read Internal storage. `ran`: it has stayed on screen for a minute at least once. |
 | `configure` | Optional; list it together with `settings` (string array of names) in `capabilities`. Keeps the numbers given as extras for the game's next start, 0 for any name left out, and returns what it kept. The Unity runner has `height` and `fps`. |
+| `safe` | Optional. The next start, if it comes within two minutes, leaves out the kept settings and the driver. Nothing that's kept is changed. Returns `safe`: true. |
+| `driver` | Optional, for a port that can load another Vulkan driver. Extras: `id` (SHA-256 of the package), `library`, `names`, `hashes` (SHA-256) and `files` (open `ParcelFileDescriptor`s). The port copies the files into its own storage, checks them, and returns the `driver` it kept. Without an `id` it goes back to Android's driver. |
+
+`status` can also say how the last start went. `failedAt`: when it began, if it ended before the game got going. `driver`: the
+driver the port has, or empty. `driverFailed`: a start with it crashed, so it isn't used until PortHub sends one again.
+`driverUsed`: the GPU name the driver gave at the last start, empty if Android's was used. `Starts.java` keeps these notes: a
+start counts as good after 20 seconds on screen, once the game has drawn 300 frames (macOS runner), or when the player leaves.
 
 Leave a key out if the port can't tell; PortHub reads that as unknown. Throw for a method you don't have. PortHub gives
 the two calls 5 seconds together.
@@ -45,3 +52,5 @@ adb's shell has no package name there, so it's always refused. Install the app a
 (`gradlew assembleDebug assembleDebugAndroidTest`), then:
 
     adb shell am instrument -w -e pkg <package> dev.porthub.test/dev.porthub.BridgeCheck
+
+Add `-e safe 1` to ask for a safe start, or `-e drivers <zip>,<zip>` to try driver packages (see `BridgeCheck.kt`).

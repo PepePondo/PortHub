@@ -3,9 +3,8 @@
 // ObjC objects of our runtime whose hidden "ext" word points at the C++ state below. Shaders arrive as metallibs
 // (AIR bitcode) and are translated to SPIR-V by air2spv. Binding model (fixed by the translator): set 0 = vertex,
 // set 1 = fragment; buffer(i) -> binding i (storage buffer), texture(i) -> 32+i, sampler(i) -> 48+i.
-#define VK_USE_PLATFORM_ANDROID_KHR 1
 #include <android/native_window.h>
-#include <vulkan/vulkan.h>
+#include "vkload.h"
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -61,6 +60,8 @@ static PFN_vkCmdSetStencilOpEXT p_sop;
 
 static uint32_t memtype(uint32_t bits, VkMemoryPropertyFlags want, VkMemoryPropertyFlags avoid) {
     VkPhysicalDeviceMemoryProperties mp; vkGetPhysicalDeviceMemoryProperties(g_pd, &mp);
+    // Lazily allocated memory is only for transient attachments. Turnip lists such a type, and has no other that isn't host visible.
+    for (uint32_t i = 0; i < mp.memoryTypeCount; i++) if (mp.memoryTypes[i].propertyFlags & VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT) bits &= ~(1u << i);
     for (uint32_t i = 0; i < mp.memoryTypeCount; i++)
         if ((bits & (1u << i)) && (mp.memoryTypes[i].propertyFlags & want) == want && !(mp.memoryTypes[i].propertyFlags & avoid)) return i;
     for (uint32_t i = 0; i < mp.memoryTypeCount; i++)
@@ -69,14 +70,17 @@ static uint32_t memtype(uint32_t bits, VkMemoryPropertyFlags want, VkMemoryPrope
 }
 
 static void make_dummies(void);
-static void vk_init(void) {
-    if (g_dev) return;
+// False when the player's driver can't be used; with Android's own there's nothing to fall back on.
+static bool vk_open(const std::string &driver) {
+    if (!(driver.empty() ? vk_load_system() : vk_load_driver())) return false;
     VkApplicationInfo ai = { VK_STRUCTURE_TYPE_APPLICATION_INFO }; ai.apiVersion = VK_API_VERSION_1_1; ai.pApplicationName = "h2m0";
     VkInstanceCreateInfo ici = { VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO }; ici.pApplicationInfo = &ai;
     const char *iext[] = { "VK_KHR_surface", "VK_KHR_android_surface" };
     ici.enabledExtensionCount = 2; ici.ppEnabledExtensionNames = iext;
-    if (vkCreateInstance(&ici, nullptr, &g_inst) != VK_SUCCESS) { ici.enabledExtensionCount = 0; VK(vkCreateInstance(&ici, nullptr, &g_inst)); }
+    if (vkCreateInstance(&ici, nullptr, &g_inst) != VK_SUCCESS) return false;
     uint32_t n = 1; vkEnumeratePhysicalDevices(g_inst, &n, &g_pd);
+    if (!n || !g_pd) return false;
+    if (!driver.empty() && !vk_driver_loaded(driver)) return false;
     uint32_t nq = 0; vkGetPhysicalDeviceQueueFamilyProperties(g_pd, &nq, nullptr);
     std::vector<VkQueueFamilyProperties> qf(nq); vkGetPhysicalDeviceQueueFamilyProperties(g_pd, &nq, qf.data());
     for (uint32_t i = 0; i < nq; i++) if (qf[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) { g_qfam = i; break; }
@@ -92,7 +96,16 @@ static void vk_init(void) {
     VkDeviceCreateInfo dci = { VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO }; dci.pNext = &eds;
     dci.queueCreateInfoCount = 1; dci.pQueueCreateInfos = &qci; dci.pEnabledFeatures = &f;
     dci.enabledExtensionCount = 3; dci.ppEnabledExtensionNames = dext;
-    VK(vkCreateDevice(g_pd, &dci, nullptr, &g_dev));
+    VkResult r = vkCreateDevice(g_pd, &dci, nullptr, &g_dev);
+    if (r != VK_SUCCESS) { LOG("vkCreateDevice: %d\n", r); g_dev = VK_NULL_HANDLE; return false; }
+    return true;
+}
+static void vk_init(void) {
+    if (g_dev) return;
+    std::string driver = vk_driver_path();
+    bool own = !driver.empty() && vk_open(driver);
+    if (!driver.empty()) LOG("graphics driver %s: %s\n", driver.c_str(), own ? "in use" : "can't be used, Android's own instead");
+    if (!own) { g_inst = VK_NULL_HANDLE; g_pd = VK_NULL_HANDLE; if (!vk_open("")) { LOG("no usable Vulkan driver\n"); abort(); } }
     vkGetDeviceQueue(g_dev, g_qfam, 0, &g_queue);
 #define GP(v, n) v = (decltype(v))vkGetDeviceProcAddr(g_dev, n); if (!v) { LOG("missing %s\n", n); abort(); }
     GP(p_push, "vkCmdPushDescriptorSetKHR"); GP(p_cull, "vkCmdSetCullModeEXT"); GP(p_front, "vkCmdSetFrontFaceEXT");
@@ -102,6 +115,8 @@ static void vk_init(void) {
     g_mt_read = memtype(~0u, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT, 0);
     VkPhysicalDeviceProperties p; vkGetPhysicalDeviceProperties(g_pd, &p);
     g_mt_local = memtype(~0u, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT);
+    if (const char *used = own ? getenv("PORTHUB_DRIVER_USED") : nullptr)
+        if (FILE *uf = fopen(used, "w")) { fprintf(uf, "%s\n", p.deviceName); fclose(uf); }
     LOG("Vulkan device %s, queue family %u, memtypes host %u local %u read %u\n", p.deviceName, g_qfam, g_mt_host, g_mt_local, g_mt_read);
     make_dummies();
 }
@@ -1355,6 +1370,8 @@ static void cb_commit(id self, SEL _c) {
         VkResult pr = vkQueuePresentKHR(g_queue, &pi);
         if (pr == VK_ERROR_OUT_OF_DATE_KHR) g_swap_bad = true;   // SUBOPTIMAL every frame on a portrait panel (compositor rotates): ignore
         else if (pr != VK_SUCCESS) ONCE("vkQueuePresentKHR: %d\n", pr);
+        // Five seconds of pictures: the start went well.
+        static int shown; if (shown < 300 && ++shown == 300) m0_started_ok();
     }
     {
         std::lock_guard<std::mutex> l(g_inflight_lk); g_inflight.push_back(s);

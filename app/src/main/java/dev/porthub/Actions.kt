@@ -461,18 +461,56 @@ class Actions(private val ctx: Context) {
 
     /** What the game's own app says about itself; null when it has no bridge ([PortBridge]). Only apps PortHub built are asked. */
     suspend fun portStatus(recipe: Recipe): PortStatus? {
-        val pkg = recipe.unity?.packageName ?: return null
-        return s.bridge.status(pkg, s.unityBuilder.signingCertificate())
+        return s.bridge.status(recipe.bridgePackage ?: return null, s.unityBuilder.signingCertificate())
     }
 
+    /** Whether [recipe]'s game can be started without the player's settings, going by its [status]. */
+    fun canStartSafe(recipe: Recipe, status: PortStatus?): Boolean = recipe.settings?.usable(recipe).orEmpty().let { options ->
+        if (recipe.bridgePackage != null) status?.safe == true && (options.any { status.settings.orEmpty().containsAll(it.runner) } || status.drivers)
+        else recipe.launch != null && options.isNotEmpty()
+    }
+
+    /**
+     * Starts the game once as if the player had changed nothing: PortHub's settings at their defaults and Android's own
+     * graphics driver. The settings stay as they are, and so do the game's files and saves. Says in an exception why it can't.
+     */
+    suspend fun startSafe(recipe: Recipe, game: LibraryGame) {
+        val pkg = recipe.bridgePackage
+        if (pkg != null) {
+            val status = portStatus(recipe)
+            check(status?.running != true) { "The game is open. Quit it first." }
+            check(canStartSafe(recipe, status) && s.bridge.startSafe(pkg, s.unityBuilder.signingCertificate())) { "The game's app didn't answer. Set it up again to use safe mode." }
+        }
+        check(launchPort(recipe, game, safe = true)) { "The game couldn't be started." }
+    }
+
+    /**
+     * Has [recipe]'s app use the driver the player chose. It keeps the one it has when that's the same, so one that failed
+     * isn't tried again unless [again]. Null: it's too old for this, or didn't answer.
+     */
+    suspend fun sendDriver(recipe: Recipe, again: Boolean = false): PortStatus? {
+        val pkg = recipe.bridgePackage?.takeIf { recipe.drivers } ?: return null
+        val status = portStatus(recipe)?.takeIf { it.drivers } ?: return null
+        val want = s.drivers.chosen(recipe)
+        if (status.driver == want?.id && !again) return status
+        if (!s.bridge.setDriver(pkg, s.unityBuilder.signingCertificate(), want, want?.let(s.drivers::folder))) return null
+        return portStatus(recipe)
+    }
+
+    /** Games that can use another driver and are installed. */
+    fun driverGames(): List<Recipe> = s.recipes.all.filter { it.drivers && s.installer.isInstalled(s.installer.knownPackage(it)) }
+
+    /** After the default driver changed, or one was removed. */
+    suspend fun sendDrivers() = driverGames().forEach { sendDriver(it) }
+
     /** Starts the port; [game], when known, is remembered as played for the library's Continue row and sorting. */
-    fun launchPort(recipe: Recipe, game: LibraryGame? = null): Boolean {
+    fun launchPort(recipe: Recipe, game: LibraryGame? = null, safe: Boolean = false): Boolean {
         val pkg = s.installer.knownPackage(recipe) ?: return false
         // Runners (PortHub's LÖVE build) are started with the path of the game PortHub prepared.
         val intent = recipe.launch?.let { l ->
             Intent().setClassName(pkg, l.activity)
                 .apply {
-                    val (extras, flags) = launchSettings(recipe, l)
+                    val (extras, flags) = if (safe) launchExtras(recipe, l) to launchFlags(l) else launchSettings(recipe, l)
                     extras.forEach { (k, v) -> putExtra(k, v) }
                     flags.forEach { (k, v) -> putExtra(k, v) }
                 }
@@ -489,7 +527,7 @@ class Actions(private val ctx: Context) {
             }
         }
         ctx.startActivity(intent)
-        s.gameSettings.markApplied(recipe, dev.porthub.ports.GameSettings.LAUNCH)
+        if (!safe) s.gameSettings.markApplied(recipe, dev.porthub.ports.GameSettings.LAUNCH)
         game?.let { s.history.played(it.key) }
         // Semi-automatic: float the steps left to do inside the port over it (when the player turned that on).
         if (!recipe.automatic) StepOverlay.show(ctx, recipe.name, StepOverlay.overlaySteps(recipe.stepsInPort()))
@@ -597,12 +635,17 @@ class Actions(private val ctx: Context) {
             val version = pkg?.let { runCatching { ctx.packageManager.getPackageInfo(it, 0).versionName }.getOrNull() }
             val record = s.journal.records.value[recipe.id]
             val dir = java.io.File(s.placer.sharedRoot(), "PortHub/${folderName(game)}")
-            val log = java.io.File(dir, "last-run.log").takeIf { it.isFile }
+            val log = listOf("last-run.log", "Logs/game.log").map { java.io.File(dir, it) }.firstOrNull { it.isFile }
             val text = listOfNotNull(
                 s.device.report(), "",
                 "Game: ${game.name} (${game.store.label})", "Port: ${recipe.name} [${recipe.id}]",
                 "App: ${if (version == null) "not installed" else "$pkg $version"}",
                 status?.let { "Open: ${it.running ?: "not known"}, storage access: ${it.storage ?: "not known"}, has run: ${it.ran ?: "not known"}" },
+                status?.takeIf { it.drivers }?.let { st ->
+                    "Graphics driver: " + (st.driver?.let { id -> s.drivers.find(id)?.let { "${it.name} (${it.version})" } ?: id.take(12) } ?: "Android's own") +
+                        (st.driverUsed?.let { ", last start used $it" } ?: "") + if (st.driverFailed) ", crashed while starting" else ""
+                },
+                status?.failedAt?.let { "The last start ended in a crash" },
                 s.gameSettings.values(recipe).takeIf { it.isNotEmpty() }?.let { v -> "Settings: " + v.entries.joinToString { "${it.key}=${it.value}" } },
                 record?.let { "Last setup: ${it.step} ${it.status}" + (it.error?.let { e -> " ($e)" } ?: "") },
                 log?.let { "\nThe game's last log:\n" + dev.porthub.ports.logTail(it) },
@@ -928,7 +971,8 @@ class Actions(private val ctx: Context) {
         val progress: (Float?, String) -> Unit = { p, m -> s.jobs.update(key) { it.copy(progress = p, message = m) } }
         val apk = s.macBuilder.build(recipe, progress)
         installGameApp(game, recipe, spec.packageName, apk, buildInputs(game, recipe, s.files.record(game)), key)
-        sendSettings(recipe)
+        // A new install has none. Not worth failing the setup over: the Graphics settings send it again.
+        runCatching { sendDriver(recipe) }
         return "Installed ${game.name}. Its files are in Internal storage/${spec.root}, saves in Internal storage/${spec.home}"
     }
 

@@ -114,6 +114,13 @@ class GameSettings(private val store: Store) {
     fun waiting(recipe: Recipe, where: String): Boolean =
         options(recipe).isNotEmpty() && (store.get(appliedKey(recipe, where)) ?: describe(defaults(recipe))) != describe(values(recipe))
 
+    /** The player has seen that [recipe]'s start at [at] failed, so the page needn't bring it up again. */
+    fun dismissFailure(recipe: Recipe, at: Long) = store.put(mapOf("failed|${recipe.id}" to at.toString()))
+    fun failureDismissed(recipe: Recipe, at: Long) = store.get("failed|${recipe.id}") == at.toString()
+
+    /** The player changed something from the default. */
+    fun changed(recipe: Recipe): Boolean = values(recipe) != defaults(recipe)
+
     companion object {
         const val LAUNCH = "launched"
         const val HOME = "home"

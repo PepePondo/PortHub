@@ -23,6 +23,9 @@ extern int m0_main(int argc, char **argv, char **envp);
 extern ANativeWindow *volatile m0_window;
 extern char **environ;
 
+// The game got going, or ended by itself: PortHub needn't offer a safe start (dev.porthub.bridge.Starts).
+void m0_started_ok(void) { const char *f = getenv("PORTHUB_STARTING"); if (f) unlink(f); }
+
 static char g_bin[512];
 static int g_started;
 
@@ -35,6 +38,7 @@ static void *game_thread(void *arg) {
     int r = m0_main(2, argv, environ);
     LOGI("game main returned %d", r);
     fflush(stderr);
+    if (r == 0) m0_started_ok();
     _exit(r);
     return NULL;
 }

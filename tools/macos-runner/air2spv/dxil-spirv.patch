@@ -1,0 +1,362 @@
+diff --git a/bc/instruction.cpp b/bc/instruction.cpp
+index 3833283..c342447 100644
+--- a/bc/instruction.cpp
++++ b/bc/instruction.cpp
+@@ -545,6 +545,19 @@ ShuffleVectorInst::ShuffleVectorInst(Type *type, Value *a, Value *b, Value *shuf
+ 		for (unsigned i = 0; i < masks->getNumElements(); i++)
+ 			shuffle_mask.push_back(cast<ConstantInt>(masks->getElementAsConstant(i))->getUniqueInteger().getSExtValue());
+ 	}
++	else if (auto *agg = dyn_cast<ConstantAggregate>(shuf))
++	{
++		// Masks with undef/poison lanes (modern LLVM) are aggregates; undef lanes become -1.
++		for (unsigned i = 0; i < agg->getNumOperands(); i++)
++		{
++			auto *ci = dyn_cast<ConstantInt>(agg->getOperand(i));
++			shuffle_mask.push_back(ci ? int(ci->getUniqueInteger().getSExtValue()) : -1);
++		}
++	}
++	else if (isa<UndefValue>(shuf))
++	{
++		shuffle_mask.resize(num_elements, -1);
++	}
+ 	else
+ 	{
+ 		// Aggregate zero. Just splat.
+diff --git a/bc/instruction.hpp b/bc/instruction.hpp
+index eda76d9..9d3d243 100644
+--- a/bc/instruction.hpp
++++ b/bc/instruction.hpp
+@@ -324,11 +324,14 @@ public:
+ 	}
+ 	GetElementPtrInst(Type *pointer_type, Vector<Value *> arguments, bool inbounds);
+ 	bool isInBounds() const;
++	Type *getSourceElementType() const { return source_type; }
++	void setSourceElementType(Type *t) { source_type = t; }
+ 
+ 	LLVMBC_DEFAULT_VALUE_KIND_IMPL
+ 
+ private:
+ 	bool inbounds;
++	Type *source_type = nullptr;
+ };
+ 
+ class LoadInst : public Instruction
+diff --git a/bc/module.cpp b/bc/module.cpp
+index f1b101f..d09630a 100644
+--- a/bc/module.cpp
++++ b/bc/module.cpp
+@@ -1,3 +1,5 @@
++#include <stdlib.h>
++#include <stdio.h>
+ /* Copyright (c) 2019-2022 Hans-Kristian Arntzen for Valve Corporation
+  *
+  * SPDX-License-Identifier: MIT
+@@ -226,6 +228,7 @@ enum class TypeRecord : uint32_t
+ 	STRUCT_NAMED = 20,
+ 	FUNCTION = 21,
+ 	TOKEN = 22,
++	OPAQUE_POINTER = 25, // AIR / modern LLVM: ptr addrspace(N)
+ };
+ 
+ enum class UnaryOp : uint32_t
+@@ -323,6 +326,7 @@ struct ModuleParseContext
+ 	Vector<Function *> functions_with_bodies;
+ 	UnorderedMap<uint64_t, MDOperand *> metadata;
+ 	UnorderedMap<uint64_t, String> metadata_kind_map;
++	unsigned next_metadata_index = 0;
+ 
+ 	Vector<AttributeList> attribute_lists;
+ 
+@@ -384,6 +388,14 @@ struct ModuleParseContext
+ 
+ 	bool use_relative_id = true;
+ 	bool use_strtab = false;
++	const char *strtab = nullptr;
++	size_t strtab_size = 0;
++	String strtab_name(uint64_t off, uint64_t size) const
++	{
++		if (!strtab || off + size > strtab_size)
++			return {};
++		return String(strtab + off, strtab + off + size);
++	}
+ 	bool seen_first_function_body = false;
+ };
+ 
+@@ -1000,6 +1012,9 @@ bool ModuleParseContext::parse_metadata_attachment_record(const BlockOrRecord &e
+ 		return false;
+ 
+ 	size_t size = entry.ops.size();
++	// Even operand count: attachment to the function itself (kind, node pairs) - not needed.
++	if ((size & 1) == 0)
++		return true;
+ 	size_t num_nodes = (size - 1) / 2;
+ 	auto *inst = get_instruction(entry.ops[0]);
+ 
+@@ -1015,17 +1030,8 @@ bool ModuleParseContext::parse_metadata_attachment_record(const BlockOrRecord &e
+ 		auto *operand = get_metadata(entry.ops[2 * i + 2]);
+ 		auto *node = dyn_cast<MDNode>(operand);
+ 
+-		if (!kind)
+-		{
+-			LOGE("Invalid metadata kind.\n");
+-			return false;
+-		}
+-
+-		if (!node)
+-		{
+-			LOGE("Invalid metadata attachment.\n");
+-			return false;
+-		}
++		if (!kind || !node)
++			continue; // unknown kinds (e.g. tbaa, alias.scope) are irrelevant for conversion
+ 
+ 		inst->setMetadata(kind, node);
+ 	}
+@@ -1100,8 +1106,9 @@ bool ModuleParseContext::parse_metadata_record(const BlockOrRecord &entry, unsig
+ 		auto *constant_value = dyn_cast<Constant>(value);
+ 		if (!constant_value)
+ 		{
+-			LOGE("Not a constant!\n");
+-			return false;
++			// e.g. a function reference in AIR entry-point metadata: keep a null node.
++			metadata[index] = context->construct<MDOperand>(module);
++			break;
+ 		}
+ 
+ 		auto *node = context->construct<ConstantAsMetadata>(module, constant_value);
+@@ -1127,10 +1134,65 @@ bool ModuleParseContext::parse_metadata_record(const BlockOrRecord &entry, unsig
+ 
+ bool ModuleParseContext::parse_metadata_block(const BlockOrRecord &entry)
+ {
+-	unsigned index = 0;
++	// Modern bitcode: only records that define a metadata node take an ID; STRINGS defines many.
++	// IDs continue across blocks (function-local metadata follows module metadata).
++	unsigned &index = next_metadata_index;
+ 	for (auto &child : entry.children)
+-		if (!parse_metadata_record(child, index++))
+-			return false;
++	{
++		if (child.IsBlock())
++			continue;
++		switch (MetaDataRecord(child.id))
++		{
++		case MetaDataRecord::STRINGS:
++		{
++			if (child.ops.size() < 2 || !child.blob)
++				return false;
++			uint64_t count = child.ops[0], chars = child.ops[1];
++			const uint8_t *blob = reinterpret_cast<const uint8_t *>(child.blob);
++			size_t bit = 0, nbits = child.blobLength * 8;
++			auto rd = [&](unsigned n) -> uint32_t {
++				uint32_t v = 0;
++				for (unsigned i = 0; i < n && bit < nbits; i++, bit++)
++					v |= uint32_t((blob[bit >> 3] >> (bit & 7)) & 1) << i;
++				return v;
++			};
++			size_t off = chars;
++			for (uint64_t k = 0; k < count; k++)
++			{
++				uint64_t len = 0;
++				unsigned shift = 0;
++				for (;;)
++				{
++					uint32_t c = rd(6);
++					len |= uint64_t(c & 31) << shift;
++					shift += 5;
++					if (!(c & 32))
++						break;
++				}
++				if (off + len > child.blobLength)
++					return false;
++				String str(reinterpret_cast<const char *>(blob + off), reinterpret_cast<const char *>(blob + off + len));
++				off += len;
++				metadata[index++] = context->construct<MDString>(module, std::move(str));
++			}
++			break;
++		}
++		case MetaDataRecord::NAME:
++		case MetaDataRecord::NAMED_NODE:
++		case MetaDataRecord::KIND:
++		case MetaDataRecord::INDEX_OFFSET:
++		case MetaDataRecord::INDEX:
++		case MetaDataRecord::GLOBAL_DECL_ATTACHMENT:
++		case MetaDataRecord::ATTACHMENT:
++			if (!parse_metadata_record(child, index))
++				return false;
++			break;
++		default:
++			if (!parse_metadata_record(child, index++))
++				return false;
++			break;
++		}
++	}
+ 	return true;
+ }
+ 
+@@ -1811,12 +1873,14 @@ bool ModuleParseContext::parse_record(const BlockOrRecord &entry)
+ 			args.push_back(value.first);
+ 		}
+ 
++		auto *source_type = type;
+ 		type = resolve_gep_element_type(type, args);
+ 		if (!type)
+ 			return false;
+ 		type = PointerType::get(type, cast<PointerType>(args[0]->getType())->getAddressSpace());
+ 
+ 		auto *value = context->construct<GetElementPtrInst>(type, std::move(args), inbounds);
++		value->setSourceElementType(source_type);
+ 		if (!add_instruction(value))
+ 			return false;
+ 		break;
+@@ -2063,6 +2127,13 @@ bool ModuleParseContext::parse_type(const BlockOrRecord &child)
+ 		break;
+ 	}
+ 
++	case TypeRecord::OPAQUE_POINTER:
++	{
++		// Opaque pointers are modelled as i8 pointers; loads/GEPs/calls carry explicit types.
++		type = PointerType::get(Type::getInt8Ty(*context), child.ops.empty() ? 0 : unsigned(child.ops[0]));
++		break;
++	}
++
+ 	case TypeRecord::ARRAY:
+ 	{
+ 		if (child.ops.size() < 2)
+@@ -2212,16 +2283,24 @@ static GlobalVariable::LinkageTypes decode_linkage(uint64_t v)
+ 	}
+ }
+ 
+-bool ModuleParseContext::parse_global_variable_record(const BlockOrRecord &entry)
++bool ModuleParseContext::parse_global_variable_record(const BlockOrRecord &entry_in)
+ {
++	BlockOrRecord stripped;
++	String name;
+ 	if (use_strtab)
+ 	{
+-		LOGE("Unknown module code 2 which uses strtab.\n");
+-		return false;
++		if (entry_in.ops.size() < 2)
++			return false;
++		name = strtab_name(entry_in.ops[0], entry_in.ops[1]);
++		stripped.id = entry_in.id;
++		stripped.ops.assign(entry_in.ops.begin() + 2, entry_in.ops.end());
+ 	}
++	const BlockOrRecord &entry = use_strtab ? stripped : entry_in;
+ 
+ 	if (entry.ops.size() < 4)
+ 		return false;
++	if (use_strtab)
++		module->add_value_name(values.size(), name);
+ 
+ 	auto *type = get_type(entry.ops[0]);
+ 	bool is_const = (entry.ops[1] & 1) != 0;
+@@ -2251,13 +2330,21 @@ bool ModuleParseContext::parse_global_variable_record(const BlockOrRecord &entry
+ 	return true;
+ }
+ 
+-bool ModuleParseContext::parse_function_record(const BlockOrRecord &entry)
++bool ModuleParseContext::parse_function_record(const BlockOrRecord &entry_in)
+ {
++	BlockOrRecord stripped;
++	String name;
+ 	if (use_strtab)
+ 	{
+-		LOGE("Unknown module code 2 which uses strtab.\n");
+-		return false;
++		if (entry_in.ops.size() < 2)
++			return false;
++		name = strtab_name(entry_in.ops[0], entry_in.ops[1]);
++		stripped.id = entry_in.id;
++		stripped.ops.assign(entry_in.ops.begin() + 2, entry_in.ops.end());
+ 	}
++	const BlockOrRecord &entry = use_strtab ? stripped : entry_in;
++	if (use_strtab)
++		module->add_value_name(values.size(), name);
+ 
+ 	if (entry.ops.size() < 3)
+ 		return false;
+@@ -2422,24 +2509,46 @@ Vector<MDNode *>::const_iterator Module::unnamed_metadata_end() const
+ Module *parseIR(LLVMContext &context, const void *data, size_t size)
+ {
+ 	BitcodeReader reader(static_cast<const uint8_t *>(data), size);
+-	auto toplevel = reader.ReadToplevelBlock();
+-
+-	// The top-level block must be MODULE_BLOCK.
+-	if (KnownBlocks(toplevel.id) != KnownBlocks::MODULE_BLOCK)
+-		return nullptr;
+-
+-	// We should have consumed all bits, only one top-level block.
+-	if (!reader.AtEndOfStream())
++	// Modern bitcode (e.g. Apple AIR) has IDENTIFICATION, MODULE, STRTAB and SYMTAB blocks at top level.
++	Vector<BlockOrRecord> tops;
++	for (int guard = 0; guard < 16 && !reader.AtEndOfStream(); guard++)
++	{
++		auto blk = reader.ReadToplevelBlock();
++		if (getenv("AIR_TRACE")) fprintf(stderr, "toplevel block %u\n", blk.id);
++		if (blk.id == ~0u)
++			break;
++		tops.push_back(std::move(blk));
++	}
++	BlockOrRecord *module_block = nullptr;
++	const char *strtab = nullptr;
++	size_t strtab_size = 0;
++	for (auto &t : tops)
++	{
++		if (KnownBlocks(t.id) == KnownBlocks::MODULE_BLOCK && !module_block)
++			module_block = &t;
++		else if (t.id == 23 /* STRTAB_BLOCK */)
++			for (auto &c : t.children)
++				if (!c.IsBlock() && c.id == 1 /* STRTAB_BLOB */ && c.blob)
++				{
++					strtab = reinterpret_cast<const char *>(c.blob);
++					strtab_size = c.blobLength;
++				}
++	}
++	if (!module_block)
+ 		return nullptr;
++	auto &toplevel = *module_block;
+ 
+ 	auto *module = context.construct<Module>(context);
+ 
+ 	ModuleParseContext parse_context;
+ 	parse_context.module = module;
+ 	parse_context.context = &module->getContext();
++	parse_context.strtab = strtab;
++	parse_context.strtab_size = strtab_size;
+ 
+ 	for (auto &child : toplevel.children)
+ 	{
++		if (getenv("AIR_TRACE")) fprintf(stderr, "module child %s %u\n", child.IsBlock() ? "block" : "record", child.id);
+ 		if (child.IsBlock())
+ 		{
+ 			switch (KnownBlocks(child.id))
+@@ -2480,6 +2589,10 @@ Module *parseIR(LLVMContext &context, const void *data, size_t size)
+ 				break;
+ 
+ 			default:
++				if (child.id == 22 /* METADATA_KIND_BLOCK */)
++					for (auto &k : child.children)
++						if (!k.IsBlock() && MetaDataRecord(k.id) == MetaDataRecord::KIND && !k.ops.empty())
++							parse_context.metadata_kind_map[k.ops[0]] = k.getString(1);
+ 				break;
+ 			}
+ 		}
+diff --git a/third_party/bc-decoder/llvm_decoder.cpp b/third_party/bc-decoder/llvm_decoder.cpp
+index e141909..0a652f3 100644
+--- a/third_party/bc-decoder/llvm_decoder.cpp
++++ b/third_party/bc-decoder/llvm_decoder.cpp
+@@ -102,8 +102,12 @@ BlockOrRecord BitcodeReader::ReadToplevelBlock()
+ 
+   // should hit ENTER_SUBBLOCK first for top-level block
+   uint32_t abbrevID = b.fixed<uint32_t>(abbrevSize());
+-  (void)abbrevID;
+-  assert(abbrevID == ENTER_SUBBLOCK);
++  if(abbrevID != ENTER_SUBBLOCK)
++  {
++    // trailing padding after the last top-level block (modern multi-block bitcode)
++    ret.id = ~0u;
++    return ret;
++  }
+ 
+   ReadBlockContents(ret);
+ 

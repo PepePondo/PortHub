@@ -411,11 +411,21 @@ Enter the Gungeon.
   Darkwood. PortHub sends the numbers over the bridge (`configure`), the game's app keeps them, so they also count from the home
   screen, and passes them to the patched game before the engine starts. The patcher reports which ones reach a game
   (`setting:` lines) and only those are offered. An app built before this asks for Set up again.
+- Driver library (`device/DriverRegistry.kt`, `DriverPackage.kt`), from Settings or a game's Graphics tab. It takes AdrenoTools
+  packages (zip with `.so` files and `meta.json`), refuses other architectures, folders, newer Android versions and oversized files,
+  and adds a driver only after `libgpuprobe.so` had it fill a buffer on this GPU in a process of its own. Tested again after a system
+  update. Default for all games, or per game; Android's own unless the player changes it. No driver is shipped or recommended.
+- Only the macOS runner's games (Hades II) can use one. The Unity games draw through Unity's own code, which isn't hooked up, and
+  Darkwood is 32-bit while the packages are 64-bit. PortHub never puts a driver into apps it didn't build.
+- If a start with a driver crashes, the game uses Android's own from then on, until the player asks to try it again.
+- Safe mode: one start without PortHub's settings and driver, from Advanced or from the notice after a failed start. Files, saves and
+  the settings themselves stay. It can't turn mods off.
+- The macOS runner skipped lazily allocated memory, which made Hades II crash with Turnip.
 - Grid art is never cropped: covers are 2:3, and art of another shape is shown whole over a blurred copy of itself. Art that
   doesn't load is replaced by the game's name.
 
 **Verified**
-- 178 unit tests. Android 10 emulator: all tabs drawn in portrait and compared with the pictures; on Gravity Circuit's page, a
+- 184 unit tests. Android 10 emulator: all tabs drawn in portrait and compared with the pictures; on Gravity Circuit's page, a
   choice is kept after a restart and can be reset, L1/R1/B and the D-pad work, and the report is written.
 - Library covers, grid and Discover with real Steam art.
 - Retroid, with a Darkwood test app patched on the PC: 1280x720 at 30 fps measured when asked for, 1920x1080 at 60 otherwise; touches land
@@ -428,10 +438,16 @@ Enter the Gungeon.
 - `libunityprep.so` rebuilt on 2026-12-16 by `unityprep-android.yml` (run 49659707755, commit `419d765`: `main` plus this
   `Program.cs`). Run on the Retroid on Darkwood's and Gungeon's code, it gave the same log and file sizes as the PC patcher.
 
+- Retroid, release build, with Hades II in a test app: Turnip 26.0.0 draws the main menu at 60 fps with level memory use; a safe start
+  uses Android's driver and the next one Turnip again; a start killed after 3 seconds is reported, the next one uses Android's driver,
+  and sending the driver again brings Turnip back. Both Turnip packages are accepted, the Qualcomm 840 one is refused (needs Android 15).
+- Emulator: the driver library, the failed start notice and the Graphics and Advanced tabs, compared with the pictures.
+
 **Not verified**
+- Driver and safe mode through PortHub's own screens on a device, gameplay with Turnip, the Thor, the retest after a system update, and
+  safe mode in the Unity games (they need Set up again first).
 - That the three Controls options change the running games; the mods list with real mods; clearing the cache; GOG, Epic and
   console art.
 
 **Left**
-- Driver library, safe mode.
 - Shared touch editor and quick menu (pages 35 and 36).

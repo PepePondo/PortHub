@@ -21,6 +21,8 @@ class MacBuilder(
     private val unity: UnityBuilder,
     private val placer: DataPlacer,
     private val icons: GameIcon,
+    /** Which PortHub the game's app answers ([PortBridge.hostProperties]). */
+    private val hostProperties: () -> String = { "" },
 ) {
     private val libDir get() = File(context.applicationInfo.nativeLibraryDir)
 
@@ -47,8 +49,8 @@ class MacBuilder(
         val unsigned = File(work, "${recipe.id}-unsigned.apk")
         val signed = File(work, "${recipe.id}.apk")
         try {
-            val props = "root=${root.path}\nexe=${spec.exe}\nhome=${home.path}\nlog=${File(root.parentFile, "Logs/game.log").path}\n"
-            assemble(unsigned, recipe, spec, icon, props, listOf(runner, File(libDir, "libc++_shared.so")))
+            val props = "root=${root.path}\nexe=${spec.exe}\nhome=${home.path}\nlog=${File(root.parentFile, "Logs/game.log").path}\ndrivers=on\n" + hostProperties()
+            assemble(unsigned, recipe, spec, icon, props, listOf(runner, File(libDir, "libc++_shared.so")) + DRIVER_HOOKS.map { File(libDir, it) })
             progress(null, "Signing the game's app")
             unity.sign(unsigned, signed)
             signed
@@ -76,7 +78,11 @@ class MacBuilder(
                         val bytes = tpl.readBytes()
                         when {
                             e.name == "AndroidManifest.xml" -> put(e.name, ResStrings.setVersionCode(ResStrings.rewrite(bytes) { s ->
-                                if (s == TEMPLATE_PACKAGE) spec.packageName else s
+                                when {
+                                    s == TEMPLATE_PACKAGE -> spec.packageName
+                                    s.startsWith("$TEMPLATE_PACKAGE.") -> spec.packageName + s.removePrefix(TEMPLATE_PACKAGE)
+                                    else -> s
+                                }
                             }, (System.currentTimeMillis() / 60_000).toInt()), store = false)
                             e.name == "resources.arsc" -> put(e.name, ResStrings.renameTablePackage(
                                 ResStrings.rewrite(bytes) { s -> if (s == TEMPLATE_TITLE) recipe.game ?: recipe.name else s },
@@ -97,6 +103,8 @@ class MacBuilder(
 
     companion object {
         const val RUNNER = "libporthub_macos.so"
+        /** What AdrenoTools needs beside the runner to load another graphics driver (tools/gpu-probe/build.sh). */
+        val DRIVER_HOOKS = listOf("libhook_impl.so", "libmain_hook.so")
         const val TEMPLATE = "macos/macos-template.apk"
         /** The template APK's placeholder package name and title (tools/macos-runner/template). */
         const val TEMPLATE_PACKAGE = "dev.porthub.macos.template"
