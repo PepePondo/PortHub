@@ -18,6 +18,13 @@ import java.io.File
  */
 object SteamBuilds {
 
+    /** Every file named in the lists Steam sent for the download in [dir], which may still be running. */
+    fun listed(dir: File): Set<String> = File(dir, ".DepotDownloader").listFiles { f -> f.extension == "manifest" }.orEmpty().flatMap { list ->
+        runCatching {
+            DepotManifest.loadFromFile(list.path)!!.files.filter { EDepotFileFlag.Directory !in it.flags }.map { BuildPaths.normalize(it.fileName) }
+        }.getOrDefault(emptyList())
+    }.toSet()
+
     /** Null when the record is missing or can't be read: then nothing is known about the files. */
     fun read(dir: File, globs: List<String> = emptyList()): StoreBuild? = runCatching {
         val record = File(dir, ".DepotDownloader")

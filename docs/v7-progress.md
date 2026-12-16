@@ -488,13 +488,18 @@ The record for each recipe is [recipe-migration.md](recipe-migration.md).
 - The saved profile now holds its version. It never did, so a newer PortHub would have kept using an old profile.
 
 **Verified**
-- 210 unit tests. Retroid: PortHub's answer about another app's file access agrees with Android's for 9 installed apps.
+- 211 unit tests. Retroid: PortHub's answer about another app's file access agrees with Android's for 9 installed apps.
 - Retroid: the release build installs over the last one and starts.
 - Retroid, clean Set up from Steam of Deus Ex and Alabaster Dawn, with Play from PortHub. Alabaster Dawn starts by itself after file access is allowed.
 - Retroid, clean Set up from Steam of FTL, Vice City and Cave Story+, each played a little. Selaco sets up but its release crashes on
   this chip, and its page now says so.
 - Retroid: Stardew Valley plays. PortHub had copied the whole game folder, and the DLLs Cinderbox doesn't expect crashed it at start.
   `data.remove` in a recipe deletes such leftovers on Set up. Its Steam saves download and load.
+- Retroid, Set up from Steam of Fallout, Fallout 2, X-COM, both Serious Sams, GTA III and Jedi Knight, each played a little. All but
+  GTA III load a save after a restart; GTA III's first save needs a longer play.
+- Fallout 2 could never finish downloading: DepotDownloader makes every depot's folders first, and one of them has the name of another
+  depot's file. `SteamDownloads.clearFolders` removes such empty folders before the first file is written.
+- Jedi Knight's file check and start screen were wrong for Steam's copy. An app with two icons needs `start` in its recipe.
 - Slay the Spire 2: the fixed fork is released (`porthub-2`) and passes a clean Set up on the Retroid, so it's 1-Click.
 - Game versions: a recipe can list Steam branches its port supports (`steam.versions`). The player picks one under Settings > Advanced
   and presses Switch; the choice is kept, and a version Steam has withdrawn falls back to the recipe's own. Switching deletes the other

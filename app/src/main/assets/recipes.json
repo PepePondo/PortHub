@@ -382,7 +382,7 @@
           "gta3.exe"
         ]
       },
-      "notes": "Allow All files access when asked. Use port v1.0.7 or later: v1.0.6 breaks saves.",
+      "notes": "Allow All files access when asked, then press Play again. Use port v1.0.7 or later: v1.0.6 breaks saves.",
       "experimental": true
     },
     {
@@ -3150,8 +3150,14 @@
           "**"
         ],
         "requiredFiles": [
-          "JK.EXE"
+          "Episode/JK1.GOB",
+          "Resource/Res1hi.gob",
+          "Resource/Res2.gob",
+          "Resource/JK_.CD"
         ]
+      },
+      "start": {
+        "activity": "org.openjkdf2.app.PortHubLauncher"
       },
       "experimental": true,
       "notes": "PortHub's build runs the game in place. Allow All files access on first launch. Installs alongside the original app. arm64."

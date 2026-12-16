@@ -34,7 +34,13 @@ A change here counts as done only after its device test.
 | `openomsi` | File check; now Semi-auto: the game starts from the port's launcher | Read in the port's docs | Set up and play |
 | `spore-re` | GOG copies only; the Steam entry says why not; file check matches the port's own | The port's README and `re/target.sha256` name one GOG program file | Set up and play with a GOG copy |
 | `singularity-recomp` | File check; now Semi-auto: the game starts from the port's launcher | Read in the port's source. Its APK contains six Microsoft and PhysX DLLs and the game's icon (its issue 10; checked in the APK's file list) | Kept (maintainer, 2026-12-16). Set up and play |
-| `openxcom-android` | File check | Same file the port looks for | Set up and play |
+| `fallout1-ce` | None needed | Retroid 2026-12-16: clean Set up from Steam, file access, new game; 60 fps. Saves: a save loads after a restart. Kept in `PortHub/Fallout` | Sound, an update |
+| `fallout2-ce` | Setup never finished: one Steam depot lists an empty folder `master.dat`, another the file. PortHub now removes empty folders that stand where a file goes | Retroid 2026-12-16: the stopped Set up continues and finishes, file access, new game; 60 fps. Saves: a save survives Set up again and loads. Kept in `PortHub/Fallout 2` | Sound, a Set up from nothing with the fix |
+| `serious-sam-tfe` | None needed | Retroid 2026-12-16: clean Set up from Steam, file access, first level up to its briefing; 60 fps. Saves: a quick save loads after a restart. Kept in `SeriousSamTFE` | Sound, an update, the GOG copy |
+| `serious-sam-tse` | None needed | Retroid 2026-12-16: clean Set up from Steam, file access, first level; 60 fps. Saves: a quick save loads after a restart. Kept in `SeriousSamTSE` | Sound, an update |
+| `re3-gta3` | Note: Play again after file access | Retroid 2026-12-16: clean Set up from Steam with port v1.0.7, Play, new game, walking; capped at 30 fps. The port's touch buttons have some Spanish labels | Saves (the first one needs the drive to the hideout), sound, an update |
+| `openjkdf2` | File check asked for `JK.EXE`, which Steam's copy doesn't have and the port doesn't read; now the files the port checks. The app has two icons and Play opened the sequel's; `start` names the right one | Retroid 2026-12-16: Set up from Steam (the files were already downloaded when the check was fixed), file access, first level; 60 fps. Saves: a save loads after a restart. Kept in `PortHub/Jedi Knight/player`. Android's status bar and a thin focus frame stay on screen | Sound, a Set up from nothing with the fix, full screen |
+| `openxcom-android` | File check | Retroid 2026-12-16: clean Set up from Steam, storage access, new game, first base; 60 fps. Saves: a save loads after a restart. Kept in `openxcom/xcom1` | Sound, a battle, the GOG copy, an update |
 
 Only the ones with a Retroid date have been set up on a device. They keep the Unverified badge until the maintainer has played them.
 
@@ -49,9 +55,9 @@ Only the ones with a Retroid date have been set up on a device. They keep the Un
 | `doukutsu-rs-cave-story` | ADAPTER | Semi-auto or manual |  | Set up tested, needs a longer play |
 | `julius-caesar3` | ADAPTER | Semi-auto or manual |  | Not started |
 | `openmw-morrowind` | ADAPTER | Semi-auto or manual |  | Not started |
-| `serious-sam-tfe` | RETAIN | 1-Click |  | Not started |
-| `serious-sam-tse` | RETAIN | 1-Click |  | Not started |
-| `re3-gta3` | RETAIN | 1-Click |  | Not started |
+| `serious-sam-tfe` | RETAIN | 1-Click |  | Set up tested, needs a longer play |
+| `serious-sam-tse` | RETAIN | 1-Click |  | Set up tested, needs a longer play |
+| `re3-gta3` | RETAIN | 1-Click |  | Set up tested, needs a longer play |
 | `unreal-gold` | ADAPTER | Semi-auto or manual |  | Changed, needs a device test |
 | `ut99-goty` | ADAPTER | Semi-auto or manual |  | Changed, needs a device test |
 | `ftl-pocket-wormhole` | RETAIN | 1-Click |  | Set up tested, needs a longer play |
@@ -80,8 +86,8 @@ Only the ones with a Retroid date have been set up on a device. They keep the Un
 | `acnhrecomp` | IMPORT | Semi-auto or manual |  | Not started |
 | `opende-deus-ex` | RETAIN | Semi-auto or manual |  | Set up tested, needs a longer play |
 | `dmc3-recomp` | ADAPTER | Semi-auto or manual |  | Not started |
-| `fallout1-ce` | RETAIN | 1-Click |  | Not started |
-| `fallout2-ce` | RETAIN | 1-Click |  | Not started |
+| `fallout1-ce` | RETAIN | 1-Click |  | Set up tested, needs a longer play |
+| `fallout2-ce` | RETAIN | 1-Click |  | Set up tested, needs a longer play |
 | `openrct2` | RETAIN | 1-Click |  | Changed, needs a device test |
 | `vcmi-homm3` | ADAPTER | Semi-auto or manual |  | Not started |
 | `open-amalur` | ADAPTER | Semi-auto or manual |  | Not started |
@@ -141,13 +147,13 @@ Only the ones with a Retroid date have been set up on a device. They keep the Un
 | `slaytheamethyst` | ADAPTER | Semi-auto or manual |  | Not started |
 | `rsdkv5-sonic-mania` | BLOCKED | Not available |  | Blocked |
 | `spelunky-classic-hd` | STANDALONE | Semi-auto or manual |  | Not started |
-| `openjkdf2` | RETAIN | 1-Click |  | Not started |
+| `openjkdf2` | RETAIN | 1-Click |  | Set up tested, needs a longer play |
 | `force-engine-vr` | BLOCKED | Not available |  | Blocked |
 | `tboi-recomp` | BLOCKED | Not available |  | Blocked |
 | `oblivion-android` | ADAPTER | Semi-auto or manual |  | Not started |
 | `skyrim-android-ttom` | ADAPTER | Semi-auto or manual |  | Not started |
 | `openlara` | BLOCKED | Not available |  | Blocked |
-| `openxcom-android` | RETAIN | 1-Click |  | Changed, needs a device test |
+| `openxcom-android` | RETAIN | 1-Click |  | Set up tested, needs a longer play |
 | `openmw-official` | BLOCKED | Not available |  | Blocked |
 | `openmw-android-sisah2` | ADAPTER | Semi-auto or manual |  | Not started |
 | `rotating-art-celeste` | ADAPTER | Semi-auto or manual |  | Not started |

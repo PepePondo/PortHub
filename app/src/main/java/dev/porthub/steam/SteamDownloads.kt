@@ -90,8 +90,14 @@ class SteamDownloads(private val steam: SteamManager) {
         fun asFraction(v: Float) = if (v > 1f) v / 100f else v
 
         fun listener(wake: CompletableDeferred<Unit>) = object : IDownloadListener {
+            private val folders = java.util.concurrent.atomic.AtomicBoolean()
+
             override fun onStatusUpdate(message: String) {
                 Log.i(TAG, message)
+                // Sent for every file. By the first one, all depots' file lists are here and their folders made.
+                if (message.startsWith("Allocating file: ") || message.startsWith("Validating: ")) synchronized(folders) {
+                    if (folders.compareAndSet(false, true)) clearFolders(dir, SteamBuilds.listed(dir))
+                }
                 report(status = message)
             }
 
@@ -233,6 +239,18 @@ class SteamDownloads(private val steam: SteamManager) {
 
     companion object {
         private const val TAG = "SteamDownloads"
+
+        /**
+         * Deletes empty folders in [dir] that stand where one of [files] goes. One depot of Fallout 2 lists a folder
+         * "master.dat", another the file, and DepotDownloader makes all folders first, so it couldn't write the file.
+         */
+        internal fun clearFolders(dir: File, files: Collection<String>) {
+            val root = dir.canonicalFile
+            for (path in files) {
+                val f = File(root, path)
+                if (f.isDirectory && f.canonicalFile.startsWith(root) && f.canonicalFile != root) f.delete()
+            }
+        }
         // The first five requests returned no depots during a cold Hades library refresh.
         private const val DEPOT_LIST_ATTEMPTS = 10
         // While a library of 1,962 games was still being read (up to 178 seconds), it took seven.
