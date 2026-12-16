@@ -29,11 +29,11 @@ A change here counts as done only after its device test.
 | `revc-android-evolved` | Notes: Play again after file access; don't touch the first texture conversion | Retroid 2026-12-16: clean Set up from Steam, Play, new game, walking; 60 fps. A press during the first conversion froze it 2 times of 2, 3 of 3 untouched ones finished | Sound, saves, an update; tell the port's author about the freeze |
 | `doukutsu-rs-cave-story` | Steam's `legacy` branch, because the port can't read the 2026 remaster; file check for `stage.tbl`; folder picker opens in the right place | Retroid 2026-12-16: clean Set up from Steam, new game up to the first room; 60 fps. The old recipe ended in the port's error screen. Saves: a save point's save loads after a restart. Kept inside the app | Sound, an update; copying takes about 5 minutes |
 | `gzselaco` | Size and notes; warning for processors without i8mm | Retroid 2026-12-16: Set up works, release v0.4.0 crashes at the intro video (SIGILL in `vpx_convolve8_horiz_neon_i8mm`; the Snapdragon 865 has no i8mm) | A device with i8mm, such as the Thor; tell the port's author |
-| `stardew-cinderbox` | Now Semi-auto, with its wizard's steps | Retroid 2026-12-16: Set up works, SMAPI installed, then it insists on a second download, Cinderbox Essentials. Stopped there. PortHub's Mods tab lists and switches its two SMAPI mods | The game itself, after the maintainer's OK for Cinderbox Essentials. Its GitHub page has no source code |
-| `sts2-mobile-launcher` | Now Semi-auto, with its steps | Retroid 2026-12-16: clean Set up from Steam (v0.111.1), import, a fight; 60 fps. Saves: the run continues after a restart. Our fork says it goes straight into the game but doesn't: an update notice on every start, a compatibility pack to accept once, Launch Game every time | Fix the fork: no upstream update notice, accept the bundled pack, really start the game. Its mods are inside the app, so PortHub can't list them. Sound, an update |
+| `stardew-cinderbox` | Semi-auto, with its wizard's steps. Copies only the files Cinderbox lists (five DLLs and `Content`) and removes the others an older PortHub left: with those the game crashed at start. Steam saves download into its save folder | Retroid 2026-12-16: Set up again cleans an old copy; new farm, a night, restart and load; 60 fps. Five real farms from Steam Cloud listed, the 157-hour one opens. A mod switched off in PortHub isn't loaded, a changed option stays | Sound, an update, sending saves to Steam. Its GitHub page has no source code |
+| `sts2-mobile-launcher` | Semi-auto, with its steps, until the fixed fork is released. Its mod is listed in PortHub's settings with the fixed fork | Retroid 2026-12-16: clean Set up from Steam (v0.111.1), a fight, the run continues after a restart; 60 fps. Fixed fork (local build, on upstream v0.1.14): from Play to the game's own menu with only file access to allow; update over the old build; another game version copied by PortHub is imported; mod switched on and off from PortHub | Release the fixed fork (maintainer's OK), then make it 1-Click. Test that release, which will be on upstream v0.1.15. Sound |
 | `openomsi` | File check; now Semi-auto: the game starts from the port's launcher | Read in the port's docs | Set up and play |
 | `spore-re` | GOG copies only; the Steam entry says why not; file check matches the port's own | The port's README and `re/target.sha256` name one GOG program file | Set up and play with a GOG copy |
-| `singularity-recomp` | File check; now Semi-auto: the game starts from the port's launcher | Read in the port's source. Its APK contains six Microsoft and PhysX DLLs and the game's icon (its issue 10; checked in the APK's file list) | Maintainer decides whether PortHub should offer it |
+| `singularity-recomp` | File check; now Semi-auto: the game starts from the port's launcher | Read in the port's source. Its APK contains six Microsoft and PhysX DLLs and the game's icon (its issue 10; checked in the APK's file list) | Kept (maintainer, 2026-12-16). Set up and play |
 | `openxcom-android` | File check | Same file the port looks for | Set up and play |
 
 Only the ones with a Retroid date have been set up on a device. They keep the Unverified badge until the maintainer has played them.
@@ -45,7 +45,7 @@ Only the ones with a Retroid date have been set up on a device. They keep the Un
 | `xash3d-half-life` | RETAIN | 1-Click |  | Changed, needs a device test |
 | `celeste-android` | RETAIN | 1-Click | yes | Verified before V7, not rechecked |
 | `shovel-knight-pc` | ADAPTER | Semi-auto or manual |  | Not started |
-| `stardew-cinderbox` | RETAIN | Semi-auto or manual |  | Set up tested up to Cinderbox Essentials |
+| `stardew-cinderbox` | RETAIN | Semi-auto or manual |  | Plays on the Retroid |
 | `doukutsu-rs-cave-story` | ADAPTER | Semi-auto or manual |  | Set up tested, needs a longer play |
 | `julius-caesar3` | ADAPTER | Semi-auto or manual |  | Not started |
 | `openmw-morrowind` | ADAPTER | Semi-auto or manual |  | Not started |
@@ -152,7 +152,7 @@ Only the ones with a Retroid date have been set up on a device. They keep the Un
 | `openmw-android-sisah2` | ADAPTER | Semi-auto or manual |  | Not started |
 | `rotating-art-celeste` | ADAPTER | Semi-auto or manual |  | Not started |
 | `serious-sam-tse-aarcangeli` | RETAIN | 1-Click |  | Not started |
-| `sts2-mobile-launcher` | RETAIN | Semi-auto or manual |  | Set up tested, fork needs a fix |
+| `sts2-mobile-launcher` | RETAIN | Semi-auto or manual |  | Plays on the Retroid, fixed fork not released |
 | `zomdroid-etonedemid` | UPSTREAM | Semi-auto or manual |  | Not started |
 | `zomdroid-liamelui` | UPSTREAM | Semi-auto or manual |  | Not started |
 | `gravity-circuit-love` | RETAIN | 1-Click | yes | Verified before V7, not rechecked |
@@ -173,7 +173,7 @@ Only the ones with a Retroid date have been set up on a device. They keep the Un
 | `acb-android` | ADAPTER | Semi-auto or manual |  | Not started |
 | `protodroid` | ADAPTER | Semi-auto or manual |  | Not started |
 | `re5-recomp` | MANUAL | Semi-auto or manual |  | Not started |
-| `singularity-recomp` | RETAIN | Semi-auto or manual |  | Changed, maintainer to decide |
+| `singularity-recomp` | RETAIN | Semi-auto or manual |  | Changed, not set up |
 | `snap64recomp` | IMPORT | Semi-auto or manual |  | Not started |
 | `srw64-marchwind` | IMPORT | Semi-auto or manual |  | Not started |
 | `risk-of-rain-2-unity` | RETAIN | 1-Click | yes | Verified before V7, not rechecked |

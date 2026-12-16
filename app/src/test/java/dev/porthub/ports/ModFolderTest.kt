@@ -27,6 +27,14 @@ class ModFolderTest {
         assertEquals("Save Backup 4.1 SMAPI", mods.list().last().let { "${it.name} ${it.version} ${it.author}" })
     }
 
+    @Test fun `a mod may name its manifest after its folder`() {
+        File(dir, "Fit").mkdirs()
+        File(dir, "Fit/Fit.json").writeText("{\"name\":\"Disclaimer Fit\",\"version\":\"1.0.0\"}")
+        File(dir, "NotAMod").mkdirs()
+        File(dir, "NotAMod/other.json").writeText("{}")
+        assertEquals(listOf("Disclaimer Fit 1.0.0"), mods.list().map { "${it.name} ${it.version}" })
+    }
+
     @Test fun `off moves the mod out of the loader's folder and back, options and all`() {
         mod("a/B", "{\"name\":\"B\"}", "{\"Speed\": 2}")
         mods.set("a/B", false)

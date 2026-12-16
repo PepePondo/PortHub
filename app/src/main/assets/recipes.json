@@ -150,11 +150,23 @@
         "mode": "shared",
         "target": "StardewValley/desktop/GameFiles",
         "include": [
-          "**"
+          "Content/**",
+          "Stardew Valley.dll",
+          "StardewValley.GameData.dll",
+          "BmFont.dll",
+          "Lidgren.Network.dll",
+          "xTile.dll"
+        ],
+        "remove": [
+          "*.dll"
         ],
         "requiredFiles": [
           "Stardew Valley.dll"
         ]
+      },
+      "saves": {
+        "cloud": "%WinAppDataRoaming%StardewValley/Saves/",
+        "target": "StardewValley/desktop/Saves"
       },
       "mods": {
         "dir": "StardewValley/desktop/Mods"
@@ -164,7 +176,7 @@
         "In Cinderbox, choose a language and theme and allow file access.",
         "Turn on Desktop (Zip/Steam) and tap Next.",
         "When it asks for SMAPI, the mod loader, tap Download Latest. Cinderbox has no way to skip it.",
-        "It then asks for Cinderbox Essentials, its own mod pack. Tap Download."
+        "It then asks for Cinderbox Essentials, its own mod pack. Tap Download, untick the extra mods you don't want, and tap Confirm."
       ]
     },
     {
@@ -3503,6 +3515,9 @@
       },
       "primary": true,
       "experimental": true,
+      "mods": {
+        "dir": "PortHub/Slay the Spire 2/Mods"
+      },
       "notes": "Uses the files PortHub copied, no second Steam sign-in. Allow All files access when asked. Needs about 4.6 GB free while importing. arm64.",
       "portSteps": [
         "Allow All files access when asked. The import then runs by itself.",

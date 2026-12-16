@@ -14,7 +14,7 @@ recorded separately.
 | 5 Pilots and Silksong | In progress: GOG Linux downloads built 2026-12-16, Enter the Gungeon's GOG copy plays; Silksong on hold |
 | 6 Manual Steam Cloud | Committed 2026-12-16; uploads on for Enter the Gungeon only |
 | 7 Settings, drivers, mods and touch | Built 2026-12-16; drivers and touch still need the maintainer's test |
-| 8 Recipe migration | In progress: 25 recipes changed, 8 set up on the Retroid (6 run, saves checked in 5), 75 not started |
+| 8 Recipe migration | In progress: 25 recipes changed, 8 set up on the Retroid (7 run, saves checked in 6), 75 not started |
 | 9 Supporter Preview | Not started |
 
 ## Phase 0: baseline (2026-12-15)
@@ -407,8 +407,8 @@ Enter the Gungeon.
 - Mods (`ports/ModFolder.kt`): every mod in the game's Mods folder with an on/off switch and, when it has a `config.json`, its options. Off moves
   the mod to `Mods (off)` next to it. Options are written to the mod's own file; the first version is kept and can be put back. Set up again
   keeps both. Stacklands and Stardew Valley (`mods.dir` in the recipe). Tested 2026-12-16 on the Retroid with Stardew's SMAPI mods and a test
-  mod: switch, options and restore, all kept after PortHub restarts. Not tested: Stacklands, and a game running with the changes. Slay the
-  Spire 2's mods are inside its app.
+  mod: switch, options and restore, all kept after PortHub restarts; Stardew runs with the changes. Slay the Spire 2's bundled mod is in the
+  list with our fixed fork (not released), switched off at first because the game warns about any mod. Not tested: Stacklands.
 - Saves: manual only, always ask, backups, import and export. Advanced: set up again, clear the build cache, export a report
   (device, port, settings, last log, without Steam ids and email addresses).
 - Graphics tab for Mono Unity games: frame rate limit (30, 60) for Enter the Gungeon and Darkwood, resolution (720p, 900p) for
@@ -488,11 +488,14 @@ The record for each recipe is [recipe-migration.md](recipe-migration.md).
 - The saved profile now holds its version. It never did, so a newer PortHub would have kept using an old profile.
 
 **Verified**
-- 200 unit tests. Retroid: PortHub's answer about another app's file access agrees with Android's for 9 installed apps.
+- 206 unit tests. Retroid: PortHub's answer about another app's file access agrees with Android's for 9 installed apps.
 - Retroid: the release build installs over the last one and starts.
 - Retroid, clean Set up from Steam of Deus Ex and Alabaster Dawn, with Play from PortHub. Alabaster Dawn starts by itself after file access is allowed.
 - Retroid, clean Set up from Steam of FTL, Vice City and Cave Story+, each played a little. Selaco sets up but its release crashes on
-  this chip, and its page now says so. Stardew Valley sets up until Cinderbox asks for SMAPI.
+  this chip, and its page now says so.
+- Retroid: Stardew Valley plays. PortHub had copied the whole game folder, and the DLLs Cinderbox doesn't expect crashed it at start.
+  `data.remove` in a recipe deletes such leftovers on Set up. Its Steam saves download and load.
+- Retroid: our Slay the Spire 2 fork, fixed but not released, goes from Play into the game. Details in recipe-migration.md.
 
 **Not verified**
 - Set up, start and play of the other 14 changed recipes; sound, saves and updates in the five games that run.

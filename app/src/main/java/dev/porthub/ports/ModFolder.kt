@@ -87,7 +87,7 @@ class ModFolder(private val dir: File) {
     }
 
     private fun read(root: File, folder: File, on: Boolean): Mod {
-        val manifest = parse(File(folder, MANIFEST))
+        val manifest = manifest(folder)?.let(::parse)
         fun text(key: String) = (manifest?.entries?.firstOrNull { it.key.equals(key, ignoreCase = true) }?.value as? JsonPrimitive)
             ?.takeIf { it !is JsonNull }?.content?.trim()?.take(80).orEmpty()
         return Mod(
@@ -112,9 +112,12 @@ class ModFolder(private val dir: File) {
             if (!file.isFile || file.length() > BIGGEST) null
             else runCatching { JSON.parseToJsonElement(file.readText().removePrefix("\uFEFF")) as? JsonObject }.getOrNull()
 
+        /** SMAPI and PortHub's loader read manifest.json; Slay the Spire 2 names the file after the mod's folder. */
+        private fun manifest(folder: File): File? = listOf(MANIFEST, "${folder.name}.json").map { File(folder, it) }.firstOrNull { it.isFile }
+
         /** Folders with a manifest, also inside folders that only group mods. Loaders skip names that start with a dot. */
         private fun find(dir: File, depth: Int = 3): List<File> = dir.listFiles { f -> f.isDirectory && !f.name.startsWith(".") }.orEmpty()
-            .flatMap { if (File(it, MANIFEST).isFile) listOf(it) else if (depth > 1) find(it, depth - 1) else emptyList() }
+            .flatMap { if (manifest(it) != null) listOf(it) else if (depth > 1) find(it, depth - 1) else emptyList() }
 
         private fun options(o: JsonObject, at: List<String> = emptyList()): List<ModOption> = o.flatMap { (key, v) ->
             val path = at + key

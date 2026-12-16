@@ -233,6 +233,11 @@ data class DataSpec(
     val mode: String,
     val target: String? = null,
     val include: List<String> = listOf("**"),
+    /**
+     * Globs of files to delete from [target] when [include] doesn't cover them: left there by a PortHub that copied
+     * more than the port can handle.
+     */
+    val remove: List<String> = emptyList(),
     val requiredFiles: List<String> = emptyList(),
     val safHint: String? = null,
     /**

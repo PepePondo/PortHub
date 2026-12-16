@@ -70,6 +70,7 @@ class DataPlacer(private val context: Context) {
             check(room < free) {
                 "Not enough free storage: copying needs ${needed shr 20} MB, ${free shr 20} MB free. Free up some space and try again."
             }
+            removeLeftovers(dest, spec)
             var done = 0L
             for ((file, rel) in plan.files) {
                 ensureActive()
@@ -164,6 +165,17 @@ class DataPlacer(private val context: Context) {
                     .sortedBy { it.name.lowercase() }
             }
             return null
+        }
+
+        /** Deletes the files [DataSpec.remove] names from [dest], unless [DataSpec.include] covers them too. */
+        fun removeLeftovers(dest: File, spec: DataSpec) {
+            if (spec.remove.isEmpty() || !dest.isDirectory) return
+            val remove = spec.remove.map(::globToRegex)
+            val keep = spec.include.map(::globToRegex)
+            dest.walkTopDown().filter { it.isFile }.toList().forEach { f ->
+                val rel = f.relativeTo(dest).invariantSeparatorsPath
+                if (remove.any { it.matches(rel) } && keep.none { it.matches(rel) }) f.delete()
+            }
         }
 
         /** Writes the plan's files into [out] (written to a .part file first, so a cancelled run leaves no broken ZIP). */
