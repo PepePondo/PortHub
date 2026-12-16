@@ -16,7 +16,7 @@ import kotlinx.coroutines.runBlocking
  * `-e drivers a.zip,b.zip` adds each package to the driver library, gives the app the last one that was accepted and then takes them
  * out of the library again (the app keeps its copy; `-e drivers none` has it go back to Android's driver). `-e safe 1` asks for a safe start.
  * `-e touch read|show|standard` prints the app's touch settings, after keeping them visible beside a controller or going back to the
- * standard ones; `-e touch check` tests how touch layouts are read.
+ * standard ones; `-e touch check` tests how touch layouts are read. `-e access a,b` prints which of those apps have access to all files.
  */
 class BridgeCheck : Instrumentation() {
     private lateinit var pkg: String
@@ -24,8 +24,9 @@ class BridgeCheck : Instrumentation() {
     private var drivers: List<String> = emptyList()
     private var safe = false
     private var touch: String? = null
+    private var access: String? = null
     override fun onCreate(arguments: Bundle) { super.onCreate(arguments); pkg = arguments.getString("pkg").orEmpty(); panel = arguments.getString("panel")
-        drivers = arguments.getString("drivers").orEmpty().split(',').filter { it.isNotEmpty() }; safe = arguments.getString("safe") != null; touch = arguments.getString("touch"); start()
+        drivers = arguments.getString("drivers").orEmpty().split(',').filter { it.isNotEmpty() }; safe = arguments.getString("safe") != null; touch = arguments.getString("touch"); access = arguments.getString("access"); start()
     }
 
     @Suppress("DEPRECATION")
@@ -34,6 +35,10 @@ class BridgeCheck : Instrumentation() {
         if (touch == "check") pkg = targetContext.packageName
         panel?.let { PanelShots.show(this, it); return finish(Activity.RESULT_OK, out) }
         val ctx = targetContext
+        access?.let { pkgs ->
+            pkgs.split(',').forEach { out.putString(it, dev.porthub.ports.FileAccess.granted(ctx, it).toString()) }
+            return finish(Activity.RESULT_OK, out)
+        }
         val cert = ctx.packageManager.getPackageInfo(pkg, PackageManager.GET_SIGNING_CERTIFICATES).signingInfo!!.apkContentsSigners[0].toByteArray()
         val bridge = PortBridge(ctx, CoroutineScope(Dispatchers.IO))
         waitForIdleSync() // the app has its services

@@ -421,6 +421,10 @@ class Actions(private val ctx: Context) {
                 s.jobs.update(key) { it.copy(message = "Step 2 of 3: installing the port") }
                 track(apkKey(recipe), "Installing ${recipe.name}") { doInstall(recipe, it) }
             }
+            for (app in missingCompanions(recipe)) {
+                s.jobs.update(key) { it.copy(message = "Installing ${app.name}, which ${recipe.name} runs in") }
+                track(apkKey(app), "Installing ${app.name}") { doInstall(app, it) }
+            }
             if (recipe.needsGameFiles && recipe.unity == null && recipe.embed == null && recipe.macos == null) {
                 journal.step(recipe.id, SetupStep.PREPARE)
                 s.jobs.update(key) { it.copy(message = "Step 3 of 3: copying game files") }
@@ -510,6 +514,10 @@ class Actions(private val ctx: Context) {
     /** Starts the port; [game], when known, is remembered as played for the library's Continue row and sorting. */
     fun launchPort(recipe: Recipe, game: LibraryGame? = null, safe: Boolean = false): Boolean {
         val pkg = s.installer.knownPackage(recipe) ?: return false
+        // A companion is what reads the game files, and only its own first screen asks for access to them.
+        val waiting = companions(recipe).mapNotNull(s.installer::knownPackage)
+            .firstOrNull { s.installer.isInstalled(it) && !dev.porthub.ports.FileAccess.granted(ctx, it) }
+        val start = recipe.start?.takeIf { !it.needsFileAccess || dev.porthub.ports.FileAccess.granted(ctx, pkg) }
         // Runners (PortHub's LÖVE build) are started with the path of the game PortHub prepared.
         val intent = recipe.launch?.let { l ->
             Intent().setClassName(pkg, l.activity)
@@ -519,7 +527,12 @@ class Actions(private val ctx: Context) {
                     flags.forEach { (k, v) -> putExtra(k, v) }
                 }
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        } ?: s.installer.launchIntent(pkg)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) ?: return false
+        } ?: waiting?.let { s.installer.launchIntent(it) }?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            ?: start?.let { st ->
+                Intent().setClassName(pkg, st.activity).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    .apply { st.extras.forEach { (k, v) -> putExtra(k, v) } }
+            }
+            ?: s.installer.launchIntent(pkg)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) ?: return false
         if (recipe.hadesAudio != null) {
             val cert = s.unityBuilder.signingCertificate() ?: return false
             if (pkg != HadesSetup.PACKAGE || android.os.Build.VERSION.SDK_INT < 30 ||
@@ -689,7 +702,16 @@ class Actions(private val ctx: Context) {
         }
 
     fun installApk(recipe: Recipe) =
-        launchJob(apkKey(recipe), "Installing ${recipe.name}") { preflight(recipe, it); doInstall(recipe, it) }
+        launchJob(apkKey(recipe), "Installing ${recipe.name}") { key ->
+            preflight(recipe, key)
+            doInstall(recipe, key).also { missingCompanions(recipe).forEach { app -> doInstall(app, key) } }
+        }
+
+    private fun companions(recipe: Recipe): List<Recipe> = recipe.companions.mapNotNull { id -> s.recipes.all.firstOrNull { it.id == id } }
+
+    /** Apps [recipe]'s port runs in that aren't installed. */
+    fun missingCompanions(recipe: Recipe): List<Recipe> =
+        companions(recipe).filterNot { s.installer.isInstalled(s.installer.knownPackage(it)) }
 
     fun placeData(game: LibraryGame, recipe: Recipe) =
         launchJob(dataKey(recipe), "Copying game files") { doPlace(game, recipe, it) }

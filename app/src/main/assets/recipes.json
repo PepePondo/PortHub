@@ -25,9 +25,20 @@
         "target": "xash",
         "include": [
           "valve/**"
+        ],
+        "requiredFiles": [
+          "valve/liblist.gam",
+          "valve/halflife.wad"
         ]
       },
-      "notes": "Base game only. Expansions need their own folders."
+      "notes": "Base game only. Expansions need their own folders. The first start opens Xash3D to ask for file access; later ones open Half-Life.",
+      "start": {
+        "activity": "su.xash.engine.XashActivity",
+        "extras": {
+          "gamedir": "valve"
+        },
+        "needsFileAccess": true
+      }
     },
     {
       "id": "celeste-android",
@@ -379,6 +390,12 @@
           "Textures/**",
           "Sounds/**",
           "Music/**"
+        ],
+        "requiredFiles": [
+          "System/Core.u",
+          "System/Engine.u",
+          "System/UnrealI.u",
+          "System/UnrealShare.u"
         ]
       },
       "notes": "If asked, pick Internal storage/Unreal. The port targets v200 data and Steam has v226, so some content may not load.",
@@ -415,6 +432,12 @@
           "Textures/**",
           "Sounds/**",
           "Music/**"
+        ],
+        "requiredFiles": [
+          "System/Core.u",
+          "System/Engine.u",
+          "System/Botpack.u",
+          "Maps/CityIntro.unr"
         ]
       },
       "notes": "Tap 'Select UT99 folder' and pick Internal storage/PortHub/UnrealTournament. The port targets v400 and Steam has v436, so some content may not load.",
@@ -559,6 +582,10 @@
         "include": [
           "res/data/**",
           "res/sound/**"
+        ],
+        "requiredFiles": [
+          "res/data",
+          "res/sound"
         ]
       },
       "notes": "PortHub's build imports the game by itself. Allow All files access on first launch. Installs alongside the original app. Android 13+, arm64.",
@@ -1135,7 +1162,8 @@
       "apk": {
         "repo": "JMAccorsi/OpenDE-Android",
         "tag": "newest",
-        "assetPattern": "\\.apk$"
+        "assetPattern": "\\.apk$",
+        "packageName": "com.opende.deusex"
       },
       "data": {
         "mode": "shared",
@@ -1147,10 +1175,17 @@
           "Sounds/**",
           "Music/**"
         ],
-        "requiredFiles": []
+        "requiredFiles": [
+          "System/DeusEx.u",
+          "System/Engine.u"
+        ]
       },
       "experimental": true,
-      "notes": "Game of the Year Edition. Allow storage access when asked."
+      "notes": "Game of the Year Edition. OpenDE finds the copied game once it has file access.",
+      "portSteps": [
+        "Tap 'Allow File Access', turn it on and come back.",
+        "Tap Play in OpenDE."
+      ]
     },
     {
       "id": "dmc3-recomp",
@@ -1295,7 +1330,9 @@
         "include": [
           "**"
         ],
-        "requiredFiles": []
+        "requiredFiles": [
+          "Data/g1.dat"
+        ]
       },
       "experimental": true,
       "notes": "Triple Thrill Pack from Steam or GOG. Allow storage access when asked."
@@ -1550,8 +1587,15 @@
           "scripts/**"
         ],
         "requiredFiles": [
+          "prototypeenginef.dll",
           "proto_uv.dat",
-          "prototypeenginef.dll"
+          "cementfiles.p3d",
+          "skuinfo.p3d",
+          "art.rcf",
+          "cells.rcf",
+          "scripts.rcf",
+          "shaders.rcf",
+          "00woi.rcf"
         ]
       },
       "experimental": true,
@@ -1648,7 +1692,9 @@
         "include": [
           "**"
         ],
-        "requiredFiles": []
+        "requiredFiles": [
+          "BLOOD2.REZ"
+        ]
       },
       "experimental": true,
       "notes": "Allow storage access when asked."
@@ -1680,7 +1726,9 @@
           "*.zip",
           "music/**"
         ],
-        "requiredFiles": []
+        "requiredFiles": [
+          "pak.zip"
+        ]
       },
       "experimental": true,
       "notes": "PortHub's build finds the game by itself. Allow All files access on first launch. Installs alongside the original app. Android 12+, arm64."
@@ -1705,14 +1753,25 @@
       },
       "data": {
         "mode": "shared",
-        "target": "diii4a",
+        "target": "diii4a/doom3",
         "include": [
           "base/**"
         ],
-        "requiredFiles": []
+        "requiredFiles": [
+          "base/pak000.pk4"
+        ]
       },
       "experimental": true,
-      "notes": "Allow storage access when asked."
+      "notes": "Allow storage access when asked, then start the game from idTech4A++.",
+      "start": {
+        "activity": "com.n0n3m4.DIII4A.GameLauncher",
+        "extras": {
+          "game": "doom3"
+        }
+      },
+      "portSteps": [
+        "Allow storage access, then start the game."
+      ]
     },
     {
       "id": "idtech4a-quake4",
@@ -1734,17 +1793,25 @@
       },
       "data": {
         "mode": "shared",
-        "target": "diii4a",
+        "target": "diii4a/quake4",
         "include": [
           "q4base/**"
         ],
-        "requiredFiles": []
+        "requiredFiles": [
+          "q4base"
+        ]
       },
       "experimental": true,
-      "notes": "Choose Quake IV in idTech4A++. Allow storage access when asked.",
+      "notes": "PortHub opens idTech4A++ with Quake 4 chosen. Allow storage access when asked, then start the game.",
       "portSteps": [
-        "Choose Quake IV in idTech4A++, then start the game."
-      ]
+        "Check that Quake 4 is chosen, allow storage access, then start the game."
+      ],
+      "start": {
+        "activity": "com.n0n3m4.DIII4A.GameLauncher",
+        "extras": {
+          "game": "quake4"
+        }
+      }
     },
     {
       "id": "re1996-android",
@@ -1790,7 +1857,11 @@
         "include": [
           "**"
         ],
-        "requiredFiles": []
+        "requiredFiles": [
+          "Data",
+          "Flics",
+          "Sounds"
+        ]
       },
       "experimental": true,
       "notes": "PortHub's build imports the game on first start. Allow All files access when asked. Installs alongside the original app. arm64."
@@ -1880,10 +1951,19 @@
         "include": [
           "**"
         ],
-        "requiredFiles": []
+        "requiredFiles": [
+          "package.json",
+          "terra"
+        ]
       },
       "experimental": true,
-      "notes": "PortHub's build plays it with no folder picking. Allow All files access on first launch. Saves stay in the app unless you pick a folder. Installs alongside the original app."
+      "notes": "PortHub's build plays it with no folder picking. Allow All files access on first launch. Saves stay in the app unless you pick a folder. Installs alongside the original app.",
+      "start": {
+        "activity": "io.github.moronigranja.alabasterdawn.PortActivity",
+        "extras": {
+          "game": "ada"
+        }
+      }
     },
     {
       "id": "barony-android",
@@ -2069,7 +2149,14 @@
           "cstrike/liblist.gam"
         ]
       },
-      "notes": "Also needs Xash3D FWGS (set up Half-Life, or github.com/FWGS/xash3d-fwgs)."
+      "notes": "Runs in Xash3D FWGS, which Set up also installs. Counter-Strike starts once Xash3D has file access.",
+      "companions": [
+        "xash3d-half-life"
+      ],
+      "portSteps": [
+        "The first start opens Xash3D: allow file access there.",
+        "Come back and tap Play again for Counter-Strike."
+      ]
     },
     {
       "id": "tf15-client",
@@ -2101,7 +2188,14 @@
           "tfc/liblist.gam"
         ]
       },
-      "notes": "Also needs Xash3D FWGS (set up Half-Life, or github.com/FWGS/xash3d-fwgs)."
+      "notes": "Runs in Xash3D FWGS, which Set up also installs. Team Fortress Classic starts once Xash3D has file access.",
+      "companions": [
+        "xash3d-half-life"
+      ],
+      "portSteps": [
+        "The first start opens Xash3D: allow file access there.",
+        "Come back and tap Play again for Team Fortress Classic."
+      ]
     },
     {
       "id": "classic-core-doom",
@@ -2309,7 +2403,11 @@
           "sourceengine/**",
           "platform/**"
         ],
-        "requiredFiles": []
+        "requiredFiles": [
+          "garrysmod",
+          "sourceengine",
+          "platform"
+        ]
       },
       "notes": "GDroid can also download the game from Steam itself."
     },

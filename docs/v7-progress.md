@@ -12,9 +12,9 @@ recorded separately.
 | 3 Device compatibility | Built 2026-12-15; committed before the maintainer's test |
 | 4 Setup orchestration and bridge | Built 2026-12-16; committed before the real-game test, so the gate is still open |
 | 5 Pilots and Silksong | In progress: GOG Linux downloads built 2026-12-16, Enter the Gungeon's GOG copy plays; Silksong on hold |
-| 6 Manual Steam Cloud | Not started |
-| 7 Settings, drivers, mods and touch | Not started |
-| 8 Recipe migration | Not started |
+| 6 Manual Steam Cloud | Committed 2026-12-16; uploads on for Enter the Gungeon only |
+| 7 Settings, drivers, mods and touch | Built 2026-12-16; drivers and touch still need the maintainer's test |
+| 8 Recipe migration | In progress: 16 recipes changed, 2 set up on the Retroid |
 | 9 Supporter Preview | Not started |
 
 ## Phase 0: baseline (2026-12-15)
@@ -467,3 +467,24 @@ Enter the Gungeon.
 
 **Left**
 - Touch controls for the Unity games.
+
+## Phase 8: recipe migration (in progress)
+
+The record for each recipe is [recipe-migration.md](recipe-migration.md).
+
+**Changed**
+- `StartSpec` (`start` in a recipe) starts someone else's port at an activity with plain extras. With `needsFileAccess` the port opens
+  from its own icon until it has file access, because only its first screen asks for it.
+- `companions` names recipes whose app a port runs in. Set up installs the missing ones; Play opens a companion that has no file access yet.
+- DOOM 3 and Quake 4 go to `diii4a/doom3` and `diii4a/quake4`. idTech4A++ reads those by default now; PortHub copied to `diii4a`, where
+  a fresh install doesn't look. A game already copied to the old folder has to be set up again.
+- File checks for 13 recipes that had none, and a longer one for Prototype, so another game's download is refused before it is copied.
+
+**Verified**
+- 197 unit tests. Retroid: PortHub's answer about another app's file access agrees with Android's for 9 installed apps.
+- Retroid: the release build installs over the last one and starts.
+- Retroid, clean Set up from Steam of Deus Ex and Alabaster Dawn, with Play from PortHub. Alabaster Dawn starts by itself after file access is allowed.
+
+**Not verified**
+- Set up, start and play of the other 14 changed recipes; sound and saves in Deus Ex and Alabaster Dawn.
+- Half-Life, Counter-Strike and Team Fortress Classic can't be set up at the moment: since 2026-12-16 00:59 UTC Xash3D's rolling release has no Android app.

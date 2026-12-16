@@ -806,7 +806,8 @@ private fun BackupCard(game: LibraryGame, hasRecipe: Boolean) {
 private fun missingPermissionIntent(ctx: Context, recipe: Recipe): Intent? {
     val s = PortHubApp.services
     val pkgUri = Uri.parse("package:${ctx.packageName}")
-    if ((recipe.hadesAudio != null || !s.installer.isInstalled(s.installer.knownPackage(recipe))) && !s.installer.canInstall()) {
+    if ((recipe.hadesAudio != null || !s.installer.isInstalled(s.installer.knownPackage(recipe)) ||
+            s.actions.missingCompanions(recipe).isNotEmpty()) && !s.installer.canInstall()) {
         return Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, pkgUri)
     }
     val writesShared = recipe.needsGameFiles && recipe.data.mode !in listOf("saf", "private")

@@ -54,6 +54,10 @@ data class Recipe(
     val saves: SaveSpec? = null,
     /** How to start the port when it's a runner that needs the game's path; null: its launcher icon. */
     val launch: LaunchSpec? = null,
+    /** How to start someone else's port at the right game, when it offers a way; null: its launcher icon. */
+    val start: StartSpec? = null,
+    /** Recipes whose app this port runs in (Counter-Strike's needs Xash3D's). Set up installs the missing ones. */
+    val companions: List<String> = emptyList(),
     /** Set for games PortHub runs on Unity's own Android player: it builds the game's APK on the device. */
     val unity: UnitySpec? = null,
     /** Set for ports that import a game built into their own APK: PortHub adds the game to the port's APK on the device. */
@@ -271,6 +275,21 @@ data class EmbedSpec(
     val assetsDir: String,
     /** Globs (relative to the game folder) left out of the APK, such as installers the port never reads. */
     val exclude: List<String> = emptyList(),
+)
+
+/**
+ * Starts a port PortHub didn't make at [activity], with the [extras] that activity documents or reads in its source.
+ * Unlike [LaunchSpec] it passes nothing of PortHub's own and gets no home-screen app.
+ */
+@Serializable
+data class StartSpec(
+    val activity: String,
+    val extras: Map<String, String> = emptyMap(),
+    /**
+     * [activity] skips the port's own request for file access, so until the player has allowed it the port is
+     * started from its launcher icon instead.
+     */
+    val needsFileAccess: Boolean = false,
 )
 
 /**
