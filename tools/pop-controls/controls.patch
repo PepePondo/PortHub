@@ -46,7 +46,7 @@
              }
              setLayout(mClassic ? L_PAD : phaseLayout());
              postDelayed(this, 80);
-@@ -312,6 +315,94 @@
+@@ -312,6 +315,93 @@
          invalidate();
      }
  
@@ -54,7 +54,6 @@
 +
 +    /* The game reads a controller in play only, so in its menus the stick and d-pad move the cursor, A clicks and
 +       B or Start is Escape. Start also skips a film. Using the controller hides the touch controls again. */
-+    private static final boolean PAD_MENUS = true;   /* build.sh: false where the game's menus read the controller */
 +    private static final int PAD_TICK = 16;
 +    private static final float PAD_SPEED = 5, PAD_DEADZONE = 0.25f;
 +    private float mPadX, mPadY, mHatX, mHatY, mPadFracX, mPadFracY;
@@ -76,7 +75,7 @@
 +        if (!KeyEvent.isGamepadButton(code) && !(dpad && e.isFromSource(InputDevice.SOURCE_GAMEPAD))) return false;
 +        boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
 +        if (down) padUsed();
-+        boolean menu = PAD_MENUS && mPhase == 1 && !mEdit && !mSettings;
++        boolean menu = mPhase == 1 && !mEdit && !mSettings;
 +        switch (code) {
 +        case KeyEvent.KEYCODE_DPAD_LEFT: mPadKeysX = down ? -1 : 0; padCursor(); return false;
 +        case KeyEvent.KEYCODE_DPAD_RIGHT: mPadKeysX = down ? 1 : 0; padCursor(); return false;
@@ -121,7 +120,7 @@
 +    }
 +
 +    private void padCursor() {
-+        if (PAD_MENUS && !mPadTicking && mPhase == 1) { mPadTicking = true; post(mPadTick); }
++        if (!mPadTicking && mPhase == 1) { mPadTicking = true; post(mPadTick); }
 +    }
 +
 +    private final Runnable mPadTick = new Runnable() {

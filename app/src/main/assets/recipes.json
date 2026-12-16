@@ -2903,7 +2903,7 @@
               "offset": 27335624,
               "from": "487b1f53",
               "to": "48731d53",
-              "why": "Buttons as on the Xbox: LB looks around"
+              "why": "LB looks around"
             },
             {
               "offset": 27335648,
@@ -2989,6 +2989,30 @@
               "from": "89409252739246f9491ba072680240f9096969b8",
               "to": "739246f9680240f9c80100b409a57691290542b9",
               "why": "The touch buttons asked what the game was doing before it had started, which closed it now and then"
+            },
+            {
+              "offset": 43596568,
+              "from": "496b1b53",
+              "to": "49671a53",
+              "why": "B drops or grabs"
+            },
+            {
+              "offset": 43596616,
+              "from": "e9030139",
+              "to": "e9070139",
+              "why": "B drops or grabs"
+            },
+            {
+              "offset": 43596652,
+              "from": "ea070139",
+              "to": "ea030139",
+              "why": "A jumps"
+            },
+            {
+              "offset": 3144000,
+              "from": "0600040003000200",
+              "to": "0300050004000200",
+              "why": "X attacks, Y uses the second weapon, LB looks around"
             }
           ],
           "dex": "pop-ww-controls.dex"
@@ -3005,7 +3029,7 @@
         ]
       },
       "experimental": true,
-      "notes": "PortHub fixes a bug in the port that closes it when you press Play, so the app is signed by PortHub and the author's updates won't install over it. The author tested the GOG copy; the Steam copy may differ.",
+      "notes": "PortHub fixes two bugs in the port: it closed when you pressed Play, and the controller's buttons were mixed up. The touch buttons hide while you use a controller, and in menus it moves the cursor. The app is signed by PortHub, so the author's updates won't install over it. The author tested the GOG copy.",
       "portSteps": [
         "Open the app with Launch below.",
         "Pick Internal storage/PortHub/Prince of Persia WW; the app copies it in."
