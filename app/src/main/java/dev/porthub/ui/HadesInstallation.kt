@@ -20,11 +20,11 @@ import androidx.compose.ui.unit.dp
 import dev.porthub.JobState
 import dev.porthub.ports.Recipe
 
-internal val SetupPurple = Color(0xFFC199FF)
+internal val SetupPurple = Color(0xFFBD91FF)
 
 @Composable
 internal fun HadesInstallation(
-    recipe: Recipe, setup: JobState?, download: JobState?, build: JobState?,
+    recipe: Recipe, setup: JobState?,
     installed: Boolean, cached: Boolean, enabled: Boolean,
     onReinstall: () -> Unit, onUpdate: () -> Unit,
 ) {
@@ -37,40 +37,7 @@ internal fun HadesInstallation(
             .border(1.dp, Color(0xFF41384F), shape).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (busy) {
-            val step = setup.setupStep
-            val detail = when (step) {
-                0 -> download
-                1 -> build
-                else -> null
-            }?.takeIf { it.running }
-            val stages = listOf("Steam game files", "Prepare Android app", "Install Hades", "Finish and launch")
-            val fraction = detail?.progress?.takeIf { it > 0f }?.coerceAtMost(1f)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Installing Hades", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                Text("Step ${step + 1} of ${stages.size}", color = SetupPurple, fontWeight = FontWeight.SemiBold)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(detail?.message?.takeIf { it.isNotBlank() } ?: setup.message.ifBlank { setup.label },
-                    Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                if (fraction != null) Text("  ${(fraction * 100).toInt()}%", color = SetupPurple)
-            }
-            val bar = Modifier.fillMaxWidth().height(8.dp)
-            val track = Color(0xFF3D354D)
-            if (fraction == null) LinearProgressIndicator(bar, color = SetupPurple, trackColor = track)
-            else LinearProgressIndicator(progress = { fraction }, modifier = bar, color = SetupPurple, trackColor = track)
-            stages.forEachIndexed { index, stage ->
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (index < step) Icon(Icons.Filled.CheckCircle, "Complete", Modifier.size(24.dp), tint = SetupPurple)
-                    else Box(Modifier.size(24.dp).border(1.dp, if (index == step) SetupPurple else subtle, CircleShape),
-                        contentAlignment = Alignment.Center) {
-                        if (index == step) Box(Modifier.size(12.dp).background(SetupPurple, CircleShape))
-                    }
-                    Text(stage, color = if (index == step) SetupPurple else if (index < step) Color.White else subtle,
-                        fontWeight = if (index == step) FontWeight.Bold else FontWeight.Normal)
-                }
-            }
-        } else {
+        if (!busy) {
             Text(if (installed) "Ready to play" else "Installation", style = MaterialTheme.typography.titleLarge)
             setup?.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             Text(when {

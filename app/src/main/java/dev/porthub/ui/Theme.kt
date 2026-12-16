@@ -8,7 +8,9 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material.ripple.RippleAlpha
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 
 private val Colors = darkColorScheme(
     primary = Color(0xFFBD91FF),
@@ -34,3 +36,18 @@ private val HandheldRipple = RippleConfiguration(
 fun PortHubTheme(content: @Composable () -> Unit) = MaterialTheme(colorScheme = Colors) {
     CompositionLocalProvider(LocalRippleConfiguration provides HandheldRipple, content = content)
 }
+
+/** Distances and sizes the screens share (V4 design, page 2). Text wraps or scrolls; controls never get smaller than [touch]. */
+internal object Dim {
+    val gap = 12.dp
+    val gutter = 24.dp
+    val portrait = 20.dp
+    val touch = 48.dp
+    val primary = 56.dp
+    val row = 60.dp
+    /** The widest a column of text or settings gets. */
+    val column = 840.dp
+}
+
+/** Buttons, art and panels all have the same corners. */
+internal val Corner = RoundedCornerShape(12.dp)

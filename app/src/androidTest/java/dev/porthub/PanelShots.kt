@@ -48,12 +48,14 @@ object PanelShots {
         i.runOnMainSync {
             activity.setContent { PortHubTheme { Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), Alignment.Center) { Show(panel) } } }
         }
-        Thread.sleep(15_000)
+        // The whole app, to drive by hand or with `input`.
+        Thread.sleep(if (panel == "v4-app") 150_000 else 15_000)
     }
 
     @Composable private fun Show(panel: String) {
         val now = System.currentTimeMillis(); val day = 86_400_000L
         val plan = SavePlan(null, true, emptyList(), emptyList(), 0, emptyList(), now - 3_600_000, now - day, 3, 128_000, 3, 124_000, false)
+        if (panel.startsWith("v4-")) return V4Shot(panel.removePrefix("v4-"))
         if (panel.startsWith("settings")) return Settings(SettingsTab.valueOf(panel.substringAfter('-').uppercase()))
         Column(horizontalAlignment = Alignment.End) {
             SyncLabel(false) {}
@@ -83,14 +85,14 @@ object PanelShots {
     @Composable private fun Settings(tab: SettingsTab) {
         val choices = listOf(ChoiceSpec("a", "Automatic"), ChoiceSpec("b", "Off"))
         val options = listOf("Touch overlay", "Controller layout", "Vibration").map { OptionSpec(it, OptionTab.CONTROLS, it, "a", choices) }
-        SettingsFrame("SilksongAndroid", listOf("SilksongAndroid"), {}, SettingsTab.entries, tab, {}, FocusRequester(), {}, if (tab == SettingsTab.CONTROLS) ({}) else null) {
+        SettingsFrame("SilksongAndroid", listOf("SilksongAndroid"), {}, SettingsTab.entries, tab, {}, FocusRequester(), if (tab == SettingsTab.CONTROLS) ({}) else null) {
             when (tab) {
                 SettingsTab.MODS -> ModsTab(
                     listOf("AutoMap" to true, "Healthbar & Damage Show" to false, "Completionist Map" to true).map { (n, on) ->
                         dev.porthub.ports.Mod(n, n, "1.2", "", on, listOf(dev.porthub.ports.ModOption(listOf("ShowHealth"), "true", dev.porthub.ports.ModOption.Kind.SWITCH)))
                     }, emptySet(), null, { _, _ -> }, { _, _, _ -> }, {},
                 )
-                SettingsTab.SAVES -> SavesTab(false, {}, {}, {})
+                SettingsTab.SAVES -> SavesTab(false, true, false, {}, {}, {})
                 SettingsTab.ADVANCED -> AdvancedTab(true, true, 61_000_000, emptyList(), {}, {}, {}, onSafe = {})
                 SettingsTab.GRAPHICS -> {
                     DriverSettingContent(driverChoices(drivers, null), drivers[0].id, "The game crashed while starting with ${drivers[0].name}, so it uses Android's own driver now.", true, {}, {}, {})

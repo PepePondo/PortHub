@@ -2,6 +2,8 @@ package dev.porthub.ui
 
 import android.content.Context
 import androidx.compose.foundation.background
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -94,6 +96,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import dev.porthub.store.Art
+import dev.porthub.store.Artwork
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import dev.porthub.PortHubApp
 import dev.porthub.ports.Offers
 import dev.porthub.ports.Recipe
@@ -138,6 +144,7 @@ internal enum class LibSort(val label: String) {
 internal object LibraryFilters {
     val onlyPorts = mutableStateOf(true)
     val onlyInstalled = mutableStateOf(false)
+    val onlyFavourites = mutableStateOf(false)
     val level = mutableStateOf<SetupLevel?>(null)
     val store = mutableStateOf<Store?>(null)
     val query = mutableStateOf("")
@@ -197,6 +204,8 @@ fun LibraryScreen(home: Boolean, setHome: (Boolean) -> Unit, onOpen: (String) ->
     val historyVersion by s.history.version.collectAsStateWithLifecycle()
     var onlyPorts by LibraryFilters.onlyPorts
     var onlyInstalled by LibraryFilters.onlyInstalled
+    var onlyFavourites by LibraryFilters.onlyFavourites
+    val favourites by s.shelf.favourites.collectAsStateWithLifecycle()
     var levelFilter by LibraryFilters.level
     var storeFilter by LibraryFilters.store
     var query by LibraryFilters.query
@@ -253,7 +262,7 @@ fun LibraryScreen(home: Boolean, setHome: (Boolean) -> Unit, onOpen: (String) ->
         val present = library.filter { it.store == Store.BACKUP }.mapNotNull { it.meta["system"] }.toSet()
         Systems.all.map { it.code }.filter { it in present }
     }
-    val shown = remember(home, extra, withState, storeFilter, systemFilter, onlyPorts, onlyInstalled, levelFilter, query, sort) {
+    val shown = remember(home, extra, withState, storeFilter, systemFilter, onlyPorts, onlyInstalled, onlyFavourites, favourites, levelFilter, query, sort) {
         if (home || extra != null) return@remember emptyList<Shown>()
         val setupOrder = compareBy<Shown> { it.row.level?.ordinal ?: Int.MAX_VALUE }
             .thenByDescending { it.row.recipes }.thenByDescending { it.row.ports }.thenBy { it.game.name.lowercase() }
@@ -264,6 +273,7 @@ fun LibraryScreen(home: Boolean, setHome: (Boolean) -> Unit, onOpen: (String) ->
             .filter { storeFilter != Store.BACKUP || systemFilter == null || it.game.meta["system"] == systemFilter }
             .filter { !onlyPorts || it.row.ports > 0 }
             .filter { !onlyInstalled || it.installed }
+            .filter { !onlyFavourites || it.game.key in favourites }
             .filter { levelFilter == null || it.row.level == levelFilter }
         filtered
             .filter { query.isBlank() || it.game.name.contains(query, ignoreCase = true) }
@@ -285,6 +295,7 @@ fun LibraryScreen(home: Boolean, setHome: (Boolean) -> Unit, onOpen: (String) ->
         systemFilter = null
         onlyPorts = (store == null && !installed) || store == Store.BACKUP
         onlyInstalled = installed
+        onlyFavourites = false
         storeFilter = store
         LibraryFilters.gridStates.clear()
         scope.launch { LibraryFilters.carouselState.scrollToItem(0) }
@@ -292,31 +303,29 @@ fun LibraryScreen(home: Boolean, setHome: (Boolean) -> Unit, onOpen: (String) ->
     }
     val selected = extra ?: when {
         home -> "Home"
-        onlyInstalled -> "Installed"
-        storeFilter == Store.BACKUP -> "Consoles"
         else -> "Library"
     }
     BackHandler(!home || extra != null) {
         if (extra != null) extra = null else setHome(true)
     }
-    HubLayout(rail, menu, selected, navFocus, ::menuAction, { menu = false }, { destination ->
+    val tasks = rememberTasks(withState)
+    HubLayout(rail, menu, selected, tasks.count, navFocus, ::menuAction, { menu = false }, { destination ->
         menu = false
-        if (destination != "Accounts") extra = null
+        extra = null
         when (destination) {
-            "Settings", "Discover" -> extra = destination
+            "Settings", "Discover", "Activity" -> extra = destination
             "Home" -> setHome(true)
-            "Installed" -> browse(null, true)
-            "Consoles" -> browse(Store.BACKUP, false)
-            "Accounts" -> onAccounts()
             else -> browse(null, false)
         }
     }) {
         if (extra == "Discover") {
             DiscoverScreen(withState, rail, ::menuAction, onOpen)
         } else if (extra == "Settings") {
-            SettingsScreen(rail, ::menuAction)
+            SettingsScreen(rail, ::menuAction, { extra = null }, onAccounts)
+        } else if (extra == "Activity") {
+            ActivityScreen(tasks, rail, ::menuAction, { extra = null }, onOpen)
         } else if (home) {
-            HomeScreen(withState, loading, rail, ::menuAction, onOpen, { browse(it, false) }, onAccounts)
+            HomeScreen(withState, loading, rail, ::menuAction, tasks, { extra = "Activity" }, onOpen, { browse(it, false) }, { browse(null, true) }, onAccounts)
         } else {
             androidx.compose.runtime.key(destinationId) {
                 LibraryContent(narrow, rail, ::menuAction, selected, shown, tabs, systems, loading, rows, catalogPorts.size, onOpen)
@@ -337,6 +346,7 @@ private fun LibraryContent(
     val showUnowned by s.showUnowned.collectAsStateWithLifecycle()
     var onlyPorts by LibraryFilters.onlyPorts
     var onlyInstalled by LibraryFilters.onlyInstalled
+    var onlyFavourites by LibraryFilters.onlyFavourites
     var levelFilter by LibraryFilters.level
     var storeFilter by LibraryFilters.store
     var query by LibraryFilters.query
@@ -406,7 +416,7 @@ private fun LibraryContent(
     }
     // A new tab, sort, view or filter: back to the top, on the first card.
     var firstRun by remember { mutableStateOf(true) }
-    LaunchedEffect(storeFilter, sort, view, onlyPorts, onlyInstalled, levelFilter, systemFilter) {
+    LaunchedEffect(storeFilter, sort, view, onlyPorts, onlyInstalled, onlyFavourites, levelFilter, systemFilter) {
         if (firstRun) { firstRun = false; return@LaunchedEffect }
         LibraryFilters.save(ctx)
         if (view == LibView.CAROUSEL) carouselState.scrollToItem(0) else gridState.scrollToItem(0)
@@ -490,13 +500,14 @@ private fun LibraryContent(
                 Box {
                     IconButton(onClick = { filterMenu = true }, modifier = Modifier.focusRing(CircleShape)) {
                         Icon(Icons.Default.FilterList, "Filters (Select)",
-                            tint = if (onlyInstalled || levelFilter != null || (systemFilter != null && storeFilter == Store.BACKUP))
+                            tint = if (onlyInstalled || onlyFavourites || levelFilter != null || (systemFilter != null && storeFilter == Store.BACKUP))
                                 MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                     }
                     DropdownMenu(expanded = filterMenu, onDismissRequest = { filterMenu = false }) {
                         MenuTitle("Show")
                         CheckItem("Has a port", onlyPorts) { onlyPorts = !onlyPorts }
                         CheckItem("Installed", onlyInstalled) { onlyInstalled = !onlyInstalled }
+                        CheckItem("Favourites", onlyFavourites) { onlyFavourites = !onlyFavourites }
                         CheckItem("Games you don't own", showUnowned) { s.setShowUnowned(!showUnowned) }
                         HorizontalDivider()
                         MenuTitle("Setup")
@@ -521,6 +532,11 @@ private fun LibraryContent(
                     TabLabel(if (active) "$title (${shown.size})" else title, active) { storeFilter = st }
                 }
                 if (tabs.size > 2) KeyHint("R1")
+                // What narrows the list, in view: tap one to turn it off. Installed is always here, being the one used most.
+                ActiveFilter("Installed", onlyInstalled) { onlyInstalled = !onlyInstalled }
+                if (onlyFavourites) ActiveFilter("Favourites", true) { onlyFavourites = false }
+                levelFilter?.let { ActiveFilter(it.label, true) { levelFilter = null } }
+                systemFilter?.takeIf { storeFilter == Store.BACKUP }?.let { ActiveFilter(Systems.label(it), true) { systemFilter = null } }
             }
             if (loading) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
             else Spacer(Modifier.height(2.dp))
@@ -656,6 +672,17 @@ private fun TabLabel(label: String, selected: Boolean, onClick: () -> Unit) {
         modifier = Modifier.focusRing(shape).padding(3.dp).clip(shape)
             .background(if (selected) colors.primary else colors.surfaceVariant)
             .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp))
+}
+
+/** A filter beside the store tabs: outlined, with a cross while it's on. */
+@Composable
+private fun ActiveFilter(label: String, on: Boolean, onClick: () -> Unit) {
+    val ink = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    Row(Modifier.focusRing(RoundedCornerShape(20.dp)).padding(3.dp).clip(RoundedCornerShape(18.dp)).border(1.dp, ink, RoundedCornerShape(18.dp))
+        .toggleable(on, role = androidx.compose.ui.semantics.Role.Checkbox) { onClick() }.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = MaterialTheme.typography.titleSmall, color = ink)
+        if (on) Icon(Icons.Default.Close, null, Modifier.padding(start = 6.dp).size(14.dp), tint = ink)
+    }
 }
 
 @Composable
@@ -974,31 +1001,47 @@ private fun FittedArt(model: String, bg: Color, modifier: Modifier, onError: () 
     )
 }
 
-/**
- * Portrait box art: Steam's library capsule (600x900) when the game has one, the console box art for backups,
- * and otherwise the wide art fitted on a coloured panel.
- */
+/** The game's pictures ([dev.porthub.store.Artwork]); a best guess until they've been looked up. */
 @Composable
-fun PortraitCover(game: LibraryGame, modifier: Modifier = Modifier) {
-    var failed by remember(game.key) { mutableStateOf(false) }
-    val steam = game.steamAppId
-    if (steam != null && !failed) {
-        FittedArt("https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/$steam/library_600x900.jpg",
-            MaterialTheme.colorScheme.surfaceVariant, modifier) { failed = true }
+internal fun artOf(game: LibraryGame): Art {
+    val found = PortHubApp.services.art.found
+    val known by remember(game.key) { found.map { it[game.key] }.distinctUntilChanged() }
+        .collectAsStateWithLifecycle(found.value[game.key])
+    return known ?: remember(game) { Artwork.guess(game) }
+}
+
+/** The first of [urls] that loads, or the game's name on a coloured panel when none does. */
+@Composable
+private fun GameArt(game: LibraryGame, urls: List<String>, modifier: Modifier) {
+    var at by remember(urls) { mutableStateOf(0) }
+    val bg = Color(Systems.get(game.meta["system"])?.color ?: 0xFF2E3440)
+    urls.getOrNull(at)?.let { url ->
+        FittedArt(url, bg, modifier) { at++ }
         return
     }
-    val bg = Color(Systems.get(game.meta["system"])?.color ?: 0xFF2E3440)
-    var noArt by remember(game.imageUrl) { mutableStateOf(game.imageUrl == null) }
-    if (!noArt) FittedArt(game.imageUrl!!, bg, modifier) { noArt = true }
-    else BoxWithConstraints(modifier.background(bg), contentAlignment = Alignment.Center) {
+    BoxWithConstraints(modifier.background(bg), contentAlignment = Alignment.Center) {
         // Too narrow for words: the name is next to it anyway.
         if (maxWidth < 72.dp) Text(game.name.take(1), color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        else {
-            Text(game.name, color = Color.White, textAlign = TextAlign.Center, style = MaterialTheme.typography.titleSmall,
-                maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(8.dp))
-        }
+        else Text(game.name, color = Color.White, textAlign = TextAlign.Center, style = MaterialTheme.typography.titleSmall,
+            maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(8.dp))
     }
 }
+
+/** Box art, 2:3. */
+@Composable
+fun PortraitCover(game: LibraryGame, modifier: Modifier = Modifier) = GameArt(game, artOf(game).tall, modifier)
+
+/** The store's 16:9 picture with the game's name in it. */
+@Composable
+internal fun StoreArt(game: LibraryGame, modifier: Modifier = Modifier) = GameArt(game, artOf(game).wide, modifier)
+
+/** Very wide art. */
+@Composable
+internal fun WideCover(game: LibraryGame, modifier: Modifier = Modifier) = GameArt(game, artOf(game).hero, modifier)
+
+/** The store header. */
+@Composable
+fun Cover(game: LibraryGame, modifier: Modifier = Modifier) = GameArt(game, artOf(game).header, modifier)
 
 /** Big art for the game the D-pad is on, with a strip of games along the bottom. */
 @Composable
@@ -1010,7 +1053,7 @@ private fun Carousel(shown: List<Shown>, state: LazyListState, summary: String, 
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxWidth().weight(1f)) {
                 AsyncImage(
-                    model = current.game.imageUrl, contentDescription = null, contentScale = ContentScale.Crop,
+                    model = artOf(current.game).header.firstOrNull(), contentDescription = null, contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize().greyedOut(current.game.isUnowned),
                 )
                 Box(
@@ -1073,26 +1116,4 @@ fun StoreBadge(store: Store, modifier: Modifier = Modifier, label: String = stor
         modifier = modifier.background(color, RoundedCornerShape(4.dp))
             .padding(horizontal = if (small) 4.dp else 6.dp, vertical = if (small) 1.dp else 2.dp),
     )
-}
-
-/** The game's art, or its name on a coloured panel when no store or catalog image exists. */
-@Composable
-fun Cover(game: dev.porthub.store.LibraryGame, modifier: Modifier = Modifier) {
-    val bg = Color(Systems.get(game.meta["system"])?.color ?: 0xFF2E3440)
-    var noArt by remember(game.imageUrl) { mutableStateOf(game.imageUrl == null) }
-    if (!noArt) {
-        FittedArt(game.imageUrl!!, bg, modifier) { noArt = true }
-        return
-    }
-    Box(modifier.background(bg), contentAlignment = Alignment.Center) {
-        Text(
-            game.name,
-            style = MaterialTheme.typography.titleMedium,
-            color = Color.White,
-            textAlign = TextAlign.Center,
-            maxLines = 3,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-        )
-    }
 }

@@ -1,8 +1,11 @@
 package dev.porthub.ui
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material.icons.outlined.Cloud
 import android.text.format.DateUtils
 import android.text.format.Formatter
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -52,7 +55,7 @@ import kotlinx.coroutines.withContext
 
 private val pill = RoundedCornerShape(24.dp)
 
-/** SYNC, at the top of a Steam game's page. Opens the saves panel; nothing syncs until the player asks there. */
+/** Cloud, at the top of a Steam game's page. Opens the saves panel; nothing syncs until the player asks there. */
 @Composable
 internal fun CloudSavesButton(game: LibraryGame, recipes: List<Recipe>) {
     val s = PortHubApp.services
@@ -64,9 +67,8 @@ internal fun CloudSavesButton(game: LibraryGame, recipes: List<Recipe>) {
 
 @Composable
 internal fun SyncLabel(busy: Boolean, onClick: () -> Unit) = TextButton(onClick, Modifier.focusRing(pill)) {
-    Icon(Icons.Filled.Cloud, null, Modifier.size(20.dp))
-    Spacer(Modifier.width(8.dp))
-    Text(if (busy) "SYNCING" else "SYNC", fontWeight = FontWeight.Bold)
+    Icon(Icons.Outlined.Cloud, "Steam Cloud", Modifier.size(22.dp), tint = if (busy) MaterialTheme.colorScheme.primary else Color.White)
+    if (busy) Text("Syncing", Modifier.padding(start = 8.dp), fontWeight = FontWeight.Bold)
 }
 
 /** "Yesterday, 10:21 PM" */
@@ -87,19 +89,6 @@ private fun lastSynced(game: LibraryGame, recipe: Recipe, busy: Boolean): Long? 
         }
     }
     return at
-}
-
-/** Game page: when the saves were last synced, once they have been. */
-@Composable
-internal fun LastSyncedLine(game: LibraryGame, recipe: Recipe) {
-    if (game.steamAppId == null || recipe.saves == null) return
-    val s = PortHubApp.services
-    val jobs by s.jobs.state.collectAsStateWithLifecycle()
-    val at = lastSynced(game, recipe, jobs[s.actions.cloudKey(game)]?.running == true) ?: return
-    if (at > 0) Text(
-        "Steam Cloud: last synced ${whenText(at).replaceFirstChar { it.lowercase() }}",
-        style = MaterialTheme.typography.bodySmall, color = PanelColors.subtle,
-    )
 }
 
 internal enum class SavesPage { MAIN, BACKUPS, LOCAL }
@@ -261,39 +250,40 @@ fun SaveChoiceDialog() {
 internal fun ConflictContent(plan: SavePlan, canUpload: Boolean, onChoose: (Side?) -> Unit) {
     // Nothing is chosen at first: the player has to say which copy stays.
     var side by remember(plan) { mutableStateOf<Side?>(null) }
-    PanelTitle("Steam Cloud conflict", when {
+    PanelTitle("Save conflict", "Choose which save to keep")
+    Text(when {
         plan.ask && plan.neverSynced -> "These copies differ, and were never synced here before."
         plan.ask -> "Both copies changed since your last sync."
         plan.from == Side.DEVICE -> "Only the save on this device changed since your last sync."
         else -> "Only the Steam Cloud save changed since your last sync."
-    })
-    SaveCard("Local save", "This device", plan.newestDevice, plan.deviceFiles, plan.deviceBytes, side == Side.DEVICE, canUpload) { side = Side.DEVICE }
-    SaveCard("Steam Cloud save", "Remote", plan.newestCloud, plan.cloudFiles, plan.cloudBytes, side == Side.CLOUD, true) { side = Side.CLOUD }
-    if (!canUpload) Text("Upload isn't available for this game yet. To keep the local save, cancel.", style = MaterialTheme.typography.bodySmall, color = PanelColors.subtle)
-    Text("The save that gets replaced is backed up.", style = MaterialTheme.typography.bodySmall, color = PanelColors.good)
-    // Side by side, so Cancel stays in view on a handheld's low screen.
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        PanelButton(
-            when (side) { Side.DEVICE -> "Keep local and upload"; Side.CLOUD -> "Keep Steam Cloud and download"; null -> "Choose a save above" },
-            { onChoose(side) }, Modifier.weight(1f), primary = true, enabled = side != null,
-        )
-        PanelButton("Cancel / decide later", { onChoose(null) }, Modifier.weight(1f))
+    }, style = MaterialTheme.typography.bodyMedium)
+    val device: @Composable (Modifier) -> Unit = { SaveCard("On this device", plan.newestDevice, plan.deviceFiles, plan.deviceBytes, side == Side.DEVICE, canUpload, it) { side = Side.DEVICE } }
+    val cloud: @Composable (Modifier) -> Unit = { SaveCard("Steam Cloud", plan.newestCloud, plan.cloudFiles, plan.cloudBytes, side == Side.CLOUD, true, it) { side = Side.CLOUD } }
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (maxWidth >= 420.dp) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { device(Modifier.weight(1f)); cloud(Modifier.weight(1f)) }
+        else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { device(Modifier); cloud(Modifier) }
     }
+    Text(
+        when {
+            side == Side.DEVICE -> "The save on this device is sent to Steam Cloud. "
+            side == Side.CLOUD -> "The Steam Cloud save is copied to this device. "
+            !canUpload -> "Sending this device's save isn't ready for this game yet. To keep it, cancel. "
+            else -> ""
+        } + "The save that gets replaced is backed up first.", style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle,
+    )
+    PrimaryButton("Confirm selected save", enabled = side != null) { onChoose(side) }
+    LinkCard("Cancel", "Keep both unchanged", color = PanelColors.item) { onChoose(null) }
 }
 
 @Composable
-private fun SaveCard(title: String, where: String, time: Long, files: Int, bytes: Long, selected: Boolean, enabled: Boolean, onClick: () -> Unit) = Row(
-    Modifier.fillMaxWidth().focusRing(PanelItemShape).clip(PanelItemShape)
-        .background(if (selected) PanelColors.selected else PanelColors.item.copy(alpha = 0.6f))
+private fun SaveCard(title: String, time: Long, files: Int, bytes: Long, selected: Boolean, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) = Column(
+    modifier.fillMaxWidth().focusRing(RoundedCornerShape(16.dp), 2.dp).padding(4.dp).clip(PanelItemShape)
+        .background(if (selected) PanelColors.item else PanelColors.item.copy(alpha = 0.45f))
+        .border(2.dp, if (selected) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent, PanelItemShape)
         .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick).alpha(if (enabled) 1f else 0.5f)
-        .heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 10.dp),
-    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+        .heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp),
 ) {
-    RadioButton(selected, onClick = null, enabled = enabled)
-    Column {
-        Text(title, fontWeight = FontWeight.Bold)
-        Text(if (time > 0) "$where / ${whenText(time)}" else where, style = MaterialTheme.typography.bodySmall, color = PanelColors.subtle)
-        Text("$files ${if (files == 1) "file" else "files"} / ${Formatter.formatShortFileSize(LocalContext.current, bytes)}",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-    }
+    Text(title, fontWeight = FontWeight.Bold, color = if (selected) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.White)
+    if (time > 0) Text(whenText(time), style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle)
+    Text("$files ${if (files == 1) "file" else "files"} / ${Formatter.formatShortFileSize(LocalContext.current, bytes)}", style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle)
 }

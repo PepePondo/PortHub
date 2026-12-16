@@ -1,9 +1,12 @@
 package dev.porthub.ui
 
+import androidx.compose.material.icons.outlined.VerifiedUser
+import androidx.compose.material.icons.Icons
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -75,44 +78,46 @@ private fun DeviceRows(p: DeviceProfile) {
     }
 }
 
-/** Settings: the device's details, and the choices made in the first-run guide. */
+/** Settings, Your device: what PortHub found, to look at or to copy into a report. */
 @Composable
-internal fun DeviceCard() {
+internal fun DevicePage() {
     val device = PortHubApp.services.device
     val profile by device.profile.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
-    val registry = PortHubApp.services.drivers
-    val drivers by registry.installed.collectAsStateWithLifecycle()
-    var library by remember { mutableStateOf(false) }
-    if (library) DriverLibrary { library = false }
     var scanning by remember { mutableStateOf(false) }
     var copied by remember { mutableStateOf(false) }
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            DeviceRows(profile)
-            Row {
-                Text("Graphics driver", Modifier.widthIn(min = 110.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-                Text(remember(drivers, library) { registry.find(registry.global)?.name ?: "Android's own" }, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-            }
-            WarningsSwitch()
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(modifier = Modifier.focusRing(RoundedCornerShape(24.dp)), onClick = { library = true }) { Text("Graphics drivers") }
-                OutlinedButton(enabled = !scanning, modifier = Modifier.focusRing(RoundedCornerShape(24.dp)), onClick = {
-                    scanning = true
-                    scope.launch { try { device.rescan() } finally { scanning = false } }
-                }) { Text(if (scanning) "Checking…" else "Check again") }
-                OutlinedButton(modifier = Modifier.focusRing(RoundedCornerShape(24.dp)), onClick = {
-                    device.setupPage = 0
-                    device.guideRequested.value = true
-                }) { Text("Run setup again") }
-                OutlinedButton(modifier = Modifier.focusRing(RoundedCornerShape(24.dp)), onClick = {
-                    clipboard.setText(AnnotatedString(device.report()))
-                    copied = true
-                }) { Text(if (copied) "Copied" else "Copy details") }
-            }
-        }
+    Column(Modifier.fillMaxWidth().background(PanelColors.panel, Corner).padding(16.dp)) { DeviceRows(profile) }
+    FlatRow("Copy the hardware report", if (copied) "Copied" else "For a bug report. It stays on this device until you paste it") { clipboard.setText(AnnotatedString(device.report())); copied = true }
+    FlatRow(if (scanning) "Checking" else "Check the hardware again", enabled = !scanning) {
+        scanning = true
+        scope.launch { try { device.rescan() } finally { scanning = false } }
     }
+}
+
+/** Settings, Device compatibility. */
+@Composable
+internal fun CompatibilityPage() {
+    val device = PortHubApp.services.device
+    WarningsSwitch()
+    FlatRow("Run the first setup again", "Your games and accounts stay") { device.setupPage = 0; device.guideRequested.value = true }
+}
+
+/** "Snapdragon / Adreno 650 / Android 13" for the card at the top of Settings. */
+@Composable
+internal fun deviceLine(): String {
+    val profile by PortHubApp.services.device.profile.collectAsStateWithLifecycle()
+    return listOfNotNull(
+        profile.model.takeIf { it != "unknown" }, "Android " + CompatibilityResolver.androidName(profile.sdk), CompatibilityResolver.cpuName(profile.abis.firstOrNull().orEmpty()),
+    ).joinToString(" · ")
+}
+
+/** "Android's own", or the driver chosen for every game that can use one. */
+@Composable
+internal fun driverLine(again: Any?): String {
+    val registry = PortHubApp.services.drivers
+    val drivers by registry.installed.collectAsStateWithLifecycle()
+    return remember(drivers, again) { registry.find(registry.global)?.name ?: "Android's own driver" }
 }
 
 @Composable
@@ -150,6 +155,30 @@ internal fun DeviceFit(recipe: Recipe) {
             else -> MaterialTheme.colorScheme.onSurfaceVariant
         },
     )
+}
+
+/** The Overview's first row: the verdict, opening what's known about the device behind it. */
+@Composable
+internal fun CompatibilityRow(recipe: Recipe) {
+    val device = PortHubApp.services.device
+    val profile by device.profile.collectAsStateWithLifecycle()
+    val fit = remember(recipe, profile) { device.check(recipe) }
+    var open by remember { mutableStateOf(false) }
+    IconRow(
+        Icons.Outlined.VerifiedUser, "Compatibility", fit.fit.label,
+        tint = when (fit.fit) {
+            Fit.TESTED, Fit.MEETS -> PanelColors.good
+            Fit.LIMITED -> MaterialTheme.colorScheme.tertiary
+            Fit.BLOCKED -> MaterialTheme.colorScheme.error
+            Fit.UNKNOWN -> PanelColors.subtle
+        },
+    ) { open = true }
+    if (open) PanelDialog({ open = false }) {
+        Text("Compatibility", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        DeviceFit(recipe)
+        DeviceRows(profile)
+        PanelButton("Close", { open = false })
+    }
 }
 
 /** Home, once, for players who used PortHub before it had the first-run guide. */
@@ -198,7 +227,8 @@ internal fun DeviceSetupScreen(onDone: () -> Unit) {
                 Modifier.widthIn(max = 620.dp).verticalScroll(rememberScrollState()).padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Text("${page + 1} of ${LAST_PAGE + 1}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                ThinBar((page + 1f) / (LAST_PAGE + 1))
+                Text("Step ${page + 1} of ${LAST_PAGE + 1}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                 Text(
                     listOf("Welcome to PortHub", "Your device", "Recommended settings", "Ready to play")[page],
                     style = MaterialTheme.typography.headlineMedium,

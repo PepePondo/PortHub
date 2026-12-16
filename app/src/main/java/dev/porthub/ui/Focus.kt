@@ -94,6 +94,7 @@ object Gamepad {
 /** A small "L1" / "Y" key hint next to a control, like the button's face, so controller shortcuts are discoverable. */
 @Composable
 fun KeyHint(label: String, modifier: Modifier = Modifier) {
+    if (!rememberHasGamepad()) return
     val ink = MaterialTheme.colorScheme.onSurfaceVariant
     androidx.compose.foundation.layout.Box(
         modifier

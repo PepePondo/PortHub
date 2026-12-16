@@ -1,5 +1,6 @@
 package dev.porthub.ui
 
+import androidx.compose.material.icons.outlined.Settings
 import android.text.format.Formatter
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -92,7 +93,7 @@ internal enum class SettingsTab(val label: String) { GRAPHICS("Graphics"), CONTR
 
 @Composable
 internal fun SettingsCog(open: Boolean, onClick: () -> Unit) = IconButton(onClick, Modifier.focusRing(CircleShape)) {
-    Icon(Icons.Filled.Settings, if (open) "Close game settings" else "Game settings", tint = MaterialTheme.colorScheme.primary)
+    Icon(Icons.Outlined.Settings, if (open) "Close game settings" else "Game settings", tint = Color.White)
 }
 
 /**
@@ -118,6 +119,8 @@ internal fun GameSettingsPage(
     // An option the game's app wouldn't follow isn't shown. One that isn't known yet is.
     val options = r.settings?.usable(r).orEmpty().filter { o -> follows?.getOrNull()?.containsAll(o.runner) ?: true }
     val ownDriver = r.drivers && s.drivers.supported()
+    // Games on Unity's player have no way to load another driver yet, on a device that could.
+    val laterDriver = !r.drivers && r.unity != null && s.drivers.supported()
     var driversChanged by remember { mutableIntStateOf(0) }
     // Null until the app has answered. Sent on every visit, like the settings.
     val status by produceState<Result<PortStatus?>?>(null, r.id, driversChanged, here) {
@@ -129,10 +132,10 @@ internal fun GameSettingsPage(
     val mods by produceState<List<Mod>?>(null, r.id, here, modsChanged) { value = withContext(Dispatchers.IO) { modFolder?.takeIf { here && it.exists() }?.list() } }
     val tabs = SettingsTab.entries.filter {
         when (it) {
-            SettingsTab.GRAPHICS -> ownDriver || options.any { o -> o.tab == OptionTab.GRAPHICS }
+            SettingsTab.GRAPHICS -> ownDriver || laterDriver || options.any { o -> o.tab == OptionTab.GRAPHICS }
             SettingsTab.CONTROLS -> r.touch || r.needsController || options.any { o -> o.tab == OptionTab.CONTROLS }
             SettingsTab.MODS -> mods != null
-            SettingsTab.SAVES -> here && game.steamAppId != null && (r.saves != null || r.hadesAudio != null)
+            SettingsTab.SAVES -> here && game.steamAppId != null
             SettingsTab.ADVANCED -> true
         }
     }
@@ -143,7 +146,7 @@ internal fun GameSettingsPage(
     var saves by remember { mutableStateOf<SavesPage?>(null) }
     saves?.let { CloudSavesPanel(game, listOf(r), start = it) { saves = null } }
 
-    SettingsFrame(r.name, recipes.map { it.name }, { recipeId = recipes[it].id }, tabs, tab, { wanted = it }, entry, onDone,
+    SettingsFrame(r.name, recipes.map { it.name }, { recipeId = recipes[it].id }, tabs, tab, { wanted = it }, entry,
         onReset = { s.gameSettings.reset(r); changed += 1; if (ownDriver) { s.drivers.setForGame(r, null); driversChanged += 1 } }
             .takeIf { tab == SettingsTab.GRAPHICS || tab == SettingsTab.CONTROLS && options.any { o -> o.tab == OptionTab.CONTROLS } },
     ) {
@@ -152,6 +155,7 @@ internal fun GameSettingsPage(
                 if (tab == SettingsTab.GRAPHICS && ownDriver) DriverSetting(
                     r, here, status, driversChanged, onSetUp = { onSetUp(r); onDone() }, onChanged = { driversChanged += 1 },
                 )
+                if (tab == SettingsTab.GRAPHICS && laterDriver) FlatRow("Graphics driver", later = "Android's own. Choosing another isn't ready for this game yet.")
                 if (tab == SettingsTab.CONTROLS && (r.touch || r.needsController)) TouchSetting(r, here, status, onSetUp = { onSetUp(r); onDone() })
                 OptionsTab(
                     options.filter { (it.tab == OptionTab.GRAPHICS) == (tab == SettingsTab.GRAPHICS) }, values,
@@ -176,7 +180,7 @@ internal fun GameSettingsPage(
                     onOption = { m, o, v -> change { setOption(m.id, o, v) } }, onRestore = { m -> change { restore(m.id) } })
             }
             SettingsTab.SAVES -> SavesTab(
-                hades = r.hadesAudio != null,
+                hades = r.hadesAudio != null, can = r.saves != null || r.hadesAudio != null, upload = r.saves?.upload == true,
                 onSync = { saves = SavesPage.MAIN }, onBackups = { saves = SavesPage.BACKUPS }, onLocal = { saves = SavesPage.LOCAL },
             )
             SettingsTab.ADVANCED -> {
@@ -209,9 +213,8 @@ internal fun GameSettingsPage(
 @Composable
 internal fun SettingsFrame(
     port: String, ports: List<String>, onPort: (Int) -> Unit, tabs: List<SettingsTab>, tab: SettingsTab, onTab: (SettingsTab) -> Unit,
-    entry: FocusRequester, onDone: () -> Unit, onReset: (() -> Unit)?, content: @Composable () -> Unit,
+    entry: FocusRequester, onReset: (() -> Unit)?, content: @Composable () -> Unit,
 ) = BoxWithConstraints(Modifier.fillMaxSize(), Alignment.TopCenter) {
-    val low = maxHeight < 480.dp
     // All of them in view on a phone held upright; on a smaller screen the strip scrolls.
     val tabWidth = ((minOf(maxWidth, 840.dp) - 40.dp) / tabs.size).coerceIn(72.dp, 104.dp)
     CompositionLocalProvider(LocalContentColor provides Color.White) { Column(
@@ -225,34 +228,32 @@ internal fun SettingsFrame(
                 }
             } else Text("$port / Profile", style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle)
         }
-        val title: @Composable () -> Unit = { Text("Game settings", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold) }
-        if (low) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) { title(); under() }
-        else { title(); under(); Spacer(Modifier.height(8.dp)) }
+        under()
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup()) {
-            for (t in tabs) TabLabel(t.label, t == tab, tabWidth, if (t == tab) Modifier.focusRequester(entry) else Modifier) { onTab(t) }
+            for (t in tabs) PageTab(t.label, t == tab, tabWidth, if (t == tab) Modifier.focusRequester(entry) else Modifier) { onTab(t) }
         }
         HorizontalDivider(color = PanelColors.item)
         Column(
             Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) { content() }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (onReset != null) PanelButton("Reset profile", onReset, Modifier.weight(1f))
-            PanelButton("Done", onDone, Modifier.weight(1f))
+        ) {
+            content()
+            // Choices are kept as they're made, so there's nothing to save.
+            if (onReset != null) LinkText("Reset profile", arrow = false, onClick = onReset)
         }
     } }
 }
 
 @Composable
-private fun TabLabel(label: String, selected: Boolean, width: Dp, modifier: Modifier, onClick: () -> Unit) {
+private fun PageTab(label: String, selected: Boolean, width: Dp, modifier: Modifier, onClick: () -> Unit) {
     val view = remember { BringIntoViewRequester() }
     LaunchedEffect(selected) { if (selected) view.bringIntoView() }
     val ink = MaterialTheme.colorScheme.primary
     Box(
-        modifier.bringIntoViewRequester(view).focusRing(RoundedCornerShape(8.dp)).selectable(selected, role = Role.Tab, onClick = onClick).heightIn(min = 48.dp).width(width),
+        modifier.bringIntoViewRequester(view).focusRing(RoundedCornerShape(8.dp)).selectable(selected, role = Role.Tab, onClick = onClick).heightIn(min = 48.dp).widthIn(min = width).width(androidx.compose.foundation.layout.IntrinsicSize.Max),
         Alignment.Center,
     ) {
-        Text(label, maxLines = 1, style = MaterialTheme.typography.titleSmall.copy(letterSpacing = 0.sp), fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, color = if (selected) ink else PanelColors.subtle)
+        Text(label, Modifier.padding(horizontal = 8.dp), maxLines = 1, style = MaterialTheme.typography.titleSmall.copy(letterSpacing = 0.sp), fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, color = if (selected) ink else PanelColors.subtle)
         if (selected) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp).background(ink, CircleShape))
     }
 }
@@ -269,21 +270,13 @@ internal fun Rows(items: List<@Composable () -> Unit>) = BoxWithConstraints(Modi
     }
 }
 
-/** A setting: its name above a full-width row with its value. Without [onClick] it's only told, and has no arrow. */
+/** Settings one below the other, with thin lines between them (V4 design, page 8). */
 @Composable
-internal fun SettingRow(label: String, value: String, enabled: Boolean = true, onClick: (() -> Unit)?) = Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-    Text(label, style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle)
-    Row(
-        Modifier.fillMaxWidth().then(
-            if (onClick == null) Modifier.clip(PanelItemShape).background(PanelColors.item.copy(alpha = 0.45f))
-            else Modifier.focusRing(PanelItemShape).clip(PanelItemShape).background(PanelColors.item).clickable(enabled, onClickLabel = label, onClick = onClick)
-        ).heightIn(min = 48.dp).padding(horizontal = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(value, Modifier.weight(1f), color = if (enabled) Color.White else Color.White.copy(alpha = 0.4f), fontWeight = FontWeight.Medium)
-        if (onClick != null) Icon(Icons.Filled.KeyboardArrowDown, null, tint = MaterialTheme.colorScheme.primary)
-    }
-}
+internal fun FlatRows(items: List<@Composable () -> Unit>) = Column { for (item in items) item() }
+
+/** A setting. Without [onClick] it's only told, and has no arrow. */
+@Composable
+internal fun SettingRow(label: String, value: String, enabled: Boolean = true, onClick: (() -> Unit)?) = FlatRow(label, value, enabled = enabled, onClick = onClick)
 
 /** [button] with a menu of [choices] under it. */
 @Composable
@@ -310,7 +303,7 @@ internal fun OptionsTab(
         PanelButton("Set up again", onSetUp, primary = true)
         return
     }
-    Rows(options.map { o ->
+    FlatRows(options.map { o ->
         {
             val now = o.choice(values[o.id])
             Picker(o.name, o.choices.map { it.label }, o.choices.indexOf(now), { onSet(o, o.choices[it].value) }) { open -> SettingRow(o.name, now.label, onClick = open) }
@@ -335,9 +328,9 @@ internal fun ModsTab(
     Text("Installed mods", fontWeight = FontWeight.Bold)
     if (mods.isEmpty()) Text("No mods yet.", style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle)
     if (error != null) Text(error, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
-    Rows(mods.map { m ->
+    FlatRows(mods.map { m ->
         {
-            Column(Modifier.fillMaxWidth().background(PanelColors.item, PanelItemShape).padding(horizontal = 14.dp, vertical = 8.dp)) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
                 Row(
                     Modifier.fillMaxWidth().focusRing(PanelItemShape).clip(PanelItemShape).toggleable(m.on, role = Role.Switch) { onSwitch(m, it) }.heightIn(min = 48.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -397,16 +390,19 @@ internal fun ModOptions(mod: Mod, edited: Boolean, onSet: (ModOption, String) ->
     PanelButton("Done", onDone)
 }
 
+/** [can]: PortHub reaches this port's saves. [upload]: sending them to Steam has been tested with it. What isn't so yet is greyed out. */
 @Composable
-internal fun SavesTab(hades: Boolean, onSync: () -> Unit, onBackups: () -> Unit, onLocal: () -> Unit) {
-    if (hades) Rows(listOf({ SettingRow("Sync mode", "Manual only", onClick = null) }, { SettingRow("Steam Cloud", "Open saves", onClick = onSync) }))
-    else Rows(listOf(
-        { SettingRow("Sync mode", "Manual only", onClick = null) },
-        { SettingRow("Conflict handling", "Always ask", onClick = null) },
-        { SettingRow("Backup history", "Open backups", onClick = onBackups) },
-        { SettingRow("Local save", "Import / export", onClick = onLocal) },
-    ))
-    Text("PortHub never syncs by itself. Use SYNC at the top.", style = MaterialTheme.typography.bodySmall, color = PanelColors.subtle)
+internal fun SavesTab(hades: Boolean, can: Boolean, upload: Boolean, onSync: () -> Unit, onBackups: () -> Unit, onLocal: () -> Unit) {
+    val later = "PortHub can't reach this port's saves yet."
+    FlatRows(buildList {
+        add { FlatRow("Steam Cloud", "Compare and sync. Manual only", later = later.takeIf { !can }, onClick = onSync) }
+        if (!upload) add { FlatRow("Upload to Steam Cloud", later = "Not ready for this game yet. Downloading works.".takeIf { can } ?: "Not ready for this game yet.") }
+        if (!hades) {
+            add { FlatRow("Backup history", "What a sync replaced", later = later.takeIf { !can }, onClick = onBackups) }
+            add { FlatRow("Import and export", "Saves on this device only", later = later.takeIf { !can }, onClick = onLocal) }
+        }
+    })
+    Text("PortHub never syncs by itself.", style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle)
 }
 
 /** The versions of a game to choose from. [waiting]: the game on the device is another one than [selected]. */
@@ -439,7 +435,7 @@ internal fun AdvancedTab(
         Text("The game on this device is still the other version. Switching downloads what's different. Your saves stay, but a game saved in a newer version may not open in an older one, so finish it first.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
         PanelButton("Switch to ${version.labels[version.selected]}", onSetUp, primary = true)
     }
-    Rows(buildList {
+    FlatRows(buildList {
         if (version != null) add {
             Picker("Game version", version.labels, version.selected, version.onPick) { open ->
                 SettingRow("Game version", version.labels[version.selected], !busy, onClick = open)

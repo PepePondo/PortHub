@@ -78,6 +78,9 @@ class Actions(private val ctx: Context) {
     fun apkKey(recipe: Recipe) = "apk:${recipe.id}"
     fun dataKey(recipe: Recipe) = "data:${recipe.id}"
     fun setupKey(recipe: Recipe) = "setup:${recipe.id}"
+    /** What a setup of [recipe] is busy with, from [jobs]: its download, build, copy or home-screen app. */
+    fun setupPart(game: LibraryGame, recipe: Recipe, jobs: Map<String, JobState>): JobState? =
+        listOf(downloadKey(game), apkKey(recipe), dataKey(recipe), homeKey(recipe)).firstNotNullOfOrNull { k -> jobs[k]?.takeIf { it.running } }
     fun homeKey(recipe: Recipe) = "home:${recipe.id}"
     fun isoKey(recipe: Recipe) = "iso:${recipe.id}"
     fun cloudKey(game: LibraryGame) = "cloud:${game.key}"

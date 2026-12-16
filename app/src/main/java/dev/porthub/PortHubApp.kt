@@ -88,6 +88,7 @@ class Services(app: Application) {
     val epic = EpicClient(app, http, appScope)
     val files = GameFiles(app)
     val history = dev.porthub.store.PlayHistory(app)
+    val shelf = dev.porthub.store.Shelf(app)
     val gameSettings = dev.porthub.ports.GameSettings(app)
 
     /** Every owned game across the signed-in stores. */
@@ -158,6 +159,13 @@ class Services(app: Application) {
             }
             .distinctBy { it.key }
     }
+
+    /** Every PC game's pictures, from Steam first whichever store it's from. */
+    val art = dev.porthub.store.Artwork(
+        app, http, appScope,
+        knownApp = { g -> recipes.forGame(g).firstNotNullOfOrNull { it.steamAppIds.firstOrNull() } },
+        hasPort = { g -> recipes.forGame(g).isNotEmpty() || catalog.matchesFor(g.name).isNotEmpty() },
+    ).also { it.follow(combine(library, unowned) { a, b -> a + b }) }
 
     val libraryLoading: StateFlow<Boolean> =
         combine(steam.libraryLoading, gog.loading, epic.loading, backups.scanning) { a, b, c, d ->
