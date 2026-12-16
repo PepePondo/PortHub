@@ -58,6 +58,34 @@ class DataPlacerTest {
         )
     }
 
+    @Test fun defaultsAreAddedOnceAndThePlayersOwnFileStays() {
+        val dest = tmp.newFolder("doom3")
+        val spec = DataSpec(mode = "shared", target = "x", defaults = mapOf("base/DoomConfig.cfg" to listOf("bind \"JOY1\" \"_moveup\"", "b")))
+        DataPlacer.writeDefaults(dest, spec)
+        val cfg = File(dest, "base/DoomConfig.cfg")
+        assertEquals("bind \"JOY1\" \"_moveup\"\nb\n", cfg.readText())
+        cfg.writeText("the player's")
+        DataPlacer.writeDefaults(dest, spec)
+        assertEquals("the player's", cfg.readText())
+    }
+
+    @Test fun defaultsCannotLeaveTheGamesFolder() {
+        val dest = tmp.newFolder("game")
+        val spec = DataSpec(mode = "shared", target = "x", defaults = mapOf("../out.cfg" to listOf("a")))
+        assertTrue(runCatching { DataPlacer.writeDefaults(dest, spec) }.isFailure)
+        assertFalse(File(dest.parentFile, "out.cfg").exists())
+    }
+
+    /** A default the copy also brings would never be written. */
+    @Test fun noRecipeCopiesAFileItHasADefaultFor() {
+        val recipes = RecipeRepository.parse(File("src/main/assets/recipes.json").readText())
+        for (r in recipes) for (rel in r.data.defaults.keys) {
+            assertTrue("${r.id}: defaults need a fixed folder", r.data.mode == "shared" || r.data.mode == "stage")
+            assertTrue("${r.id}: $rel is copied too", r.data.include.none { DataPlacer.globToRegex(it).matches(rel) })
+        }
+        assertTrue(recipes.single { it.id == "idtech4a-doom3" }.data.defaults.isNotEmpty())
+    }
+
     @Test fun writeZipKeepsRelativePathsAndLeavesNoPartFile() {
         val dl = tmp.newFolder("download")
         file(dl, "REPO_Data/globalgamemanagers", "ggm")

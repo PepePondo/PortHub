@@ -485,6 +485,9 @@ The record for each recipe is [recipe-migration.md](recipe-migration.md).
 - File checks for 13 recipes that had none, and a longer one for Prototype, so another game's download is refused before it is copied.
 - Cave Story+ uses Steam's `legacy` branch and opens the folder picker on the port's folder. Stardew Valley is Semi-auto now.
 - The device profile knows the processor's features, and a rule can name one that a release crashes without (Selaco). It only warns.
+- Port APKs of 24 MB and more download in 8 MB pieces over eight connections (`PartDownload`), because GitHub limits each connection. A server
+  that can't send pieces still gets one request. On the Retroid the 570 MB Classic Core took 21 seconds; over one connection it took over ten minutes.
+- `defaults` in a recipe adds a small settings file that isn't there yet (DOOM 3's controller buttons).
 - The saved profile now holds its version. It never did, so a newer PortHub would have kept using an old profile.
 
 **Verified**
@@ -517,3 +520,19 @@ Accounts > "Download to the SD card" (off by default, shown only with a card). `
 existing downloads stay put, and a download whose card is gone starts again in internal storage. Hades 1 always stays internal (its app reads
 the download through a provider). Ports' own copies still go to internal storage. Tested with Torchlight on a 128 GB exFAT card. Not tested:
 pulling the card during or after a download, GOG and Epic downloads, Unity builds, and Hades II (its files are moved) from the card. 215 unit tests pass.
+
+### Semi-auto games (2026-12-16)
+
+Slay the Spire's port was tested too, then dropped. Endless Sky, Starbound and Morrowind pass a Set up on the Retroid (evidence in `recipe-migration.md`). The steps now say what Android's file picker calls
+internal storage, which is the device's name (`withStorageName`). Phases 0-8 so far were merged into `main` the same day without a release (PR 7). 219 unit tests pass.
+
+Morrowind's download always stalled on an SD card: JavaSteam 1.8.0 writes a depot's file list unbuffered, a few bytes per write (over 3 minutes for
+983 KB, past the 2-minute stall limit). The build now points `DepotManifest.saveToFile` at `ManifestFile`, which writes it in one go, and fails if a JavaSteam
+update changes that method. A skipped optional depot is no longer named as the reason for a stall.
+
+### Fixing a port on the device (2026-12-17)
+
+A recipe can carry small fixes for the author's APK (`apk.patch`): the SHA-256 of the exact release, byte changes of the same length in one
+stored file, and optionally a dex with replacement classes (`assets/ports/`). PortHub downloads the author's own release, checks it, applies
+the fixes on the device and signs it with its own key. Nothing of the port is hosted here. If the author changes the release, Set up stops.
+The three Prince of Persia ports use it; `recipe-migration.md` says what is fixed and what was tested.

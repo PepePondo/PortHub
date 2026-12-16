@@ -94,6 +94,7 @@ class DataPlacer(private val context: Context) {
                 done += size
                 onProgress(ratio(done, plan.totalBytes), rel)
             }
+            writeDefaults(dest, spec)
             dest
         }
 
@@ -177,6 +178,17 @@ class DataPlacer(private val context: Context) {
             dest.walkTopDown().filter { it.isFile }.toList().forEach { f ->
                 val rel = f.relativeTo(dest).invariantSeparatorsPath
                 if (remove.any { it.matches(rel) } && keep.none { it.matches(rel) }) f.delete()
+            }
+        }
+
+        /** Adds the files of [DataSpec.defaults] that aren't in [dest] yet. */
+        fun writeDefaults(dest: File, spec: DataSpec) {
+            for ((rel, lines) in spec.defaults) {
+                val out = File(dest, rel)
+                require(out.canonicalFile.startsWith(dest.canonicalFile)) { "$rel is outside the game's folder" }
+                if (out.exists()) continue
+                out.parentFile?.mkdirs()
+                out.writeText(lines.joinToString("\n", postfix = "\n"))
             }
         }
 

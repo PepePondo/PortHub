@@ -107,7 +107,7 @@ class Catalog(private val context: Context, private val http: OkHttpClient) {
         val listed = catalogAndroid.mapNotNull { it.githubRepo?.lowercase() }.toSet()
         // Once the catalog lists a repo as an Android port, its own entry wins. A repo it lists only for PC (e.g. a
         // recomp whose Android build came later) keeps the extra entry.
-        val android = catalogAndroid + extras.filter { it.githubRepo?.lowercase() !in listed }
+        val android = withoutUnlisted(catalogAndroid + extras.filter { it.githubRepo?.lowercase() !in listed })
         _ports.value = android
         index = CatalogIndex(android)
     }
@@ -125,6 +125,15 @@ class Catalog(private val context: Context, private val http: OkHttpClient) {
     companion object {
         const val URL = "https://openportsgames.com/api/ports.json"
         private const val DAY = 24L * 60 * 60 * 1000
+
+        /**
+         * Repositories (lowercase) PortHub doesn't offer, even when OpenPortsGames lists them. SlayTheAmethyst downloads
+         * the paid game for people who don't own it and reports device data with no way to turn it off.
+         */
+        private val UNLISTED = setOf("modinmobilests/slaytheamethystmodded")
+
+        internal fun withoutUnlisted(ports: List<CatalogPort>) = ports.filter { it.githubRepo?.lowercase() !in UNLISTED }
+
         /** Normalized trailers that don't change which game it is. */
         private val EDITION_SUFFIXES = setOf(
             "gameofyear", "goty", "gold", "complete", "deluxe", "hd", "anniversary", "directorscut",

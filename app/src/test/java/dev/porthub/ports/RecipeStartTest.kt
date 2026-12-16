@@ -37,7 +37,7 @@ class RecipeStartTest {
     /** PortHub points at these authors' own releases and never hosts their apps. */
     @Test fun portsWithoutSourceComeFromTheirAuthors() {
         val closed = recipes.filter { it.noSource }
-        assertEquals(setOf("stardew-cinderbox", "dmc3-recomp", "gdroid", "repo-evr"), closed.map { it.id }.toSet())
+        assertEquals(setOf("stardew-cinderbox", "dmc3-recomp", "gdroid", "mnbtool", "repo-evr"), closed.map { it.id }.toSet())
         closed.forEach { assertTrue(it.id, it.apk.repo != null && !it.apk.repo!!.startsWith("PepePondo/") && !it.verified) }
     }
 

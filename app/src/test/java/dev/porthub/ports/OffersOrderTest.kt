@@ -56,4 +56,13 @@ class OffersOrderTest {
         assertTrue(r.stepsInPort()[1].contains("Internal storage/PortHub/Game"))
         assertTrue(recipe("auto", "shared").stepsInPort().isEmpty())
     }
+
+    @Test fun theFirstStepWithAPathSaysWhatThePickerCallsInternalStorage() {
+        val steps = listOf("Open it.", "Pick Internal storage/PortHub/A.", "Then Internal storage/PortHub/B.")
+        val named = withStorageName(steps, "Retroid Pocket 5")
+        assertEquals(steps[0], named[0])
+        assertTrue(named[1].startsWith(steps[1]) && "Retroid Pocket 5" in named[1])
+        assertEquals(steps[2], named[2])
+        assertEquals(steps, withStorageName(steps, null))
+    }
 }

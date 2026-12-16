@@ -139,6 +139,22 @@ data class Recipe(
 }
 
 /**
+ * Android's file picker lists internal storage under the device's name ("Retroid Pocket 5"), so the first of
+ * [steps] that names a path there says so. [deviceName] is null or blank where the picker says "Internal storage".
+ */
+fun withStorageName(steps: List<String>, deviceName: String?): List<String> {
+    val first = steps.indexOfFirst { "Internal storage/" in it }
+    if (first < 0 || deviceName.isNullOrBlank()) return steps
+    return steps.mapIndexed { i, step ->
+        if (i == first) "$step (Android's file picker may list Internal storage as \"$deviceName\".)" else step
+    }
+}
+
+/** The device's name as Android's file picker shows it. */
+fun storageName(context: android.content.Context): String? =
+    android.provider.Settings.Global.getString(context.contentResolver, "device_name")
+
+/**
  * What a console port's README asks for (assets/console_inputs.json).
  * [pick]: "file", "folder", "either", "manual" (copy files where the port says), "pc" (prepared on a
  * computer first), "none" (needs no game files) or "gone" (the port's GitHub repo no longer exists).
@@ -237,6 +253,8 @@ data class ApkSource(
     val packageName: String? = null,
     /** Other release assets (regexes) the port needs next to the game files, e.g. a patch file. */
     val extraAssets: List<String> = emptyList(),
+    /** A fix PortHub makes in the author's APK before installing it. */
+    val patch: ApkPatch? = null,
 )
 
 @Serializable
@@ -273,6 +291,11 @@ data class DataSpec(
      * The download is left without them, so setting up again downloads them again.
      */
     val move: Boolean = false,
+    /**
+     * "shared" and "stage": text files to add to [target] after the copy, path to lines, such as settings the port
+     * reads. One that's already there is left alone, so the player's own settings stay.
+     */
+    val defaults: Map<String, List<String>> = emptyMap(),
 )
 
 /**

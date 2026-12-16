@@ -109,6 +109,24 @@ class ApkInstaller(private val context: Context, private val http: OkHttpClient)
         // install whatever arrives. The app allows cleartext for Steam's CDN, so check here, and again
         // after redirects, which OkHttp may follow from HTTPS to HTTP.
         check(apk.url.startsWith("https://", ignoreCase = true)) { insecure(apk.url) }
+        val meter = dev.porthub.store.SpeedMeter()
+        val inParts = try {
+            PartDownload(http).fetch(apk.url, tmp) { done, total -> if (meter.shouldEmit()) onProgress(done.toFloat() / total) }
+        } catch (e: InsecureDownloadException) {
+            error(insecure(e.url))
+        }
+        if (!inParts) downloadWhole(apk, tmp, onProgress)
+        if (apk.sha256 != null && sha256(tmp) != apk.sha256) {
+            tmp.delete()
+            error("${apk.fileName} doesn't match the file GitHub lists, so it wasn't used. Try again.")
+        }
+        out.delete()
+        check(tmp.renameTo(out)) { "Could not save ${out.name}. Check available storage." }
+        onProgress(1f)
+        if (out.name.endsWith(".zip", ignoreCase = true)) unzipApk(out) else out
+    }
+
+    private fun downloadWhole(apk: ResolvedApk, tmp: File, onProgress: (Float?) -> Unit) {
         http.newCall(Request.Builder().url(apk.url).build()).execute().use { r ->
             check(r.request.url.isHttps) { insecure(r.request.url.toString()) }
             check(r.isSuccessful) { "Download failed: HTTP ${r.code}" }
@@ -128,14 +146,6 @@ class ApkInstaller(private val context: Context, private val http: OkHttpClient)
                 }
             }
         }
-        if (apk.sha256 != null && sha256(tmp) != apk.sha256) {
-            tmp.delete()
-            error("${apk.fileName} doesn't match the file GitHub lists, so it wasn't used. Try again.")
-        }
-        out.delete()
-        check(tmp.renameTo(out)) { "Could not save ${out.name}. Check available storage." }
-        onProgress(1f)
-        if (out.name.endsWith(".zip", ignoreCase = true)) unzipApk(out) else out
     }
 
     /**
