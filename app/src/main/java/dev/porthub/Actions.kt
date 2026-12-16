@@ -497,6 +497,10 @@ class Actions(private val ctx: Context) {
         return portStatus(recipe)
     }
 
+    /** The game's touch controls, after replacing them with [set] if that's given. Null: its app is too old or didn't answer. */
+    suspend fun touch(recipe: Recipe, set: dev.porthub.touch.TouchSettings? = null): dev.porthub.touch.TouchSettings? =
+        recipe.bridgePackage?.takeIf { recipe.touch }?.let { s.bridge.touch(it, s.unityBuilder.signingCertificate(), set) }
+
     /** Games that can use another driver and are installed. */
     fun driverGames(): List<Recipe> = s.recipes.all.filter { it.drivers && s.installer.isInstalled(s.installer.knownPackage(it)) }
 

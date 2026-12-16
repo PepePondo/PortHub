@@ -16,7 +16,7 @@ android {
     }
     sourceSets["main"].apply {
         manifest.srcFile("AndroidManifest.xml")
-        java.srcDirs("java", "../../bridge/java")
+        java.srcDirs("java", "../../bridge/java", "../../bridge/touch")
         res.srcDirs("res")
     }
     buildTypes { getByName("release") { isMinifyEnabled = false } }

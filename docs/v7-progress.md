@@ -421,11 +421,19 @@ Enter the Gungeon.
 - Safe mode: one start without PortHub's settings and driver, from Advanced or from the notice after a failed start. Files, saves and
   the settings themselves stay. It can't turn mods off.
 - The macOS runner skipped lazily allocated memory, which made Hades II crash with Turnip.
+- Touch controls (`tools/bridge/touch`, plain Java used by both PortHub and the games' apps): layouts, presets, an editor in the Controls
+  tab, and a quick menu in the game with opacity, editing, layouts, a way to the game's page in PortHub, and Exit. They're drawn in a
+  window of the game's own activity, so they need no permission. Input is let go on pause, focus loss and while the menu is open.
+  They hide while a controller is connected, unless the player says otherwise.
+- Only the macOS runner's games (Hades II) have them. Unity games need their own way to get the input to the game, so their Controls
+  tab says to use a controller. There is no keyboard and mouse preset, since the runner only has a pad.
+- The quick menu has no cloud sync: Hades II has no synced saves, and sync needs the game closed.
+- On a short sideways screen the editor's options sit beside the layout instead of under it, so the whole layout stays in view.
 - Grid art is never cropped: covers are 2:3, and art of another shape is shown whole over a blurred copy of itself. Art that
   doesn't load is replaced by the game's name.
 
 **Verified**
-- 184 unit tests. Android 10 emulator: all tabs drawn in portrait and compared with the pictures; on Gravity Circuit's page, a
+- 192 unit tests. Android 10 emulator: all tabs drawn in portrait and compared with the pictures; on Gravity Circuit's page, a
   choice is kept after a restart and can be reset, L1/R1/B and the D-pad work, and the report is written.
 - Library covers, grid and Discover with real Steam art.
 - Retroid, with a Darkwood test app patched on the PC: 1280x720 at 30 fps measured when asked for, 1920x1080 at 60 otherwise; touches land
@@ -442,12 +450,20 @@ Enter the Gungeon.
   uses Android's driver and the next one Turnip again; a start killed after 3 seconds is reported, the next one uses Android's driver,
   and sending the driver again brings Turnip back. Both Turnip packages are accepted, the Qualcomm 840 one is refused (needs Android 15).
 - Emulator: the driver library, the failed start notice and the Graphics and Advanced tabs, compared with the pictures.
+- Retroid, Hades II in a test app with the touch controls: menus, a new game, moving and attacking with two fingers at once, 60 fps
+  throughout; quick menu, dragging and resizing a button, switching layouts, hiding the controls, and Exit. Input is held back while the
+  menu is open, and a stick held while leaving the game isn't stuck afterwards. Hidden by default there, because of its built-in controller.
+- Retroid: PortHub opens a game's page when asked for by its package name (tried with Gungeon's).
+- Emulator: the editor in both orientations, compared with the picture; dragging, selecting and testing. Damaged and unsafe layout
+  files are refused.
 
 **Not verified**
+- Touch controls on a game set up by PortHub itself, saving from PortHub's editor, importing and exporting layout files, switching
+  between touch and a controller while playing, and a phone.
 - Driver and safe mode through PortHub's own screens on a device, gameplay with Turnip, the Thor, the retest after a system update, and
   safe mode in the Unity games (they need Set up again first).
 - That the three Controls options change the running games; the mods list with real mods; clearing the cache; GOG, Epic and
   console art.
 
 **Left**
-- Shared touch editor and quick menu (pages 35 and 36).
+- Touch controls for the Unity games.

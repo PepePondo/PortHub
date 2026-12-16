@@ -59,8 +59,16 @@ class MainActivity : ComponentActivity() {
         return super.dispatchGenericMotionEvent(ev)
     }
 
+    /** A game's app asked for its page here (the quick menu's "Game settings"). It can only name itself; nothing is started or changed. */
+    private val openApp = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        openApp.value = intent.getStringExtra("porthub_game_app")
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) openApp.value = intent?.getStringExtra("porthub_game_app")
         if (Build.VERSION.SDK_INT >= 33) notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
 
         val services = PortHubApp.services
@@ -210,6 +218,14 @@ class MainActivity : ComponentActivity() {
                 // Finishing Steam sign-in returns to wherever the user came from.
                 LaunchedEffect(state) {
                     if (state is SteamState.SignedIn && screen == "login:STEAM") screen = "library"
+                }
+                val asked by openApp.collectAsStateWithLifecycle()
+                val owned by services.library.collectAsStateWithLifecycle()
+                LaunchedEffect(asked, owned) {
+                    val recipe = asked?.let { pkg -> services.recipes.all.firstOrNull { it.bridgePackage == pkg } } ?: return@LaunchedEffect
+                    val game = owned.firstOrNull { g -> services.recipes.forGame(g).any { it.id == recipe.id } } ?: return@LaunchedEffect
+                    openApp.value = null
+                    screen = "game:${game.key}"
                 }
                 val firstRun = !anySignedIn && !services.steam.hasSavedLogin
                 val guide by services.device.guideRequested.collectAsStateWithLifecycle()

@@ -17,6 +17,7 @@ import dev.porthub.device.InstalledDriver
 import dev.porthub.ui.DriverSettingContent
 import dev.porthub.ui.FailedStart
 import dev.porthub.ui.LibraryContent
+import dev.porthub.ui.TouchEditor
 import dev.porthub.ui.driverChoices
 import dev.porthub.ui.BackupsContent
 import dev.porthub.ui.ConflictContent
@@ -92,7 +93,7 @@ object PanelShots {
                     val all = PortHubApp.services.recipes.all
                     OptionsTab(all.first { it.id == "darkwood-unity" }.settings!!.options, mapOf("resolution" to "720"), true, false, {}) { _, _ -> }
                 }
-                else -> OptionsTab(options, emptyMap(), true, false, {}) { _, _ -> }
+                else -> TouchEditor(dev.porthub.touch.TouchSettings.standard()) { null }
             }
         }
     }

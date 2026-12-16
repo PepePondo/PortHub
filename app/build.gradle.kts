@@ -36,6 +36,8 @@ android {
     kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
     buildFeatures { compose = true; buildConfig = true }
     sourceSets.getByName("test").java.srcDir("../tools/hades-runner/installer")
+    // The touch controls are drawn by the same code in PortHub's editor and in the games' apps.
+    sourceSets.getByName("main").java.srcDir("../tools/bridge/touch")
     // Supply the generated runner and recipe together, without any Steam game files.
     providers.gradleProperty("porthub.hadesAssets").orNull?.let { assetsDir ->
         val root = file(assetsDir)

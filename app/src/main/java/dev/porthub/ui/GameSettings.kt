@@ -113,7 +113,7 @@ internal fun GameSettingsPage(
     val tabs = SettingsTab.entries.filter {
         when (it) {
             SettingsTab.GRAPHICS -> ownDriver || options.any { o -> o.tab == OptionTab.GRAPHICS }
-            SettingsTab.CONTROLS -> options.any { o -> o.tab == OptionTab.CONTROLS }
+            SettingsTab.CONTROLS -> r.touch || r.needsController || options.any { o -> o.tab == OptionTab.CONTROLS }
             SettingsTab.MODS -> mods.isNotEmpty()
             SettingsTab.SAVES -> here && game.steamAppId != null && (r.saves != null || r.hadesAudio != null)
             SettingsTab.ADVANCED -> true
@@ -127,13 +127,15 @@ internal fun GameSettingsPage(
     saves?.let { CloudSavesPanel(game, listOf(r), start = it) { saves = null } }
 
     SettingsFrame(r.name, recipes.map { it.name }, { recipeId = recipes[it].id }, tabs, tab, { wanted = it }, entry, onDone,
-        onReset = { s.gameSettings.reset(r); changed += 1; if (ownDriver) { s.drivers.setForGame(r, null); driversChanged += 1 } }.takeIf { tab == SettingsTab.GRAPHICS || tab == SettingsTab.CONTROLS },
+        onReset = { s.gameSettings.reset(r); changed += 1; if (ownDriver) { s.drivers.setForGame(r, null); driversChanged += 1 } }
+            .takeIf { tab == SettingsTab.GRAPHICS || tab == SettingsTab.CONTROLS && options.any { o -> o.tab == OptionTab.CONTROLS } },
     ) {
         when (tab) {
             SettingsTab.GRAPHICS, SettingsTab.CONTROLS -> {
                 if (tab == SettingsTab.GRAPHICS && ownDriver) DriverSetting(
                     r, here, status, driversChanged, onSetUp = { onSetUp(r); onDone() }, onChanged = { driversChanged += 1 },
                 )
+                if (tab == SettingsTab.CONTROLS && (r.touch || r.needsController)) TouchSetting(r, here, status, onSetUp = { onSetUp(r); onDone() })
                 OptionsTab(
                     options.filter { (it.tab == OptionTab.GRAPHICS) == (tab == SettingsTab.GRAPHICS) }, values,
                     waiting = remember(r, changed) { s.gameSettings.waiting(r, GameSettings.LAUNCH) },

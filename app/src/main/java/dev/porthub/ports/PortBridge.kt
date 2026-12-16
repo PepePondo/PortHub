@@ -25,6 +25,8 @@ data class PortStatus(
     val safe: Boolean = false,
     /** It can load another graphics driver ([PortBridge.setDriver]). */
     val drivers: Boolean = false,
+    /** It has PortHub's touch controls ([PortBridge.touch]). */
+    val touch: Boolean = false,
     /** The driver it has from PortHub, [dev.porthub.device.InstalledDriver.id]. Null: Android's own. */
     val driver: String? = null,
     /** It crashed while starting with [driver], so it starts with Android's own until it's given one again. */
@@ -69,6 +71,7 @@ class PortBridge(private val context: Context, private val scope: CoroutineScope
                     if ("configure" in methods) putStringArray("settings", can.getStringArray("settings").orEmpty())
                     putBoolean("safe", "safe" in methods)
                     putBoolean("drivers", "driver" in methods)
+                    putBoolean("touch", "touch" in methods)
                 }
             }.getOrNull()
         }
@@ -76,7 +79,7 @@ class PortBridge(private val context: Context, private val scope: CoroutineScope
         fun flag(b: Bundle, key: String) = if (b.containsKey(key)) b.getBoolean(key) else null
         return PortStatus(
             flag(b, "running"), flag(b, "storage"), flag(b, "ran"), b.getStringArray("settings")?.toSet(), b.getBoolean("safe"),
-            b.getBoolean("drivers"), b.getString("driver")?.ifEmpty { null }, b.getBoolean("driverFailed"), b.getString("driverUsed")?.ifEmpty { null },
+            b.getBoolean("drivers"), b.getBoolean("touch"), b.getString("driver")?.ifEmpty { null }, b.getBoolean("driverFailed"), b.getString("driverUsed")?.ifEmpty { null },
             b.getLong("failedAt").takeIf { it > 0 },
         )
     }
@@ -89,6 +92,16 @@ class PortBridge(private val context: Context, private val scope: CoroutineScope
                 .onFailure { android.util.Log.w("PortBridge", "$pkg refused $method", it) }.getOrNull()
         }
         return withTimeoutOrNull(limitMs) { answer.await() }
+    }
+
+    /**
+     * [pkg]'s touch settings, after replacing them with [set] if that's given. Null: it has no touch controls, didn't answer
+     * or wouldn't take them.
+     */
+    suspend fun touch(pkg: String, certificate: ByteArray?, set: dev.porthub.touch.TouchSettings? = null): dev.porthub.touch.TouchSettings? {
+        val json = ask(pkg, certificate, "touch", set?.let { Bundle().apply { putString("settings", it.toJson()) } })?.getString("settings") ?: return null
+        if (json.isEmpty()) return dev.porthub.touch.TouchSettings.standard()
+        return try { dev.porthub.touch.TouchSettings.fromJson(json) } catch (e: IllegalArgumentException) { null }
     }
 
     /** Has [pkg] start once without the player's settings and driver, if it's started in the next two minutes. */

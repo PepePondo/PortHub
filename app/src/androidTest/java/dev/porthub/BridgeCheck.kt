@@ -15,19 +15,23 @@ import kotlinx.coroutines.runBlocking
  * `am instrument -w -e pkg <package> dev.porthub.test/dev.porthub.BridgeCheck`. Prints the answer, or why there is none.
  * `-e drivers a.zip,b.zip` adds each package to the driver library, gives the app the last one that was accepted and then takes them
  * out of the library again (the app keeps its copy; `-e drivers none` has it go back to Android's driver). `-e safe 1` asks for a safe start.
+ * `-e touch read|show|standard` prints the app's touch settings, after keeping them visible beside a controller or going back to the
+ * standard ones; `-e touch check` tests how touch layouts are read.
  */
 class BridgeCheck : Instrumentation() {
     private lateinit var pkg: String
     private var panel: String? = null
     private var drivers: List<String> = emptyList()
     private var safe = false
+    private var touch: String? = null
     override fun onCreate(arguments: Bundle) { super.onCreate(arguments); pkg = arguments.getString("pkg").orEmpty(); panel = arguments.getString("panel")
-        drivers = arguments.getString("drivers").orEmpty().split(',').filter { it.isNotEmpty() }; safe = arguments.getString("safe") != null; start()
+        drivers = arguments.getString("drivers").orEmpty().split(',').filter { it.isNotEmpty() }; safe = arguments.getString("safe") != null; touch = arguments.getString("touch"); start()
     }
 
     @Suppress("DEPRECATION")
     override fun onStart() {
         val out = Bundle()
+        if (touch == "check") pkg = targetContext.packageName
         panel?.let { PanelShots.show(this, it); return finish(Activity.RESULT_OK, out) }
         val ctx = targetContext
         val cert = ctx.packageManager.getPackageInfo(pkg, PackageManager.GET_SIGNING_CERTIFICATES).signingInfo!!.apkContentsSigners[0].toByteArray()
@@ -50,6 +54,12 @@ class BridgeCheck : Instrumentation() {
             }
             return finish(Activity.RESULT_OK, out)
         }
+        touch?.let { t ->
+            if (t == "check") { out.putString("touch", runCatching { checkTouchLayouts(); "all right" }.getOrElse { it.toString() }); return finish(Activity.RESULT_OK, out) }
+            val set = when (t) { "show" -> dev.porthub.touch.TouchSettings.standard().apply { hideWithPad = false }; "standard" -> dev.porthub.touch.TouchSettings.standard(); else -> null }
+            out.putString("touch", runBlocking { bridge.touch(pkg, cert, set) }?.toJson().toString())
+            return finish(Activity.RESULT_OK, out)
+        }
         out.putString("host", bridge.hostProperties().replace('\n', ' '))
         out.putString("status", runBlocking { bridge.status(pkg, cert) }.toString())
         out.putString("wrongCert", runBlocking { bridge.status(pkg, ByteArray(8)) }.toString())
@@ -59,5 +69,32 @@ class BridgeCheck : Instrumentation() {
             ctx.contentResolver.call(Uri.parse("content://$pkg.porthub"), m, null, null).apply { this?.size() }.toString()
         }.getOrElse { it.toString() })
         finish(Activity.RESULT_OK, out)
+    }
+
+    /** Here and not in the unit tests, because org.json is Android's. */
+    private fun checkTouchLayouts() {
+        val all = dev.porthub.touch.TouchSettings.standard().apply { dev.porthub.touch.TouchProfile.presets().drop(1).forEach { add(it) }; hideWithPad = false; active = 2 }
+        all.profiles[0].controls[0].apply { label = "Go \"now\""; color = 0x3E8E5A; size = 1.25f }
+        val json = all.toJson()
+        check(dev.porthub.touch.TouchSettings.fromJson(json).toJson() == json) { "round trip" }
+        val one = dev.porthub.touch.TouchSettings.export(all.profiles[0])
+        check(dev.porthub.touch.TouchSettings.export(dev.porthub.touch.TouchSettings.importProfile(one)) == one) { "export round trip" }
+        fun refused(what: String, text: String) {
+            check(text != one) { "$what: the test changed nothing" }
+            check(runCatching { dev.porthub.touch.TouchSettings.importProfile(text) }.exceptionOrNull() is IllegalArgumentException) { "$what was taken" }
+        }
+        refused("not JSON", "hello")
+        refused("no layout", "{}")
+        refused("too big", one + " ".repeat(70_000))
+        refused("another version", one.replace("\"porthubTouchLayout\": 1", "\"porthubTouchLayout\": 2"))
+        refused("an unknown button", one.replace("\"bind\": \"A\"", "\"bind\": \"RUN\""))
+        refused("an unknown kind", one.replace("\"kind\": \"dpad\"", "\"kind\": \"script\""))
+        refused("a huge control", one.replace("\"size\": 1.25", "\"size\": 99"))
+        refused("a bad colour", one.replace("#3E8E5A", "javascript:"))
+        refused("portrait", one.replace("\"landscape\"", "\"portrait\""))
+        refused("a control off the screen", one.replace("\"x\": 0.5,", "\"x\": 1.5,"))
+        val o = org.json.JSONObject(one); val c = o.getJSONObject("profile").getJSONArray("controls")
+        for (i in 0 until 40) c.put(c.getJSONObject(1))
+        refused("too many controls", o.toString())
     }
 }

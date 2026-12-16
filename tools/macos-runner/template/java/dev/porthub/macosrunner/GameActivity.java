@@ -6,17 +6,34 @@ import android.os.Bundle;
 import android.view.View;
 import android.view.WindowManager;
 
+import dev.porthub.bridge.BridgeProvider;
 import dev.porthub.bridge.Starts;
+import dev.porthub.touch.TouchOverlay;
 
 /** The game: libporthub_macos.so's NativeActivity, full screen with the system bars hidden. */
 public class GameActivity extends NativeActivity {
     /** A minute on screen: past the logos and the first loading, where a broken setup would have crashed. */
     private static final long RAN_AFTER_MS = 60_000;
     private final Runnable ran = () -> Starts.ran(this);
+    private TouchOverlay touch;
+
+    // host.c
+    private static native void nativePad(int buttons, float lx, float ly, float rx, float ry, float l2, float r2);
+    private static native void nativeTouch(float x, float y, boolean down);
+    private static native void nativeSuspend(boolean on);
 
     @Override protected void onCreate(Bundle state) {
         prepareStart();
         super.onCreate(state);
+        // NativeActivity has loaded it already, but for itself: this lets Java find the functions above.
+        System.loadLibrary("porthub_macos");
+        touch = new TouchOverlay(this, BridgeProvider.property(this, "host"), new TouchOverlay.Backend() {
+            @Override public void pad(int b, float[] a) { nativePad(b, a[0], a[1], a[2], a[3], a[4], a[5]); }
+            @Override public void touch(float x, float y, boolean down) { nativeTouch(x, y, down); }
+            @Override public void suspend(boolean on) { nativeSuspend(on); }
+            // The library ends the process when the activity goes.
+            @Override public void exit() { Starts.ok(GameActivity.this); finishAndRemoveTask(); }
+        });
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if (android.os.Build.VERSION.SDK_INT >= 28)
             getWindow().getAttributes().layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
@@ -39,10 +56,14 @@ public class GameActivity extends NativeActivity {
 
     @Override protected void onResume() {
         super.onResume();
+        touch.resume();
         getWindow().getDecorView().postDelayed(ran, RAN_AFTER_MS);
     }
 
+    @Override protected void onDestroy() { touch.destroy(); super.onDestroy(); }
+
     @Override protected void onPause() {
+        touch.pause();
         getWindow().getDecorView().removeCallbacks(ran);
         Starts.ok(this);
         super.onPause();
@@ -50,7 +71,7 @@ public class GameActivity extends NativeActivity {
 
     @Override public void onWindowFocusChanged(boolean focus) {
         super.onWindowFocusChanged(focus);
-        if (focus) hideBars();
+        if (focus) { hideBars(); touch.show(); }
     }
 
     @SuppressWarnings("deprecation")

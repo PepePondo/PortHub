@@ -15,6 +15,9 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.ParcelFileDescriptor;
 
+import dev.porthub.touch.TouchSettings;
+import dev.porthub.touch.TouchStore;
+
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -29,7 +32,7 @@ import java.util.List;
  * Tells PortHub how this game is doing (see PortBridge in the app for the protocol). It runs in a process of its own, so
  * asking never loads the game. It only answers the app named in porthub.properties ("host", "hostCert": the PortHub that
  * built this app) and never opens a file for the caller. All it keeps from them are the numbers in SETTINGS and, if this
- * game can load one, a graphics driver the player chose. Shared by the Unity and macOS runners' templates.
+ * game can use them, touch layouts and a graphics driver the player chose. Shared by the Unity and macOS runners' templates.
  */
 public final class BridgeProvider extends ContentProvider {
     private static final int PROTOCOL = 1;
@@ -46,6 +49,7 @@ public final class BridgeProvider extends ContentProvider {
             out.putInt("protocol", PROTOCOL);
             List<String> methods = new ArrayList<>(java.util.Arrays.asList("status", "running", "configure", "safe"));
             if ("on".equals(property("drivers"))) methods.add("driver");
+            if ("on".equals(property("touch"))) methods.add("touch");
             out.putStringArray("methods", methods.toArray(new String[0]));
             // The ones this game was patched for.
             String known = property("settings");
@@ -70,6 +74,12 @@ public final class BridgeProvider extends ContentProvider {
             out.putBoolean("safe", true);
         } else if ("driver".equals(method) && "on".equals(property("drivers"))) {
             out.putString("driver", keepDriver(getContext(), extras));
+        } else if ("touch".equals(method) && "on".equals(property("touch"))) {
+            // Layouts are only numbers and names: TouchSettings takes nothing else.
+            String json = extras == null ? null : extras.getString("settings");
+            if (json != null && !TouchStore.save(getContext(), TouchSettings.fromJson(json))) throw new IllegalStateException("Can't keep the layouts");
+            TouchSettings kept = TouchStore.load(getContext());
+            out.putString("settings", kept == null ? "" : kept.toJson());
         } else if ("configure".equals(method)) {
             // All of them are replaced at once. They count from the game's next start.
             for (int i = 0; i < SETTINGS.length; i++) {
@@ -187,8 +197,11 @@ public final class BridgeProvider extends ContentProvider {
         return hex.toString();
     }
 
-    private String property(String key) {
-        try (BufferedReader r = new BufferedReader(new InputStreamReader(getContext().getAssets().open("porthub.properties"), StandardCharsets.UTF_8))) {
+    private String property(String key) { return property(getContext(), key); }
+
+    /** A line of the porthub.properties PortHub put into this app, or null. */
+    public static String property(Context c, String key) {
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(c.getAssets().open("porthub.properties"), StandardCharsets.UTF_8))) {
             for (String line; (line = r.readLine()) != null; )
                 if (line.startsWith(key + "=")) return line.substring(key.length() + 1).trim();
         } catch (java.io.IOException ignored) { }

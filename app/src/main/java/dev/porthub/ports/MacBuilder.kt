@@ -49,7 +49,7 @@ class MacBuilder(
         val unsigned = File(work, "${recipe.id}-unsigned.apk")
         val signed = File(work, "${recipe.id}.apk")
         try {
-            val props = "root=${root.path}\nexe=${spec.exe}\nhome=${home.path}\nlog=${File(root.parentFile, "Logs/game.log").path}\ndrivers=on\n" + hostProperties()
+            val props = "root=${root.path}\nexe=${spec.exe}\nhome=${home.path}\nlog=${File(root.parentFile, "Logs/game.log").path}\ndrivers=on\ntouch=on\n" + hostProperties()
             assemble(unsigned, recipe, spec, icon, props, listOf(runner, File(libDir, "libc++_shared.so")) + DRIVER_HOOKS.map { File(libDir, it) })
             progress(null, "Signing the game's app")
             unity.sign(unsigned, signed)

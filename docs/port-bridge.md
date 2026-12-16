@@ -17,6 +17,7 @@ Provider authority: `<package>.porthub`, exported. Calls go through `ContentReso
 | `configure` | Optional; list it together with `settings` (string array of names) in `capabilities`. Keeps the numbers given as extras for the game's next start, 0 for any name left out, and returns what it kept. The Unity runner has `height` and `fps`. |
 | `safe` | Optional. The next start, if it comes within two minutes, leaves out the kept settings and the driver. Nothing that's kept is changed. Returns `safe`: true. |
 | `driver` | Optional, for a port that can load another Vulkan driver. Extras: `id` (SHA-256 of the package), `library`, `names`, `hashes` (SHA-256) and `files` (open `ParcelFileDescriptor`s). The port copies the files into its own storage, checks them, and returns the `driver` it kept. Without an `id` it goes back to Android's driver. |
+| `touch` | Optional, for a port with PortHub's touch controls (`touch=on` in its properties). Returns `touch`, the settings as JSON. With the extra `touch` it replaces them first; settings that don't pass the checks in `TouchSettings.java` are refused. A running game reads them at its next start. |
 
 `status` can also say how the last start went. `failedAt`: when it began, if it ended before the game got going. `driver`: the
 driver the port has, or empty. `driverFailed`: a start with it crashed, so it isn't used until PortHub sends one again.
@@ -53,4 +54,4 @@ adb's shell has no package name there, so it's always refused. Install the app a
 
     adb shell am instrument -w -e pkg <package> dev.porthub.test/dev.porthub.BridgeCheck
 
-Add `-e safe 1` to ask for a safe start, or `-e drivers <zip>,<zip>` to try driver packages (see `BridgeCheck.kt`).
+Add `-e touch read|show|standard` to read or set the touch controls (`-e touch check` tests how layouts are read), `-e safe 1` to ask for a safe start, or `-e drivers <zip>,<zip>` to try driver packages (see `BridgeCheck.kt`).

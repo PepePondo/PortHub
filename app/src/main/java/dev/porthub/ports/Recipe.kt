@@ -93,6 +93,12 @@ data class Recipe(
     /** The game can load a graphics driver other than Android's own. So far only the macOS runner's games. */
     val drivers: Boolean get() = macos != null
 
+    /** PortHub's touch controls work in this game. Each runner needs its own way to get them to the game; so far only the macOS runner has. */
+    val touch: Boolean get() = macos != null
+
+    /** PortHub built the game, but has no touch controls for it. Stacklands' own come as a mod. */
+    val needsController: Boolean get() = unity != null && unity.mods.none { "touch" in it }
+
     /**
      * PortHub sets the game up all the way: the port finds the copied files by itself (PortHub's own
      * fork, or a port that searches a fixed folder), so nothing has to be picked inside the port.
