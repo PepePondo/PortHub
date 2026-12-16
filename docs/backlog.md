@@ -39,3 +39,5 @@ Also:
 - Upload (phone → cloud), with conflict checks against the cloud's timestamps and a confirmation, after
   download-only has proven itself.
 - Ports that save in `Android/data/<app>` can't be written by PortHub (scoped storage) except through routes 2 or 4.
+
+- **Port app downloads can't resume** (`ApkInstaller.download`): a dropped connection starts the file again, which hurts when GitHub is slow (75 KB/s on 2026-12-16, 95 MB took over 20 minutes). The progress line shows no speed or size either.

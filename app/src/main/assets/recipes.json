@@ -422,10 +422,8 @@
           "System/UnrealShare.u"
         ]
       },
-      "notes": "If asked, pick Internal storage/Unreal. The port targets v200 data and Steam has v226, so some content may not load.",
-      "portSteps": [
-        "If asked for the game folder, pick Internal storage/Unreal."
-      ],
+      "unavailable": "This port only runs the original 1998 release (v200). Steam and GOG sell v226, which the port's author says will never work.",
+      "notes": "",
       "experimental": true
     },
     {
@@ -464,13 +462,9 @@
           "Maps/CityIntro.unr"
         ]
       },
-      "notes": "Tap 'Select UT99 folder' and pick Internal storage/PortHub/UnrealTournament. The port targets v400 and Steam has v436, so some content may not load.",
-      "experimental": true,
-      "portSteps": [
-        "Open UT99 with Launch below.",
-        "Tap 'Select UT99 folder'.",
-        "Pick Internal storage/PortHub/UnrealTournament."
-      ]
+      "unavailable": "This port only runs the original release (v400). Steam sells the newer v436, whose files the port refuses.",
+      "notes": "",
+      "experimental": true
     },
     {
       "id": "ftl-pocket-wormhole",
@@ -2016,6 +2010,7 @@
     },
     {
       "id": "barony-android",
+      "needsComputer": true,
       "catalogId": "barony-android",
       "name": "Barony (Android port)",
       "game": "Barony",
@@ -2145,6 +2140,7 @@
     },
     {
       "id": "callofrecomp",
+      "needsComputer": true,
       "catalogId": "call-of-duty-1-5-android",
       "name": "Call of Duty (CallofRecomp)",
       "game": "Call of Duty",
@@ -2345,6 +2341,7 @@
     },
     {
       "id": "endless-mobile",
+      "gameIncluded": true,
       "catalogId": "endless-sky-android",
       "name": "Endless Sky (Endless Mobile)",
       "game": "Endless Sky",
@@ -3105,6 +3102,7 @@
     },
     {
       "id": "spelunky-classic-hd",
+      "gameIncluded": true,
       "catalogId": "spelunky-classic-hd-android",
       "name": "Spelunky Classic HD",
       "game": "Spelunky",

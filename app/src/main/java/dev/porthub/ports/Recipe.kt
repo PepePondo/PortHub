@@ -43,6 +43,10 @@ data class Recipe(
      * PortHub never hosts such a port: its APK has to come from the author's own page.
      */
     val noSource: Boolean = false,
+    /** The whole game is in the port's app, so installing it is all there is to do. */
+    val gameIncluded: Boolean = false,
+    /** The port imports files the player has to make on a computer first. */
+    val needsComputer: Boolean = false,
     /**
      * Set up and played end to end on a device by PortHub's makers, or a port they made themselves. Everything
      * else (ports from the wider community, generic installers) shows an "Unverified" badge.
@@ -116,7 +120,7 @@ data class Recipe(
      * A shared-folder port that still lists [portSteps] (a notice to accept, a tap to add the game) isn't.
      */
     val automatic: Boolean get() =
-        (data.mode == "shared" || unity != null || embed != null || macos != null) && unavailable == null && portSteps.isEmpty()
+        (data.mode == "shared" || gameIncluded || unity != null || embed != null || macos != null) && unavailable == null && portSteps.isEmpty()
 
     /** The steps to finish inside the port: [portSteps], or generic ones for a staged or picked folder. */
     fun stepsInPort(): List<String> = portSteps.ifEmpty {

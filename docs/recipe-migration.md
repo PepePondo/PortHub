@@ -10,8 +10,8 @@ A change here counts as done only after its device test.
 | Recipe | Change | Evidence | Still to test or do |
 |---|---|---|---|
 | `xash3d-half-life` | File check; opens Half-Life directly once Xash3D has file access | Check matches the maintainer's Steam copy; start read in Xash3D's source | Set up and play; expansions |
-| `unreal-gold` | File check | Same files the port looks for | Set up and play; maps load from Steam's v226 |
-| `ut99-goty` | File check | Same files the port looks for | The port only takes its folder from its own picker, so this stays Semi-auto until it offers another way |
+| `unreal-gold` | File check | Same files the port looks for | Switched off 2026-12-16, see below |
+| `ut99-goty` | File check | Same files the port looks for | Switched off 2026-12-16, see below |
 | `system-shock-ee` | File check | Same folders the port imports | Set up and play |
 | `opende-deus-ex` | File check; package name, so PortHub sees it installed. Now Semi-auto: OpenDE always opens its own menu first | Retroid 2026-12-16: clean Set up from Steam, file access, Play, main menu. With the same files: training map walked with touch, 60 fps. Saves: a quick save loads after a restart. They are in the app's own folder and go when it is uninstalled | Sound, a longer session, an update |
 | `openrct2` | File check | Same file the port looks for | Set up and play |
@@ -58,8 +58,8 @@ Only the ones with a Retroid date have been set up on a device. They keep the Un
 | `serious-sam-tfe` | RETAIN | 1-Click |  | Set up tested, needs a longer play |
 | `serious-sam-tse` | RETAIN | 1-Click |  | Set up tested, needs a longer play |
 | `re3-gta3` | RETAIN | 1-Click |  | Set up tested, needs a longer play |
-| `unreal-gold` | ADAPTER | Semi-auto or manual |  | Changed, needs a device test |
-| `ut99-goty` | ADAPTER | Semi-auto or manual |  | Changed, needs a device test |
+| `unreal-gold` | ADAPTER | Unavailable |  | Can't run Steam's or GOG's version |
+| `ut99-goty` | ADAPTER | Unavailable |  | Can't run Steam's or GOG's version |
 | `ftl-pocket-wormhole` | RETAIN | 1-Click |  | Set up tested, needs a longer play |
 | `osbm-starbound` | ADAPTER | Semi-auto or manual |  | Not started |
 | `dualsouls-hollow-knight` | ADAPTER | Semi-auto or manual |  | Not started |
@@ -109,18 +109,18 @@ Only the ones with a Retroid date have been set up on a device. They keep the Un
 | `tooie-recomp` | IMPORT | Semi-auto or manual |  | Not started |
 | `project-midas-ge` | IMPORT | Semi-auto or manual |  | Not started |
 | `alabaster-dawn` | RETAIN | 1-Click |  | Set up tested, needs a longer play |
-| `barony-android` | MANUAL | Semi-auto or manual |  | Not started |
+| `barony-android` | MANUAL | Manual (files made on a computer) |  | Not started |
 | `bioshock-classic-gog` | ADAPTER | Semi-auto or manual |  | Not started |
 | `bioshock-classic-steam` | BLOCKED | Not available |  | Blocked |
 | `broforce-android` | BLOCKED | Not available |  | Blocked |
 | `buckshot-roulette-mobile` | UPSTREAM | Semi-auto or manual |  | Not started |
-| `callofrecomp` | MANUAL | Semi-auto or manual |  | Not started |
+| `callofrecomp` | MANUAL | Manual (files made on a computer) |  | Not started |
 | `cs16-client` | ADAPTER | Semi-auto or manual |  | Changed, needs a device test |
 | `tf15-client` | ADAPTER | Semi-auto or manual |  | Changed, needs a device test |
 | `classic-core-doom` | ADAPTER | Semi-auto or manual |  | Not started |
 | `classic-core-doom3-bfg` | ADAPTER | Semi-auto or manual |  | Not started |
 | `gzdoom` | BLOCKED | Not available |  | Blocked |
-| `endless-mobile` | STANDALONE | Semi-auto or manual |  | Not started |
+| `endless-mobile` | STANDALONE | 1-Click |  | Not started |
 | `opennevada` | ADAPTER | Semi-auto or manual |  | Not started |
 | `impulse-fonv` | BLOCKED | Not available |  | Blocked |
 | `gdroid` | RETAIN | 1-Click |  | No public source; kept with a warning. Set up not tested |
@@ -146,7 +146,7 @@ Only the ones with a Retroid date have been set up on a device. They keep the Un
 | `gzselaco` | RETAIN | 1-Click |  | Crashes on the Retroid, needs a newer chip |
 | `slaytheamethyst` | ADAPTER | Semi-auto or manual |  | Not started |
 | `rsdkv5-sonic-mania` | BLOCKED | Not available |  | Blocked |
-| `spelunky-classic-hd` | STANDALONE | Semi-auto or manual |  | Not started |
+| `spelunky-classic-hd` | STANDALONE | 1-Click |  | Set up tested (2026-12-16): first level plays, 30 fps; the game has no mid-run saves |
 | `openjkdf2` | RETAIN | 1-Click |  | Set up tested, needs a longer play |
 | `force-engine-vr` | BLOCKED | Not available |  | Blocked |
 | `tboi-recomp` | BLOCKED | Not available |  | Blocked |
@@ -190,3 +190,10 @@ GitHub finds no code in these repositories, so their APKs can't be checked: `gdr
 `stardew-cinderbox` (Ekyso/Cinderbox), `dmc3-recomp` (sindufha/Devil-may-cry-3-recomp), `repo-evr` (Zhes-20/R.E.P.O.E.V.R).
 The user decided: keep them with a warning, as long as PortHub never hosts their code or APKs. `"noSource": true` in a recipe shows the note on
 the game page and asks before the first install. Every future port whose repository has no code gets it too, if it's listed at all.
+
+## Unreal and Unreal Tournament (2026-12-16)
+
+Both were set up from Steam on the Retroid. Unreal Gold first stops on Steam's `Unreal.ini` (Galaxy sound driver); without Steam's settings files it
+stops because v226's scripts lack what the v200 engine expects. The author says v226 (Steam and GOG) "never will be" compatible (Unreal-Android issue 7).
+UT99-Android checks for file version 68 and Steam's v436 files are version 69; its author supports v400 only (UT99-Android issues 3 and 5).
+Both recipes are `unavailable` now. If either port adds support, test again.
