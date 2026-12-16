@@ -3497,6 +3497,16 @@
         "os": "windows",
         "branches": [
           "public"
+        ],
+        "versions": [
+          {
+            "branch": "public",
+            "label": "Stable"
+          },
+          {
+            "branch": "public-beta",
+            "label": "Beta"
+          }
         ]
       },
       "data": {
@@ -3518,13 +3528,7 @@
       "mods": {
         "dir": "PortHub/Slay the Spire 2/Mods"
       },
-      "notes": "Uses the files PortHub copied, no second Steam sign-in. Allow All files access when asked. Needs about 4.6 GB free while importing. arm64.",
-      "portSteps": [
-        "Allow All files access when asked. The import then runs by itself.",
-        "If a launcher update is offered, tap Later.",
-        "Tap Launch Game, then 'Use recommendation and continue'.",
-        "If the game asks to load mods, Cancel is fine."
-      ]
+      "notes": "Allow All files access when asked; the game then imports and starts by itself. Needs about 4.6 GB free while importing. Has the stable and beta game versions (its settings, Advanced). arm64."
     },
     {
       "id": "zomdroid-etonedemid",

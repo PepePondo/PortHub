@@ -317,7 +317,16 @@ class Actions(private val ctx: Context) {
         return done
     }
 
-    fun branchFor(recipe: Recipe, game: LibraryGame) = s.recipes.chooseBranch(recipe, game.branches)
+    fun branchFor(recipe: Recipe, game: LibraryGame) = s.recipes.chooseBranch(recipe, game.branches, s.gameSettings.branch(recipe))
+
+    /** The versions of [game] the player can choose for [recipe]: those Steam has now. Fewer than two is no choice. */
+    fun versions(recipe: Recipe, game: LibraryGame): List<dev.porthub.ports.VersionSpec> =
+        if (game.store != Store.STEAM) emptyList()
+        else recipe.steam.versions.filter { game.branches.isEmpty() || it.branch in game.branches }.takeIf { it.size > 1 }.orEmpty()
+
+    /** The Steam branch [recipe]'s copy of the game came from, or its download when it has no copy. Null: not known. */
+    fun branchInPlace(recipe: Recipe, game: LibraryGame): String? =
+        recipe.data.target?.let { s.files.placedBuild(it)?.request?.branch } ?: s.files.downloadedBranch(game)
 
     /** The build [recipe] needs of [game]. */
     fun requestFor(recipe: Recipe, game: LibraryGame) = recipe.buildRequest(game, branchFor(recipe, game))
@@ -1212,9 +1221,14 @@ class Actions(private val ctx: Context) {
             return warn(plan.missing) + "Copied ${plan.files.size} files" + afterPlaced(game)
         }
 
+        val before = s.files.placedBuild(target)
         record?.let { s.files.markPlacing(target, it) }
         val dest = s.placer.copyToShared(plan, recipe.data, unchangedSince(game, target, record)) { p, f ->
             s.jobs.update(key) { it.copy(progress = p, message = f) }
+        }
+        // Switching versions mustn't leave the other one's own files among these.
+        if (recipe.steam.versions.isNotEmpty() && recipe.data.rootMarker == null && record != null && before != null) {
+            withContext(Dispatchers.IO) { BuildCheck.leftBehind(dest, before.build.files, record.build.files).forEach { it.delete() } }
         }
         record?.let { s.files.markPlacedBuild(target, it) }
         val extras = s.installer.resolveExtras(recipe.apk)

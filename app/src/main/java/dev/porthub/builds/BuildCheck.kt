@@ -76,6 +76,17 @@ object BuildCheck {
             .filter { it.isFile && it.relativeTo(dir).invariantSeparatorsPath.lowercase() !in keep }.toList()
     }
 
+    /**
+     * What [before] put in [dest] and [now] doesn't have. Only files still as they were copied: one with another size was
+     * changed by the port or the player, and isn't listed.
+     */
+    fun leftBehind(dest: File, before: List<FileEntry>, now: List<FileEntry>): List<File> {
+        val keep = now.mapTo(HashSet()) { it.path.lowercase() }
+        val root = dest.canonicalFile
+        return before.filter { it.path.lowercase() !in keep }.map { File(root, it.path) to it.size }
+            .filter { (f, size) -> f.isFile && f.length() == size && f.canonicalFile.startsWith(root) }.map { it.first }.distinct()
+    }
+
     /** Throws [WrongBuildException] when the downloaded files contradict what [request] asked for. */
     fun requirePlatform(found: BuildInspection, request: BuildRequest, game: String) {
         // Linux builds of .NET games hold Windows programs too, and many ports only read data: refuse only a

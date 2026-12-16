@@ -190,7 +190,7 @@ PortHub's folder by itself (asking once for All files access):
 | SimGolf (GOG) | [opensgolf](https://github.com/PepePondo/opensgolf) | |
 | Plants vs. Zombies | [PvZ-Portable](https://github.com/PepePondo/PvZ-Portable) | |
 | Kingdoms of Amalur | [open-amalur-android](https://github.com/PepePondo/open-amalur-android) | Plays the game in place, and takes the engine from the official Open Amalur release on first start, so the fork never ships it. |
-| Slay the Spire 2 | [Sts2MobileLauncher](https://github.com/PepePondo/Sts2MobileLauncher) | Skips the welcome setup, launches directly, and adds a mod that keeps the Early Access notice inside its panel (`tools/sts2-disclaimer-fit`). |
+| Slay the Spire 2 | [Sts2MobileLauncher](https://github.com/PepePondo/Sts2MobileLauncher) | Imports the files PortHub copied and starts straight into the game. Includes an optional mod, off at first, that keeps the Early Access notice inside its panel (`tools/sts2-disclaimer-fit`). |
 | Axiom Verge, Cobalt Core, Celeste (alternative) | [RotatingartLauncher](https://github.com/PepePondo/RotatingartLauncher) | Takes the game from PortHub's ZIP and starts it straight away, skipping the launcher's own screens. Runs FNA games on Mono with a stand-in Steam API and a controller touch layout. Cobalt Core gets FMOD fetched on first launch, plus our own stand-ins for the parts it needs. Celeste doesn't start on some devices. |
 | Gravity Circuit | [love-android](https://github.com/PepePondo/love-android) | A LÖVE runner that opens the `.love` PortHub pulls out of the Windows `.exe`, with touch controls that hide when a controller is used. |
 

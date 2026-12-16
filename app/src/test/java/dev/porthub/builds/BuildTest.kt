@@ -187,6 +187,15 @@ class BuildTest {
         BuildCheck.requireUnity(packed, "2020.3.17f1", il2cpp = true, "Game")
     }
 
+    @Test fun switchingVersionsRemovesOnlyTheOtherOnesUntouchedFiles() {
+        val dir = tmp.newFolder("game"); file(tmp.root, "outside.txt")
+        val names = listOf("both.dll", "Old.dll", "changed.cfg", "../outside.txt")
+        for (n in names.take(3)) file(dir, n)
+        val before = names.map { FileEntry(it, File(dir, it).length()) }
+        file(dir, "changed.cfg", "the player's own settings"); file(dir, "save.dat")
+        assertEquals(listOf("Old.dll"), BuildCheck.leftBehind(dir, before, listOf(FileEntry("Both.dll", 1))).map { it.name })
+    }
+
     // -------------------------------------------------------------- variants
 
     @Test fun aDownloadMustBeExactlyOneKnownBuild() {

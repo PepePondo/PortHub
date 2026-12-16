@@ -201,6 +201,8 @@ class SteamDownloads(private val steam: SteamManager) {
         }
 
         failure?.let { error ->
+            // As it is, JavaSteam's cancellation would look like the player stopped the setup.
+            if (error.isSteamTimeout()) throw java.io.IOException("Steam didn't answer in time. Try again in a few minutes; what's downloaded is kept.", error)
             // DepotDownloader's wording doesn't say what it looked for, which is what tells a wrong
             // recipe from an account without that build.
             if (error.message?.startsWith("Couldn't find any depots") == true) {
@@ -233,7 +235,8 @@ class SteamDownloads(private val steam: SteamManager) {
         private const val TAG = "SteamDownloads"
         // The first five requests returned no depots during a cold Hades library refresh.
         private const val DEPOT_LIST_ATTEMPTS = 10
-        private const val TIMEOUT_ATTEMPTS = 3
+        // While a library of 1,962 games was still being read (up to 178 seconds), it took seven.
+        private const val TIMEOUT_ATTEMPTS = 10
         private const val STALL_MS = 120_000L
 
         // Count explicitly requested depots before their first chunk arrives. Only the

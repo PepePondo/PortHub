@@ -62,6 +62,16 @@ class GameSettingsTest {
         assertFalse(settings.waiting(g, GameSettings.HOME))
     }
 
+    @Test fun theGameVersionIsRememberedPerPort() {
+        val r = recipe("sts2-mobile-launcher")
+        assertEquals(null, settings.branch(r))
+        settings.setBranch(r, "public-beta")
+        assertEquals("public-beta", settings.branch(r))
+        assertEquals(null, settings.branch(r.copy(steam = SteamSpec())))
+        settings.setBranch(r, "public")
+        assertTrue(kept.isEmpty())
+    }
+
     @Test fun badValuesAndOptionsAreIgnored() {
         val g = recipe("gravity-circuit-love"); val o = g.settings!!.options.single()
         kept["gravity-circuit-love|touch"] = "gone"

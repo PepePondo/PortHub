@@ -488,14 +488,19 @@ The record for each recipe is [recipe-migration.md](recipe-migration.md).
 - The saved profile now holds its version. It never did, so a newer PortHub would have kept using an old profile.
 
 **Verified**
-- 206 unit tests. Retroid: PortHub's answer about another app's file access agrees with Android's for 9 installed apps.
+- 210 unit tests. Retroid: PortHub's answer about another app's file access agrees with Android's for 9 installed apps.
 - Retroid: the release build installs over the last one and starts.
 - Retroid, clean Set up from Steam of Deus Ex and Alabaster Dawn, with Play from PortHub. Alabaster Dawn starts by itself after file access is allowed.
 - Retroid, clean Set up from Steam of FTL, Vice City and Cave Story+, each played a little. Selaco sets up but its release crashes on
   this chip, and its page now says so.
 - Retroid: Stardew Valley plays. PortHub had copied the whole game folder, and the DLLs Cinderbox doesn't expect crashed it at start.
   `data.remove` in a recipe deletes such leftovers on Set up. Its Steam saves download and load.
-- Retroid: our Slay the Spire 2 fork, fixed but not released, goes from Play into the game. Details in recipe-migration.md.
+- Slay the Spire 2: the fixed fork is released (`porthub-2`) and passes a clean Set up on the Retroid, so it's 1-Click.
+- Game versions: a recipe can list Steam branches its port supports (`steam.versions`). The player picks one under Settings > Advanced
+  and presses Switch; the choice is kept, and a version Steam has withdrawn falls back to the recipe's own. Switching deletes the other
+  version's unchanged files from the shared folder. Only Slay the Spire 2 has it. Tested both ways on the Retroid.
+- A setup started while Steam was still listing the library gave up after three timeouts and said "Cancelled". It now tries ten times, and
+  says Steam didn't answer.
 
 **Not verified**
 - Set up, start and play of the other 14 changed recipes; sound, saves and updates in the five games that run.

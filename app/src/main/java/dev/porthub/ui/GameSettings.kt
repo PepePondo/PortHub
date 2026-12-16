@@ -183,12 +183,22 @@ internal fun GameSettingsPage(
                 val cleared = jobs[actions.cacheKey(r)]
                 val cache by produceState(0L, r.id, cleared?.running) { value = withContext(Dispatchers.IO) { actions.buildCacheBytes(r) } }
                 val safeStart = rememberSafeStart(r, game)
+                val versions = remember(r, game) { actions.versions(r, game) }
+                val chosen = remember(r, game, changed) { actions.branchFor(r, game) }
+                val inPlace by produceState<String?>(null, r.id, here, jobs[actions.setupKey(r)]?.running) {
+                    value = if (here) withContext(Dispatchers.IO) { actions.branchInPlace(r, game) } else null
+                }
                 AdvancedTab(
                     builds = r.unity != null || r.macos != null || r.embed != null, installed = here, cache = cache,
                     jobs = listOfNotNull(jobs[actions.setupKey(r)], jobs[actions.reportKey(r)], cleared),
                     onSetUp = { onSetUp(r) }.takeIf { r.unavailable == null && !game.isUnowned },
                     onClear = { actions.clearBuildCache(r) }, onReport = { actions.exportReport(game, r) },
                     onSafe = safeStart.takeIf { here && actions.canStartSafe(r, status?.getOrNull()) },
+                    version = versions.indexOfFirst { it.branch == chosen }.takeIf { it >= 0 }?.let { now ->
+                        VersionChoice(versions.map { it.label }, now, waiting = inPlace != null && inPlace != chosen) {
+                            s.gameSettings.setBranch(r, versions[it].branch); changed += 1
+                        }
+                    },
                 )
             }
         }
@@ -399,9 +409,13 @@ internal fun SavesTab(hades: Boolean, onSync: () -> Unit, onBackups: () -> Unit,
     Text("PortHub never syncs by itself. Use SYNC at the top.", style = MaterialTheme.typography.bodySmall, color = PanelColors.subtle)
 }
 
+/** The versions of a game to choose from. [waiting]: the game on the device is another one than [selected]. */
+internal class VersionChoice(val labels: List<String>, val selected: Int, val waiting: Boolean, val onPick: (Int) -> Unit)
+
 @Composable
 internal fun AdvancedTab(
     builds: Boolean, installed: Boolean, cache: Long, jobs: List<JobState>, onSetUp: (() -> Unit)?, onClear: () -> Unit, onReport: () -> Unit, onSafe: (() -> Unit)? = null,
+    version: VersionChoice? = null,
 ) {
     val busy = jobs.any { it.running }
     var asking by remember { mutableStateOf(false) }
@@ -411,16 +425,34 @@ internal fun AdvancedTab(
         PanelButton(if (builds) "Rebuild" else "Set up again", { asking = false; onSetUp?.invoke() }, primary = true)
         PanelButton("Cancel", { asking = false })
     }
+    val status = @Composable {
+        for (j in jobs) {
+            if (j.running) if (j.progress != null) LinearProgressIndicator({ j.progress }, Modifier.fillMaxWidth()) else LinearProgressIndicator(Modifier.fillMaxWidth())
+            (j.error ?: j.message).takeIf { it.isNotBlank() }?.let {
+                Text(it, style = MaterialTheme.typography.bodyMedium, color = if (j.error != null) MaterialTheme.colorScheme.error else PanelColors.subtle)
+            }
+        }
+    }
+    // Above the rest, where they're seen without scrolling.
+    if (busy) status()
+    if (version != null && version.waiting && onSetUp != null && !busy) {
+        Text("The game on this device is still the other version. Switching downloads what's different. Your saves stay, but a game saved in a newer version may not open in an older one, so finish it first.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+        PanelButton("Switch to ${version.labels[version.selected]}", onSetUp, primary = true)
+    }
     Rows(buildList {
+        if (version != null) add {
+            Picker("Game version", version.labels, version.selected, version.onPick) { open ->
+                SettingRow("Game version", version.labels[version.selected], !busy, onClick = open)
+            }
+        }
         if (installed && onSetUp != null) add { SettingRow(if (builds) "Rebuild game" else "Reinstall", "Set up again", !busy) { asking = true } }
         if (cache > 0) add { SettingRow("Clear build cache", "Free ${Formatter.formatShortFileSize(LocalContext.current, cache)}, keep saves", !busy, onClear) }
         if (onSafe != null) add { SettingRow("Safe mode", "Launch once with default settings", !busy, onSafe) }
         add { SettingRow("Diagnostics", "Export report", !busy, onReport) }
     })
-    for (j in jobs) {
-        if (j.running) if (j.progress != null) LinearProgressIndicator({ j.progress }, Modifier.fillMaxWidth()) else LinearProgressIndicator(Modifier.fillMaxWidth())
-        (j.error ?: j.message).takeIf { it.isNotBlank() }?.let {
-            Text(it, style = MaterialTheme.typography.bodyMedium, color = if (j.error != null) MaterialTheme.colorScheme.error else PanelColors.subtle)
-        }
-    }
+    if (version != null) Text(
+        "A beta can have bugs and change at any time.",
+        style = MaterialTheme.typography.bodySmall, color = PanelColors.subtle,
+    )
+    if (!busy) status()
 }

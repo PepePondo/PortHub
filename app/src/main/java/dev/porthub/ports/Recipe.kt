@@ -203,7 +203,16 @@ data class SteamSpec(
      * without its 1080p ones). Empty: every file of the depots.
      */
     val files: List<String> = emptyList(),
+    /**
+     * The versions of the game the port can run, for the player to choose from in the game's settings; the first is what
+     * Set up uses until then. Only list a beta the port says it supports. Empty: no choice.
+     */
+    val versions: List<VersionSpec> = emptyList(),
 )
+
+/** A Steam [branch] (without a password) under the name the player sees. */
+@Serializable
+data class VersionSpec(val branch: String, val label: String)
 
 const val DEFAULT_APK_PATTERN = """\.apk$"""
 
@@ -539,10 +548,12 @@ class RecipeRepository(val all: List<Recipe>) {
 
     /**
      * The first of the recipe's branches the game has. When the game's branches aren't known (Steam named it only
-     * through its owned-games list), the recipe's preferred branch is tried as is.
+     * through its owned-games list), the recipe's preferred branch is tried as is. [wanted], the player's choice of
+     * [SteamSpec.versions], comes first while the game still has it: betas come and go.
      */
-    fun chooseBranch(recipe: Recipe, available: List<String>): String =
-        if (available.isEmpty()) recipe.steam.branches.firstOrNull() ?: "public"
+    fun chooseBranch(recipe: Recipe, available: List<String>, wanted: String? = null): String =
+        if (wanted != null && recipe.steam.versions.any { it.branch == wanted } && (available.isEmpty() || wanted in available)) wanted
+        else if (available.isEmpty()) recipe.steam.branches.firstOrNull() ?: "public"
         else recipe.steam.branches.firstOrNull { it in available } ?: "public"
 }
 

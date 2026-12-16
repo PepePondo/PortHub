@@ -83,6 +83,11 @@ class GameSettings(private val store: Store) {
     fun set(recipe: Recipe, option: OptionSpec, value: String) =
         store.put(mapOf(key(recipe, option) to option.choice(value).value.takeIf { it != option.default }))
 
+    /** The Steam branch the player chose among [SteamSpec.versions]. Null: the recipe's own choice. */
+    fun branch(recipe: Recipe): String? = store.get("${recipe.id}|steam branch")?.takeIf { b -> recipe.steam.versions.any { it.branch == b } }
+    fun setBranch(recipe: Recipe, branch: String) =
+        store.put(mapOf("${recipe.id}|steam branch" to branch.takeIf { it != recipe.steam.versions.first().branch }))
+
     fun reset(recipe: Recipe) = store.put(options(recipe).associate { key(recipe, it) to null })
 
     /** Changes [extras] and [flags] to what the player chose. */
