@@ -8,8 +8,10 @@ import `in`.dragonbra.javasteam.depotdownloader.data.DownloadItem
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.future.await
+import kotlinx.coroutines.job
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
@@ -88,6 +90,13 @@ class SteamDownloads(private val steam: SteamManager) {
             onProgress(fraction.coerceIn(0f, 1f), line)
         }
 
+        val card = SlowCard.isCard(dir)
+        // Bringing a half-downloaded file of several gigabytes back to size takes minutes on a card, and has to count as progress.
+        if (card) SlowCard.prepare(dir)
+        if (card) SlowCard.limit(dir) { made ->
+            report(status = "Making room on the SD card" + if (made < 1L shl 20) "…" else " · %d MiB".format(made shr 20))
+        }.let { limit -> currentCoroutineContext().job.invokeOnCompletion { limit.close() } }
+
         fun asFraction(v: Float) = if (v > 1f) v / 100f else v
 
         fun listener(wake: CompletableDeferred<Unit>) = object : IDownloadListener {
@@ -163,7 +172,7 @@ class SteamDownloads(private val steam: SteamManager) {
             // ThreadLocal pool). With the defaults (8 decompressions and 8 file writes on top of 8 downloads)
             // enough threads pick one up to fill PortHub's 512 MB heap mid-download, so keep them few.
             maxDecompress = 2,
-            maxFileWrites = 2,
+            maxFileWrites = if (card) 1 else 2,
             androidEmulation = true,
         ).use { dd ->
             if (files.isNotEmpty()) onlyFiles(dd, files)
