@@ -89,6 +89,7 @@ typedef struct thread_obj {
     // GC suspension (signal based)
     volatile int32_t scount, sgen, sack;
     u64 sregs[16], srip;
+    void* attach_stack; int gone;   // attached native thread: its x86 stack; rounds of exit destructors seen
     uint8_t* stack_lo; size_t x86_size, total_size;   // shared block: x86 stack below native stack
 } thread_obj_t;
 

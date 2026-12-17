@@ -17,7 +17,8 @@ static pthread_once_t teb_once = PTHREAD_ONCE_INIT;
 static uint8_t* img_base; static size_t img_size; static uint32_t img_tls_rva;
 static uint8_t fake_peb[0x1000];
 
-static void mk_key(void) { pthread_key_create(&teb_key, NULL); }
+static void thread_gone(void* p);
+static void mk_key(void) { pthread_key_create(&teb_key, thread_gone); }
 teb_t* cur_teb(void) { pthread_once(&teb_once, mk_key); return pthread_getspecific(teb_key); }
 void set_last_error(u32 e) { teb_t* t = cur_teb(); if (t) t->last_error = e; }
 void shim_set_image(uint8_t* base, size_t size, uint32_t tls_rva) { img_base = base; img_size = size; img_tls_rva = tls_rva; }
@@ -102,7 +103,6 @@ static teb_t* make_teb(thread_obj_t* th, void* lo, void* hi)
     teb_t* t = mmap(NULL, sizeof(teb_t) + 4096, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
     t->self = (u64)t; t->pid = getpid(); t->tid = gettid_(); t->peb = (u64)fake_peb;
     t->stack_base = (u64)hi; t->stack_limit = (u64)lo;
-    shim_note_stack(lo, hi);
     t->thr = th; t->emu = bx_current_emu();
     th->teb = t; th->tid = t->tid; th->emu = t->emu;
     setup_static_tls(t);
@@ -112,14 +112,52 @@ static teb_t* make_teb(thread_obj_t* th, void* lo, void* hi)
     return t;
 }
 
+// Stacks of attached native threads, kept when the thread ends and given to the next one.
+#define ATTACH_STACK (2u << 20)
+static void* spare_stack[64];
+static int n_spare;
+
+// A native thread is ending. The game's GC keeps its record of the thread (nothing detaches it) and goes on
+// scanning from the stack pointer it gets for it, so the thread is marked done, which makes GetThreadContext
+// answer with an empty stack, and its stack stays mapped. Runs on the third round of destructors: by then
+// Box64's own has freed the emulator, so nothing uses the stack any more.
+static void thread_gone(void* p)
+{
+    teb_t* t = p; thread_obj_t* th = t->thr;
+    if (th->gone++ < 2) { pthread_setspecific(teb_key, t); return; }
+    pthread_mutex_lock(&hlock);
+    th->emu = NULL;
+    static int logged;
+    if (logged < 40) { logged++; fprintf(stderr, "[shim] native thread %d ended\n", (int)t->tid); }
+    __atomic_store_n(&th->done, 1, __ATOMIC_RELEASE);
+    pthread_cond_broadcast(&hcond);
+    if (th->attach_stack && n_spare < 64)
+    {
+        madvise(th->attach_stack, ATTACH_STACK, MADV_DONTNEED);
+        spare_stack[n_spare++] = th->attach_stack;
+    }
+    pthread_mutex_unlock(&hlock);
+}
+
 static void install_suspend_handler(void);
 void shim_thread_attach(int is_main)
 {
     if (cur_teb()) return;
     install_suspend_handler();
-    void *lo, *hi;
-    if (is_main) bx_main_stack(&lo, &hi); else bx_thread_setup(2 << 20, &lo, &hi);
-    make_teb(new_thread_obj(), lo, hi);
+    void *lo = NULL, *hi = NULL, *spare = NULL;
+    thread_obj_t* th = new_thread_obj();
+    if (is_main) { bx_main_stack(&lo, &hi); shim_note_stack(lo, hi); }
+    else
+    {
+        pthread_mutex_lock(&hlock);
+        if (n_spare) spare = spare_stack[--n_spare];
+        pthread_mutex_unlock(&hlock);
+        lo = spare;
+        bx_thread_setup(ATTACH_STACK, &lo, &hi);
+        if (lo && lo != spare) shim_note_stack(lo, hi);
+        th->attach_stack = lo;
+    }
+    make_teb(th, lo, hi);
 }
 
 // ---------------- threads ----------------
@@ -138,6 +176,7 @@ static int shared_stack(thread_obj_t* th, pthread_attr_t* at)
 static void attach_shared(thread_obj_t* th)
 {
     bx_thread_setup_on(th->stack_lo, th->x86_size);
+    shim_note_stack(th->stack_lo, th->stack_lo + th->total_size);
     make_teb(th, th->stack_lo, th->stack_lo + th->total_size);
 }
 
@@ -276,10 +315,13 @@ W(ResumeThread)(u64 h)
 }
 W(GetThreadContext)(u64 h, u64 ctx)
 {
-    hobj_t* o = h_get(h); if (!o || !o->thr || !o->thr->emu) return 0;
+    hobj_t* o = h_get(h); if (!o || !o->thr) return 0;
     thread_obj_t* th = o->thr;
-    u64 r[16], rip;
-    if (__atomic_load_n(&th->scount, __ATOMIC_ACQUIRE) > 0 && __atomic_load_n(&th->sack, __ATOMIC_ACQUIRE) == th->sgen)
+    u64 r[16] = {0}, rip = 0;
+    // a thread that has ended: no registers, and a stack pointer at the very top of its (still mapped) stack
+    if (__atomic_load_n(&th->done, __ATOMIC_ACQUIRE)) { if (!th->teb || !th->teb->stack_base) return 0; r[4] = th->teb->stack_base - 16; }
+    else if (!th->emu) return 0;
+    else if (__atomic_load_n(&th->scount, __ATOMIC_ACQUIRE) > 0 && __atomic_load_n(&th->sack, __ATOMIC_ACQUIRE) == th->sgen)
     { memcpy(r, th->sregs, sizeof r); rip = th->srip; }
     else bx_get_regs(th->emu, r, &rip);
     // CONTEXT: Rax at 0x78 .. R15 at 0xF0 in x86 register order, Rip at 0xF8
