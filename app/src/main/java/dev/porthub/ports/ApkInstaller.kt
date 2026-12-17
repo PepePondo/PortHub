@@ -77,7 +77,7 @@ class ApkInstaller(private val context: Context, private val http: OkHttpClient)
             val abis = Build.SUPPORTED_ABIS.toList()
             val index = compatibleAsset(candidates.map { it.name }, abis)
                 ?: error("No Android build of $repo matches this device (${abis.joinToString()}).")
-            candidates[index]
+            candidates[latestFix(candidates.map { it.name }, index)]
         }
         return ResolvedApk(asset.browser_download_url, asset.name, release.tag_name,
             asset.digest?.takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:")?.lowercase())
@@ -324,4 +324,16 @@ internal fun compatibleAsset(names: List<String>, abis: List<String>): Int? {
         }.minOrNull()
     }
     return names.indices.mapNotNull { i -> rank(names[i])?.let { i to it } }.minByOrNull { it.second }?.first
+}
+
+/**
+ * Some ports add a fixed build to the same release as "port-1.2v2.apk". The highest of those next to [names]'s entry
+ * at [index]; that entry itself when there's none.
+ */
+internal fun latestFix(names: List<String>, index: Int): Int {
+    val fix = Regex("""^(.*\d)v(\d+)(\.[a-z]+)$""", RegexOption.IGNORE_CASE)
+    fun split(name: String): Pair<String, Int> =
+        fix.find(name)?.destructured?.let { (base, n, ext) -> (base + ext).lowercase() to (n.toIntOrNull() ?: 0) } ?: (name.lowercase() to 0)
+    val base = split(names[index]).first
+    return names.indices.filter { split(names[it]).first == base }.maxBy { split(names[it]).second }
 }

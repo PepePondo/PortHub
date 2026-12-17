@@ -536,3 +536,11 @@ A recipe can carry small fixes for the author's APK (`apk.patch`): the SHA-256 o
 stored file, and optionally a dex with replacement classes (`assets/ports/`). PortHub downloads the author's own release, checks it, applies
 the fixes on the device and signs it with its own key. Nothing of the port is hosted here. If the author changes the release, Set up stops.
 The three Prince of Persia ports use it; `recipe-migration.md` says what is fixed and what was tested.
+
+### Putting the files into a port's own storage (2026-12-17)
+
+Some ports share their private folder with Android's file picker. For those (`"mode": "saf"` with a `safHint`), PortHub opens the picker right on
+that folder; the player taps "Use this folder" once, and PortHub copies the game into `target` below it. Later setups don't ask again, and files
+that are already there aren't copied twice. Valheim (ValDroid) and RimWorld (RimDroid) use it, so nobody signs in to Steam inside another app.
+
+When a release holds several builds of the same version ("port-0.3.4.apk", "port-0.3.4v5.apk"), PortHub now takes the latest fix; it took the first.

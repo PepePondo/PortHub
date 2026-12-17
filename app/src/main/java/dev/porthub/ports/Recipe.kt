@@ -262,7 +262,7 @@ data class DataSpec(
     /**
      * shared: copy into a fixed folder in shared storage the port reads directly.
      * stage:  copy into a shared folder, then the user picks it inside the port's importer.
-     * saf:    the user picks a folder (often the port's own DocumentsProvider) and we copy into it.
+     * saf:    the user picks a folder (often the port's own DocumentsProvider) and we copy into it, or into [target] below it.
      * private: the runner imports from a temporary read grant on the Steam download.
      * none:   nothing to copy; the port downloads or imports the game itself.
      */

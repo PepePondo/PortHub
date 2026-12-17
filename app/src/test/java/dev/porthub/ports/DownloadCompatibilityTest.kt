@@ -21,6 +21,14 @@ class DownloadCompatibilityTest {
         assertEquals(0, compatibleAsset(listOf("game-AARCH64.zip"), listOf("arm64-v8a")))
     }
 
+    @Test fun takesTheLatestFixAddedToARelease() {
+        val fixes = listOf("port-0.3.4.apk", "port-0.3.4v2.apk", "port-0.3.4v10.apk", "port-0.3.4v5.apk", "other-0.3.4v20.apk")
+        assertEquals(2, latestFix(fixes, 0))
+        assertEquals(2, latestFix(fixes, 1))
+        assertEquals(1, latestFix(listOf("game-arm64-v8a.apk", "game-armeabi-v7a.apk"), 1))
+        assertEquals(0, latestFix(listOf("port-legacy.apk", "port-0.3.4v2.apk"), 0))
+    }
+
     @Test fun countsPendingDepotsBeforeFirstChunk() {
         assertEquals(0f, SteamDownloads.transferFraction(emptyList(), 0))
         assertEquals(.25f, SteamDownloads.transferFraction(listOf(.5f), 2))
