@@ -1446,6 +1446,7 @@
     },
     {
       "id": "mistria-android",
+      "verified": true,
       "name": "Fields of Mistria (Android port)",
       "game": "Fields of Mistria",
       "steamAppIds": [
@@ -1462,18 +1463,22 @@
         ]
       },
       "apk": {
-        "repo": "zwaetschge/fields-of-mistria-android",
+        "repo": "PepePondo/fields-of-mistria-android",
         "tag": "latest",
-        "assetPattern": "^FieldsOfMistria-Android-Lazy-.*\\.apk$",
-        "packageName": "ch.plum.fieldsofmistria"
+        "assetPattern": "^fields-of-mistria-porthub\\.apk$",
+        "packageName": "ch.plum.fieldsofmistria.porthub"
       },
       "mods": {
         "dir": "PortHub/Fields of Mistria/Mods",
         "installer": "mistria"
       },
+      "saves": {
+        "cloud": "%WinAppDataLocal%FieldsOfMistria/saves/",
+        "target": "Android/media/ch.plum.fieldsofmistria.porthub/FieldsOfMistria/saves"
+      },
       "data": {
         "mode": "shared",
-        "target": "Android/obb/ch.plum.fieldsofmistria",
+        "target": "Android/obb/ch.plum.fieldsofmistria.porthub",
         "include": [
           "FieldsOfMistria",
           "assets.zip",
@@ -1516,7 +1521,7 @@
         }
       },
       "experimental": true,
-      "notes": "A new port, so expect rough edges: players report about 20 fps in town on a mid-range phone. Uses the Linux build, with the sound repacked so port v0.1.8 can read it. Uninstalling the port also deletes its copy of the game and your saves. Its Export Saves button can miss saves in v0.1.8. Android 10+.",
+      "notes": "A new port, so expect rough edges: players report about 20 fps in town on a mid-range phone. Uses the Linux build, with the sound repacked so port v0.1.8 can read it. Uninstalling the port also deletes its copy of the game and your saves. PortHub's build of it, so Steam saves can be downloaded; it installs next to the original port, which keeps its own saves. Android 10+.",
       "portSteps": [
         "Open Fields of Mistria with Launch below and tap Play. The first start takes about a minute."
       ]

@@ -483,6 +483,9 @@
     "pepepondo/fallout2-ce": {
       "forkOf": "alexbatalov/fallout2-ce"
     },
+    "pepepondo/fields-of-mistria-android": {
+      "forkOf": "zwaetschge/fields-of-mistria-android"
+    },
     "pepepondo/openjkdf2": {
       "forkOf": "shinyquagsire23/OpenJKDF2"
     },
