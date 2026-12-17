@@ -1446,6 +1446,7 @@
     },
     {
       "id": "mistria-android",
+      "verified": true,
       "name": "Fields of Mistria (Android port)",
       "game": "Fields of Mistria",
       "steamAppIds": [
