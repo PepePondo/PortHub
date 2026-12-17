@@ -1290,6 +1290,8 @@ class Actions(private val ctx: Context) {
         val dest = s.placer.copyToShared(plan, recipe.data, unchangedSince(game, target, record)) { p, f ->
             s.jobs.update(key) { it.copy(progress = p, message = f) }
         }
+        // Saving the record below waits until Android has written the whole copy out, which can take a minute or more.
+        s.jobs.update(key) { it.copy(progress = null, message = "Writing the files to storage…") }
         // Switching versions mustn't leave the other one's own files among these.
         if (recipe.steam.versions.isNotEmpty() && recipe.data.rootMarker == null && record != null && before != null) {
             withContext(Dispatchers.IO) { BuildCheck.leftBehind(dest, before.build.files, record.build.files).forEach { it.delete() } }
