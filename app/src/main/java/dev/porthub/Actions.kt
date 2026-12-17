@@ -21,6 +21,7 @@ import dev.porthub.store.StoreDownloader
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.DocumentsContract
 import dev.porthub.ports.LaunchSpec
 import dev.porthub.ports.ApkSource
 import dev.porthub.ports.DEFAULT_APK_PATTERN
@@ -1268,20 +1269,22 @@ class Actions(private val ctx: Context) {
         check(plan.files.isNotEmpty()) { "No files matched ${recipe.data.include}. Is the download complete?" }
 
         if (recipe.data.mode == "saf") {
-            s.jobs.update(key) { it.copy(progress = null, message = "Choose 'Use this folder' in the picker…") }
-            val request = TreeRequest(
-                initialUri = recipe.data.safHint?.let(Uri::parse),
-                title = recipe.name,
-                result = CompletableDeferred(),
-            )
-            _treeRequest.value = request
-            val tree = request.result.await() ?: error("No folder chosen")
+            val hint = recipe.data.safHint?.let(Uri::parse)
+            val tree = keptTree(hint) ?: run {
+                s.jobs.update(key) { it.copy(progress = null, message = "Choose 'Use this folder' in the picker…") }
+                val request = TreeRequest(initialUri = hint, title = recipe.name, result = CompletableDeferred())
+                _treeRequest.value = request
+                request.result.await() ?: error("No folder chosen")
+            }
+            check(hint == null || tree.authority == hint.authority) {
+                "That isn't ${recipe.name}'s own folder. Try again, and tap 'Use this folder' right when the picker opens."
+            }
             runCatching {
                 ctx.contentResolver.takePersistableUriPermission(
                     tree, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
                 )
             }
-            s.placer.copyToTree(plan, tree) { p, f -> s.jobs.update(key) { it.copy(progress = p, message = f) } }
+            s.placer.copyToTree(plan, recipe.data, tree) { p, f -> s.jobs.update(key) { it.copy(progress = p, message = f) } }
             return warn(plan.missing) + "Copied ${plan.files.size} files" + afterPlaced(game)
         }
 
@@ -1304,6 +1307,15 @@ class Actions(private val ctx: Context) {
         }
         val extraNote = if (extras.isEmpty()) "" else " plus ${extras.joinToString { it.fileName }}"
         return warn(plan.missing) + "Copied ${plan.files.size} files$extraNote to ${dest.path}" + afterPlaced(game)
+    }
+
+    /** The folder [hint] points at, if the player already let PortHub use it: then there's no need to ask again. */
+    private fun keptTree(hint: Uri?): Uri? {
+        val id = hint?.let { runCatching { DocumentsContract.getDocumentId(it) }.getOrNull() } ?: return null
+        return ctx.contentResolver.persistedUriPermissions.firstOrNull {
+            it.isWritePermission && it.uri.authority == hint.authority &&
+                runCatching { DocumentsContract.getTreeDocumentId(it.uri) }.getOrNull() == id
+        }?.uri
     }
 
     /**

@@ -46,6 +46,14 @@ class DataPlacerTest {
         assertEquals(listOf("base/pak000.pk4"), plan.files.map { it.second })
     }
 
+    @Test fun theFilesAPortLooksForAreCopiedLast() {
+        val files = listOf("game.x86_64", "data/a", "data/game.x86_64", "data/b").map { File(it) to it }
+        assertEquals(
+            listOf("data/a", "data/b", "game.x86_64", "data/game.x86_64"),
+            DataPlacer.requiredLast(files, listOf("Game.x86_64")).map { it.second },
+        )
+    }
+
     @Test fun leftoversAreRemovedAndWhatThePortNeedsStays() {
         val dest = tmp.newFolder("GameFiles")
         listOf("Stardew Valley.dll", "SkiaSharp.dll", "notes.txt", "Content/a.xnb", "Content/b.dll").forEach { file(dest, it) }

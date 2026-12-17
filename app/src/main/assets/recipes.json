@@ -619,14 +619,42 @@
       "steamAppIds": [
         294100
       ],
+      "steam": {
+        "os": "linux",
+        "branches": [
+          "version-1.6"
+        ],
+        "depots": [
+          294103,
+          1149643,
+          294108,
+          367686,
+          294112,
+          294116
+        ]
+      },
       "apk": {
         "repo": "udarmolota/RimDroid",
-        "assetPattern": "^rimdroid-release-.*\\.apk$"
+        "assetPattern": "^rimdroid-release-.*\\.apk$",
+        "packageName": "com.rimdroid"
       },
       "data": {
-        "mode": "none"
+        "mode": "saf",
+        "target": "instances/RimWorld",
+        "requiredFiles": [
+          "Data/Core/About/About.xml"
+        ],
+        "safHint": "content://com.rimdroid.STORAGE_PROVIDER_AUTHORITY/document/%2Fdata%2Fuser%2F0%2Fcom.rimdroid%2Ffiles"
       },
-      "notes": "RimDroid downloads RimWorld from Steam itself. It can pin version 1.7."
+      "experimental": true,
+      "notes": "PortHub downloads the Linux version with the DLC you own and puts it in RimDroid, so you don't sign in to Steam there. It's version 1.6: RimDroid shows the newest 1.7 with scrambled pictures.",
+      "portSteps": [
+        "When PortHub opens the folder picker on RimDroid's folder, tap 'Use this folder' and allow access.",
+        "Open RimDroid with Launch below.",
+        "Press play on RimWorld. When it says it can't reach Steam, choose Ignore.",
+        "The right stick moves the cursor. The first map takes a minute or two.",
+        "Your saves are inside RimDroid. Export them in its Import tab before you uninstall it."
+      ]
     },
     {
       "id": "valdroid",
@@ -636,14 +664,37 @@
       "steamAppIds": [
         892970
       ],
+      "steam": {
+        "os": "linux",
+        "branches": [
+          "public"
+        ],
+        "depots": [
+          892971
+        ]
+      },
       "apk": {
         "repo": "udarmolota/ValDroid",
-        "assetPattern": "^valdroid-release-[0-9.]+\\.apk$"
+        "assetPattern": "^valdroid-release-[0-9.]+\\.apk$",
+        "packageName": "com.valdroid"
       },
       "data": {
-        "mode": "none"
+        "mode": "saf",
+        "target": "instances/Valheim",
+        "requiredFiles": [
+          "valheim.x86_64"
+        ],
+        "safHint": "content://com.valdroid.STORAGE_PROVIDER_AUTHORITY/document/%2Fdata%2Fuser%2F0%2Fcom.valdroid%2Ffiles"
       },
-      "notes": "ValDroid downloads Valheim from Steam itself. Approve its sign-in in the Steam Mobile app."
+      "experimental": true,
+      "notes": "PortHub downloads the Linux version and puts it in ValDroid, so you don't sign in to Steam there. Needs 8 GB of memory and a Snapdragon 865 or better. Online play works only on crossplay servers.",
+      "portSteps": [
+        "When PortHub opens the folder picker on ValDroid's folder, tap 'Use this folder' and allow access.",
+        "Open ValDroid with Launch below.",
+        "Press play on Valheim.",
+        "To type a name, tap the box twice. The KB button opens the keyboard.",
+        "Your saves are inside ValDroid. Export them in its Import tab before you uninstall it."
+      ]
     },
     {
       "id": "zomdroid",

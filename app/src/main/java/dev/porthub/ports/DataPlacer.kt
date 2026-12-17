@@ -3,7 +3,7 @@ package dev.porthub.ports
 import android.content.Context
 import android.net.Uri
 import android.os.Environment
-import androidx.documentfile.provider.DocumentFile
+import android.provider.DocumentsContract
 import dev.porthub.builds.BuildPaths
 import dev.porthub.builds.WrongBuildException
 import kotlinx.coroutines.Dispatchers
@@ -98,36 +98,81 @@ class DataPlacer(private val context: Context) {
             dest
         }
 
-    /** Copy into a user-picked document tree ("saf" mode). */
-    suspend fun copyToTree(plan: Plan, tree: Uri, onProgress: (Float, String) -> Unit) = withContext(Dispatchers.IO) {
-        val root = DocumentFile.fromTreeUri(context, tree) ?: error("Can't open the selected folder")
-        val dirs = HashMap<String, DocumentFile>()
-        fun dirFor(path: String): DocumentFile {
-            if (path.isEmpty()) return root
-            dirs[path]?.let { return it }
+    /**
+     * Copy into a folder the player picked ("saf" mode), or into [DataSpec.target] below it. The files in
+     * [DataSpec.requiredFiles] go last: a port that looks for them won't take a copy that was cut short for a whole game.
+     */
+    suspend fun copyToTree(plan: Plan, spec: DataSpec, tree: Uri, onProgress: (Float, String) -> Unit) = withContext(Dispatchers.IO) {
+        val resolver = context.contentResolver
+        fun children(dir: Uri): MutableMap<String, Doc> {
+            val found = HashMap<String, Doc>()
+            val uri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getDocumentId(dir))
+            resolver.query(uri, DOC_COLUMNS, null, null, null)?.use { c ->
+                while (c.moveToNext()) found[c.getString(1)] = Doc(
+                    DocumentsContract.buildDocumentUriUsingTree(tree, c.getString(0)),
+                    c.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR, c.getLong(3), c.getLong(4),
+                )
+            } ?: error("Can't open the selected folder")
+            return found
+        }
+        val listed = HashMap<Uri, MutableMap<String, Doc>>()
+        fun listing(dir: Uri) = listed.getOrPut(dir) { children(dir) }
+        val root = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+        val dirs = hashMapOf("" to root)
+        fun dirFor(path: String): Uri = dirs.getOrPut(path) {
             val parent = dirFor(path.substringBeforeLast('/', ""))
             val name = path.substringAfterLast('/')
-            val d = parent.findFile(name)?.takeIf { it.isDirectory }
-                ?: parent.createDirectory(name)
+            listing(parent)[name]?.takeIf { it.isDir }?.uri
+                ?: DocumentsContract.createDocument(resolver, parent, DocumentsContract.Document.MIME_TYPE_DIR, name)
                 ?: error("Can't create folder $path")
-            dirs[path] = d
-            return d
+        }
+        val base = spec.target?.let { "$it/" }.orEmpty()
+        val files = requiredLast(plan.files, spec.requiredFiles)
+        fun existing(rel: String) = listing(dirFor((base + rel).substringBeforeLast('/', "")))[rel.substringAfterLast('/')]
+        // Same rule as copyToShared: a file copied from this exact download is kept.
+        val done0 = files.filter { (file, rel) ->
+            existing(rel)?.let { !it.isDir && it.size == file.length() && it.modified >= file.lastModified() } == true
+        }.mapTo(HashSet()) { it.second }
+        // A port's own folder is on internal storage. Elsewhere the free space isn't known.
+        if (tree.authority != "com.android.externalstorage.documents") {
+            val needed = files.sumOf { (file, rel) -> if (rel in done0) 0L else file.length() }
+            val free = context.filesDir.usableSpace
+            check(needed < free) {
+                "Not enough free storage: copying needs ${needed shr 20} MB, ${free shr 20} MB free. Free up some space and try again."
+            }
         }
         var done = 0L
-        val resolver = context.contentResolver
-        for ((file, rel) in plan.files) {
+        for ((file, rel) in files) {
             ensureActive()
-            val parent = dirFor(rel.substringBeforeLast('/', ""))
-            val name = rel.substringAfterLast('/')
-            parent.findFile(name)?.delete()
-            val doc = parent.createFile("application/octet-stream", name) ?: error("Can't create $rel")
-            resolver.openOutputStream(doc.uri, "w")!!.use { o -> file.inputStream().use { it.copyTo(o, 1 shl 20) } }
+            if (rel !in done0) {
+                val name = rel.substringAfterLast('/')
+                val parent = dirFor((base + rel).substringBeforeLast('/', ""))
+                existing(rel)?.let { DocumentsContract.deleteDocument(resolver, it.uri) }
+                val doc = DocumentsContract.createDocument(resolver, parent, "application/octet-stream", name) ?: error("Can't create $rel")
+                resolver.openOutputStream(doc, "w")!!.use { o -> file.inputStream().use { it.copyTo(o, 1 shl 20) } }
+            }
             done += file.length()
             onProgress(ratio(done, plan.totalBytes), rel)
         }
     }
 
+    private class Doc(val uri: Uri, val isDir: Boolean, val size: Long, val modified: Long)
+
     companion object {
+        private val DOC_COLUMNS = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE, DocumentsContract.Document.COLUMN_SIZE,
+            DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+        )
+
+        /** [files] with the ones named in [required] at the end. */
+        fun requiredLast(files: List<Pair<File, String>>, required: List<String>): List<Pair<File, String>> {
+            val (last, first) = files.partition { (_, rel) ->
+                required.any { rel.equals(it, ignoreCase = true) || rel.endsWith("/$it", ignoreCase = true) }
+            }
+            return first + last
+        }
+
         private fun ratio(a: Long, b: Long) = if (b <= 0) 1f else (a.toFloat() / b).coerceIn(0f, 1f)
 
         /** See [plan]. With [DataSpec.rootMarker], paths are relative to the folder that holds the marker. */

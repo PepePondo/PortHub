@@ -46,4 +46,12 @@ class SteamDownloadsTest {
         second.close()
         kotlinx.coroutines.withTimeout(1000) { refresh.await() }
     }
+
+    @Test fun asksAgainWhenTheFileListDoesNotCome() {
+        assertEquals(true, SteamDownloads.retryStall(1, 0, false))
+        assertEquals(true, SteamDownloads.retryStall(8, 2, false))
+        assertEquals(false, SteamDownloads.retryStall(4, 3, false))
+        assertEquals(false, SteamDownloads.retryStall(10, 0, false))
+        assertEquals(false, SteamDownloads.retryStall(1, 0, true))
+    }
 }
