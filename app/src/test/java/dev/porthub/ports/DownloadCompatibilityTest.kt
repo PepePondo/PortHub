@@ -35,5 +35,11 @@ class DownloadCompatibilityTest {
         assertEquals(.5f, SteamDownloads.transferFraction(listOf(1f, 0f), 2))
         assertEquals(.75f, SteamDownloads.transferFraction(listOf(1f, .5f), 0))
         assertTrue(SteamDownloads.transferFraction(listOf(1f), 0) < 1f)
+        // Two small depots are done and the big one has barely started.
+        val sizes = mapOf(1 to 50L, 2 to 50L, 3 to 9_900L)
+        assertEquals(.01f, SteamDownloads.transferFraction(mapOf(1 to 1f, 2 to 1f), sizes, 0), .0001f)
+        assertEquals(.505f, SteamDownloads.transferFraction(mapOf(1 to 1f, 2 to 1f, 3 to .5f), sizes, 0), .0001f)
+        // A depot without a known size: count them equally, as before.
+        assertEquals(.5f, SteamDownloads.transferFraction(mapOf(1 to 1f, 9 to 0f), sizes, 0))
     }
 }

@@ -63,6 +63,7 @@ class SteamDownloads(private val steam: SteamManager) {
         // validation path) and cumulative compressed bytes per depot.
         val depotFraction = ConcurrentHashMap<Int, Float>()
         val depotBytes = ConcurrentHashMap<Int, Long>()
+        val depotSizes = ConcurrentHashMap<Int, Long>()
         var failure: Throwable? = null
         val expected = depots.distinct().size
         val lastProgress = AtomicLong(android.os.SystemClock.elapsedRealtime())
@@ -76,7 +77,7 @@ class SteamDownloads(private val steam: SteamManager) {
             val previous = lastUiUpdate.get()
             if (!force && (now - previous < 250 || !lastUiUpdate.compareAndSet(previous, now))) return
             if (force) lastUiUpdate.set(now)
-            val fraction = transferFraction(depotFraction.values, expected)
+            val fraction = transferFraction(depotFraction, depotSizes, expected)
             val mb = depotBytes.values.sum() / 1_048_576.0
             val secs = (now - firstChunk.get()) / 1000.0
             val line = when {
@@ -96,7 +97,10 @@ class SteamDownloads(private val steam: SteamManager) {
                 Log.i(TAG, message)
                 // Sent for every file. By the first one, all depots' file lists are here and their folders made.
                 if (message.startsWith("Allocating file: ") || message.startsWith("Validating: ")) synchronized(folders) {
-                    if (folders.compareAndSet(false, true)) clearFolders(dir, SteamBuilds.listed(dir))
+                    if (folders.compareAndSet(false, true)) {
+                        clearFolders(dir, SteamBuilds.listed(dir))
+                        depotSizes.putAll(SteamBuilds.sizes(dir, files))
+                    }
                 }
                 report(status = message)
             }
@@ -277,6 +281,13 @@ class SteamDownloads(private val steam: SteamManager) {
 
         // Count explicitly requested depots before their first chunk arrives. Only the
         // successful completion path can report 100%, including auto-discovered depots.
+        // Depots count by their size: Amalur's two small ones made its download of about 39 GB say 66% after 150 MB.
+        internal fun transferFraction(done: Map<Int, Float>, sizes: Map<Int, Long>, expected: Int): Float {
+            val total = sizes.values.sum()
+            if (total <= 0 || !sizes.keys.containsAll(done.keys)) return transferFraction(done.values, expected)
+            return (done.entries.sumOf { it.value.toDouble() * sizes.getValue(it.key) } / total).toFloat().coerceIn(0f, .99f)
+        }
+
         internal fun transferFraction(values: Collection<Float>, expected: Int): Float =
             (values.sum() / maxOf(expected, values.size, 1)).coerceIn(0f, .99f)
 
