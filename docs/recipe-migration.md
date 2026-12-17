@@ -95,7 +95,7 @@ Only the ones with a Retroid date have been set up on a device. They keep the Un
 | `fallout2-ce` | RETAIN | 1-Click |  | Set up tested, needs a longer play |
 | `openrct2` | RETAIN | 1-Click |  | Changed, needs a device test |
 | `vcmi-homm3` | ADAPTER | Semi-auto or manual |  | Played on the Retroid 2026-12-17, an update left |
-| `open-amalur` | ADAPTER | Semi-auto or manual |  | Recipe updated from the source 2026-12-17: the game is staged on the storage downloads use, and the steps match the app. Not run yet; needs the Thor (Vulkan 1.3) |
+| `open-amalur` | ADAPTER | Semi-auto or manual |  | Recipe updated from the source 2026-12-17: the game is staged on the storage downloads use, and the steps match the app. On the Thor (v0.1.46, 2026-12-17) the menu, opening, controller, 60 fps and saving all work with the files copied on from a PC. PortHub's own download hasn't finished on a device: see the note below |
 | `openomsi` | RETAIN | Semi-auto or manual |  | Changed, needs a device test |
 | `openxray-stalker` | ADAPTER | Semi-auto or manual |  | Not started |
 | `syxdroid` | UPSTREAM | Semi-auto or manual |  | Not started |
@@ -236,7 +236,7 @@ Three contain the game itself, so they install without owning it. The maintainer
 The others:
 
 - `mnbtool` (remixer-dec, 8 stars): the repository has the mod kit and website; the README says launcher sources "may be provided in the future". Now has the no-source warning.
-- `open-amalur` (Mokomis, 24 stars, MIT): source in the repository. Not tested: it needs Vulkan 1.3 and the Retroid's driver has 1.1; PortHub now says so before Set up. The author's two Retroid test builds (v0.1.26, with a Turnip driver) are 20 releases old. Needs a device such as the Thor.
+- `open-amalur` (Mokomis, 24 stars, MIT): source in the repository. Needs Vulkan 1.3, but the Retroid's driver has 1.1; PortHub now says so before Set up. On the Thor it plays from an exFAT card: the app's own steps take about a minute, and saves are in `Android/data/org.openamalur.originalengine/files/offline-saves` on the storage chosen. PortHub's Steam download to that card stopped partway: Android's system process hung for over a minute and restarted, closing PortHub. The likely cause is the download writing several multi-gigabyte files at once to a card that drops to about 5 MB/s, not confirmed. Until that is fixed and Set up runs through, the port stays Unverified. The author's two Retroid test builds (v0.1.26, with a Turnip driver) are 20 releases old. 
 - `pop-sot-android`, `pop-ww-android`, `pop-t2t-android` (Cleverdee, 5, 12 and 17 stars, MIT): source in the repositories; most open issues are crashes.
 - `openxray-stalker` (rolipayr15, 6 stars): a development preview; its README says the full story can't be played yet.
 - `classic-core-doom`, `classic-core-doom3-bfg` (sandstranger, 121 stars, GPL-3.0): the APK also carries 416 MB of `openpr06/basepr` files for another game (Prey 2006). Those are openPR06's own menus and loading screens, not the game: its README asks for the player's copy of Prey.
