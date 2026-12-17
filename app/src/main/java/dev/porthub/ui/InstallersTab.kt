@@ -194,6 +194,7 @@ private fun InstallerName(game: LibraryGame, r: Recipe, facts: List<String>, not
             FitText(PortNames.short(r.name, game.name, repoOf(r)), fontWeight = FontWeight.SemiBold)
             levelOf(game, r)?.let { LevelPill(it) }
             if (r.verified) VerifiedPill() else UnverifiedPill()
+            if (r.supportsMods) ModsPill()
         }
         FitText(facts.joinToString("\u00a0· "), style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle)
         if (notes.isNotBlank()) FitText(notes, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium)

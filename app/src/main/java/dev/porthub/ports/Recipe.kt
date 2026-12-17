@@ -112,6 +112,9 @@ data class Recipe(
     val touch: Boolean get() = macos != null
 
     /** PortHub built the game, but has no touch controls for it. Stacklands' own come as a mod. */
+    /** Whether the game's Settings page lists its mods: what the "Mod support" badge stands for. */
+    val supportsMods: Boolean get() = mods != null || unity?.mods.orEmpty().isNotEmpty()
+
     val needsController: Boolean get() = unity != null && unity.mods.none { "touch" in it }
 
     /**
