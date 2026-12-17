@@ -2,6 +2,8 @@
 
 Upstream: [zwaetschge/skyrim-se64-android](https://github.com/zwaetschge/skyrim-se64-android). Started 2026-12-17.
 
+**On hold since 2026-12-17:** SE64 only accepts the GOG copy of the game, and the maintainer doesn't have one to test with.
+
 PortHub doesn't list SE64 yet. The source and APK audit is done; nothing has been installed, built or played.
 
 | Milestone | State |
@@ -9,7 +11,7 @@ PortHub doesn't list SE64 yet. The source and APK audit is done; nothing has bee
 | SE0 Source, APK and licence audit | Done 2026-12-17, with open points below |
 | SE1 Build the runtime without game files | Not started |
 | SE2 Exact GOG build | Identified from GOG's public file lists; not downloaded |
-| SE3 Play it on a device by hand | Waiting for a GOG copy and internal storage |
+| SE3 Play it on a device by hand | On hold: no GOG copy to test with |
 | SE4 to SE14 | Not started |
 
 ## What was checked
@@ -79,7 +81,7 @@ GOG product 1711230643. GOG's current public build (57252778576965358, 2024-01-2
 
 ## Next
 
-1. Confirm a GOG copy of Skyrim Special Edition.
+1. Get a GOG copy to test with, or wait for upstream to support a Steam version (issue 43 asks for 1.5.97).
 2. Make room on the device's internal storage.
 3. Build the runtime without game files and compare it with the release (needs Docker, or one manual GitHub Actions run).
 4. Play it by hand: menu, Helgen, Riverwood, save, restart. Only then write a recipe.
