@@ -3068,8 +3068,33 @@
               "from": "89079b5208a541f9c91ca072080140f90a6969b8",
               "to": "08a541f9080140f9a81400b409b579912a3d48b9",
               "why": "The touch buttons asked what the game was doing before it had started, which closed it now and then"
+            },
+            {
+              "offset": 50098332,
+              "from": "496b1b53",
+              "to": "49671a53",
+              "why": "B picks up and drops"
+            },
+            {
+              "offset": 50098380,
+              "from": "e9030139",
+              "to": "e9070139",
+              "why": "B picks up and drops"
+            },
+            {
+              "offset": 50098416,
+              "from": "ea070139",
+              "to": "ea030139",
+              "why": "A jumps"
+            },
+            {
+              "offset": 3264304,
+              "from": "0600040003000200",
+              "to": "0400050003000200",
+              "why": "X attacks, Y uses the second weapon"
             }
-          ]
+          ],
+          "dex": "pop-t2t-controls.dex"
         }
       },
       "data": {
@@ -3083,10 +3108,10 @@
         ]
       },
       "experimental": true,
-      "notes": "PortHub fixes a bug in the port that closes it when you press Play, so the app is signed by PortHub and the author's updates won't install over it. The author tested the GOG copy; the Steam copy may differ.",
+      "notes": "PortHub fixes two bugs in the port: it closed when you pressed Play, and the controller's buttons were mixed up. The touch buttons hide while you use a controller, and in menus it moves the cursor. The app is signed by PortHub, so the author's updates won't install over it. The author tested the GOG copy.",
       "portSteps": [
         "Open the app with Launch below.",
-        "If it asks, pick Internal storage/PortHub/Prince of Persia T2T."
+        "Press Choose a folder and pick Internal storage/PortHub/Prince of Persia T2T; the app copies it in."
       ]
     },
     {
