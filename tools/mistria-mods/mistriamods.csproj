@@ -10,6 +10,13 @@
     <!-- A checkout of Mods of Mistria Installer; the workflow names the commit. -->
     <Momi Condition="'$(Momi)' == ''">momi</Momi>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <!-- The library writes a list of the installed mods with it. -->
+    <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
+    <!-- A smaller program. -->
+    <OptimizationPreference>Size</OptimizationPreference>
+    <StackTraceSupport>false</StackTraceSupport>
+    <EventSourceSupport>false</EventSourceSupport>
+    <UseSystemResourceKeys>true</UseSystemResourceKeys>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="Program.cs" />
