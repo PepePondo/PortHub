@@ -1,0 +1,168 @@
+From 9d939964f8a60825a32e0491407a0294e53de1b9 Mon Sep 17 00:00:00 2001
+From: Aaron Lim <aaronlimjy@gmail.com>
+Date: Fri, 18 Dec 2026 01:36:06 +0800
+Subject: [PATCH] Save where the launcher says: give the game the home folder,
+ and move older saves there
+
+---
+ android/app/build.gradle.kts                  |  4 +-
+ .../ch/plum/fieldsofmistria/Launcher.java     | 38 +++++++++++++++++++
+ .../plum/fieldsofmistria/MistriaActivity.java |  1 +
+ android/native/android_main.c                 |  1 +
+ runtime/src/elf_loader.c                      |  1 +
+ runtime/src/libc_bridge.c                     |  8 ++--
+ runtime/src/ol.h                              |  1 +
+ 7 files changed, 49 insertions(+), 5 deletions(-)
+
+diff --git a/android/app/build.gradle.kts b/android/app/build.gradle.kts
+index 6c5f9ca..152aab3 100644
+--- a/android/app/build.gradle.kts
++++ b/android/app/build.gradle.kts
+@@ -10,8 +10,8 @@ android {
+         applicationId = "ch.plum.fieldsofmistria"
+         minSdk = 29
+         targetSdk = 35
+-        versionCode = 11
+-        versionName = "0.1.8"
++        versionCode = 12
++        versionName = "0.1.8-porthub1"
+         ndk { abiFilters += "arm64-v8a" }
+     }
+ 
+diff --git a/android/app/src/main/java/ch/plum/fieldsofmistria/Launcher.java b/android/app/src/main/java/ch/plum/fieldsofmistria/Launcher.java
+index 3be8193..5c4f146 100644
+--- a/android/app/src/main/java/ch/plum/fieldsofmistria/Launcher.java
++++ b/android/app/src/main/java/ch/plum/fieldsofmistria/Launcher.java
+@@ -137,6 +137,43 @@ public class Launcher extends Activity {
+         return new File(homeDir(ctx), "FieldsOfMistria");
+     }
+ 
++    /** Up to v0.1.8 the game wrote its saves to userDir instead. Moves what savesRoot doesn't have; never overwrites. */
++    static void moveOldSaves(Context ctx) {
++        File to = savesRoot(ctx);
++        File from = new File(userDir(ctx), "FieldsOfMistria");
++        if (from.isDirectory() && !from.equals(to)) moveMissing(from, to);
++    }
++
++    private static void moveMissing(File from, File to) {
++        File[] fs = from.listFiles();
++        if (fs == null) return;
++        to.mkdirs();
++        for (File f : fs) {
++            File out = new File(to, f.getName());
++            if (f.isDirectory()) {
++                moveMissing(f, out);
++            } else if (!out.exists() && !f.renameTo(out)) {
++                File part = new File(to, f.getName() + ".part");
++                try (InputStream is = new FileInputStream(f); OutputStream os = new FileOutputStream(part)) {
++                    byte[] buf = new byte[65536];
++                    int n;
++                    while ((n = is.read(buf)) > 0) os.write(buf, 0, n);
++                } catch (IOException e) {
++                    part.delete();
++                    continue;
++                }
++                long when = f.lastModified();
++                if (part.length() == f.length() && part.renameTo(out)) {
++                    out.setLastModified(when);
++                    f.delete();
++                } else {
++                    part.delete();
++                }
++            }
++        }
++        from.delete();
++    }
++
+     static long dirSizeBytes(File dir) {
+         if (dir == null || !dir.exists()) return 0L;
+         if (dir.isFile()) return dir.length();
+@@ -171,6 +208,7 @@ public class Launcher extends Activity {
+         importDir(this).mkdirs();
+         userDir(this).mkdirs();
+         homeDir(this).mkdirs();
++        moveOldSaves(this);
+ 
+         SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+ 
+diff --git a/android/app/src/main/java/ch/plum/fieldsofmistria/MistriaActivity.java b/android/app/src/main/java/ch/plum/fieldsofmistria/MistriaActivity.java
+index bf1b905..f16164f 100644
+--- a/android/app/src/main/java/ch/plum/fieldsofmistria/MistriaActivity.java
++++ b/android/app/src/main/java/ch/plum/fieldsofmistria/MistriaActivity.java
+@@ -136,6 +136,7 @@ public class MistriaActivity extends SDLActivity {
+         File homeDir = Launcher.homeDir(this);
+         userDir.mkdirs();
+         homeDir.mkdirs();
++        Launcher.moveOldSaves(this);
+         seedBundledAotCache(this, new File(userDir, "jit_cache"));
+         return new String[] {
+             Launcher.gameDir(this).getAbsolutePath(),
+diff --git a/android/native/android_main.c b/android/native/android_main.c
+index 401393a..44658ea 100644
+--- a/android/native/android_main.c
++++ b/android/native/android_main.c
+@@ -122,6 +122,7 @@ __attribute__((visibility("default"))) int SDL_main(int argc, char *argv[])
+     snprintf(ol_userdir, sizeof ol_userdir, "%s",
+              argc > 2 ? argv[2] : "/sdcard/Android/data/ch.plum.fieldsofmistria/files/user");
+     const char *home_dir = (argc > 3 && argv[3][0]) ? argv[3] : ol_userdir;
++    snprintf(ol_homedir, sizeof ol_homedir, "%s", home_dir);
+ 
+     mkdir_p(ol_userdir);
+     mkdir_p(home_dir);
+diff --git a/runtime/src/elf_loader.c b/runtime/src/elf_loader.c
+index 18f7375..0e47c5f 100644
+--- a/runtime/src/elf_loader.c
++++ b/runtime/src/elf_loader.c
+@@ -24,6 +24,7 @@
+ uint64_t ol_image_base, ol_image_size, ol_code_lo, ol_code_hi, ol_entry;
+ char ol_gamedir[1024];
+ char ol_userdir[1024];
++char ol_homedir[1024];
+ int  ol_trace;
+ 
+ /* ------------------------------------------------------------------ logging */
+diff --git a/runtime/src/libc_bridge.c b/runtime/src/libc_bridge.c
+index dd0929a..1593665 100644
+--- a/runtime/src/libc_bridge.c
++++ b/runtime/src/libc_bridge.c
+@@ -688,12 +688,14 @@ static ssize_t do_getrandom(void *buf, size_t len)
+ }
+ static void imp_getrandom(SeCpu *c) { RET((int64_t)do_getrandom(AP(0), (size_t)A(1))); }
+ 
++static char *guest_home(void) { return ol_homedir[0] ? ol_homedir : ol_userdir; }
++
+ static void imp_getenv(SeCpu *c)
+ {
+     const char *k = AS(0);
+-    if (k && ol_userdir[0]) {
++    if (k && guest_home()[0]) {
+         if (!strcmp(k, "HOME") || !strcmp(k, "XDG_DATA_HOME") || !strcmp(k, "XDG_CONFIG_HOME")) {
+-            RET((uint64_t)(uintptr_t)ol_userdir);
++            RET((uint64_t)(uintptr_t)guest_home());
+         }
+     }
+     RET((uint64_t)(uintptr_t)getenv(k));
+@@ -716,7 +718,7 @@ static void imp_getpwuid_r(SeCpu *c)
+         if (res) *res = NULL;
+         RET(ERANGE);
+     }
+-    const char *home = ol_userdir[0] ? ol_userdir : (getenv("HOME") ? getenv("HOME") : "/tmp");
++    const char *home = guest_home()[0] ? guest_home() : (getenv("HOME") ? getenv("HOME") : "/tmp");
+     size_t pos = 0;
+     size_t n1 = (size_t)snprintf(buf + pos, buflen - pos, "player") + 1;
+     char *name_p = buf + pos; pos += n1;
+diff --git a/runtime/src/ol.h b/runtime/src/ol.h
+index cf0945a..4848bd8 100644
+--- a/runtime/src/ol.h
++++ b/runtime/src/ol.h
+@@ -165,6 +165,7 @@ const char *ol_current_hostfn(void);
+ /* ---- ELF image & JIT ---- */
+ extern uint64_t ol_image_base, ol_image_size, ol_code_lo, ol_code_hi, ol_entry;
+ extern char ol_gamedir[1024];   /* directory containing FieldsOfMistria, assets.zip, libfmod*.so.14 */
++extern char ol_homedir[1024];   /* the game's HOME: FieldsOfMistria/ with its saves and settings; empty: ol_userdir */
+ extern char ol_userdir[1024];   /* writable directory for saves, config, jit_cache, logs */
+ extern int  ol_trace;
+ extern int  ol_gles_mode;
+-- 
+2.45.0.windows.1
+
