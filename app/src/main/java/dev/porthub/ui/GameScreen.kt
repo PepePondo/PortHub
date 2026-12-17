@@ -674,7 +674,7 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                     LaunchLayout(
                         { StoreArt(game, it) }, game.name, status, listOfNotNull(about?.genre?.replaceFirstChar { it.uppercase() }, about?.publisher).joinToString(" · "),
                         page, { page = it }, page != GamePage.LAUNCH && view == null, action,
-                        marks = { SourceMarks(game, port?.takeIf { it.needsGameFiles }, PanelColors.subtle); port?.let { RunnerMark(it, PanelColors.subtle) } },
+                        marks = { SourceMarks(game, port?.takeIf { it.needsGameFiles }, PanelColors.subtle); port?.let { RunnerMark(it, PanelColors.subtle); if (it.supportsMods) ModsPill() } },
                     ) { when (page) { GamePage.DETAILS -> details(); GamePage.STORAGE -> storage(); else -> overview() } }
                 } else Column(
                     Modifier.widthIn(max = Dim.column).fillMaxSize().verticalScroll(rememberScrollState())
@@ -722,6 +722,19 @@ internal fun LevelPill(level: SetupLevel) {
         modifier = Modifier.border(1.dp, color, RoundedCornerShape(50)).padding(horizontal = 8.dp, vertical = 2.dp),
     )
 }
+
+/** "Mod support" as a blue pill: the game's Settings page has a Mods tab. */
+@Composable
+internal fun ModsPill() = Text(
+    "Mod support",
+    style = MaterialTheme.typography.labelMedium,
+    fontWeight = FontWeight.SemiBold,
+    color = ModsInk,
+    maxLines = 1,
+    modifier = Modifier.border(1.dp, ModsInk, RoundedCornerShape(50)).padding(horizontal = 8.dp, vertical = 2.dp),
+)
+
+internal val ModsInk = Color(0xFF7CC4F5)
 
 /** "Unverified" as a grey pill: nobody at PortHub has set this port up and played it yet. */
 @Composable

@@ -125,7 +125,9 @@ internal data class LibRow(
     val level: SetupLevel? = null,
     val installable: List<Recipe> = emptyList(),
     val selfBuilt: List<Recipe> = emptyList(),
-)
+) {
+    val mods: Boolean get() = (installable + selfBuilt).any { it.supportsMods }
+}
 
 /** A row plus what changes without the library changing: installed ports and play history. */
 internal data class Shown(val row: LibRow, val installed: Boolean, val played: Long, val added: Long) {
@@ -145,6 +147,7 @@ internal object LibraryFilters {
     val onlyPorts = mutableStateOf(true)
     val onlyInstalled = mutableStateOf(false)
     val onlyFavourites = mutableStateOf(false)
+    val onlyMods = mutableStateOf(false)
     val level = mutableStateOf<SetupLevel?>(null)
     val store = mutableStateOf<Store?>(null)
     val query = mutableStateOf("")
@@ -205,6 +208,7 @@ fun LibraryScreen(home: Boolean, setHome: (Boolean) -> Unit, onOpen: (String) ->
     var onlyPorts by LibraryFilters.onlyPorts
     var onlyInstalled by LibraryFilters.onlyInstalled
     var onlyFavourites by LibraryFilters.onlyFavourites
+    var onlyMods by LibraryFilters.onlyMods
     val favourites by s.shelf.favourites.collectAsStateWithLifecycle()
     var levelFilter by LibraryFilters.level
     var storeFilter by LibraryFilters.store
@@ -262,7 +266,7 @@ fun LibraryScreen(home: Boolean, setHome: (Boolean) -> Unit, onOpen: (String) ->
         val present = library.filter { it.store == Store.BACKUP }.mapNotNull { it.meta["system"] }.toSet()
         Systems.all.map { it.code }.filter { it in present }
     }
-    val shown = remember(home, extra, withState, storeFilter, systemFilter, onlyPorts, onlyInstalled, onlyFavourites, favourites, levelFilter, query, sort) {
+    val shown = remember(home, extra, withState, storeFilter, systemFilter, onlyPorts, onlyInstalled, onlyFavourites, onlyMods, favourites, levelFilter, query, sort) {
         if (home || extra != null) return@remember emptyList<Shown>()
         val setupOrder = compareBy<Shown> { it.row.level?.ordinal ?: Int.MAX_VALUE }
             .thenByDescending { it.row.recipes }.thenByDescending { it.row.ports }.thenBy { it.game.name.lowercase() }
@@ -274,6 +278,7 @@ fun LibraryScreen(home: Boolean, setHome: (Boolean) -> Unit, onOpen: (String) ->
             .filter { !onlyPorts || it.row.ports > 0 }
             .filter { !onlyInstalled || it.installed }
             .filter { !onlyFavourites || it.game.key in favourites }
+            .filter { !onlyMods || it.row.mods }
             .filter { levelFilter == null || it.row.level == levelFilter }
         filtered
             .filter { query.isBlank() || it.game.name.contains(query, ignoreCase = true) }
@@ -296,6 +301,7 @@ fun LibraryScreen(home: Boolean, setHome: (Boolean) -> Unit, onOpen: (String) ->
         onlyPorts = (store == null && !installed) || store == Store.BACKUP
         onlyInstalled = installed
         onlyFavourites = false
+        onlyMods = false
         storeFilter = store
         LibraryFilters.gridStates.clear()
         scope.launch { LibraryFilters.carouselState.scrollToItem(0) }
@@ -347,6 +353,7 @@ private fun LibraryContent(
     var onlyPorts by LibraryFilters.onlyPorts
     var onlyInstalled by LibraryFilters.onlyInstalled
     var onlyFavourites by LibraryFilters.onlyFavourites
+    var onlyMods by LibraryFilters.onlyMods
     var levelFilter by LibraryFilters.level
     var storeFilter by LibraryFilters.store
     var query by LibraryFilters.query
@@ -416,7 +423,7 @@ private fun LibraryContent(
     }
     // A new tab, sort, view or filter: back to the top, on the first card.
     var firstRun by remember { mutableStateOf(true) }
-    LaunchedEffect(storeFilter, sort, view, onlyPorts, onlyInstalled, onlyFavourites, levelFilter, systemFilter) {
+    LaunchedEffect(storeFilter, sort, view, onlyPorts, onlyInstalled, onlyFavourites, onlyMods, levelFilter, systemFilter) {
         if (firstRun) { firstRun = false; return@LaunchedEffect }
         LibraryFilters.save(ctx)
         if (view == LibView.CAROUSEL) carouselState.scrollToItem(0) else gridState.scrollToItem(0)
@@ -500,7 +507,7 @@ private fun LibraryContent(
                 Box {
                     IconButton(onClick = { filterMenu = true }, modifier = Modifier.focusRing(CircleShape)) {
                         Icon(Icons.Default.FilterList, "Filters (Select)",
-                            tint = if (onlyInstalled || onlyFavourites || levelFilter != null || (systemFilter != null && storeFilter == Store.BACKUP))
+                            tint = if (onlyInstalled || onlyFavourites || onlyMods || levelFilter != null || (systemFilter != null && storeFilter == Store.BACKUP))
                                 MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                     }
                     DropdownMenu(expanded = filterMenu, onDismissRequest = { filterMenu = false }) {
@@ -508,6 +515,7 @@ private fun LibraryContent(
                         CheckItem("Has a port", onlyPorts) { onlyPorts = !onlyPorts }
                         CheckItem("Installed", onlyInstalled) { onlyInstalled = !onlyInstalled }
                         CheckItem("Favourites", onlyFavourites) { onlyFavourites = !onlyFavourites }
+                        CheckItem("Mod support", onlyMods) { onlyMods = !onlyMods }
                         CheckItem("Games you don't own", showUnowned) { s.setShowUnowned(!showUnowned) }
                         HorizontalDivider()
                         MenuTitle("Setup")
@@ -535,6 +543,7 @@ private fun LibraryContent(
                 // What narrows the list, in view: tap one to turn it off. Installed is always here, being the one used most.
                 ActiveFilter("Installed", onlyInstalled) { onlyInstalled = !onlyInstalled }
                 if (onlyFavourites) ActiveFilter("Favourites", true) { onlyFavourites = false }
+                if (onlyMods) ActiveFilter("Mod support", true) { onlyMods = false }
                 levelFilter?.let { ActiveFilter(it.label, true) { levelFilter = null } }
                 systemFilter?.takeIf { storeFilter == Store.BACKUP }?.let { ActiveFilter(Systems.label(it), true) { systemFilter = null } }
             }
@@ -835,6 +844,7 @@ private fun GridCard(r: Shown, id: String, modifier: Modifier, open: (String, St
             Cover(r.game, Modifier.fillMaxWidth().aspectRatio(460f / 215f))
             StoreBadge(r.game.store, Modifier.padding(4.dp), r.game.badge)
             if (r.installed) InstalledMark(Modifier.align(Alignment.TopEnd).padding(4.dp))
+            ModsBadge(r, Modifier.align(Alignment.BottomStart).padding(4.dp))
             JobStrip(r, Modifier.align(Alignment.BottomCenter))
         }
         Column(Modifier.padding(horizontal = 8.dp, vertical = 5.dp)) {
@@ -867,6 +877,7 @@ private fun ListCard(r: Shown, id: String, open: (String, String) -> Unit) {
                 Text(infoLine(r).ifEmpty { "No port yet" }, style = MaterialTheme.typography.labelMedium, color = levelColor(r), maxLines = 1)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     StoreBadge(r.game.store, label = r.game.badge)
+                    ModsBadge(r)
                     if (r.played > 0) Text(playedAgo(r.played), style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                 }
@@ -976,6 +987,7 @@ private fun CoverCard(r: Shown, id: String, open: (String, String) -> Unit) {
             PortraitCover(r.game, Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)))
             StoreBadge(r.game.store, Modifier.padding(4.dp), r.game.badge, small = true)
             if (r.installed) InstalledMark(Modifier.align(Alignment.TopEnd).padding(4.dp))
+            ModsBadge(r, Modifier.align(Alignment.BottomStart).padding(4.dp))
             JobStrip(r, Modifier.align(Alignment.BottomCenter), compact = true)
         }
         CardTitle(r.game.name, focused, MaterialTheme.typography.labelLarge, Modifier.padding(top = 4.dp, start = 2.dp, end = 2.dp))
@@ -1090,6 +1102,7 @@ private fun Carousel(shown: List<Shown>, state: LazyListState, summary: String, 
                             Cover(r.game, Modifier.fillMaxSize())
                             StoreBadge(r.game.store, Modifier.padding(4.dp), r.game.badge, small = true)
                             if (r.installed) InstalledMark(Modifier.align(Alignment.TopEnd).padding(4.dp))
+                            ModsBadge(r, Modifier.align(Alignment.BottomStart).padding(4.dp))
                             JobStrip(r, Modifier.align(Alignment.BottomCenter))
                         }
                     }
@@ -1097,6 +1110,20 @@ private fun Carousel(shown: List<Shown>, state: LazyListState, summary: String, 
             }
         }
     }
+}
+
+/** On a game with mod support. A running job's strip takes its place on the cover. */
+@Composable
+private fun ModsBadge(r: Shown, modifier: Modifier = Modifier) {
+    if (!r.row.mods || gameJob(r) != null) return
+    Text(
+        "Mod support",
+        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 12.sp),
+        fontWeight = FontWeight.SemiBold,
+        color = Color(0xFF06283D),
+        maxLines = 1,
+        modifier = modifier.background(ModsInk, RoundedCornerShape(4.dp)).padding(horizontal = 4.dp, vertical = 1.dp),
+    )
 }
 
 @Composable
