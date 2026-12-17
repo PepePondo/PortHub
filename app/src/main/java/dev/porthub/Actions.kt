@@ -16,6 +16,7 @@ import dev.porthub.setup.BuiltApp
 import dev.porthub.setup.Readiness
 import dev.porthub.setup.SetupStatus
 import dev.porthub.setup.SetupStep
+import dev.porthub.steam.isSteamTimeout
 import dev.porthub.steam.SteamBuilds
 import dev.porthub.store.StoreDownloader
 import android.content.Context
@@ -867,7 +868,7 @@ class Actions(private val ctx: Context) {
         val target = recipe.data.target
         if (file.exists() || !recipe.data.move || target == null) return file
         val there = s.files.placing(target) ?: s.files.placedBuild(target)?.fingerprint
-        return if (there == record.fingerprint) java.io.File(java.io.File(s.placer.sharedRoot(), target), path) else file
+        return if (there == record.fingerprint) java.io.File(java.io.File(s.placer.rootFor(recipe.data, s.files.dir(game)), target), path) else file
     }
 
     /** Deletes what an earlier build left in the download folder, which is PortHub's own: no saves or settings are there. */
@@ -1256,7 +1257,9 @@ class Actions(private val ctx: Context) {
         // checkedBuild found every file, so ones not in the download were moved into place by an earlier run.
         val resumed = recipe.data.move && record != null &&
             record.fingerprint == (s.files.placing(target) ?: s.files.placedBuild(target)?.fingerprint)
-        val plan = s.placer.plan(s.files.dir(game), recipe.data).let { if (resumed) it.copy(missing = emptyList()) else it }
+        val found = s.placer.plan(s.files.dir(game), recipe.data).let { if (resumed) it.copy(missing = emptyList()) else it }
+        val dlc = dlcList(game, recipe)
+        val plan = if (dlc?.file == null) found else found.copy(files = found.files + (dlc.file to recipe.data.ownedDlc!!.file))
         if (resumed && plan.files.isEmpty()) {
             s.files.markPlacedBuild(target, record!!)
             return "The game files are already in place"
@@ -1306,7 +1309,22 @@ class Actions(private val ctx: Context) {
             s.installer.download(extra, destDir = dest) { p -> s.jobs.update(key) { it.copy(progress = p) } }
         }
         val extraNote = if (extras.isEmpty()) "" else " plus ${extras.joinToString { it.fileName }}"
-        return warn(plan.missing) + "Copied ${plan.files.size} files$extraNote to ${dest.path}" + afterPlaced(game)
+        return warn(plan.missing) + "Copied ${plan.files.size} files$extraNote to ${dest.path}" + dlc?.problem.orEmpty() + afterPlaced(game)
+    }
+
+    private class DlcList(val file: java.io.File?, val problem: String)
+
+    /** Writes the recipe's [OwnedDlcSpec] for a Steam copy. The game itself works without it, so no answer from Steam isn't an error. */
+    private suspend fun dlcList(game: LibraryGame, recipe: Recipe): DlcList? {
+        val spec = recipe.data.ownedDlc ?: return null
+        if (game.store != Store.STEAM) return null
+        val owned = runCatching { s.steam.confirmedOwned(spec.packs.keys) }.getOrElse {
+            if (it is kotlinx.coroutines.CancellationException && !it.isSteamTimeout()) throw it
+            android.util.Log.w("PortHub", "couldn't ask Steam which DLC is owned", it)
+            return DlcList(null, ". Steam didn't say which DLC you own, so it stays locked: set up again later to add it")
+        }
+        val text = spec.text(owned) ?: return DlcList(null, "")
+        return DlcList(java.io.File(ctx.cacheDir, "owned-dlc.txt").apply { writeText(text) }, "")
     }
 
     /** The folder [hint] points at, if the player already let PortHub use it: then there's no need to ask again. */

@@ -257,6 +257,16 @@ data class ApkSource(
     val patch: ApkPatch? = null,
 )
 
+/**
+ * The DLC list a port reads: [lines], then the line from [packs] (Steam app id to line) for each pack Steam confirms
+ * the account owns. Not written when there is none.
+ */
+@Serializable
+data class OwnedDlcSpec(val file: String, val lines: List<String> = emptyList(), val packs: Map<Int, String>) {
+    fun text(owned: Set<Int>): String? = packs.filterKeys { it in owned }.values.takeIf { it.isNotEmpty() }
+        ?.let { (lines + it).joinToString("\n", postfix = "\n") }
+}
+
 @Serializable
 data class DataSpec(
     /**
@@ -269,6 +279,10 @@ data class DataSpec(
     val mode: String,
     val target: String? = null,
     val include: List<String> = listOf("**"),
+    /** Globs of files to leave out although [include] covers them. */
+    val exclude: List<String> = emptyList(),
+    /** A small file listing the DLC the player owns on Steam, for ports that ask for one. */
+    val ownedDlc: OwnedDlcSpec? = null,
     /**
      * Globs of files to delete from [target] when [include] doesn't cover them: left there by a PortHub that copied
      * more than the port can handle.
@@ -291,6 +305,8 @@ data class DataSpec(
      * The download is left without them, so setting up again downloads them again.
      */
     val move: Boolean = false,
+    /** "stage": put [target] on the SD card when the download is there, for ports whose picker can read the card. */
+    val besideDownload: Boolean = false,
     /**
      * "shared" and "stage": text files to add to [target] after the copy, path to lines, such as settings the port
      * reads. One that's already there is left alone, so the player's own settings stay.

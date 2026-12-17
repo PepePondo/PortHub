@@ -67,7 +67,7 @@ Only the ones with a Retroid date have been set up on a device. They keep the Un
 | `ut99-goty` | ADAPTER | Unavailable |  | Can't run Steam's or GOG's version |
 | `ftl-pocket-wormhole` | RETAIN | 1-Click |  | Set up tested, needs a longer play |
 | `osbm-starbound` | ADAPTER | Semi-auto or manual |  | Set up tested (2026-12-16): file import, new character, touch stick, character loads after a restart, 60 fps. v1.1's automatic interface size is too big for 1080p; the steps say how to change it. The author's source has a fix that isn't released |
-| `dualsouls-hollow-knight` | ADAPTER | Semi-auto or manual |  | Not started |
+| `dual-souls-hollow-knight` | ADAPTER | Semi-auto |  | Replaces `dualsouls-hollow-knight`, whose patch ships the game's content. Set up on the Retroid (2026-12-17) gets as far as the port's own build: folder on the SD card chosen and copied. The build stopped because packages.termux.dev, where it gets its compiler, was down. Not played yet |
 | `system-shock-ee` | RETAIN | 1-Click |  | Changed, needs a device test |
 | `rimdroid` | UPSTREAM | Semi-auto |  | Set up tested (2026-12-17) with RimWorld 1.6.4871 and all five expansions: PortHub puts the Linux version straight into RimDroid, no Steam sign-in there. 60 fps in the menu and on the first map, new colony, controller (cursor, pan, pause, build menu), save there after a restart. 1.7 isn't offered: 1.7.5041 (Steam's, 2026-12-16) starts but RimDroid 0.3.4v5 shows its pictures scrambled; try it again after a RimDroid update. Needs a longer play; sound not heard yet |
 | `valdroid` | UPSTREAM | Semi-auto |  | Set up tested (2026-12-17) with Valheim 1.0.32: PortHub puts the Linux version straight into ValDroid, no Steam sign-in there. 60 fps in the menu and the first area, new world, controller (move, look, menu, inventory, save), character and world there after a restart. Needs a longer play; sound not heard yet |
@@ -101,7 +101,7 @@ Only the ones with a Retroid date have been set up on a device. They keep the Un
 | `syxdroid` | UPSTREAM | Semi-auto or manual |  | Not started |
 | `spore-re` | RETAIN | 1-Click |  | Changed, needs a GOG copy to test |
 | `spore-re-steam` | BLOCKED | Not available |  | Blocked |
-| `ff7recomp` | UPSTREAM | Semi-auto or manual |  | Not started |
+| `ff7recomp` | ADAPTER | Semi-auto |  | Set up tested (2026-12-17) with FF7Recomp 2.0.55: PortHub downloads Steam's current edition (3837340), no Steam sign-in in the port. Files on the SD card; built in 17 minutes. New game, first battle, controller, 60 fps; a save state loads after a restart. The game's own save points, sound and a longer play not tested |
 | `proto-re` | RETAIN | Semi-auto or manual |  | Changed, needs a device test |
 | `skyrim-androidborn` | UPSTREAM | Semi-auto or manual |  | Not started |
 | `ra2-engine` | RETAIN | 1-Click |  | Not started |
@@ -114,7 +114,7 @@ Only the ones with a Retroid date have been set up on a device. They keep the Un
 | `tooie-recomp` | IMPORT | Semi-auto or manual |  | Not started |
 | `project-midas-ge` | IMPORT | Semi-auto or manual |  | Not started |
 | `alabaster-dawn` | RETAIN | 1-Click |  | Set up tested, needs a longer play |
-| `barony-android` | MANUAL | Manual (files made on a computer) |  | Not started |
+| `barony-android` | ADAPTER | Semi-auto |  | Set up tested (2026-12-17) with Barony 5.0.2 from Steam: PortHub makes the ZIP the port imports, so no computer is needed (13,752 files, 620 MB; the import takes 10 seconds). Menu, tutorial and a new game at 60 fps, controller (look, walk, attack, menus), the character is there after a restart. DLC packs Steam confirms are unlocked; tested only with none owned. Needs a longer play; sound not heard yet |
 | `bioshock-classic-gog` | ADAPTER | Semi-auto or manual |  | Not started |
 | `bioshock-classic-steam` | BLOCKED | Not available |  | Blocked |
 | `broforce-android` | BLOCKED | Not available |  | Blocked |

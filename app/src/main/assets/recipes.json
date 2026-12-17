@@ -537,43 +537,43 @@
       ]
     },
     {
-      "id": "dualsouls-hollow-knight",
+      "id": "dual-souls-hollow-knight",
       "catalogId": "hollow-knight-android",
-      "name": "Hollow Knight (HK: DualSouls)",
+      "name": "Hollow Knight (Dual Souls)",
       "game": "Hollow Knight",
       "steamAppIds": [
         367520
       ],
       "steam": {
-        "os": "windows",
+        "os": "linux",
+        "depots": [
+          367523
+        ],
         "branches": [
           "public"
         ]
       },
       "apk": {
-        "repo": "igawa6/dualsouls",
-        "assetPattern": "-arm64\\.apk$",
-        "extraAssets": [
-          "\\.xdelta$"
-        ]
+        "repo": "Darkaxt/HollowKnightAndroid",
+        "assetPattern": "^DualSouls-.*\\.apk$"
       },
       "data": {
         "mode": "stage",
-        "target": "PortHub/HollowKnight",
-        "include": [
-          "**"
-        ],
+        "target": "PortHub/Hollow Knight/Game",
+        "move": true,
+        "besideDownload": true,
         "requiredFiles": [
+          "hollow_knight.x86_64",
           "hollow_knight_Data/globalgamemanagers"
         ]
       },
-      "notes": "In the app: Import Game, pick Internal storage/PortHub/HollowKnight and the .xdelta patch, then Build game data (about 1 GB free). Game version 1.5.12620 only. Don't uninstall the port to update: that deletes the built data and saves.",
+      "notes": "The port builds Hollow Knight on your device from your own Linux files. It needs about 13 GB free while it builds, an internet connection for its tools, and roughly 20 to 40 minutes. The folder it copied the game from can be deleted afterwards.",
       "experimental": true,
       "portSteps": [
-        "Open DualSouls with Launch below.",
-        "Choose Import Game and pick Internal storage/PortHub/HollowKnight.",
-        "Pick the .xdelta patch in the same folder.",
-        "Tap Build game data (needs about 1 GB free)."
+        "Open Dual Souls with Launch below. Tap the Hollow Knight picture (Silksong is chosen at first), then Prepare Hollow Knight.",
+        "Tap Supply manually, not Sign in to Steam. It asks for access to your files, which it needs to read the folder. Then choose PortHub/Hollow Knight/Game. It's on your SD card if PortHub downloads go there.",
+        "Tap Start porting. It takes 20 to 30 minutes and needs internet. Keep the app open and the device charging.",
+        "When the game runs, you can delete PortHub/Hollow Knight/Game to free space."
       ]
     },
     {
@@ -1639,10 +1639,13 @@
       "name": "Final Fantasy VII (FF7Recomp)",
       "game": "Final Fantasy VII",
       "steamAppIds": [
-        39140
+        3837340
       ],
       "steam": {
         "os": "windows",
+        "depots": [
+          3837341
+        ],
         "branches": [
           "public"
         ]
@@ -1653,9 +1656,25 @@
         "assetPattern": "^FF7Recomp-.*\\.apk$"
       },
       "data": {
-        "mode": "none"
+        "mode": "stage",
+        "target": "PortHub/Final Fantasy VII/Game",
+        "move": true,
+        "besideDownload": true,
+        "include": [
+          "ff7/resources/ff7_1.02/ff7_en",
+          "ff7/workingdir/data/**"
+        ],
+        "requiredFiles": [
+          "ff7/resources/ff7_1.02/ff7_en"
+        ]
       },
-      "notes": "FF7Recomp downloads the game from Steam itself (Game files > Download from Steam)."
+      "notes": "Uses Steam's current Final Fantasy VII, which owners of the 2013 Edition have for free. The port copies the files and builds the game on your device once.",
+      "portSteps": [
+        "Open FF7Recomp with Launch below. Short on internal storage? Choose SD card under Settings, Storage first; the port copies 3.5 GB.",
+        "Under Game files, tap Find my FF7 folder, not Download from Steam, and choose PortHub/Final Fantasy VII/Game. It's on your SD card if PortHub downloads go there.",
+        "Wait until the game is built (17 minutes on a Retroid Pocket 5), then tap Play.",
+        "When the game runs, you can delete PortHub/Final Fantasy VII/Game to free space."
+      ]
     },
     {
       "id": "proto-re",
@@ -2084,7 +2103,6 @@
     },
     {
       "id": "barony-android",
-      "needsComputer": true,
       "catalogId": "barony-android",
       "name": "Barony (Android port)",
       "game": "Barony",
@@ -2095,6 +2113,9 @@
         "os": "windows",
         "branches": [
           "public"
+        ],
+        "depots": [
+          371972
         ]
       },
       "apk": {
@@ -2103,10 +2124,60 @@
         "assetPattern": "-arm64-v8a\\.apk$"
       },
       "data": {
-        "mode": "none"
+        "mode": "stage",
+        "target": "PortHub/Barony",
+        "include": [
+          "books/**",
+          "data/**",
+          "fonts/**",
+          "images/**",
+          "items/**",
+          "lang/**",
+          "maps/**",
+          "models/**",
+          "music/**",
+          "sound/**",
+          "themes/scarony/**",
+          "themes/merry/**",
+          "gamecontrollerdb.txt",
+          "npcnames-*.txt",
+          "playernames-*.txt",
+          "mythsandoutcasts.key",
+          "legendsandpariahs.key",
+          "desertersanddisciples.key"
+        ],
+        "exclude": [
+          "**/models.cache",
+          "**/*.ogv"
+        ],
+        "requiredFiles": [
+          "lang/en.txt",
+          "maps/start.lmp",
+          "models/models.txt",
+          "sound/sounds.txt"
+        ],
+        "zipAs": "Barony.zip",
+        "ownedDlc": {
+          "file": "dlc.unlock",
+          "lines": [
+            "# DLC this Steam account owns, checked by PortHub",
+            "format=1"
+          ],
+          "packs": {
+            "1010820": "mythsandoutcasts",
+            "1010821": "legendsandpariahs",
+            "1010822": "desertersanddisciples"
+          }
+        }
       },
       "experimental": true,
-      "notes": "Make the game archive on a Windows PC with the port's Data Archive Builder (Barony 5.0.2), copy it over, and choose Import archive."
+      "notes": "PortHub packs your copy of Barony 5.0.2 into one ZIP, and the port imports it. Any DLC you own on Steam is included.",
+      "portSteps": [
+        "Open Barony with Launch below.",
+        "Choose Import archive.",
+        "Pick Internal storage/PortHub/Barony/Barony.zip.",
+        "Once it's imported, you can delete that ZIP (PortHub/Barony) to free space."
+      ]
     },
     {
       "id": "bioshock-classic-gog",
