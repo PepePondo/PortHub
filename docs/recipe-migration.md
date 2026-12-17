@@ -154,7 +154,7 @@ Only the ones with a Retroid date have been set up on a device. They keep the Un
 | `openjkdf2` | RETAIN | 1-Click |  | Set up tested, needs a longer play |
 | `force-engine-vr` | BLOCKED | Not available |  | Blocked |
 | `tboi-recomp` | BLOCKED | Not available |  | Blocked |
-| `oblivion-android` | ADAPTER | Semi-auto or manual |  | Not started |
+| `oblivion-android` | ADAPTER | Semi-auto |  | Set up tested (2026-12-17) with Oblivion_Android 0.2.8, game and saves on the SD card. PortHub adds `d3dx9_27.dll` from Microsoft's DirectX package. New game, prison cell at 60 fps, controller, keyboard for the name; a save loads after a restart. The outside world, sound, touch and a longer play not tested |
 | `skyrim-android-ttom` | ADAPTER | Semi-auto or manual |  | Not started |
 | `openlara` | BLOCKED | Not available |  | Blocked |
 | `openxcom-android` | RETAIN | 1-Click |  | Set up tested, needs a longer play |

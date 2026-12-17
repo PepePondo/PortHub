@@ -474,8 +474,8 @@
    "gles": "3.0"
   },
   "oblivion-android": {
-   "release": "0.2.7",
-   "apk": "Oblivion-0.2.7.apk",
+   "release": "0.2.8",
+   "apk": "Oblivion-0.2.8.apk",
    "abis": [
     "arm64-v8a"
    ],

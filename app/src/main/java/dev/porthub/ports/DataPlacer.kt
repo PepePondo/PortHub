@@ -24,6 +24,18 @@ class DataPlacer(private val context: Context) {
     fun rootFor(spec: DataSpec, download: File): File =
         if (spec.besideDownload) storageOf(download.path)?.let(::File) ?: sharedRoot() else sharedRoot()
 
+    /** The folder of the port's saves. They're next to the game for a port that writes them there, so maybe on the SD card. */
+    fun savesDir(recipe: Recipe): File? {
+        val saves = recipe.saves ?: return null
+        val game = recipe.data.target
+        val root = if (recipe.data.besideDownload && game != null && saves.target.startsWith("$game/")) {
+            val cards = context.getExternalFilesDirs(null).mapNotNull { dir -> dir?.let { storageOf(it.path) } }.map(::File)
+            (cards + sharedRoot()).distinct().filter { File(it, game).isDirectory }
+                .maxByOrNull { File(it, saves.target).lastModified() } ?: sharedRoot()
+        } else sharedRoot()
+        return File(root, saves.target)
+    }
+
     fun destinationLabel(spec: DataSpec): String = when (spec.mode) {
         "saf" -> "a folder you pick"
         "source" -> "nowhere: the port reads your dump where it is"

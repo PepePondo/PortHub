@@ -3514,15 +3514,28 @@
         "include": [
           "**"
         ],
+        "exclude": ["directx/**", "installscript.vdf*"],
         "requiredFiles": [
-          "Oblivion.exe"
-        ]
+          "Oblivion.exe",
+          "binkw32.dll",
+          "Data/Oblivion.esm"
+        ],
+        "directX": [
+          {"archive": "Aug2005_d3dx9_27_x86.cab", "file": "d3dx9_27.dll"}
+        ],
+        "move": true,
+        "besideDownload": true
+      },
+      "saves": {
+        "cloud": "%WinMyDocuments%My Games/Oblivion/Saves/",
+        "target": "PortHub/Oblivion/port/save/Documents/My Games/Oblivion/Saves"
       },
       "experimental": true,
-      "notes": "Early port, expect crashes. Needs the 2006 game (patch 1.2.0.416) plus d3dx9_27.dll (32-bit) next to Oblivion.exe. Choose Internal storage/PortHub/Oblivion. Not for Remastered.",
+      "notes": "Early port, expect crashes. Needs the 2006 game, not Remastered. PortHub adds the DirectX file the port asks for. Saves stay in the game folder.",
       "portSteps": [
-        "Open the app with Launch below.",
-        "Choose Internal storage/PortHub/Oblivion as the game folder."
+        "Open the app with Launch below and tap Allow storage access. On Android's App info page that opens, go to Permissions, Photos and videos, and allow it. Then go back to the app.",
+        "Tap Oblivion folder and open PortHub/Oblivion on the storage your downloads are on (Up a level leads to the SD card). Tap Use this folder.",
+        "When it says Ready, tap Play. To name your character without a keyboard, tap the eye on the left, then the keyboard button."
       ]
     },
     {
@@ -3552,6 +3565,10 @@
         ],
         "requiredFiles": [
           "TESV.exe"
+        ],
+        "directX": [
+          {"archive": "Aug2009_d3dx9_42_x86.cab", "file": "d3dx9_42.dll"},
+          {"archive": "Feb2010_X3DAudio_x86.cab", "file": "X3DAudio1_7.dll"}
         ]
       },
       "saves": {
@@ -3559,7 +3576,7 @@
         "target": "PortHub/Skyrim (Skyrim_Android)/port/save/Documents/My Games/Skyrim/Saves"
       },
       "experimental": true,
-      "notes": "Early port. Needs the 2011 game (final patch 1.9.32.0.8), not Special Edition, plus d3dx9_42.dll and X3DAudio1_7.dll. Choose Internal storage/PortHub/Skyrim.",
+      "notes": "Early port. Needs the 2011 game (final patch 1.9.32.0.8), not Special Edition. PortHub adds the two DirectX files the port asks for.",
       "portSteps": [
         "Open the app with Launch below.",
         "Tap 'Choose Skyrim folder'.",

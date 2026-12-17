@@ -27,6 +27,8 @@ import dev.porthub.ports.LaunchSpec
 import dev.porthub.ports.ApkSource
 import dev.porthub.ports.DEFAULT_APK_PATTERN
 import dev.porthub.ports.CatalogPort
+import dev.porthub.ports.Cabinet
+import dev.porthub.ports.DirectXFile
 import dev.porthub.ports.DataSpec
 import dev.porthub.ports.Recipe
 import dev.porthub.ports.HadesSetup
@@ -134,7 +136,7 @@ class Actions(private val ctx: Context) {
         val scope = "$account-$appId-${recipe.id}-${s.installer.knownPackage(recipe)}".replace(Regex("[^A-Za-z0-9._-]"), "_")
         return dev.porthub.saves.SaveSync(
             s.cloudSaves, appId, requireNotNull(recipe.saves),
-            root = java.io.File(android.os.Environment.getExternalStorageDirectory(), recipe.saves.target),
+            root = requireNotNull(s.placer.savesDir(recipe)),
             backups = saveBackups(game, recipe),
             state = java.io.File(ctx.filesDir, "save-sync/$scope.json"),
             staging = java.io.File(ctx.cacheDir, "save-sync/$scope"),
@@ -572,7 +574,7 @@ class Actions(private val ctx: Context) {
         l.title?.let { put("porthub_title", it) }
         l.layout?.let { put("porthub_layout", it.toString()) }
         // The port's save folder, and the SteamID64 for games that keep saves under it (as Steam Cloud does).
-        recipe.saves?.let { put("porthub_saves_path", java.io.File(s.placer.sharedRoot(), it.target).path) }
+        s.placer.savesDir(recipe)?.let { put("porthub_saves_path", it.path) }
         runCatching { s.steam.client.steamID?.convertToUInt64() }.getOrNull()?.takeIf { it != 0L }
             ?.let { put("porthub_steam_id", it.toString()) }
     }
@@ -1291,11 +1293,13 @@ class Actions(private val ctx: Context) {
             return warn(plan.missing) + "Copied ${plan.files.size} files" + afterPlaced(game)
         }
 
+        val directX = directXFiles(game, recipe, key)
         val before = s.files.placedBuild(target)
         record?.let { s.files.markPlacing(target, it) }
         val dest = s.placer.copyToShared(plan, recipe.data, unchangedSince(game, target, record)) { p, f ->
             s.jobs.update(key) { it.copy(progress = p, message = f) }
         }
+        directX.forEach { (file, name) -> withContext(Dispatchers.IO) { file.copyTo(java.io.File(dest, name), overwrite = true) } }
         // Saving the record below waits until Android has written the whole copy out, which can take a minute or more.
         s.jobs.update(key) { it.copy(progress = null, message = "Writing the files to storage…") }
         // Switching versions mustn't leave the other one's own files among these.
@@ -1310,6 +1314,45 @@ class Actions(private val ctx: Context) {
         }
         val extraNote = if (extras.isEmpty()) "" else " plus ${extras.joinToString { it.fileName }}"
         return warn(plan.missing) + "Copied ${plan.files.size} files$extraNote to ${dest.path}" + dlc?.problem.orEmpty() + afterPlaced(game)
+    }
+
+    /**
+     * The recipe's [DirectXFile]s, unpacked from the DirectX package in the game's download, else from Steam's copy of it,
+     * and kept for the next Set up.
+     */
+    private suspend fun directXFiles(game: LibraryGame, recipe: Recipe, key: String): List<Pair<java.io.File, String>> = withContext(Dispatchers.IO) {
+        val wanted = recipe.data.directX
+        val kept = java.io.File(ctx.filesDir, "directx").apply { mkdirs() }
+        fun unpackFrom(dir: java.io.File, files: List<DirectXFile>) {
+            val cabs = dir.walkTopDown().filter { it.isFile && it.extension.equals("cab", ignoreCase = true) }.associateBy { it.name.lowercase() }
+            for (f in files) {
+                val cab = cabs[f.archive.lowercase()] ?: continue
+                val part = java.io.File(kept, "${f.file}.part").apply { writeBytes(Cabinet.read(cab, f.file)) }
+                check(part.renameTo(java.io.File(kept, f.file))) { "Couldn't save ${f.file}" }
+            }
+        }
+        fun missing() = wanted.filterNot { java.io.File(kept, it.file).isFile }
+        if (missing().isNotEmpty()) unpackFrom(s.files.dir(game), missing())
+        val missing = missing()
+        if (missing.isNotEmpty()) {
+            check(s.steam.steamId64() != null) {
+                "${recipe.name} needs ${missing.joinToString { it.file }} from Microsoft's DirectX package, which PortHub gets from Steam. " +
+                    "Sign in to Steam (any account) and set up again."
+            }
+            val dir = java.io.File(ctx.cacheDir, "directx")
+            try {
+                s.steamDownloads.download(
+                    DIRECTX_APP, dir, os = "windows", branch = "public", osArch = null, depots = listOf(DIRECTX_DEPOT),
+                    files = missing.map { "**${it.archive}" }, onReady = {},
+                    onProgress = { p, _ -> s.jobs.update(key) { it.copy(progress = p, message = "Getting Microsoft's DirectX files…") } },
+                )
+                unpackFrom(dir, missing)
+                check(missing().isEmpty()) { "Steam's DirectX package has no ${missing().joinToString { it.archive }}" }
+            } finally {
+                dir.deleteRecursively()
+            }
+        }
+        wanted.map { java.io.File(kept, it.file) to it.file }
     }
 
     private class DlcList(val file: java.io.File?, val problem: String)
@@ -1395,6 +1438,9 @@ class Actions(private val ctx: Context) {
 
     companion object {
         const val CANCELLED = "Cancelled"
+        // "Steamworks Common Redistributables" and its June 2010 DirectX package.
+        private const val DIRECTX_APP = 228980
+        private const val DIRECTX_DEPOT = 228990
 
         /**
          * A best-effort recipe for a catalog port we have no hand-written recipe for:

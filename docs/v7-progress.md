@@ -559,3 +559,14 @@ Tested with no packs owned; the file with an owned pack hasn't been tested.
 A staged folder can stay on the SD card with the download (`besideDownload`), so a 5 GB game doesn't have to fit in internal storage.
 
 Barony's 13,752 small files download at about 1% a minute to an SD card and in about 6 minutes to internal storage.
+
+### DirectX files (2026-12-17)
+
+Oblivion's and Skyrim's ports read Windows DLLs the games don't bring (`d3dx9_27.dll`; `d3dx9_42.dll` and
+`X3DAudio1_7.dll`). A recipe names them in `data.directX`, each with its cabinet in Microsoft's June 2010 DirectX package.
+Set up looks in the game's own download first (Oblivion's has the whole package); else it downloads only those cabinets from
+Steam (app 228980, depot 228990, the player's own sign-in). It unpacks the DLL (`Cabinet`, `Lzx`) and puts it next to the game.
+Tested on the Retroid: the Steam depot route, and Oblivion's DLL is byte for byte Windows' own. PortHub ships none of them. `CabinetTest` compares each one with Windows' own
+copy when the PC has Steam's package; elsewhere those two checks are skipped.
+
+Save sync follows a game folder that was staged on the SD card (`DataPlacer.savesDir`).
