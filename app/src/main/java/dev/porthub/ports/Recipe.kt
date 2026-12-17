@@ -267,6 +267,10 @@ data class OwnedDlcSpec(val file: String, val lines: List<String> = emptyList(),
         ?.let { (lines + it).joinToString("\n", postfix = "\n") }
 }
 
+/** [file] in [archive], one of the cabinets of Microsoft's June 2010 DirectX package. */
+@Serializable
+data class DirectXFile(val archive: String, val file: String)
+
 @Serializable
 data class DataSpec(
     /**
@@ -283,6 +287,11 @@ data class DataSpec(
     val exclude: List<String> = emptyList(),
     /** A small file listing the DLC the player owns on Steam, for ports that ask for one. */
     val ownedDlc: OwnedDlcSpec? = null,
+    /**
+     * "shared" and "stage": Windows files the port reads next to the game that the game doesn't bring. PortHub gets them
+     * from Microsoft's DirectX package, which Steam gives every account for its games to install.
+     */
+    val directX: List<DirectXFile> = emptyList(),
     /**
      * Globs of files to delete from [target] when [include] doesn't cover them: left there by a PortHub that copied
      * more than the port can handle.

@@ -283,6 +283,7 @@ Checked 2026-12-06 against every Steam recipe:
 | Selaco (GZSelaco) | `%GameInstall%Save/` | `Selaco/savegames` | Mapped |
 | Enter the Gungeon (Unity runner) | `%WinAppDataLocalLow%Dodge Roll/Enter the Gungeon/` | `PortHub/Enter the Gungeon/Saves` | Mapped |
 | Stacklands (Unity runner, APK built on a PC) | `%WinAppDataLocalLow%sokpop/Stacklands/` | `PortHub/Stacklands/Saves` | Mapped (tested) |
+| Oblivion (Oblivion_Android) | `%WinMyDocuments%My Games/Oblivion/Saves/` | `<game>/port/save/Documents/My Games/Oblivion/Saves` | Mapped |
 | Skyrim (Skyrim_Android) | `%WinMyDocuments%My Games/Skyrim/Saves/` | `<game>/port/save/Documents/My Games/Skyrim/Saves` | Mapped |
 | RimWorld, Valheim (RimDroid, ValDroid) | | | The launchers sync Steam Cloud themselves |
 | Hollow Knight (Dual Souls) | `%WinAppDataLocalLow%Team Cherry/Hollow Knight/` | app folder | Mirror only |
