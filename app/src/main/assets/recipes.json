@@ -1670,9 +1670,9 @@
       },
       "notes": "Uses Steam's current Final Fantasy VII, which owners of the 2013 Edition have for free. The port copies the files and builds the game on your device once.",
       "portSteps": [
-        "Open FF7Recomp with Launch below and go to Game files.",
-        "Tap Find my FF7 folder, not Download from Steam, and choose PortHub/Final Fantasy VII/Game. It's on your SD card if PortHub downloads go there.",
-        "Wait until the game is built, then tap Play.",
+        "Open FF7Recomp with Launch below. Short on internal storage? Choose SD card under Settings, Storage first; the port copies 3.5 GB.",
+        "Under Game files, tap Find my FF7 folder, not Download from Steam, and choose PortHub/Final Fantasy VII/Game. It's on your SD card if PortHub downloads go there.",
+        "Wait until the game is built (17 minutes on a Retroid Pocket 5), then tap Play.",
         "When the game runs, you can delete PortHub/Final Fantasy VII/Game to free space."
       ]
     },
