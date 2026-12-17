@@ -95,7 +95,7 @@ Only the ones with a Retroid date have been set up on a device. They keep the Un
 | `fallout2-ce` | RETAIN | 1-Click |  | Set up tested, needs a longer play |
 | `openrct2` | RETAIN | 1-Click |  | Changed, needs a device test |
 | `vcmi-homm3` | ADAPTER | Semi-auto or manual |  | Played on the Retroid 2026-12-17, an update left |
-| `open-amalur` | ADAPTER | Semi-auto or manual |  | Not started |
+| `open-amalur` | ADAPTER | Semi-auto or manual |  | Recipe updated from the source 2026-12-17: the game is staged on the storage downloads use, and the steps match the app. Not run yet; needs the Thor (Vulkan 1.3) |
 | `openomsi` | RETAIN | Semi-auto or manual |  | Changed, needs a device test |
 | `openxray-stalker` | ADAPTER | Semi-auto or manual |  | Not started |
 | `syxdroid` | UPSTREAM | Semi-auto or manual |  | Not started |

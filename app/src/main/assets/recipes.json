@@ -1469,15 +1469,20 @@
           "**"
         ],
         "requiredFiles": [
-          "koa.exe"
-        ]
+          "koa.exe",
+          "binkw32.dll",
+          "data/patch_0.pak",
+          "data/videos/well.bik"
+        ],
+        "move": true,
+        "besideDownload": true
       },
       "experimental": true,
-      "notes": "Choose 'Set up and play from internal storage' and select Internal storage/PortHub/Kingdoms of Amalur. Needs about 1.5 GB more free space.",
+      "notes": "Needs Vulkan 1.3, so it won't start on a Retroid Pocket 5. The port plays from the folder PortHub makes and needs about 1.5 GB more free space on the same storage. Keep that folder: the game reads from it.",
       "portSteps": [
-        "Open Open Amalur with Launch below.",
-        "Choose 'Set up and play from internal storage'.",
-        "Select Internal storage/PortHub/Kingdoms of Amalur and allow All files access when asked."
+        "Open the app with Launch below. Choose 'Set up and play from SD card' if your PortHub downloads go to the card, or 'from internal storage' if not.",
+        "Select PortHub/Kingdoms of Amalur on that storage and allow access.",
+        "Turn on All files access when Android asks, then go back to the app. It prepares its menu files and starts the game."
       ]
     },
     {
