@@ -544,3 +544,7 @@ that folder; the player taps "Use this folder" once, and PortHub copies the game
 that are already there aren't copied twice. Valheim (ValDroid) and RimWorld (RimDroid) use it, so nobody signs in to Steam inside another app.
 
 When a release holds several builds of the same version ("port-0.3.4.apk", "port-0.3.4v5.apk"), PortHub now takes the latest fix; it took the first.
+
+A Steam download that gets nowhere for two minutes before its first byte is now tried again, up to three times. RimWorld 1.6 showed both causes:
+Steam's servers answering 503 for an old build's file list, and thousands of new folders on an SD card at 33 ms each (over 4 minutes in all).
+The retry itself hasn't been seen on a device yet: the run with it in went through at the first try.

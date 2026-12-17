@@ -139,7 +139,10 @@ class SteamDownloads(private val steam: SteamManager) {
 
         // Steam sometimes answers the first app-info request without the depot list, and
         // DepotDownloader then reports that it found no depots; asking again moments later works.
+        var stalls = 0
         for (attempt in 1..DEPOT_LIST_ATTEMPTS) {
+        var stalled = false
+        steam.lastDownloadError = null
         val licenses = if (attempt == 1) firstLicenses else steam.awaitDownloadReady { onProgress(0f, it) }
         failure = null
         val wake = CompletableDeferred<Unit>()
@@ -170,11 +173,15 @@ class SteamDownloads(private val steam: SteamManager) {
             completion.whenComplete { _, _ -> wake.complete(Unit) }
             while (withTimeoutOrNull(2_000) { wake.await() } == null) {
                 if (android.os.SystemClock.elapsedRealtime() - lastProgress.get() > STALL_MS) {
+                    if (retryStall(attempt, stalls, depotBytes.isNotEmpty())) {
+                        stalled = true
+                        break
+                    }
                     val why = steam.lastDownloadError?.let { ": $it" } ?: ""
                     throw IllegalStateException("Download stalled (no progress for ${STALL_MS / 1000} s)$why")
                 }
             }
-            if (failure == null) {
+            if (failure == null && !stalled) {
                 try {
                     completion.await()
                 } catch (e: Exception) {
@@ -183,6 +190,16 @@ class SteamDownloads(private val steam: SteamManager) {
                 }
             }
             dd.removeListener(listener)
+        }
+        // Two things can stop a download before its first byte (both seen with RimWorld 1.6): Steam's servers answer 503
+        // for the file list of an old build, and making a game's thousands of folders on an SD card (33 ms each) takes
+        // longer than the limit. Folders already made stay, so the next try gets past them quickly.
+        if (stalled) {
+            stalls++
+            Log.w(TAG, "nothing downloaded on attempt $attempt, asking Steam again: ${steam.lastDownloadError}")
+            failure = null
+            onProgress(0f, "This is taking a while, trying again…")
+            continue
         }
         val retrySeconds = depotRetrySeconds(attempt, failure?.message, depotBytes.isNotEmpty())
         if (retrySeconds != null) {
@@ -256,11 +273,16 @@ class SteamDownloads(private val steam: SteamManager) {
         // While a library of 1,962 games was still being read (up to 178 seconds), it took seven.
         private const val TIMEOUT_ATTEMPTS = 10
         private const val STALL_MS = 120_000L
+        private const val STALL_RETRIES = 3
 
         // Count explicitly requested depots before their first chunk arrives. Only the
         // successful completion path can report 100%, including auto-discovered depots.
         internal fun transferFraction(values: Collection<Float>, expected: Int): Float =
             (values.sum() / maxOf(expected, values.size, 1)).coerceIn(0f, .99f)
+
+        /** Whether a download without progress is worth another try: only before any of the game has arrived. */
+        internal fun retryStall(attempt: Int, stalls: Int, started: Boolean): Boolean =
+            !started && stalls < STALL_RETRIES && attempt < DEPOT_LIST_ATTEMPTS
 
         internal fun depotRetrySeconds(attempt: Int, message: String?, started: Boolean): Int? {
             if (started || attempt !in 1 until DEPOT_LIST_ATTEMPTS || message == null) return null
