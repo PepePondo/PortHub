@@ -276,14 +276,14 @@
    ],
    "minSdk": 24
   },
-  "dualsouls-hollow-knight": {
-   "release": "1.0.3",
-   "apk": "dualsouls-v1.0.3-thor-arm64.apk",
+  "dual-souls-hollow-knight": {
+   "release": "v2.0.89",
+   "apk": "DualSouls-2.0.89.apk",
    "abis": [
     "arm64-v8a"
    ],
    "minSdk": 26,
-   "gles": "3.0"
+   "gles": "3.2"
   },
   "endless-mobile": {
    "release": "continuous",

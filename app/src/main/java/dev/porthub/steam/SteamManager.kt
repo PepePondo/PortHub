@@ -527,13 +527,28 @@ class SteamManager(context: Context, private val scope: CoroutineScope) {
         return games
     }
 
-    /** The signed-in account's SteamID64, or null when not signed in. */
     /** Names this device to Steam Cloud, so it can tell devices apart. Random, made once. */
     fun cloudClientId(): Long {
         prefs.getLong("cloud_client", 0).takeIf { it != 0L }?.let { return it }
         return (java.security.SecureRandom().nextLong() ushr 1).coerceAtLeast(1).also { prefs.edit().putLong("cloud_client", it).apply() }
     }
 
+    /** Which of [appIds] Steam confirms this account may use. Throws when Steam doesn't answer. */
+    suspend fun confirmedOwned(appIds: Collection<Int>): Set<Int> {
+        awaitOnline()
+        return appIds.filterTo(HashSet()) { id ->
+            retrying("ownership of $id") {
+                val job = apps.getAppOwnershipTicket(id)
+                job.timeout = JOB_TIMEOUT_MS
+                val result = job.await().result
+                // These say Steam is struggling, not that the account lacks the app.
+                if (result in listOf(EResult.Timeout, EResult.Busy, EResult.ServiceUnavailable)) throw java.io.IOException("ownership: $result")
+                result == EResult.OK
+            }
+        }
+    }
+
+    /** The signed-in account's SteamID64, or null when not signed in. */
     fun steamId64(): Long? = client.steamID?.takeIf { it.isValid }?.convertToUInt64()
 
     /** Games in the user's Steam Family library (with names), or none if they aren't in a family. */

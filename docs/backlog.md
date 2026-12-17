@@ -17,7 +17,7 @@ Games in the developer's account with cloud saves but no mapping yet, and the ro
 | Stardew Valley | `%WinAppDataRoaming%StardewValley/Saves/` | Cinderbox (no public source) | 3: auto-detect where it saves, or ask the developer |
 | FTL | `%WinMyDocuments%My Games/FasterThanLight/ae_prof.sav` | Pocket Wormhole (PortHub fork) | 2: fork saves to `PortHub/FTL/saves` |
 | Plants vs. Zombies | `user1.dat`, `users.dat` (no prefix) | PvZ Portable (PortHub fork) | 2: fork imports `PortHub/Plants vs Zombies/userdata` (its saves are in `Android/data`) |
-| Hollow Knight | `%WinAppDataLocalLow%Team Cherry/Hollow Knight/` | HK: DualSouls | 3 or 4, check where it saves |
+| Hollow Knight | `%WinAppDataLocalLow%Team Cherry/Hollow Knight/` | Dual Souls (Darkaxt) | 3 or 4: it saves in its `Android/data` folder, and its own cloud sync is for Silksong only |
 | Slay the Spire 2 | `profile1/saves/…` (no prefix) | StS2 Mobile (PortHub fork) | it syncs Steam Cloud itself; or 4 via its "Import Save" ZIP |
 | Garry's Mod | `cfg/config.cfg` only | GDroid | not worth it |
 

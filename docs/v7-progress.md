@@ -548,3 +548,14 @@ When a release holds several builds of the same version ("port-0.3.4.apk", "port
 A Steam download that gets nowhere for two minutes before its first byte is now tried again, up to three times. RimWorld 1.6 showed both causes:
 Steam's servers answering 503 for an old build's file list, and thousands of new folders on an SD card at 33 ms each (over 4 minutes in all).
 The retry itself hasn't been seen on a device yet: the run with it in went through at the first try.
+
+### Files a port imports itself (2026-12-17)
+
+Barony's port wants one ZIP made on a computer. PortHub now makes it on the device (`zipAs`, with `exclude` for files the port doesn't read), so
+it moves from Manual to Semi-auto. The port unlocks a DLC pack when its file `dlc.unlock` names it. PortHub writes that file only with packs Steam
+confirms with an ownership ticket (`ownedDlc`, `SteamManager.confirmedOwned`). If Steam doesn't answer, the packs stay locked and Set up says so.
+Tested with no packs owned; the file with an owned pack hasn't been tested.
+
+A staged folder can stay on the SD card with the download (`besideDownload`), so a 5 GB game doesn't have to fit in internal storage.
+
+Barony's 13,752 small files download at about 1% a minute to an SD card and in about 6 minutes to internal storage.

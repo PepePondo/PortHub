@@ -20,10 +20,14 @@ class DataPlacer(private val context: Context) {
 
     fun sharedRoot(): File = Environment.getExternalStorageDirectory()
 
+    /** The storage [DataSpec.target] is on, for files that come from [download]. */
+    fun rootFor(spec: DataSpec, download: File): File =
+        if (spec.besideDownload) storageOf(download.path)?.let(::File) ?: sharedRoot() else sharedRoot()
+
     fun destinationLabel(spec: DataSpec): String = when (spec.mode) {
         "saf" -> "a folder you pick"
         "source" -> "nowhere: the port reads your dump where it is"
-        else -> "Internal storage/${spec.target}"
+        else -> if (spec.besideDownload) "${spec.target}, where your downloads are" else "Internal storage/${spec.target}"
     }
 
     /** Which files from [source] match the recipe's include globs, and which required files are absent. */
@@ -39,12 +43,13 @@ class DataPlacer(private val context: Context) {
     ): File =
         withContext(Dispatchers.IO) {
             check(hasAllFilesAccess()) { "PortHub needs ${FileAccess.label} to write to shared storage" }
-            val dest = File(sharedRoot(), requireNotNull(spec.target))
+            val root = plan.files.firstOrNull()?.let { rootFor(spec, it.first) } ?: sharedRoot()
+            val dest = File(root, requireNotNull(spec.target))
             spec.love?.let { love ->
                 // A LÖVE game inside a Windows .exe: write it out as a .love (patched), nothing else to copy.
                 val exe = plan.files.firstOrNull { (_, rel) -> rel.equals(love.exe, ignoreCase = true) }?.first
                     ?: error("${love.exe} isn't in the download")
-                val free = sharedRoot().usableSpace
+                val free = root.usableSpace
                 check(exe.length() < free) {
                     "Not enough free storage: the game needs up to ${exe.length() shr 20} MB, ${free shr 20} MB free."
                 }
@@ -52,7 +57,7 @@ class DataPlacer(private val context: Context) {
                 return@withContext dest
             }
             spec.zipAs?.let { name ->
-                val free = sharedRoot().usableSpace
+                val free = root.usableSpace
                 check(plan.totalBytes < free) {
                     "Not enough free storage: the ZIP needs up to ${plan.totalBytes shr 20} MB, ${free shr 20} MB free."
                 }
@@ -64,10 +69,10 @@ class DataPlacer(private val context: Context) {
                 val out = File(dest, rel)
                 if (out.exists() && out.length() == file.length() && unchanged(file)) 0L else file.length()
             }
-            val free = sharedRoot().usableSpace
+            val free = root.usableSpace
             // Moving within one storage needs room for one file at a time (each is deleted from the download once copied).
             // A download on the SD card frees nothing here.
-            val sameStorage = plan.files.all { (file, _) -> file.startsWith(sharedRoot()) || file.startsWith(context.filesDir) }
+            val sameStorage = plan.files.all { (file, _) -> file.startsWith(root) || file.startsWith(context.filesDir) }
             val room = if (spec.move && sameStorage) plan.files.maxOfOrNull { it.first.length() } ?: 0L else needed
             check(room < free) {
                 "Not enough free storage: copying needs ${needed shr 20} MB, ${free shr 20} MB free. Free up some space and try again."
@@ -176,14 +181,18 @@ class DataPlacer(private val context: Context) {
         private fun ratio(a: Long, b: Long) = if (b <= 0) 1f else (a.toFloat() / b).coerceIn(0f, 1f)
 
         /** See [plan]. With [DataSpec.rootMarker], paths are relative to the folder that holds the marker. */
+        /** The storage a path in an app's own Android/data folder is on, or null for any other path. */
+        fun storageOf(path: String): String? = path.substringBefore("/Android/data/", "").takeIf { it.isNotEmpty() }
+
         fun planFiles(source: File, spec: DataSpec): Plan {
             val root = spec.rootMarker?.let { findRoot(source, it) ?: return Plan(emptyList(), 0, listOf(it)) } ?: source
             val globs = spec.include.map(::globToRegex)
+            val left = spec.exclude.map(::globToRegex)
             val files = root.walkTopDown()
                 // Links could point outside the download.
                 .filter { it.isFile && !java.nio.file.Files.isSymbolicLink(it.toPath()) }
                 .map { it to it.relativeTo(root).invariantSeparatorsPath }
-                .filter { (_, rel) -> globs.any { it.matches(rel) } }
+                .filter { (_, rel) -> globs.any { it.matches(rel) } && left.none { it.matches(rel) } }
                 .filterNot { (_, rel) -> rel.startsWith(".DepotDownloader") || rel.startsWith("depotdownloader") }
                 .toList()
             BuildPaths.unique(files, { it.second }, { it.first })

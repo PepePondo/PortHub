@@ -114,7 +114,7 @@ Only the ones with a Retroid date have been set up on a device. They keep the Un
 | `tooie-recomp` | IMPORT | Semi-auto or manual |  | Not started |
 | `project-midas-ge` | IMPORT | Semi-auto or manual |  | Not started |
 | `alabaster-dawn` | RETAIN | 1-Click |  | Set up tested, needs a longer play |
-| `barony-android` | MANUAL | Manual (files made on a computer) |  | Not started |
+| `barony-android` | ADAPTER | Semi-auto |  | Set up tested (2026-12-17) with Barony 5.0.2 from Steam: PortHub makes the ZIP the port imports, so no computer is needed (13,752 files, 620 MB; the import takes 10 seconds). Menu, tutorial and a new game at 60 fps, controller (look, walk, attack, menus), the character is there after a restart. DLC packs Steam confirms are unlocked; tested only with none owned. Needs a longer play; sound not heard yet |
 | `bioshock-classic-gog` | ADAPTER | Semi-auto or manual |  | Not started |
 | `bioshock-classic-steam` | BLOCKED | Not available |  | Blocked |
 | `broforce-android` | BLOCKED | Not available |  | Blocked |

@@ -111,4 +111,23 @@ class DataPlacerTest {
             assertEquals("ggm", zip.getInputStream(zip.getEntry("REPO_Data/globalgamemanagers")).readBytes().decodeToString())
         }
     }
+
+    @Test fun excludedFilesAreLeftOut() {
+        val dl = tmp.newFolder("download")
+        listOf("models/models.txt", "models/models.cache", "data/intro.ogv", "barony.exe").forEach { file(dl, it) }
+        val spec = DataSpec(mode = "stage", target = "x", include = listOf("models/**", "data/**"), exclude = listOf("**/models.cache", "**/*.ogv"))
+        assertEquals(listOf("models/models.txt"), DataPlacer.planFiles(dl, spec).files.map { it.second })
+    }
+
+    @Test fun onlyOwnedDlcIsListed() {
+        val spec = OwnedDlcSpec("dlc.unlock", listOf("format=1"), mapOf(1 to "first", 2 to "second"))
+        assertEquals("format=1\nsecond\n", spec.text(setOf(2, 99)))
+        assertEquals(null, spec.text(setOf(99)))
+    }
+
+    @Test fun theStorageADownloadIsOn() {
+        assertEquals("/storage/1234-ABCD", DataPlacer.storageOf("/storage/1234-ABCD/Android/data/dev.porthub/files/steam/1"))
+        assertEquals("/storage/emulated/0", DataPlacer.storageOf("/storage/emulated/0/Android/data/dev.porthub/files/steam/1"))
+        assertEquals(null, DataPlacer.storageOf("/data/user/0/dev.porthub/files/steam/1"))
+    }
 }
