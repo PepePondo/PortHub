@@ -3,11 +3,12 @@
 //
 //   mistriamods apply <game folder> <mods folder> [<saves folder>]
 //
-// Every run starts from assets.bak.zip, the game's own file, which the library keeps next to assets.zip. An empty mods
-// folder therefore takes all mods out again. Prints "mod <tab> folder <tab> ok|skipped <tab> reason" for each mod;
+// Every run starts from assets.bak.zip, the game's own file, which the library keeps next to assets.zip. With an empty
+// mods folder it puts that file back and deletes the copy. Prints "mod <tab> folder <tab> ok|skipped <tab> reason" for each mod;
 // other lines are for the log. Exit codes: 0 done, 1 failed, 2 wrong arguments.
 using Garethp.ModsOfMistriaInstallerLib;
 using Garethp.ModsOfMistriaInstallerLib.Generator;
+using Garethp.ModsOfMistriaInstallerLib.Store;
 using Garethp.ModsOfMistriaInstallerLib.Tools;
 
 if (args.Length is < 3 or > 4 || args[0] != "apply")
@@ -24,6 +25,15 @@ static string OneLine(string s) => string.Join(" ", s.Split((char[])['\r', '\n',
 try
 {
     var mods = Directory.Exists(modsDir) ? MistriaLocator.GetMods(game, modsDir) : [];
+    if (mods.Count == 0)
+    {
+        var store = new AssetsStore(game);
+        store.Uninstall();
+        // assets.zip is the game's own again, so the copy isn't needed.
+        if (File.Exists(store.LivePath)) File.Delete(store.BackupPath);
+        return 0;
+    }
+
     var usable = mods.Where(m => m.GetValidation().Status != ValidationStatus.Invalid).ToList();
     var installer = new ModInstaller(game, modsDir, saves);
     // The check needs the developer's compiler, which only runs on a PC.
