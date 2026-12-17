@@ -3576,11 +3576,12 @@
         "target": "PortHub/Skyrim (Skyrim_Android)/port/save/Documents/My Games/Skyrim/Saves"
       },
       "experimental": true,
-      "notes": "Early port. Needs the 2011 game (final patch 1.9.32.0.8), not Special Edition. PortHub adds the two DirectX files the port asks for.",
+      "needsComputer": true,
+      "notes": "Early port. Needs the 2011 game (final patch 1.9.32.0.8), not Special Edition. PortHub adds the two DirectX files the port asks for. The port also wants an unpacked copy of the game's program (TESV_unpacked.exe), because Steam's is protected. PortHub doesn't make one, so Set up alone isn't enough to play.",
       "portSteps": [
-        "Open the app with Launch below.",
-        "Tap 'Choose Skyrim folder'.",
-        "Pick Internal storage/PortHub/Skyrim (Skyrim_Android)."
+        "PortHub puts the game in Internal storage/PortHub/Skyrim (Skyrim_Android). The port won't start until TESV_unpacked.exe is in that folder too.",
+        "Open the app with Launch below, allow storage access, and choose that folder.",
+        "When it says Ready, tap Play."
       ]
     },
     {

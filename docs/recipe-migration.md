@@ -103,7 +103,7 @@ Only the ones with a Retroid date have been set up on a device. They keep the Un
 | `spore-re-steam` | BLOCKED | Not available |  | Blocked |
 | `ff7recomp` | ADAPTER | Semi-auto |  | Set up tested (2026-12-17) with FF7Recomp 2.0.55: PortHub downloads Steam's current edition (3837340), no Steam sign-in in the port. Files on the SD card; built in 17 minutes. New game, first battle, controller, 60 fps; a save state loads after a restart. The game's own save points, sound and a longer play not tested |
 | `proto-re` | RETAIN | Semi-auto or manual |  | Changed, needs a device test |
-| `skyrim-androidborn` | UPSTREAM | Semi-auto or manual |  | Not started |
+| `skyrim-androidborn` | UPSTREAM | Semi-auto or manual |  | Not run (2026-12-17). Its README says the APK holds the image of the unpacked `TESV.exe` and three DLLs. Whether to keep listing it is open |
 | `ra2-engine` | RETAIN | 1-Click |  | Not started |
 | `openblood2` | RETAIN | 1-Click |  | Changed, needs a device test |
 | `torchlight-rekindled` | RETAIN | 1-Click | yes | Set up tested (2026-12-16, download on the SD card): new game, save and load after a restart, 60 fps |
@@ -155,7 +155,7 @@ Only the ones with a Retroid date have been set up on a device. They keep the Un
 | `force-engine-vr` | BLOCKED | Not available |  | Blocked |
 | `tboi-recomp` | BLOCKED | Not available |  | Blocked |
 | `oblivion-android` | ADAPTER | Semi-auto |  | Set up tested (2026-12-17) with Oblivion_Android 0.2.8, game and saves on the SD card. PortHub adds `d3dx9_27.dll` from Microsoft's DirectX package. New game, prison cell at 60 fps, controller, keyboard for the name; a save loads after a restart. The outside world, sound, touch and a longer play not tested |
-| `skyrim-android-ttom` | ADAPTER | Semi-auto or manual |  | Not started |
+| `skyrim-android-ttom` | ADAPTER | Manual |  | Not run (2026-12-17). The port refuses Steam's protected `TESV.exe` and wants an unpacked copy. PortHub doesn't remove that protection, so Set up can't finish the job. The DirectX files are handled |
 | `openlara` | BLOCKED | Not available |  | Blocked |
 | `openxcom-android` | RETAIN | 1-Click |  | Set up tested, needs a longer play |
 | `openmw-official` | BLOCKED | Not available |  | Blocked |

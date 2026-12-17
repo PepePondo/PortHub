@@ -562,7 +562,7 @@ Barony's 13,752 small files download at about 1% a minute to an SD card and in a
 
 ### DirectX files (2026-12-17)
 
-Oblivion's and Skyrim's ports read Windows DLLs the games don't bring (`d3dx9_27.dll`; `d3dx9_42.dll` and
+Oblivion's and Skyrim's (Skyrim_Android) ports read Windows DLLs the games don't bring (`d3dx9_27.dll`; `d3dx9_42.dll` and
 `X3DAudio1_7.dll`). A recipe names them in `data.directX`, each with its cabinet in Microsoft's June 2010 DirectX package.
 Set up looks in the game's own download first (Oblivion's has the whole package); else it downloads only those cabinets from
 Steam (app 228980, depot 228990, the player's own sign-in). It unpacks the DLL (`Cabinet`, `Lzx`) and puts it next to the game.
