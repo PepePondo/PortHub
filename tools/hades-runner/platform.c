@@ -190,9 +190,19 @@ static u64 find_first(u64 name, u64 data)
             return ((find_ex_t)p->fn)(name, 0, data, 0, 0, 0);
     return INVALID_HANDLE;
 }
+// Returns the length, or the size needed when the buffer is too small. The
+// engine asks for that size first and fails on a length of zero.
+static u32 system_folder(WCHAR16 *out, u32 room)
+{
+    static const char path[] = "C:\\Windows\\System32";
+    if (!out || room < sizeof path) return sizeof path;
+    for (size_t i = 0; i < sizeof path; ++i) out[i] = path[i];
+    return sizeof path - 1;
+}
 static u32 ticks(void) { return counter() / 10000; }
 bx_import_t hades_kernel[] = {
     {"KERNEL32.dll", "FindFirstFileW", (void *)find_first, 0},
+    {"KERNEL32.dll", "GetSystemDirectoryW", (void *)system_folder, 0},
     {"KERNEL32.dll", "GetTickCount", (void *)ticks, 0},
     {"WINMM.dll", "timeGetTime", (void *)ticks, 0},
     {"KERNEL32.dll", "CreateMutexA", (void *)create_mutex, 0},

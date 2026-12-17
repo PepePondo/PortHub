@@ -57,6 +57,19 @@ object HadesSetup {
         ctx.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_VULKAN_HARDWARE_VERSION, VULKAN_1_1),
         android.system.Os.sysconf(android.system.OsConstants._SC_PAGESIZE)
     )
+    /**
+     * The engine reads the game's BC3 textures instead of the 720p ones, which are BC7, when the graphics driver can't
+     * read BC7. They're a folder of their own in the Steam download, with the same names.
+     */
+    fun fitted(recipe: Recipe, bc7: Boolean?): Recipe {
+        if (recipe.hadesAudio == null || bc7 != false) return recipe
+        fun List<String>.bc3() = map { it.replace("Content/Win/Packages/720p/", "Content/Win/Packages/BC3/") }
+        return recipe.copy(
+            steam = recipe.steam.copy(files = recipe.steam.files.bc3()),
+            data = recipe.data.copy(include = recipe.data.include.bc3(), requiredFiles = recipe.data.requiredFiles.bc3()),
+        )
+    }
+
     private val binaries = setOf("Hades.exe", "EngineWin64sv.dll", "bink2w64.dll")
 
     fun sourceUri(ctx: Context, root: File): Uri {

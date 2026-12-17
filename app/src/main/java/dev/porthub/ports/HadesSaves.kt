@@ -82,6 +82,20 @@ class HadesSaves(private val ctx: Context, private val bridge: PortBridge, priva
         }
     }
 
+    /** The runner's log of its last start, which it keeps in its own storage, and how that start ended. Null: it didn't answer. */
+    suspend fun log(): File? = withContext(Dispatchers.IO) {
+        val authority = HadesSetup.PACKAGE + ".saves"
+        if (android.os.Build.VERSION.SDK_INT < 31 || !bridge.trusted(HadesSetup.PACKAGE, authority, certificate)) return@withContext null
+        val copy = File(ctx.cacheDir, "hades.log")
+        runCatching {
+            ParcelFileDescriptor.open(copy, ParcelFileDescriptor.MODE_WRITE_ONLY or ParcelFileDescriptor.MODE_CREATE or ParcelFileDescriptor.MODE_TRUNCATE).use { fd ->
+                val extras = Bundle().apply { putParcelable("out:log", fd) }
+                ctx.contentResolver.call(Uri.parse("content://$authority"), "log", null, extras)
+            }
+            copy.takeIf { it.length() > 0 }
+        }.getOrNull()
+    }
+
     suspend fun export() = withContext(Dispatchers.IO) { transfer("export", emptyMap()) }
 
     private fun transfer(method: String, files: Map<String, File>): String {

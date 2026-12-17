@@ -49,6 +49,17 @@ class HadesPlanTest {
         assertEquals(listOf(engine), DataPlacer.planFiles(source, recipe.data).missing)
     }
 
+    @Test fun driversWithoutBc7GetTheBc3Textures() {
+        assertSame(recipe, HadesSetup.fitted(recipe, true))
+        assertSame(recipe, HadesSetup.fitted(recipe, null))
+        val bc3 = HadesSetup.fitted(recipe, false)
+        assertEquals(bc3.steam.files, bc3.data.include)
+        assertTrue("Content/Win/Packages/BC3/**" in bc3.steam.files)
+        assertTrue("Content/Win/Packages/BC3/Launch.pkg" in bc3.data.requiredFiles)
+        assertTrue("Content/Movies/720p/**" in bc3.steam.files)
+        assertTrue((bc3.steam.files + bc3.data.requiredFiles).none { "Packages/720p" in it })
+    }
+
     @Test fun runnerInventoryKeepsContentAndFlattensOnlyRuntimeFiles() {
         assertEquals("Content/Scripts/Main.lua", HadesSetup.destination("Content/Scripts/Main.lua"))
         assertEquals("Hades.exe", HadesSetup.destination("x64Vk/Hades.exe"))
