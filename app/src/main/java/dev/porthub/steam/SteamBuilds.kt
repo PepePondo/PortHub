@@ -25,6 +25,18 @@ object SteamBuilds {
         }.getOrDefault(emptyList())
     }.toSet()
 
+    /** How many bytes each depot of the download in [dir] has, counting only the files that match [globs] when there are any. */
+    fun sizes(dir: File, globs: List<String> = emptyList()): Map<Int, Long> {
+        val wanted = globs.map(DataPlacer::globToRegex)
+        return File(dir, ".DepotDownloader").listFiles { f -> f.extension == "manifest" }.orEmpty().mapNotNull { list ->
+            runCatching {
+                list.name.substringBefore('_').toInt() to DepotManifest.loadFromFile(list.path)!!.files
+                    .filter { f -> wanted.isEmpty() || BuildPaths.normalize(f.fileName).let { path -> wanted.any { it.matches(path) } } }
+                    .sumOf { it.totalSize }
+            }.getOrNull()
+        }.toMap()
+    }
+
     /** Null when the record is missing or can't be read: then nothing is known about the files. */
     fun read(dir: File, globs: List<String> = emptyList()): StoreBuild? = runCatching {
         val record = File(dir, ".DepotDownloader")

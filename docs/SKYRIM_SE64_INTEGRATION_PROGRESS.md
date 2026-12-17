@@ -63,6 +63,9 @@ GOG product 1711230643. GOG's current public build (57252778576965358, 2024-01-2
 - `SkyrimSE.exe`, 36,958,208 bytes, SHA-256 `9b0fc7880c4b12d436bfb59bcae64868f176dbc04010adbd9bc2ecb64bc8ed3f`.
 - The build before it (57223024453057859) has a different `SkyrimSE.exe` and won't work.
 - Steam's 1.6.1170 is refused by the app. Steam's older 1.5.97 is an open upstream request (issue 43).
+- Checked 2026-12-17, from the source: a Steam copy can't stand in. The app compares the program's SHA-256 before doing anything and again after
+  unpacking it. Behind that check, the engine code refers to over 1,000 fixed addresses in the GOG program, so removing the check wouldn't be
+  enough. Upstream says the same about 1.5.97. Steam's data files can only be used for the Anniversary add-ons.
 - The app also reads `Skyrim.ccc`, `Skyrim_Default.ini`, and the 64-bit `d3dx9_42.dll` and `X3DAudio1_7.dll` from DirectX. GOG lists DirectX
   as a separate dependency, so PortHub has to fetch it.
 
