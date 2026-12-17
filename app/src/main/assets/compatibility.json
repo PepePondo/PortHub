@@ -447,6 +447,15 @@
    "minSdk": 29,
    "vulkan": "1.1"
   },
+  "mistria-android": {
+   "release": "v0.1.8",
+   "apk": "FieldsOfMistria-Android-Lazy-0.1.8.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 29,
+   "gles": "3.0"
+  },
   "mnbtool": {
    "release": "launcher-release",
    "apk": "mnbtool_v_4_4_armv8.apk",

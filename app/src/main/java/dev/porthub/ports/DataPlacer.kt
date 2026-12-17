@@ -42,6 +42,15 @@ class DataPlacer(private val context: Context) {
         else -> if (spec.besideDownload) "${spec.target}, where your downloads are" else "Internal storage/${spec.target}"
     }
 
+    /** Android lets PortHub write to other apps' obb folders because it may install apps, but not on every device. */
+    private fun checkReachable(dest: File, spec: DataSpec) {
+        if (spec.target?.startsWith("Android/obb/") != true) return
+        dest.mkdirs()
+        check(dest.isDirectory && dest.canWrite()) {
+            "Android didn't let PortHub open ${spec.target}. Allow PortHub to install unknown apps in Android's settings, then continue the setup."
+        }
+    }
+
     /** Which files from [source] match the recipe's include globs, and which required files are absent. */
     fun plan(source: File, spec: DataSpec): Plan = planFiles(source, spec)
 
@@ -77,8 +86,9 @@ class DataPlacer(private val context: Context) {
                 writeZip(plan, File(dest, name)) { done -> ensureActive(); onProgress(ratio(done, plan.totalBytes), name) }
                 return@withContext dest
             }
+            checkReachable(dest, spec)
             val needed = plan.files.sumOf { (file, rel) ->
-                val out = File(dest, rel)
+                val out = File(dest, spec.rename[rel] ?: rel)
                 if (out.exists() && out.length() == file.length() && unchanged(file)) 0L else file.length()
             }
             val free = root.usableSpace
@@ -91,9 +101,21 @@ class DataPlacer(private val context: Context) {
             }
             removeLeftovers(dest, spec)
             var done = 0L
+            for ((folder, name) in spec.pack) {
+                val before = done
+                packFolder(plan, folder, File(dest, name), spec.edits) { n -> ensureActive(); done = before + n; onProgress(ratio(done, plan.totalBytes), name) }
+            }
             for ((file, rel) in plan.files) {
                 ensureActive()
-                val out = File(dest, rel)
+                if (spec.pack.keys.any { rel.startsWith("$it/") }) continue
+                val out = File(dest, spec.rename[rel] ?: rel)
+                val edits = spec.edits[rel]
+                if (edits != null) {
+                    out.parentFile?.mkdirs()
+                    out.writeBytes(edited(file, rel, edits))
+                    done += file.length()
+                    continue
+                }
                 // Skip only files already copied from this exact source (same size, not older).
                 if (out.exists() && out.length() == file.length() && out.lastModified() >= file.lastModified() && unchanged(file)) {
                     done += file.length(); continue
@@ -245,6 +267,46 @@ class DataPlacer(private val context: Context) {
                 val rel = f.relativeTo(dest).invariantSeparatorsPath
                 if (remove.any { it.matches(rel) } && keep.none { it.matches(rel) }) f.delete()
             }
+        }
+
+        /** [file]'s text with each [from, to] of [edits] applied. Throws when a "from" isn't there: the game changed. */
+        private fun edited(file: File, rel: String, edits: List<List<String>>): ByteArray {
+            var text = file.readText()
+            for ((from, to) in edits) {
+                if (from !in text) throw WrongBuildException("$rel isn't what this port's setup expects. The game was probably updated. Your download was kept.")
+                text = text.replace(from, to)
+            }
+            return text.toByteArray()
+        }
+
+        /** Writes the plan's files below [folder] into [out], uncompressed, with paths relative to [folder]. */
+        fun packFolder(plan: Plan, folder: String, out: File, edits: Map<String, List<List<String>>>, onProgress: (Long) -> Unit = {}) {
+            out.parentFile?.mkdirs()
+            val tmp = File(out.parentFile, out.name + ".part")
+            var done = 0L
+            java.util.zip.ZipOutputStream(tmp.outputStream().buffered(1 shl 20)).use { zip ->
+                val buffer = ByteArray(1 shl 20)
+                for ((file, rel) in plan.files) {
+                    if (!rel.startsWith("$folder/")) continue
+                    val changed = edits[rel]?.let { edited(file, rel, it) }
+                    fun read(use: (ByteArray, Int) -> Unit) = (changed?.inputStream() ?: file.inputStream()).use { input ->
+                        while (true) { val n = input.read(buffer); if (n < 0) break; use(buffer, n) }
+                    }
+                    // A stored entry needs its checksum up front.
+                    val crc = java.util.zip.CRC32()
+                    read { b, n -> crc.update(b, 0, n) }
+                    zip.putNextEntry(java.util.zip.ZipEntry(rel.removePrefix("$folder/")).apply {
+                        method = java.util.zip.ZipEntry.STORED
+                        size = changed?.size?.toLong() ?: file.length()
+                        compressedSize = size
+                        this.crc = crc.value
+                    })
+                    read { b, n -> zip.write(b, 0, n); done += n; onProgress(done) }
+                    zip.closeEntry()
+                }
+            }
+            out.delete()
+            check(tmp.renameTo(out)) { "Couldn't finish ${out.name}" }
         }
 
         /** Adds the files of [DataSpec.defaults] that aren't in [dest] yet. */
