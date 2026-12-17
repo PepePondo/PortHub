@@ -109,15 +109,28 @@ static u32 winprot(int p)
     return 0x01;
 }
 // thread stack blocks (append-only; read lock-free by VirtualQuery during stop-the-world)
-static struct { u64 lo, hi; } stacks[1024];
+static struct { u64 lo, hi; int told; } stacks[1024];
 static int n_stacks, n_stacks_claimed;
+// The lowest page of every stack is made inaccessible, as on Windows. The GC finds a stack's lower end by walking
+// down with VirtualQuery until a page isn't read/write; without the guard it walked on into whatever the kernel
+// had mapped right below, and later crashed scanning that when it was gone.
 void shim_note_stack(void* lo, void* hi)
 {
+    if (!lo) return;
+    mprotect(lo, 4096, PROT_NONE);
     int i = __atomic_fetch_add(&n_stacks_claimed, 1, __ATOMIC_ACQ_REL);
     if (i >= 1024) return;
     stacks[i].lo = (u64)lo; stacks[i].hi = (u64)hi;
     while (__atomic_load_n(&n_stacks, __ATOMIC_ACQUIRE) != i) sched_yield();   // publish in order
     __atomic_store_n(&n_stacks, i + 1, __ATOMIC_RELEASE);
+}
+// For a crash report: the thread stack with the lowest top above [a].
+int shim_stack_above(u64 a, u64* lo, u64* hi)
+{
+    int n = __atomic_load_n(&n_stacks, __ATOMIC_ACQUIRE), best = -1;
+    for (int i = 0; i < n; i++) if (stacks[i].hi > a && (best < 0 || stacks[i].hi < stacks[best].hi)) best = i;
+    if (best >= 0) { *lo = stacks[best].lo; *hi = stacks[best].hi; }
+    return best;
 }
 
 // reservations made through VirtualAlloc: base -> size (open addressing, spinlock)
@@ -182,7 +195,7 @@ W(VirtualQuery)(u64 addr, u64 out, u64 len)
 {
     // MEMORY_BASIC_INFORMATION: Base, AllocBase, AllocProtect(4)+pad, RegionSize, State, Protect, Type
     // No malloc/stdio: the GC calls this while other threads are stopped (one may hold the malloc lock).
-    u64 prev_end = 0x10000, rbase = 0, rend = 0; int found = 0, pr = 0;
+    u64 prev_end = 0x10000, prev_base = 0, rbase = 0, rend = 0; int found = 0, pr = 0, prev_rw = 0;
     int fd = open("/proc/self/maps", O_RDONLY | O_CLOEXEC);
     char buf[8192]; size_t have = 0; int eof = 0, done = 0;
     while (fd >= 0 && !done)
@@ -202,7 +215,7 @@ W(VirtualQuery)(u64 addr, u64 out, u64 len)
         if (*p == ' ') p++;
         if (addr < a) { rbase = prev_end > addr ? addr : prev_end; rend = a; found = 0; done = 1; }
         else if (addr < b) { rbase = a; rend = b; found = 1; pr = (p[0] == 'r' ? PROT_READ : 0) | (p[1] == 'w' ? PROT_WRITE : 0) | (p[2] == 'x' ? PROT_EXEC : 0); done = 1; }
-        else prev_end = b;
+        else { prev_base = a; prev_end = b; prev_rw = p[0] == 'r' && p[1] == 'w'; }
         size_t used = nl + 1 - buf;
         memmove(buf, nl + 1, have - used); have -= used;
     }
@@ -217,6 +230,16 @@ W(VirtualQuery)(u64 addr, u64 out, u64 len)
             if (rbase < stacks[i].lo) rbase = stacks[i].lo;
             if (rend > stacks[i].hi) rend = stacks[i].hi;
             alloc_base = stacks[i].lo;
+            break;
+        }
+    for (int i = 0; i < nst && found && !pr && prev_rw && prev_end == rbase; i++)
+        if (addr - stacks[i].lo < 4096 && !stacks[i].told)
+        {
+            // write() only: other threads are stopped here and may hold the stdio or log lock
+            stacks[i].told = 1;
+            char t[160]; int k = snprintf(t, sizeof t, "[shim] the guard page kept the GC from scanning %llu KB below the stack at %llx\n",
+                (unsigned long long)((prev_end - prev_base) >> 10), (unsigned long long)stacks[i].lo);
+            if (k > 0) (void)!write(2, t, (size_t)k);
             break;
         }
     if (!rend) { rbase = addr & ~4095ull; rend = 0x8000000000ull; }

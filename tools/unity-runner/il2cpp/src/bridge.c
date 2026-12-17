@@ -459,7 +459,9 @@ static void log_thread_name(int tid)
     if (fd >= 0) { ssize_t n = read(fd, name, sizeof name - 1); close(fd); if (n > 0) name[n - (name[n - 1] == '\n')] = 0; }
     LOG("  thread %d (%s)", tid, name);
 }
-static int native_fault_logged;
+static int native_fault_logged, unmapped_logged;
+static void log_maps_near(uintptr_t a);
+int shim_stack_above(uint64_t a, uint64_t* lo, uint64_t* hi);
 static void native_fault(int sig, siginfo_t* si, void* uc_)
 {
     ucontext_t* uc = uc_;
@@ -476,6 +478,13 @@ static void native_fault(int sig, siginfo_t* si, void* uc_)
         int n = 0;
         for (uintptr_t* p = (uintptr_t*)sp; p < (uintptr_t*)sp + 512 && n < 16; p++)
         { const char* l3 = lib_of(*p, &o2); if (l3 && !strstr(l3, "libil2cpp") && !strstr(l3, "libc.so")) { LOG("  stack %s+0x%lx", l3, (unsigned long)o2); n++; } }
+    }
+    // translated game code reading memory that isn't mapped at all: say what is around the address
+    if (!lib && sig == SIGSEGV && si->si_code == SEGV_MAPERR && (uintptr_t)si->si_addr > 0x10000 && !__atomic_fetch_add(&unmapped_logged, 1, __ATOMIC_RELAXED))
+    {
+        uint64_t slo = 0, shi = 0; int s = shim_stack_above((uint64_t)(uintptr_t)si->si_addr, &slo, &shi);
+        LOG("translated code read unmapped %p; the next thread stack above is %d: %llx-%llx", si->si_addr, s, (unsigned long long)slo, (unsigned long long)shi);
+        log_maps_near((uintptr_t)si->si_addr);
     }
     struct sigaction* o = &old_fault[sig == SIGBUS];
     if (o->sa_flags & SA_SIGINFO)
