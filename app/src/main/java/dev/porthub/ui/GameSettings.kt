@@ -197,7 +197,7 @@ internal fun GameSettingsPage(
                     }
                     val busy = job?.running == true
                     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                    (job?.error ?: job?.message)?.takeIf { it.isNotEmpty() }?.let {
+                    (job?.error ?: job?.message?.takeIf { busy || !waiting })?.takeIf { it.isNotEmpty() }?.let {
                         Text(it, style = MaterialTheme.typography.bodyMedium, color = if (job?.error != null) MaterialTheme.colorScheme.error else PanelColors.subtle)
                     }
                     if (waiting && !busy) Text("The game doesn't have these changes yet. Close it, then tap Apply mods.", color = MaterialTheme.colorScheme.primary)

@@ -12,7 +12,7 @@ import java.util.zip.ZipInputStream
 /**
  * Puts Fields of Mistria's mods into the game's assets.zip in [game], with the library of Mods of Mistria Installer
  * (libmistriamods.so, tools/mistria-mods). It starts from the game's own file every time, which it keeps as
- * assets.bak.zip, so a mod that's switched off is gone after the next [apply].
+ * assets.bak.zip, so a mod that's switched off is gone after the next [apply]. With no mods left, that file is put back.
  */
 class MistriaMods(private val context: Context, private val game: File, private val mods: File) {
     private val tool get() = File(context.applicationInfo.nativeLibraryDir, "libmistriamods.so")
@@ -23,8 +23,8 @@ class MistriaMods(private val context: Context, private val game: File, private 
     fun waiting(): Boolean {
         val now = signature(mods)
         // Setting the game up again replaces assets.zip, and with it the mods.
-        val applied = runCatching { marker.readLines() }.getOrNull()?.takeIf { it.firstOrNull() == stamp() }?.drop(1).orEmpty()
-        return now != applied
+        val was = runCatching { marker.readLines() }.getOrNull().orEmpty()
+        return was.firstOrNull() == UNFINISHED || now != was.takeIf { it.firstOrNull() == stamp() }?.drop(1).orEmpty()
     }
 
     /** Returns what to tell the player. */
@@ -35,22 +35,25 @@ class MistriaMods(private val context: Context, private val game: File, private 
         val room = (if (File(game, BACKUP).isFile) 0L else assets.length()) + (200L shl 20)
         check(game.usableSpace > room) { "Not enough free storage: this needs about ${room shr 20} MB" }
         val on = signature(mods)
-        marker.delete()
+        marker.writeText(UNFINISHED)
         mods.mkdirs()
-        val skipped = mutableListOf<String>()
+        val reported = mutableMapOf<String, String?>()
         val temp = context.cacheDir.path
         val r = ProcessRunner.run(
             listOf(tool.path, "apply", game.path, mods.path), mapOf("HOME" to temp, "TMPDIR" to temp), idleLimitMs = 180_000, pollMs = 5_000,
         ) { line ->
             val parts = line.split('\t')
             if (parts[0] == "phase" && parts.size == 3) onPhase(listOf(parts[1], parts[2]).filter { it.isNotBlank() }.joinToString(": "))
-            if (parts[0] == "mod" && parts.size == 4 && parts[2] == "skipped") skipped += File(parts[1]).name + ": " + parts[3].take(200)
+            if (parts[0] == "mod" && parts.size == 4) reported[File(parts[1]).name] = parts[3].take(200).takeIf { parts[2] == "skipped" }
         }
         if (r.exit != 0) {
             android.util.Log.w("MistriaMods", r.output.takeLast(4_000))
             throw IOException("The mods couldn't be put in the game. Switch off the one you added last and try again.")
         }
         marker.writeText((listOf(stamp()) + on).joinToString("\n"))
+        // A folder the library can't read as a mod isn't in its list.
+        val folders = mods.listFiles { f -> f.isDirectory }.orEmpty().map { it.name }.sorted()
+        val skipped = folders.mapNotNull { f -> (if (f in reported) reported[f] else "its manifest can't be read.")?.let { "$f: $it" } }
         when {
             on.isEmpty() -> "The game has no mods now."
             skipped.isEmpty() -> if (on.size == 1) "1 mod is in the game." else "${on.size} mods are in the game."
@@ -61,6 +64,7 @@ class MistriaMods(private val context: Context, private val game: File, private 
     private fun stamp() = "${assets.length()} ${assets.lastModified()}"
 
     companion object {
+        private const val UNFINISHED = "unfinished"
         private const val BACKUP = "assets.bak.zip"
         private const val MOST_FILES = 20_000
         private const val MOST_BYTES = 1L shl 30
