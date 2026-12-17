@@ -276,13 +276,15 @@ void* bx_import_bridge(bx_import_t* im)
     return (void*)AddBridge(my_context->system, wImp, im, 0, im->name);
 }
 
-// A native thread that will run x86 code: own emulator, own x86 stack.
+// A native thread that will run x86 code: own emulator, own x86 stack. *stack_lo may name a stack of that size
+// to use again. The emulator doesn't own the stack (last argument 0): the GC can still look at it after the
+// thread has ended, so it must never be unmapped with the thread.
 void bx_thread_setup(size_t stacksize, void** stack_lo, void** stack_hi)
 {
     if (thread_get_emu_no_create()) { *stack_lo = *stack_hi = NULL; return; }
-    void* stack = mmap(NULL, stacksize, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    void* stack = *stack_lo ? *stack_lo : mmap(NULL, stacksize, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
     setProtection_stack((uintptr_t)stack, stacksize, PROT_READ | PROT_WRITE);
-    x64emu_t* emu = NewX64Emu(my_context, my_context->exit_bridge, (uintptr_t)stack, stacksize, 1);
+    x64emu_t* emu = NewX64Emu(my_context, my_context->exit_bridge, (uintptr_t)stack, stacksize, 0);
     SetupX64Emu(emu, NULL);
     thread_set_emu(emu);
     *stack_lo = stack; *stack_hi = (char*)stack + stacksize;
