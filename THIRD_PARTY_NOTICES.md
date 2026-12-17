@@ -30,6 +30,7 @@ following third-party software, each under its own licence. All of them are comp
 | `libc++_shared.so` | The Android NDK's LLVM libc++, used by `libporthub_macos.so` | Apache-2.0 with LLVM exception |
 | `libgpuprobe.so`, `libhook_impl.so`, `libmain_hook.so` | `tools/gpu-probe` and AdrenoTools (https://github.com/bylaws/libadrenotools, commit `8fae8ce`, with linkernsbypass), which is also part of `libporthub_macos.so`; full licence in `app/src/main/assets/adrenotools-LICENSE.txt` | BSD-2-Clause (AdrenoTools, linkernsbypass) |
 | `libunityprep.so` | `tools/unity-runner/patcher`, compiled with .NET Native AOT; uses Mono.Cecil (https://github.com/jbevain/cecil) and K4os.Compression.LZ4 (https://github.com/MiloszKrajewski/K4os.Compression.LZ4) | MIT (.NET runtime, Mono.Cecil, K4os LZ4) |
+| `libmistriamods.so` | `tools/mistria-mods`, compiled with .NET Native AOT from Mods of Mistria Installer (https://github.com/Garethp/Mods-of-Mistria-Installer, v0.19.0-beta-1); uses Tomlyn, Newtonsoft.Json, SharpCompress, Esprima and SixLabors.ImageSharp | GPL-3.0 (Mods of Mistria Installer), MIT (.NET runtime, Tomlyn, Newtonsoft.Json, SharpCompress), BSD-3-Clause (Esprima), Apache-2.0 under the Six Labors Split License (ImageSharp, for open source) |
 
 No graphics driver is part of PortHub. The player adds driver packages themselves.
 

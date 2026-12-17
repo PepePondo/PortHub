@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>14.0</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- A checkout of Mods of Mistria Installer; the workflow names the commit. -->
+    <Momi Condition="'$(Momi)' == ''">momi</Momi>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <!-- The library writes a list of the installed mods with it. -->
+    <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
+    <!-- A smaller program. -->
+    <OptimizationPreference>Size</OptimizationPreference>
+    <StackTraceSupport>false</StackTraceSupport>
+    <EventSourceSupport>false</EventSourceSupport>
+    <UseSystemResourceKeys>true</UseSystemResourceKeys>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <ProjectReference Include="$(Momi)/ModsOfMistriaInstallerLib/ModsOfMistriaInstallerLib.csproj" />
+    <!-- The library finds its own parts by reflection, so the trimmer can't see that they're used. -->
+    <TrimmerRootAssembly Include="ModsOfMistriaInstallerLib" />
+  </ItemGroup>
+</Project>

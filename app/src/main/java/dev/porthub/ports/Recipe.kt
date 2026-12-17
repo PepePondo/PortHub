@@ -321,6 +321,12 @@ data class DataSpec(
      * reads. One that's already there is left alone, so the player's own settings stay.
      */
     val defaults: Map<String, List<String>> = emptyMap(),
+    /** "shared" and "stage": files the port wants under another name, path in the download to path in [target]. */
+    val rename: Map<String, String> = emptyMap(),
+    /** "shared" and "stage": folders of the download to put in [target] as one uncompressed ZIP each, folder to ZIP name. */
+    val pack: Map<String, String> = emptyMap(),
+    /** "shared" and "stage": changes to small text files as they're copied, path in the download to [from, to] pairs. */
+    val edits: Map<String, List<List<String>>> = emptyMap(),
 )
 
 /**

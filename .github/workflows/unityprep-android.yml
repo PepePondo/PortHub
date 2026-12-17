@@ -2,16 +2,25 @@
 # on the device, and the shader translator (shaderxlat with Unity's HLSLcc, MIT) with the NDK. Linux only: NativeAOT
 # can't build an Android program on Windows. GitHub's Ubuntu runners already have the Android NDK. Runs only when
 # started by hand; the result is a workflow artifact, not a release. Both files go to app/src/main/jniLibs/arm64-v8a.
+#
+# With "mistria-mods" chosen it builds the Fields of Mistria mod installer (tools/mistria-mods) the same way instead.
 name: Unity prep for Android
 
 on:
   workflow_dispatch:
+    inputs:
+      what:
+        description: What to build
+        type: choice
+        options: [unityprep, mistria-mods]
+        default: unityprep
 
 permissions:
   contents: read
 
 jobs:
   build:
+    if: inputs.what != 'mistria-mods'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -52,3 +61,34 @@ jobs:
           path: |
             artifact/libunityprep.so
             artifact/libshaderxlat.so
+
+  mistria-mods:
+    if: inputs.what == 'mistria-mods'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Publish for linux-bionic-arm64
+        working-directory: tools/mistria-mods
+        run: |
+          git clone --quiet https://github.com/Garethp/Mods-of-Mistria-Installer /tmp/momi
+          # v0.19.0-beta-1, the first version that knows game 1.0.9.
+          git -C /tmp/momi checkout --quiet c247b135fcee1a8baff4500ea1d3ebfb250c2c3f
+          export PATH="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin:$PATH"
+          dotnet publish -c Release -r linux-bionic-arm64 -o out -p:Momi=/tmp/momi \
+            -p:PublishAot=true -p:DisableUnsupportedError=true -p:PublishAotUsingRuntimePack=true \
+            -p:StripSymbols=true
+          ls -l out
+          mkdir -p ../../artifact
+          cp out/mistriamods ../../artifact/libmistriamods.so
+          file ../../artifact/libmistriamods.so
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: libmistriamods-arm64
+          path: artifact/libmistriamods.so

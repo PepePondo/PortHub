@@ -126,9 +126,10 @@ internal fun GameSettingsPage(
         if (here) value = Result.success((if (ownDriver) actions.sendDriver(r) else null) ?: actions.portStatus(r))
     }
     val modFolder = remember(r, game) { actions.mods(game, r) }
+    val modInstaller = remember(r) { actions.modInstaller(r) }
     var modsChanged by remember { mutableIntStateOf(0) }
     // Null: no mod loader PortHub can reach, or it hasn't made its folder yet.
-    val mods by produceState<List<Mod>?>(null, r.id, here, modsChanged) { value = withContext(Dispatchers.IO) { modFolder?.takeIf { here && it.exists() }?.list() } }
+    val mods by produceState<List<Mod>?>(null, r.id, here, modsChanged) { value = withContext(Dispatchers.IO) { modFolder?.takeIf { here && (it.exists() || modInstaller != null) }?.list() } }
     val tabs = SettingsTab.entries.filter {
         when (it) {
             SettingsTab.GRAPHICS -> ownDriver || laterDriver || options.any { o -> o.tab == OptionTab.GRAPHICS }
@@ -176,7 +177,33 @@ internal fun GameSettingsPage(
                 }
                 val edited by produceState(emptySet<String>(), mods) { value = withContext(Dispatchers.IO) { mods.orEmpty().filter { modFolder?.changed(it.id) == true }.map { it.id }.toSet() } }
                 ModsTab(mods.orEmpty(), edited, error, onSwitch = { m, on -> change { set(m.id, on) } },
-                    onOption = { m, o, v -> change { setOption(m.id, o, v) } }, onRestore = { m -> change { restore(m.id) } })
+                    onOption = { m, o, v -> change { setOption(m.id, o, v) } }, onRestore = { m -> change { restore(m.id) } }, loader = modInstaller == null)
+                if (modInstaller != null) {
+                    val ctx = androidx.compose.ui.platform.LocalContext.current
+                    val job = jobs[actions.modsKey(r)]
+                    val waiting by produceState(false, mods, job?.running) { value = withContext(Dispatchers.IO) { modInstaller.waiting() } }
+                    val picker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+                        if (uri != null) scope.launch {
+                            error = withContext(Dispatchers.IO) {
+                                runCatching {
+                                    val name = ctx.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                                        ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }.orEmpty().substringBeforeLast('.')
+                                    val dir = java.io.File(s.placer.sharedRoot(), r.mods!!.dir)
+                                    ctx.contentResolver.openInputStream(uri)!!.use { dev.porthub.ports.MistriaMods.add(it, name, dir) }
+                                }.exceptionOrNull()?.let { it.message ?: "That file can't be read" }
+                            }
+                            modsChanged += 1
+                        }
+                    }
+                    val busy = job?.running == true
+                    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    (job?.error ?: job?.message?.takeIf { busy || !waiting })?.takeIf { it.isNotEmpty() }?.let {
+                        Text(it, style = MaterialTheme.typography.bodyMedium, color = if (job?.error != null) MaterialTheme.colorScheme.error else PanelColors.subtle)
+                    }
+                    if (waiting && !busy) Text("The game doesn't have these changes yet. Close it, then tap Apply mods.", color = MaterialTheme.colorScheme.primary)
+                    PanelButton("Apply mods", { actions.applyMods(r) }, primary = waiting, enabled = waiting && !busy)
+                    PanelButton("Add a mod (ZIP)", { picker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) }, enabled = !busy)
+                }
             }
             SettingsTab.SAVES -> SavesTab(
                 hades = r.hadesAudio != null, can = r.saves != null || r.hadesAudio != null, upload = r.saves?.upload == true,
@@ -319,6 +346,8 @@ internal fun OptionsTab(
 @Composable
 internal fun ModsTab(
     mods: List<Mod>, edited: Set<String>, error: String?, onSwitch: (Mod, Boolean) -> Unit, onOption: (Mod, ModOption, String) -> Unit, onRestore: (Mod) -> Unit,
+    /** False when PortHub puts the mods into the game's files instead. */
+    loader: Boolean = true,
 ) {
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
     mods.firstOrNull { it.id == openId }?.let { m ->
@@ -352,7 +381,8 @@ internal fun ModsTab(
         }
     })
     Text(
-        "Changes apply the next time the game starts. Close it first. Many mods only make their options once the game has run with them. " +
+        (if (loader) "Changes apply the next time the game starts. Close it first. Many mods only make their options once the game has run with them. "
+        else "Back up your saves first: a save made with mods may need them. The first time, this needs about 600 MB of free storage. ") +
             "Mods run code by their makers, so only add ones you trust.",
         style = MaterialTheme.typography.bodySmall, color = PanelColors.subtle,
     )
