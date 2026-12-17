@@ -570,3 +570,18 @@ Tested on the Retroid: the Steam depot route, and Oblivion's DLL is byte for byt
 copy when the PC has Steam's package; elsewhere those two checks are skipped.
 
 Save sync follows a game folder that was staged on the SD card (`DataPlacer.savesDir`).
+
+### Steam downloads to an SD card (2026-12-17)
+
+JavaSteam 1.8.0 makes up to 50 files their full size before their data arrives. An exFAT card writes every one of those bytes as a zero, so
+Kingdoms of Amalur's six archives (39 GB) were all being zero-filled at once. On an AYN Thor, Android's system process hung for over a minute
+and restarted, which closed PortHub (18:56 to 18:59, from the watchdog records).
+
+Downloads to a removable card now go through `SlowCard`: a new file grows as its chunks arrive, chunks are put in order (Steam lists them in
+none), and writes take turns, are flushed every 8 MB and leave the card a pause that grows with how slow it is. `PacedWrites` in
+`app/build.gradle.kts` points DepotDownloader's calls there, and fails the build if a JavaSteam update moves them. Downloads to internal
+storage are unchanged. GOG and Epic downloads don't go through it.
+
+Tested on the Thor with the same game: 30 minutes at 6.2 MiB/s (the first attempt stopped after 33), the system process answering within 0.4 s
+throughout, and all 7 finished files identical to a good copy. Stopping and continuing kept the finished files, brought a half-downloaded archive
+back to size and went on, with the card down to 3 MB/s for part of it. The whole 48 GB hasn't been downloaded in one go.

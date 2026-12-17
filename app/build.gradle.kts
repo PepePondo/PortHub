@@ -107,6 +107,42 @@ val macosTemplateAsset = tasks.register<TemplateAsset>("macosTemplateAsset") {
     apkDir.set(project(":macos-template").layout.buildDirectory.dir("outputs/apk/release"))
     assetPath.set("macos/macos-template.apk")
 }
+/** Sends DepotDownloader's file writes through dev.porthub.steam.SlowCard, which says why. */
+abstract class PacedWrites : AsmClassVisitorFactory<InstrumentationParameters.None> {
+    override fun isInstrumentable(classData: ClassData) = classData.className.removePrefix("in.dragonbra.javasteam.depotdownloader.DepotDownloader\$") in
+        listOf("downloadSteam3DepotFile\$2", "processFileWrites\$2")
+
+    override fun createClassVisitor(classContext: ClassContext, nextClassVisitor: ClassVisitor): ClassVisitor {
+        val expected = if ("downloadSteam3DepotFile" in classContext.currentClassData.className) 3 else 1
+        return object : ClassVisitor(Opcodes.ASM9, nextClassVisitor) {
+            private var replaced = 0
+            private var chunkLists = 0
+
+            override fun visitMethod(access: Int, name: String, descriptor: String, signature: String?, exceptions: Array<out String>?): MethodVisitor =
+                object : MethodVisitor(Opcodes.ASM9, super.visitMethod(access, name, descriptor, signature, exceptions)) {
+                    override fun visitMethodInsn(opcode: Int, owner: String, name: String, descriptor: String, isInterface: Boolean) {
+                        val paced = (owner == "java/io/RandomAccessFile" && name == "setLength") ||
+                            (owner == "okio/FileHandle" && name == "write" && descriptor == "(J[BII)V")
+                        // In the first class, the other writes are the few chunks an update can reuse.
+                        if (name == "getChunks" && descriptor == "()Ljava/util/List;") {
+                            chunkLists++
+                            return super.visitMethodInsn(Opcodes.INVOKESTATIC, "dev/porthub/steam/SlowCard", "chunksOf", "(L$owner;)Ljava/util/List;", false)
+                        }
+                        if (paced && (expected == 1 || name == "setLength")) {
+                            replaced++
+                            super.visitMethodInsn(Opcodes.INVOKESTATIC, "dev/porthub/steam/SlowCard", name, "(L$owner;" + descriptor.drop(1), false)
+                        } else super.visitMethodInsn(opcode, owner, name, descriptor, isInterface)
+                    }
+                }
+
+            override fun visitEnd() {
+                check(replaced == expected && (expected == 1 || chunkLists > 0)) { "DepotDownloader changed ($replaced of $expected writes found): see whether PacedWrites still fits" }
+                super.visitEnd()
+            }
+        }
+    }
+}
+
 /** Makes JavaSteam's DepotManifest.saveToFile write through dev.porthub.steam.ManifestFile, which says why. */
 abstract class BufferedManifest : AsmClassVisitorFactory<InstrumentationParameters.None> {
     override fun isInstrumentable(classData: ClassData) = classData.className == "in.dragonbra.javasteam.types.DepotManifest"
@@ -137,6 +173,7 @@ abstract class BufferedManifest : AsmClassVisitorFactory<InstrumentationParamete
 
 androidComponents {
     onVariants { it.instrumentation.transformClassesWith(BufferedManifest::class.java, InstrumentationScope.ALL) {} }
+    onVariants { it.instrumentation.transformClassesWith(PacedWrites::class.java, InstrumentationScope.ALL) {} }
     onVariants { variant ->
         variant.sources.assets?.addGeneratedSourceDirectory(macosTemplateAsset, TemplateAsset::outDir)
         variant.sources.assets?.addGeneratedSourceDirectory(unityTemplateAsset, TemplateAsset::outDir)
