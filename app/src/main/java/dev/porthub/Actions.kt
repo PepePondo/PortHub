@@ -642,6 +642,20 @@ class Actions(private val ctx: Context) {
         return dir?.let { dev.porthub.ports.ModFolder(it) }
     }
 
+    fun modsKey(recipe: Recipe) = "mods:${recipe.id}"
+
+    /** Puts mods into the game's files, for games without a mod loader; null for the others. */
+    fun modInstaller(recipe: Recipe): dev.porthub.ports.MistriaMods? {
+        val mods = recipe.mods?.takeIf { it.installer == "mistria" } ?: return null
+        val root = s.placer.sharedRoot()
+        return dev.porthub.ports.MistriaMods(ctx, java.io.File(root, recipe.data.target ?: return null), java.io.File(root, mods.dir))
+    }
+
+    fun applyMods(recipe: Recipe) = launchJob(modsKey(recipe), "Putting mods in the game") { key ->
+        check(s.placer.hasAllFilesAccess()) { "PortHub needs All files access to change the game's files" }
+        modInstaller(recipe)!!.apply { phase -> s.jobs.update(key) { it.copy(message = phase) } }
+    }
+
     /** What PortHub keeps in its own storage to build the port's app again. Never the game's files or saves. */
     private fun buildCache(recipe: Recipe): List<java.io.File> =
         recipe.unity?.let { s.unityBuilder.kept(it) }.orEmpty() + listOfNotNull(recipe.embed?.let { s.embedBuilder.baseApk(recipe) })

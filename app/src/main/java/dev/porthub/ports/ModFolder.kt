@@ -12,9 +12,12 @@ import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
-/** Where a port's mod loader looks: [dir] is its Mods folder, relative to shared storage. */
+/**
+ * Where a port's mod loader looks: [dir] is its Mods folder, relative to shared storage. [installer]: the game has no
+ * loader, and PortHub puts the mods into its files ("mistria": [MistriaMods]).
+ */
 @Serializable
-data class ModsSpec(val dir: String)
+data class ModsSpec(val dir: String, val installer: String? = null)
 
 /** One value of a mod's config file. [path]: the keys that lead to it. [value]: as text. */
 data class ModOption(val path: List<String>, val value: String, val kind: Kind) {
@@ -87,7 +90,13 @@ class ModFolder(private val dir: File) {
     }
 
     private fun read(root: File, folder: File, on: Boolean): Mod {
-        val manifest = manifest(folder)?.let(::parse)
+        val file = manifest(folder)
+        if (file?.name == TOML) {
+            val lines = file.takeIf { it.length() <= BIGGEST }?.let { f -> runCatching { f.readLines() }.getOrNull() }.orEmpty().takeWhile { !it.trimStart().startsWith("[") }
+            fun text(key: String) = lines.firstNotNullOfOrNull { Regex("\\s*$key\\s*=\\s*([\"'])(.*?)\\1.*").matchEntire(it.removePrefix("\uFEFF")) }?.groupValues?.get(2)?.trim()?.take(80).orEmpty()
+            return Mod(folder.relativeTo(root).invariantSeparatorsPath, text("name").ifEmpty { folder.name }, text("version"), text("author"), on, emptyList())
+        }
+        val manifest = file?.let(::parse)
         fun text(key: String) = (manifest?.entries?.firstOrNull { it.key.equals(key, ignoreCase = true) }?.value as? JsonPrimitive)
             ?.takeIf { it !is JsonNull }?.content?.trim()?.take(80).orEmpty()
         return Mod(
@@ -98,6 +107,7 @@ class ModFolder(private val dir: File) {
 
     companion object {
         private const val MANIFEST = "manifest.json"
+        private const val TOML = "manifest.toml"
         private const val CONFIG = "config.json"
         /** Options saved by PortHub when it replaces its own mod with a newer one, and the mod's first ones. */
         private const val KEPT = "config.json.porthub-original"
@@ -112,8 +122,8 @@ class ModFolder(private val dir: File) {
             if (!file.isFile || file.length() > BIGGEST) null
             else runCatching { JSON.parseToJsonElement(file.readText().removePrefix("\uFEFF")) as? JsonObject }.getOrNull()
 
-        /** SMAPI and PortHub's loader read manifest.json; Slay the Spire 2 names the file after the mod's folder. */
-        private fun manifest(folder: File): File? = listOf(MANIFEST, "${folder.name}.json").map { File(folder, it) }.firstOrNull { it.isFile }
+        /** SMAPI and PortHub's loader read manifest.json; Slay the Spire 2 names the file after the mod's folder; Fields of Mistria's may be TOML. */
+        private fun manifest(folder: File): File? = listOf(MANIFEST, "${folder.name}.json", TOML).map { File(folder, it) }.firstOrNull { it.isFile }
 
         /** Folders with a manifest, also inside folders that only group mods. Loaders skip names that start with a dot. */
         private fun find(dir: File, depth: Int = 3): List<File> = dir.listFiles { f -> f.isDirectory && !f.name.startsWith(".") }.orEmpty()
