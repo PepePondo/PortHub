@@ -13,6 +13,7 @@ parser.add_argument("game", type=Path)
 parser.add_argument("build", type=Path)
 parser.add_argument("--no-video", action="store_true", help="Diagnose startup without Bink animation")
 parser.add_argument("--fmod", type=Path, help="Directory with the two pinned arm64 FMOD libraries")
+parser.add_argument("--bc3", action="store_true", help="Add the textures for drivers that cannot read BC7")
 args = parser.parse_args()
 package = "dev.porthub.hadesprobe"
 adb = ["adb", "-s", args.serial, "shell"]
@@ -33,6 +34,8 @@ if not args.no_video:
 for folder in ["Audio/FMOD/Build", "Scripts", "Game", "Maps", "Subtitles", "Win/Fonts/en", "Win/Maps",
                "Movies/720p", "Win/Packages/720p", "Win/EffectsForgeVulkan"]:
     inputs["Content/" + folder] = root / "Content" / folder
+if args.bc3:
+    inputs["Content/Win/Packages/BC3"] = root / "Content/Win/Packages/BC3"
 for path in inputs.values():
     if not path.exists():
         parser.error(f"Missing {path}")

@@ -26,6 +26,8 @@ data class DeviceProfile(
     val vulkan: String? = null,
     val vulkanDriver: String? = null,
     val vulkanExtensions: List<String> = emptyList(),
+    /** Whether Vulkan can read BC7 textures, which many PC games use. Null: not known. */
+    val bc7: Boolean? = null,
     /** What every core can do, in Linux's names ("i8mm"). Empty: not known. */
     val cpuFeatures: List<String> = emptyList(),
     /** The graphics probe has run, whether or not the drivers answered. */
@@ -34,7 +36,7 @@ data class DeviceProfile(
     val schema: Int = 0,
 ) {
     companion object {
-        const val SCHEMA = 2
+        const val SCHEMA = 3
         const val NONE = "none"
     }
 }

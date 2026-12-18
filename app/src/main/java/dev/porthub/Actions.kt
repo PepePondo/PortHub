@@ -336,7 +336,10 @@ class Actions(private val ctx: Context) {
         recipe.data.target?.let { s.files.placedBuild(it)?.request?.branch } ?: s.files.downloadedBranch(game)
 
     /** The build [recipe] needs of [game]. */
-    fun requestFor(recipe: Recipe, game: LibraryGame) = recipe.buildRequest(game, branchFor(recipe, game))
+    /** [recipe] with the files this device's graphics driver needs. */
+    private fun fitted(recipe: Recipe) = HadesSetup.fitted(recipe, s.device.profile.value.bc7)
+
+    fun requestFor(recipe: Recipe, game: LibraryGame) = fitted(recipe).buildRequest(game, branchFor(recipe, game))
 
     // ------------------------------------------------------------------ one-tap
 
@@ -381,7 +384,7 @@ class Actions(private val ctx: Context) {
                 (recipe.unavailable ?: HadesSetup.incompatibility(ctx))?.let { error(it) }
                 s.jobs.update(key) { it.copy(message = "Looking for downloaded files") }
                 if (!refreshSteam && s.files.isDownloadedFor(game, requestFor(recipe, game))) {
-                    val plan = s.placer.plan(s.files.dir(game), recipe.data)
+                    val plan = s.placer.plan(s.files.dir(game), fitted(recipe).data)
                     if (HadesSetup.canReuse(ctx, plan)) localPlan = plan
                     else s.files.markStarted(game) // Force chunk checks instead of trusting Steam's install record.
                 }
@@ -413,7 +416,7 @@ class Actions(private val ctx: Context) {
                 s.jobs.update(key) { it.copy(message = "Preparing Hades", setupStep = 1) }
                 track(apkKey(recipe), "Preparing Hades") { k ->
                     val root = s.files.dir(game)
-                    val plan = localPlan ?: s.placer.plan(root, recipe.data)
+                    val plan = localPlan ?: s.placer.plan(root, fitted(recipe).data)
                     val apk = HadesSetup.build(ctx, recipe, root, plan, s.embedBuilder) { p, m ->
                         s.jobs.update(k) { it.copy(progress = p, message = m) }
                     }
@@ -678,6 +681,7 @@ class Actions(private val ctx: Context) {
             val record = s.journal.records.value[recipe.id]
             val dir = java.io.File(s.placer.sharedRoot(), "PortHub/${folderName(game)}")
             val log = listOf("last-run.log", "Logs/game.log").map { java.io.File(dir, it) }.firstOrNull { it.isFile }
+                ?: if (recipe.hadesAudio != null && pkg != null) hadesSaves().log() else null
             val text = listOfNotNull(
                 s.device.report(), "",
                 "Game: ${game.name} (${game.store.label})", "Port: ${recipe.name} [${recipe.id}]",
@@ -826,14 +830,14 @@ class Actions(private val ctx: Context) {
                 val intact = intactSteamDownload(game, recipe, request, key)
                 s.steamDownloads.download(
                     game.steamAppId!!, dir, recipe.steam.os, branch, recipe.steam.osArch, recipe.steam.depots,
-                    files = recipe.steam.files,
+                    files = fitted(recipe).steam.files,
                     previousRunCompleted = intact, onProgress = progress,
                     onReady = {
                         s.files.markStarted(game)
                         if (recipe.hadesAudio != null) HadesSetup.invalidate(ctx)
                     },
                 )
-                val build = SteamBuilds.read(dir, recipe.steam.files)
+                val build = SteamBuilds.read(dir, fitted(recipe).steam.files)
                 // Without Steam's list the download still works; its files are just all checked again next time.
                 if (build == null) android.util.Log.w("PortHub", "Steam's file list for ${game.key} couldn't be read")
                 val record = BuildRecord.of(request, build ?: StoreBuild(), accountOf(game), System.currentTimeMillis())

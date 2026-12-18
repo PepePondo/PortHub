@@ -27,6 +27,13 @@ cmake --build build/android
 
 The static library expects the existing Box64 bx_import_bridge implementation at final link. The host must call hades_set_window on window creation and clear it before releasing the window. After Box64 initialization, consult hades_wsi_proc from the guest Vulkan loader for global and enabled instance commands. The adapter maps the extension name in both directions and creates a real Android surface. [Android WSI](https://docs.vulkan.org/spec/latest/chapters/VK_KHR_surface/wsi.html) guarantees queue family presentation support. Surface creation takes a temporary window reference to cover concurrent teardown.
 
+The engine indexes tables of three with the swapchain image number. Drivers that make more images (Samsung Xclipse, and the AYN Thor's Adreno 740) used to crash it after three frames. The runner then gives the engine three images of its own and copies each to the screen. The engine reads the BC3 packages when the driver can't read BC7, so PortHub downloads Packages/BC3 in place of Packages/720p for those. To imitate such a driver, set these before starting the game, and stage with `--bc3`. Clear them afterwards.
+
+```sh
+adb shell setprop debug.porthub.hades.images 5
+adb shell setprop debug.porthub.hades.bc7 0
+```
+
 The adapter uses driver allocation and rejects unsupported instance and surface extension chains. Keep guest callbacks out of native driver calls. Unsupported commands return NULL from the lookup. The Hades dispatch table handles the tested renderer path and reports the first unsupported driver command. It maps the desktop BGRA backbuffer, image views and render passes to the Android RGBA surface.
 
 Run the mock driver tests on a host with Vulkan headers. No GPU or Vulkan runtime is required.

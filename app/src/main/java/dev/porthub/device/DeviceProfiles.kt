@@ -81,6 +81,7 @@ class DeviceProfiles(private val context: Context, scope: CoroutineScope) {
                     vk["vulkan.driverName"]?.firstOrNull(), vk["vulkan.driverInfo"]?.firstOrNull()?.trim(),
                 ).joinToString(", ").ifEmpty { gl["gles"]?.firstOrNull() },
                 vulkanExtensions = vk["vulkan.extension"].orEmpty().sorted(),
+                bc7 = vk["vulkan.bc7"]?.firstOrNull()?.let { it == "1" },
                 probed = true,
             )
             runCatching { file.writeText(PortJson.encodeToString(DeviceProfile.serializer(), profile)) }
@@ -145,7 +146,7 @@ class DeviceProfiles(private val context: Context, scope: CoroutineScope) {
         listOfNotNull(
             "${p.manufacturer} ${p.model}", "Android ${CompatibilityResolver.androidName(p.sdk)} (API ${p.sdk})", p.soc?.let { "Chip: $it" },
             "CPU: ${p.abis.joinToString()}", "GPU: ${p.gpu ?: "not known"}", "Vulkan: ${p.vulkan ?: "not known"}",
-            "OpenGL ES: ${p.gles ?: "not known"}", p.vulkanDriver?.let { "Graphics driver: $it" }, p.ramMb?.let { "Memory: $it MB" },
+            "OpenGL ES: ${p.gles ?: "not known"}", p.vulkanDriver?.let { "Graphics driver: $it" }, p.bc7?.let { "BC7 textures: ${if (it) "yes" else "no"}" }, p.ramMb?.let { "Memory: $it MB" },
             p.screen?.let { "Screen: $it" }, p.webView?.let { "WebView: $it" }, "Firmware: ${p.firmware}",
             "PortHub ${dev.porthub.BuildConfig.VERSION_NAME}",
         ).joinToString("\n")

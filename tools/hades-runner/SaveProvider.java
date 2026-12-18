@@ -29,6 +29,10 @@ public final class SaveProvider extends ContentProvider {
         Map<String, InputStream> streams = new LinkedHashMap<>();
         try {
             File dir = new File(getContext().getFilesDir().getCanonicalFile(), "Users/Player/AppData/LocalLow/Saved Games/Hades");
+            if ("log".equals(method)) {
+                writeLog(extras);
+                return result;
+            }
             synchronized (SaveProvider.class) {
                 if (gameStarted) throw new IOException("Quit Hades completely before transferring saves.");
                 if ("export".equals(method)) {
@@ -64,6 +68,23 @@ public final class SaveProvider extends ContentProvider {
             Binder.restoreCallingIdentity(token);
         }
         return result;
+    }
+
+    // The log of the last start and how Android says it ended, for a bug report.
+    private void writeLog(Bundle extras) throws IOException {
+        ParcelFileDescriptor fd = extras.getParcelable("out:log");
+        if (fd == null) throw new IOException("No file for the log");
+        try (OutputStream out = new BufferedOutputStream(new ParcelFileDescriptor.AutoCloseOutputStream(fd))) {
+            File log = new File(getContext().getFilesDir(), "probe.log");
+            if (log.isFile()) java.nio.file.Files.copy(log.toPath(), out);
+            StringBuilder ends = new StringBuilder();
+            android.app.ActivityManager manager = getContext().getSystemService(android.app.ActivityManager.class);
+            for (android.app.ApplicationExitInfo exit : manager.getHistoricalProcessExitReasons(null, 0, 3))
+                ends.append("Ended ").append(java.time.Instant.ofEpochMilli(exit.getTimestamp())).append(": reason ")
+                    .append(exit.getReason()).append(", status ").append(exit.getStatus()).append(", ")
+                    .append(exit.getDescription()).append('\n');
+            out.write(ends.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
     }
 
     private static void snapshot(Map<String, File> files, Bundle extras) throws IOException {

@@ -121,6 +121,7 @@ static void vulkan(void *lib, const char *driver) {
     LOAD(instance, vkGetPhysicalDeviceProperties);
     LOAD(instance, vkGetPhysicalDeviceProperties2);
     LOAD(instance, vkEnumerateDeviceExtensionProperties);
+    LOAD(instance, vkGetPhysicalDeviceFormatProperties);
     uint32_t count = 1;
     VkPhysicalDevice device;
     r = vkEnumeratePhysicalDevices(instance, &count, &device);
@@ -154,6 +155,9 @@ static void vulkan(void *lib, const char *driver) {
         line("vulkan.driverInfo", d.driverInfo);
     }
     for (uint32_t i = 0; ext && i < n; i++) line("vulkan.extension", ext[i].extensionName);
+    VkFormatProperties bc7;
+    vkGetPhysicalDeviceFormatProperties(device, VK_FORMAT_BC7_UNORM_BLOCK, &bc7);
+    line("vulkan.bc7", bc7.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT ? "1" : "0");
     if (driver) line("driver.works", works(instance, device, get) ? "1" : "0");
 }
 
