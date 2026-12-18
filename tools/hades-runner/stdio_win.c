@@ -80,6 +80,21 @@ static FILE *open_wide(const WCHAR16 *name, const WCHAR16 *mode, int share)
 {
     (void)share;
     char *path = map_path(name);
+    // PortHub installs movies under Content/Movies/720p; the engine still
+    // opens some atlases from Content/Movies directly.
+    static const char movies[] = "Content/Movies/";
+    static const char movies720[] = "Content/Movies/720p/";
+    if (!strncmp(path, movies, sizeof movies - 1) &&
+        strncmp(path, movies720, sizeof movies720 - 1)) {
+        const char *rest = path + sizeof movies - 1;
+        size_t n = strlen(rest) + sizeof movies720 + 8;
+        char *p = malloc(n);
+        if (p) {
+            snprintf(p, n, "%s%s", movies720, rest);
+            free(path);
+            path = p;
+        }
+    }
     char *m = w2u(mode, -1);
     FILE *file = NULL;
     struct stat st;

@@ -8,6 +8,10 @@
 #include <time.h>
 #include <sys/system_properties.h>
 
+int hades_fps_choice_now(void);
+int hades_fps_limit_now(void);
+void hades_fps_persist(int choice);
+
 static pthread_mutex_t frame_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t frame_ready = PTHREAD_COND_INITIALIZER;
 static int paused;
@@ -459,6 +463,29 @@ static VkResult present(VkQueue q, const VkPresentInfoKHR *info)
     if (++frames <= 3 || !(frames % 300))
         fprintf(stderr, "[hades] presentation %u returned %d, %u indexed draws\n", frames, r,
                 __atomic_load_n(&draws, __ATOMIC_RELAXED));
+    static int saved_choice = -1;
+    int choice = hades_fps_choice_now();
+    if (saved_choice < 0) saved_choice = choice;
+    else if (choice != saved_choice) {
+        saved_choice = choice;
+        hades_fps_persist(choice);
+    }
+    int limit = hades_fps_limit_now();
+    if (limit > 0) {
+        static struct timespec last;
+        struct timespec now;
+        clock_gettime(CLOCK_MONOTONIC, &now);
+        if (last.tv_sec || last.tv_nsec) {
+            long long elapsed = (now.tv_sec - last.tv_sec) * 1000000000LL + (now.tv_nsec - last.tv_nsec);
+            long long target = 1000000000LL / limit;
+            if (elapsed < target) {
+                struct timespec pause = { .tv_sec = 0, .tv_nsec = (long)(target - elapsed) };
+                nanosleep(&pause, NULL);
+                clock_gettime(CLOCK_MONOTONIC, &now);
+            }
+        }
+        last = now;
+    }
     return r == VK_SUBOPTIMAL_KHR ? VK_SUCCESS : r;
 }
 static void drop_pipeline(VkDevice d, VkPipeline p, const void *a)

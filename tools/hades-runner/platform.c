@@ -186,8 +186,27 @@ static u64 find_first(u64 name, u64 data)
 {
     typedef u64 (*find_ex_t)(u64, u64, u64, u64, u64, u64);
     for (bx_import_t *p = shim_misc_table; p->name; ++p)
-        if (!strcmp(p->name, "FindFirstFileExW"))
-            return ((find_ex_t)p->fn)(name, 0, data, 0, 0, 0);
+        if (!strcmp(p->name, "FindFirstFileExW")) {
+            char *path = w2u((WCHAR16 *)name, -1);
+            // PortHub installs the 720p movie set; the engine's default atlas
+            // scan looks in Content\Movies itself.
+            if (path && strstr(path, "Movies\\") && !strstr(path, "\\720p\\")) {
+                char *star = strrchr(path, '\\');
+                char alt[PATH_MAX];
+                if (star) {
+                    *star = 0;
+                    snprintf(alt, sizeof alt, "%s\\720p\\%s", path, star + 1);
+                    WCHAR16 *wide = u2w_dup(alt);
+                    u64 h = ((find_ex_t)p->fn)((u64)wide, 0, data, 0, 0, 0);
+                    free(wide);
+                    if (h != INVALID_HANDLE) { free(path); return h; }
+                    *star = '\\';
+                }
+            }
+            u64 h = ((find_ex_t)p->fn)(name, 0, data, 0, 0, 0);
+            free(path);
+            return h;
+        }
     return INVALID_HANDLE;
 }
 // Returns the length, or the size needed when the buffer is too small. The
