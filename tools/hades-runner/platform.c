@@ -1,4 +1,5 @@
 #include "shim.h"
+#include "movie_path.h"
 #include <time.h>
 #include <errno.h>
 #include <unistd.h>
@@ -186,8 +187,22 @@ static u64 find_first(u64 name, u64 data)
 {
     typedef u64 (*find_ex_t)(u64, u64, u64, u64, u64, u64);
     for (bx_import_t *p = shim_misc_table; p->name; ++p)
-        if (!strcmp(p->name, "FindFirstFileExW"))
-            return ((find_ex_t)p->fn)(name, 0, data, 0, 0, 0);
+        if (!strcmp(p->name, "FindFirstFileExW")) {
+            u64 h = ((find_ex_t)p->fn)(name, 0, data, 0, 0, 0);
+            // Fall back to Content/Movies/720p only when the original lookup
+            // fails, preserving other installs and mods.
+            if (h == INVALID_HANDLE) {
+                char *path = w2u((WCHAR16 *)name, -1);
+                char alt[PATH_MAX];
+                if (path && movie_720p_fallback(path, alt, sizeof alt)) {
+                    WCHAR16 *wide = u2w_dup(alt);
+                    h = ((find_ex_t)p->fn)((u64)wide, 0, data, 0, 0, 0);
+                    free(wide);
+                }
+                free(path);
+            }
+            return h;
+        }
     return INVALID_HANDLE;
 }
 // Returns the length, or the size needed when the buffer is too small. The

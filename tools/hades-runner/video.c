@@ -1,6 +1,7 @@
 // Bink ships with the game. Its x64 functions already use the guest ABI,
 // so bind the PE imports directly rather than passing through a native call.
 #include "shim.h"
+#include "movie_path.h"
 #include <unistd.h>
 #include <limits.h>
 
@@ -36,10 +37,26 @@ static u64 open_file(const char *path, u64 access, u64 share, u64 attr, u64 disp
         if (strcmp(p->name, "CreateFileW")) continue;
         char movie[PATH_MAX];
         const char *ext = strrchr(path, '.');
-        if (ext && !strcasecmp(ext, ".bik") && !strpbrk(path, "/\\")) {
-            int n = snprintf(movie, sizeof movie, "Content/Movies/720p/%s", path);
-            if (n < 0 || (size_t)n >= sizeof movie) return INVALID_HANDLE;
-            path = movie;
+        if (ext && !strcasecmp(ext, ".bik")) {
+            const char *slash = strrchr(path, '/'), *bslash = strrchr(path, '\\');
+            const char *base = slash > bslash ? slash : bslash;
+            if (!base) {
+                int n = snprintf(movie, sizeof movie, "Content/Movies/720p/%s", path);
+                if (n < 0 || (size_t)n >= sizeof movie) return INVALID_HANDLE;
+                path = movie;
+            } else if (!strstr(path, "\\720p\\") && !strstr(path, "/720p/")) {
+                // Keep the original path first for other installs and mods.
+                WCHAR16 *wide = u2w_dup(path);
+                u64 h = ((open_t)p->fn)((u64)wide, access, share, attr, disp, flags, tmpl);
+                free(wide);
+                if (h != INVALID_HANDLE) return h;
+                if (!movie_720p_fallback(path, movie, sizeof movie)) {
+                    if (*path == '/' || strchr(path, ':')) return INVALID_HANDLE;
+                    int n = snprintf(movie, sizeof movie, "Content/Movies/720p/%s", base + 1);
+                    if (n < 0 || (size_t)n >= sizeof movie) return INVALID_HANDLE;
+                }
+                path = movie;
+            }
         }
         WCHAR16 *wide = u2w_dup(path);
         u64 h = ((open_t)p->fn)((u64)wide, access, share, attr, disp, flags, tmpl);
