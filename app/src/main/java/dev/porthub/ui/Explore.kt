@@ -2,6 +2,7 @@ package dev.porthub.ui
 
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -370,6 +371,10 @@ internal fun SettingsScreen(rail: Boolean, menu: () -> Unit, back: () -> Unit, a
 @Composable
 private fun SettingsList(accounts: () -> Unit, focus: (SettingsPage) -> Modifier, go: (SettingsPage) -> Unit) {
     val purple = MaterialTheme.colorScheme.primary
+    val s = PortHubApp.services
+    val jobs by s.jobs.state.collectAsStateWithLifecycle()
+    val esdeJob = jobs[s.actions.esdeKey()]
+    val exportingEsde = esdeJob?.running == true
     var drivers by remember { mutableStateOf(false) }
     if (drivers) DriverLibrary { drivers = false }
     Column(
@@ -399,6 +404,23 @@ private fun SettingsList(accounts: () -> Unit, focus: (SettingsPage) -> Modifier
     IconRow(Icons.Outlined.Memory, "Device compatibility", "Warnings and help during setup", focus(SettingsPage.COMPATIBILITY), purple) { go(SettingsPage.COMPATIBILITY) }
     IconRow(Icons.Outlined.Layers, "Graphics drivers", driverLine(drivers), tint = purple) { drivers = true }
     IconRow(Icons.Outlined.Storage, "Storage & downloads", "What takes space, and where downloads go", focus(SettingsPage.STORAGE), purple) { go(SettingsPage.STORAGE) }
+    IconRow(
+        Icons.AutoMirrored.Outlined.OpenInNew, "Export for ES-DE",
+        "Create .app shortcuts for installed games",
+        tint = purple,
+        later = if (exportingEsde) esdeJob?.message?.takeIf { it.isNotBlank() } ?: "Exporting…" else null,
+    ) { s.actions.exportEsde() }
+    // The export's result (or why it failed), shown where the player asked for it.
+    if (!exportingEsde) (esdeJob?.error ?: esdeJob?.message)?.takeIf {
+        it.isNotBlank() && it != "Export cancelled" && it != dev.porthub.Actions.CANCELLED
+    }?.let { message ->
+        Text(
+            message,
+            Modifier.padding(start = 56.dp, end = 14.dp, bottom = 6.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = if (esdeJob?.error != null) MaterialTheme.colorScheme.error else PanelColors.subtle,
+        )
+    }
     IconRow(Icons.Outlined.Cloud, "Save management", "", tint = purple, later = "One place for every game isn't ready yet. Use the cloud on a game's page") {}
     line()
     label("PortHub")
