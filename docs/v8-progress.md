@@ -231,7 +231,8 @@ offline, and a new install.
 runner exports it, `SaveSync` compares it, and what comes from the cloud goes back through the runner's own import before it counts as synced
 (`SaveSync.deliver`). Hades now has the same panel as the others, with backups and zips. The runner didn't change.
 - Checked: unit tests with a made-up cloud, also with the game refusing a save and a hand-over cut off halfway. Retroid, Megabonk: the
-  comparison names the right side, and Cancel leaves both alone. Thor, Hades: the panel opens, and an export says there are no saves.
+  comparison names the right side, and Cancel leaves both alone. Thor, Hades: a zip with the Retroid's
+  save was imported into a game without saves and read back identical (SHA-1), and the comparison shows both dates. Cancel changes nothing.
 - Not checked: a real upload for either game, a real download into Hades through the new path, and whether the saves then load on a PC.
 - Hades saves can only be reached by the PortHub that built the game. A Hades from a test PortHub needs that one's own export.
 
