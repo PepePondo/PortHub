@@ -1,0 +1,76 @@
+# Builds PortHub from a clean checkout and runs its unit tests and lint. Runs only when started by hand:
+#   gh workflow run build.yml --ref <branch>
+#
+# The app it builds isn't kept: it's signed with a key made up for that run, so it couldn't update anyone's PortHub, and
+# it has no Hades runner (see tools/hades-runner). Releases are built on the maintainer's computer.
+name: Build and test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - name: Check that the Gradle wrapper is Gradle's own
+        run: echo "81a82aaea5abcc8ff68b3dfcb58b3c3c429378efd98e7433460610fecd7ae45f  gradle/wrapper/gradle-wrapper.jar" | sha256sum --check
+
+      - name: Unit tests and release build
+        run: sh gradlew testDebugUnitTest assembleRelease -Pporthub.deviceOnly=true --continue --console=plain
+
+      # Has known findings (docs/v8-baseline.md), so it reports without failing the run.
+      - name: Lint
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: sh gradlew lintDebug -Pporthub.deviceOnly=true --console=plain
+
+      - name: Summary
+        if: ${{ !cancelled() }}
+        run: |
+          python3 - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import glob, sys, xml.etree.ElementTree as ET
+          runs = [ET.parse(f).getroot() for f in glob.glob("app/build/test-results/testDebugUnitTest/*.xml")]
+          n = {k: sum(int(r.get(k, 0)) for r in runs) for k in ("tests", "failures", "errors", "skipped")}
+          print(f"**Unit tests:** {n['tests']} run, {n['failures'] + n['errors']} failed, {n['skipped']} skipped\n")
+          for r in runs:
+              for c in r.iter("testcase"):
+                  if c.find("failure") is not None or c.find("error") is not None:
+                      print(f"- `{c.get('classname')}.{c.get('name')}`")
+          for apk in glob.glob("app/build/outputs/apk/release/*.apk"):
+              import os
+              print(f"\n**Release build:** {os.path.getsize(apk) / 1e6:.0f} MB")
+          for f in glob.glob("app/build/reports/lint-results-debug.xml"):
+              found = [i for i in ET.parse(f).getroot().iter("issue") if i.get("severity") in ("Error", "Fatal")]
+              print(f"\n**Lint:** {len(found)} errors\n")
+              for i in found:
+                  at = i.find("location")
+                  print(f"- {i.get('id')}: `{at.get('file').split('/PortHub/')[-1]}:{at.get('line')}`")
+          PY
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: reports
+          path: |
+            app/build/reports/tests/testDebugUnitTest
+            app/build/reports/lint-results-debug.html
+          retention-days: 14
+          if-no-files-found: ignore
