@@ -44,7 +44,7 @@ is uploaded, and a match says nothing about ownership.
 | Part | State on 2026-12-22 |
 |---|---|
 | Gate 0 | Done 2026-12-22: the report is `v8-baseline.md`, with the faults found, status by section, migration map and backlog |
-| Gate 1 | Started 2026-12-22: steps 1 to 4 of the backlog done, see below |
+| Gate 1 | Started 2026-12-22: steps 1 to 6 of the backlog done, see below |
 | Android 10 crash (issue 5) | Fixed in 42533c5, released; the issue is still open until someone confirms it |
 | Blank GOG sign-in | Done in 42533c5: failures are explained, with Try again, Start fresh and browser steps |
 | Skippable setup guide | Done: every page can be skipped and leads to Home, with or without an account |
@@ -52,7 +52,7 @@ is uploaded, and a match says nothing about ownership.
 | Everything else | See `v8-baseline.md` |
 
 ## Next
-Gate 1, step 5 of the backlog in `v8-baseline.md`: the release signing key and update checks. The key needs the maintainer's decision; step 6, game ids, doesn't depend on it.
+Gate 1, step 7 of the backlog in `v8-baseline.md`: provider contracts, starting with the plain APK port and Unity.
 
 ## Gate 1, steps 1 and 2 (2026-12-22)
 
@@ -112,3 +112,46 @@ and keeps the reports for 14 days, not the app. Lint only reports, because of it
 
 Four tests are always skipped there, because they read game files or drivers that only the maintainer's computer has. The release build
 there has no Hades runner. The app isn't started, so a crash at startup wouldn't be noticed.
+
+## Gate 1, step 5: signing key and update checks (2026-12-22)
+
+**Decided:** releases keep the current key. Its certificate's SHA-256 is in `tools/check_release.py`.
+
+**Changed**
+- Before PortHub updates itself, it compares the download with the checksum GitHub lists, and checks that it's PortHub, signed with the
+  same key, and not older.
+- An install that was confirmed is no longer cancelled after three minutes. PortHub also says when Play Protect stopped an install, where
+  it used to say the player hadn't confirmed it.
+- `tools/check_release.py` checks an APK before it's published: key, version, 64-bit only, Hades runner included.
+
+**Verified:** the updater accepted a real build and refused one with another key, another app and a damaged file. It found, downloaded and
+checked the published 0.4.2. Cancelling left nothing behind.
+
+**Open: Play Protect blocks PortHub.** On an emulator with Android 16, updating to the published 0.4.2 from inside PortHub ended in "Harmful
+app blocked. This app may be harmful." It gives no reason, and "Install anyway" is under "More details". It wasn't pressed, so an update
+from inside PortHub hasn't been seen through to the end. Google takes appeals through its Play Protect form.
+
+## Gate 1, step 6: game ids (2026-12-22)
+
+**Changed**
+- `store/GameCopies.kt`: a game's id is its Steam app. A GOG or Epic copy gets the same id only when recipes tie its title to one app.
+  Recipes alone don't decide it, because OpenXRay's covers three different games.
+- The library's front list, Home and Discover show a game owned in several stores once. Each store's tab still shows its own copy. Manage
+  game switches between copies, and PortHub remembers which.
+- Favourites, last played, recently added and the chosen port count for all copies of a game.
+
+**Differs from the backlog's migration:** nothing is moved. Everything stays saved per store copy and is joined when it's read, so there's
+nothing to roll back and a wrong id can't lose anything. Setup records already hold the recipe, store copy, build, package and signer, so
+they serve as the install records. Saves aren't joined.
+
+**Verified:** 309 unit tests. On the Retroid, 89 entries became 83, with Darkwood shown once and switching between Steam and GOG. The Thor
+has no duplicates and kept its 76.
+
+**Not verified:** joined favourites and play times on a device (unit rules only), and Epic copies.
+
+## Hades: runner update and FPS setting (2026-12-22)
+
+- Hades' page offers "Update runner" when PortHub has a newer one. It takes the file list and sound libraries from the installed app, so
+  nothing is downloaded. Before, players without the Steam download had to fetch about 8 GB again.
+- On the Thor: the update kept the game files, and the FPS button works. In the menu, the 30 limit measured 30 frames a second, Auto, 60
+  and 90 measured 60 (its screen is set to 60 Hz), and the choice survived a restart. Not tested: during a run, or on a 120 Hz screen.

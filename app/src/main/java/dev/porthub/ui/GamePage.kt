@@ -190,6 +190,8 @@ internal fun runsOn(recipe: Recipe): String = when {
 @Composable
 internal fun ManageGame(
     favourite: Boolean, home: String?, uninstall: String?, updates: String?, report: dev.porthub.JobState?,
+    /** The stores the player has other copies from, and what to do to use one. */
+    otherCopies: List<Pair<String, () -> Unit>> = emptyList(),
     onFavourite: () -> Unit, onHome: () -> Unit, onReport: (() -> Unit)?, onUninstall: () -> Unit, onClose: () -> Unit,
 ) {
     var asking by remember { mutableStateOf(false) }
@@ -203,6 +205,7 @@ internal fun ManageGame(
     Text("Manage game", Modifier.padding(horizontal = 8.dp), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
     Column {
         FlatRow(if (favourite) "Remove from favourites" else "Add to favourites", onClick = onFavourite)
+        otherCopies.forEach { (store, use) -> FlatRow("Use your $store copy", onClick = { onClose(); use() }) }
         if (home != null) FlatRow(home, onClick = { onHome(); onClose() })
         if (updates != null) FlatRow("Check for game updates", later = updates)
         if (onReport != null) FlatRow(

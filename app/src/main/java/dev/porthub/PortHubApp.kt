@@ -125,6 +125,20 @@ class Services(app: Application) {
             (s.map { it.toLibraryGame() } + g + e + b).distinctBy { it.key }.sortedBy { it.name.lowercase() }
         }.stateIn(appScope, SharingStarted.Eagerly, emptyList())
 
+    /** Games owned in several stores: the keys of all copies, by the key of each ([dev.porthub.store.GameCopies]). */
+    val copies: StateFlow<Map<String, List<String>>> = library.map { dev.porthub.store.GameCopies.of(it, recipes.all) }
+        .stateIn(appScope, SharingStarted.Eagerly, emptyMap())
+
+    /** The copy of a game that stands for all of [keys]. */
+    fun pickCopy(keys: List<String>, hasPort: (String) -> Boolean): String {
+        val games = library.value.associateBy { it.key }
+        return dev.porthub.store.GameCopies.pick(
+            keys, shelf::chosenAt,
+            setUpAt = { k -> journal.records.value.values.filter { it.game == k && it.status == dev.porthub.setup.SetupStatus.DONE }.maxOfOrNull { it.updatedAt } ?: 0L },
+            downloaded = { k -> games[k]?.let(files::isDownloaded) == true }, hasPort = hasPort,
+        )
+    }
+
     private val uiPrefs = app.getSharedPreferences("library_ui", android.content.Context.MODE_PRIVATE)
     private val _showUnowned = kotlinx.coroutines.flow.MutableStateFlow(uiPrefs.getBoolean("show_unowned", false))
     /** The library's "Games you don't own" switch. */

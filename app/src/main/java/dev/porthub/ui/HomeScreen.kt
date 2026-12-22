@@ -136,7 +136,7 @@ internal fun HomeScreen(
     tasks: Tasks, activity: () -> Unit, open: (String) -> Unit, browse: (Store?) -> Unit, installed: () -> Unit, accounts: () -> Unit,
 ) {
     val owned = remember(games) { games.filter { !it.game.isPlaceholder && !it.game.isUnowned } }
-    val ports = remember(owned) { owned.filter { it.row.ports > 0 } }
+    val ports = remember(owned) { owned.filter { it.row.ports > 0 && !it.spare } }
     // Played from here last, or else the one installed last: what the page opens on.
     val ready = remember(ports) { ports.filter { it.installed }.sortedWith(compareByDescending<Shown> { it.played }.thenByDescending { it.added }.thenBy { it.game.name.lowercase() }) }
     val hero = ready.firstOrNull()
@@ -145,7 +145,7 @@ internal fun HomeScreen(
     val newPorts = fresh.filter { System.currentTimeMillis() - it.added < 30L * 86_400_000 }
     val shelves = buildList {
         if (ready.size > 1) add(Triple("Installed games", ready.drop(1), installed))
-        ports.filter { it.game.key in favourites }.takeIf { it.isNotEmpty() }?.let { add(Triple("Favourites", it, null)) }
+        ports.filter { it.isFavourite(favourites) }.takeIf { it.isNotEmpty() }?.let { add(Triple("Favourites", it, null)) }
         if (newPorts.isNotEmpty() && hero != null) add(Triple("Recently added", newPorts, null))
         if (hero == null && fresh.isNotEmpty()) add(Triple("Games you can set up", fresh, { browse(null) }))
     }
@@ -251,7 +251,7 @@ private fun Hero(r: Shown, rail: Boolean, modifier: Modifier, open: (String) -> 
     val jobs by s.jobs.state.collectAsStateWithLifecycle()
     val recipe = remember(r) {
         val here = (r.row.installable + r.row.selfBuilt).filter { s.installer.isInstalled(s.installer.knownPackage(it)) }
-        here.firstOrNull { it.id == s.shelf.port(r.game.key) } ?: here.firstOrNull()
+        here.firstOrNull { it.id == r.copies.firstNotNullOfOrNull(s.shelf::port) } ?: here.firstOrNull()
     } ?: return
     val busy = jobs[s.actions.setupKey(recipe)]?.running == true || jobs[s.actions.cloudKey(r.game)]?.running == true
     // A setup that stopped half-way, or an app someone else signed: its page says what to do first.

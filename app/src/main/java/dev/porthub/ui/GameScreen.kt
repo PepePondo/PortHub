@@ -283,6 +283,9 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
         recipes.filter { s.installer.isInstalled(s.installer.knownPackage(it)) }
             .distinctBy { s.installer.knownPackage(it) }
     }
+    val newRunner by androidx.compose.runtime.produceState(false, hades?.id, tick, working) {
+        value = hades != null && !working && kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { actions.canUpdateHadesRunner() }
+    }
     val bestRecipe = primaryRecipes.firstOrNull { it.unavailable == null } ?: recipes.firstOrNull { it.unavailable == null }
     val firstAction = remember { FocusRequester() }
     val rootFocus = remember { FocusRequester() }
@@ -303,8 +306,11 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
     // The installed ports have settings of their own; before that, the one Set up would install.
     val withSettings = installedRecipes.ifEmpty { listOfNotNull(bestRecipe) }
     val inSettings = page == GamePage.SETTINGS && withSettings.isNotEmpty()
+    // The same game in the player's other stores. This copy's own choices come first.
+    val allCopies by s.copies.collectAsStateWithLifecycle()
+    val copies = listOf(gameKey) + allCopies[gameKey].orEmpty().filter { it != gameKey }
     // Play starts one port: the one chosen under Installers, or the first that's installed.
-    var chosen by rememberSaveable(gameKey) { mutableStateOf(s.shelf.port(gameKey)) }
+    var chosen by rememberSaveable(gameKey) { mutableStateOf(copies.firstNotNullOfOrNull(s.shelf::port)) }
     val selected = installedRecipes.firstOrNull { it.id == chosen } ?: installedRecipes.firstOrNull()
     val port = selected ?: recipes.firstOrNull { it.id == chosen && it.unavailable == null } ?: bestRecipe ?: recipes.firstOrNull()
     // The installer the Installers tab is about: the one Play or Set up uses, until another is marked there.
@@ -326,7 +332,7 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
     val canPlay = selected != null && settingUp != selected && !saving && !deleting
 
     val view = settingUp?.let(::setupOf)
-    val played = s.history.lastPlayed(game.key) > 0
+    val played = copies.any { s.history.lastPlayed(it) > 0 }
     val whole = selected != null && view == null && !saving && check.problem == null
     val status: Pair<String, Color>? = when {
         !whole -> null
@@ -585,6 +591,7 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                             hades, setup,
                             installedRecipes.isNotEmpty(), s.files.isDownloaded(game), !saving && !deleting,
                             onReinstall = { startSetup(hades) }, onUpdate = { startSetup(hades, true) },
+                            onRunner = { actions.updateHadesRunner(game, hades) }.takeIf { newRunner },
                         ) else if (!game.isUnowned) key(r.id to tick) {
                             RecipeCard(
                                 game, r, actions, onSetUp = { startSetup(r) },
@@ -608,12 +615,13 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
         val home = r?.let { jobs[actions.homeKey(it)] }
         val favourites by s.shelf.favourites.collectAsStateWithLifecycle()
         ManageGame(
-            favourite = gameKey in favourites,
+            favourite = copies.any { it in favourites },
             home = if (r?.launch != null && !actions.hasHomeApp(r) && home?.running != true) "Add to home screen" else null,
             uninstall = r?.takeIf { settingUp == null }?.let { uninstallWarning(it) },
             updates = if (r != null && game.store != dev.porthub.store.Store.BACKUP) "Not ready yet. Set up again, in Installers, gets the newest files." else null,
             report = port?.let { jobs[actions.reportKey(it)] },
-            onFavourite = { s.shelf.setFavourite(gameKey, gameKey !in favourites) },
+            onFavourite = { s.shelf.setFavourite(gameKey, copies.none { it in favourites }, copies) },
+            otherCopies = library.filter { it.key in copies && it.key != gameKey }.map { g -> g.store.label to { s.shelf.choose(g.key); onOpen(g.key) } },
             onHome = { r?.let { actions.addToHomeScreen(game, it) } },
             onReport = port?.let { p -> { actions.exportReport(game, p); Unit } },
             onUninstall = { r?.let { scope.launch { s.installer.knownPackage(it)?.let { pkg -> s.installer.uninstall(pkg) }; tick++ } } },

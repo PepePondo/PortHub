@@ -112,8 +112,8 @@ Copy all of it before the first change, allow the migration to run twice without
 2. **Done 2026-12-22.** The other faults above: Android 8, file names, folder prefix, `acb-android`.
 3. **Done 2026-12-22.** Shared log with rotation and one cleaner for all reports (FGE-025), then the crash report on top of it (FGE-026).
 4. **Done 2026-12-22.** A CI build with the unit tests, started by hand.
-5. Release signing key and update checks. *Needs a decision, below.*
-6. Game ids and install records, with the migration above and its tests.
+5. **Done 2026-12-22.** Release signing key (the current one stays) and update checks.
+6. **Done 2026-12-22.** Game ids. Joined when read instead of migrated, see `v8-progress.md`.
 7. Provider contracts, with the current setup kinds wrapped unchanged. Start with the plain APK port and Unity.
 8. Forge Vault: a local folder for the 76 recipes with a file check, then zip files, on the shared inspection.
 9. Lasting jobs: queue, limit, pause, network choice, space check at each stage.
@@ -126,7 +126,7 @@ in the shared bridge.
 
 ## Decisions needed
 
-1. **Signing key.** Releases carry the debug key of one computer. Android refuses an update signed with a different key, so changing it
+1. **Signing key.** *Decided 2026-12-22: keep it.* Releases carry the debug key of one computer. Android refuses an update signed with a different key, so changing it
    needs a plan: key rotation works from Android 9, and older devices would have to reinstall. Until then that key needs a backup.
 2. **ARM32-only devices.** Six Unity games already run as 32-bit apps, but PortHub itself doesn't install there. Whether its libraries
    allow a 32-bit build hasn't been checked.

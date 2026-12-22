@@ -129,9 +129,13 @@ internal data class LibRow(
     val mods: Boolean get() = (installable + selfBuilt).any { it.supportsMods }
 }
 
-/** A row plus what changes without the library changing: installed ports and play history. */
-internal data class Shown(val row: LibRow, val installed: Boolean, val played: Long, val added: Long) {
+/**
+ * A row plus what changes without the library changing: installed ports and play history. [copies]: the keys of this game
+ * in every store it's owned in. [spare]: another copy stands for the game, so only its own store's tab shows this one.
+ */
+internal data class Shown(val row: LibRow, val installed: Boolean, val played: Long, val added: Long, val copies: List<String> = listOf(row.game.key), val spare: Boolean = false) {
     val game get() = row.game
+    fun isFavourite(favourites: Set<String>) = copies.any { it in favourites }
 }
 
 internal enum class LibView(val label: String) {
@@ -250,13 +254,19 @@ fun LibraryScreen(home: Boolean, setHome: (Boolean) -> Unit, onOpen: (String) ->
                 rows.filter { it.ports > 0 }.map { it.game.key }.toSet())
         }
     }
-    val withState = remember(rows, tick, historyVersion) {
+    val copies by s.copies.collectAsStateWithLifecycle()
+    val withState = remember(rows, tick, historyVersion, copies) {
+        val byKey = rows.associateBy { it.game.key }
+        val spare = copies.values.distinct().flatMap { keys -> keys - s.pickCopy(keys) { (byKey[it]?.ports ?: 0) > 0 } }.toSet()
         rows.map { r ->
+            val all = copies[r.game.key] ?: listOf(r.game.key)
             Shown(
                 r,
                 installed = r.selfBuilt.isNotEmpty() || r.installable.any { s.installer.isInstalled(s.installer.knownPackage(it)) },
-                played = s.history.lastPlayed(r.game.key),
-                added = maxOf(s.history.added(r.game.key), if (r.ports > 0) s.history.ported(r.game.key) else 0L),
+                played = all.maxOf(s.history::lastPlayed),
+                // Buying a game again elsewhere doesn't make it new.
+                added = all.minOf { maxOf(s.history.added(it), if ((byKey[it]?.ports ?: 0) > 0) s.history.ported(it) else 0L) },
+                copies = all, spare = r.game.key in spare,
             )
         }
     }
@@ -271,13 +281,13 @@ fun LibraryScreen(home: Boolean, setHome: (Boolean) -> Unit, onOpen: (String) ->
         val setupOrder = compareBy<Shown> { it.row.level?.ordinal ?: Int.MAX_VALUE }
             .thenByDescending { it.row.recipes }.thenByDescending { it.row.ports }.thenBy { it.game.name.lowercase() }
         val filtered = withState
-            .filter { storeFilter == null || it.game.store == storeFilter }
+            .filter { if (storeFilter == null) !it.spare else it.game.store == storeFilter }
             // Ports without a backup yet only show in the Consoles tab.
             .filter { !it.game.isPlaceholder || storeFilter == Store.BACKUP }
             .filter { storeFilter != Store.BACKUP || systemFilter == null || it.game.meta["system"] == systemFilter }
             .filter { !onlyPorts || it.row.ports > 0 }
             .filter { !onlyInstalled || it.installed }
-            .filter { !onlyFavourites || it.game.key in favourites }
+            .filter { !onlyFavourites || it.isFavourite(favourites) }
             .filter { !onlyMods || it.row.mods }
             .filter { levelFilter == null || it.row.level == levelFilter }
         filtered
@@ -325,7 +335,7 @@ fun LibraryScreen(home: Boolean, setHome: (Boolean) -> Unit, onOpen: (String) ->
         }
     }) {
         if (extra == "Discover") {
-            DiscoverScreen(withState, rail, ::menuAction, onOpen)
+            DiscoverScreen(withState.filter { !it.spare }, rail, ::menuAction, onOpen)
         } else if (extra == "Settings") {
             SettingsScreen(rail, ::menuAction, { extra = null }, onAccounts)
         } else if (extra == "Activity") {
