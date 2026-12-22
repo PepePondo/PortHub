@@ -5,6 +5,7 @@
 #include <unistd.h>
 #include <stdio.h>
 #include "wsi.h"
+#include <dlfcn.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -124,6 +125,26 @@ static void destroyed(ANativeActivity *app, ANativeWindow *window)
     if (!persistent) hades_set_window(NULL);
 }
 
+// Called at once and again when the screen changes rate. Android 11 and later;
+// the library is built for older versions, so look the functions up.
+void hades_screen_period(int64_t ns);
+static void screen_rate(int64_t ns, void *data)
+{
+    (void)data;
+    hades_screen_period(ns);
+}
+static void watch_screen_rate(void)
+{
+    static int watching;
+    void *(*get)(void) = dlsym(RTLD_DEFAULT, "AChoreographer_getInstance");
+    void (*watch)(void *, void (*)(int64_t, void *), void *) =
+        dlsym(RTLD_DEFAULT, "AChoreographer_registerRefreshRateCallback");
+    void *choreographer = get && watch && !watching ? get() : NULL;
+    if (!choreographer) return;
+    watching = 1;
+    watch(choreographer, screen_rate, NULL);
+}
+
 void ANativeActivity_onCreate(ANativeActivity *app, void *state, size_t size)
 {
     (void)state; (void)size;
@@ -133,6 +154,7 @@ void ANativeActivity_onCreate(ANativeActivity *app, void *state, size_t size)
     }
     setvbuf(stderr, NULL, _IONBF, 0);
     audio_init();
+    watch_screen_rate();
     app->callbacks->onPause = pause_game;
     app->callbacks->onResume = resume_game;
     app->callbacks->onInputQueueCreated = attach_input;
