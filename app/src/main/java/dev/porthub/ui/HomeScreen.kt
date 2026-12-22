@@ -98,7 +98,8 @@ internal fun HubLayout(
 private fun Navigation(active: String, busy: Int, focus: FocusRequester, navigate: (String) -> Unit, modifier: Modifier) {
     val context = LocalContext.current
     val disk = remember { context.filesDir }
-    val free = remember { disk.usableSpace }
+    // Downloads and builds change it by gigabytes while this is on screen.
+    val free by androidx.compose.runtime.produceState(remember { disk.usableSpace }) { while (true) { kotlinx.coroutines.delay(5_000); value = disk.usableSpace } }
     val colors = MaterialTheme.colorScheme
     val compact = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 540
     Column(modifier.verticalScroll(rememberScrollState()).padding(if (compact) 6.dp else 12.dp)) {

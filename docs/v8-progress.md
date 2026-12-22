@@ -333,3 +333,7 @@ What's left is turning the game's C# into C++ with Unity's IL2CPP on a PC, which
   (nothing lost), then put back in under a minute; the game starts and has its save.
 - **Not done:** release channels and signed release data (both need the release pipeline), a storage choice per game, and picking among more than
   one older version.
+- **Step 1's providers on the Retroid:** Slime Rancher (Unity) built and started. Celeste went through to the end and its title screen runs at 60
+  fps. Hades II (Mac) was downloaded, put in place, built and installed; its first start waits for the player to allow file access, so the game
+  itself wasn't seen running. Hades wasn't set up again: there isn't room next to Hades II.
+- **Also fixed:** the free space in the menu was read once and stayed the same while gigabytes were written.
