@@ -33,6 +33,12 @@ import dev.porthub.ports.DataSpec
 import dev.porthub.ports.Recipe
 import dev.porthub.ports.HadesSetup
 import dev.porthub.ports.HadesSaves
+import dev.porthub.providers.GameBuild
+import dev.porthub.providers.Providers
+import dev.porthub.providers.SetupHost
+import dev.porthub.providers.SetupPart
+import dev.porthub.providers.UnityProvider
+import dev.porthub.providers.UnityTools
 import dev.porthub.store.LibraryGame
 import dev.porthub.store.Store
 import dev.porthub.steam.rootMessage
@@ -400,6 +406,7 @@ class Actions(private val ctx: Context) {
 
     private suspend fun runSetUp(game: LibraryGame, recipe: Recipe, refreshSteam: Boolean, key: String): String {
             val journal = s.journal
+            val provider = Providers.of(recipe)
             preflight(recipe, key)
             var localPlan: dev.porthub.ports.DataPlacer.Plan? = null
             if (recipe.hadesAudio != null) {
@@ -415,63 +422,15 @@ class Actions(private val ctx: Context) {
             if (recipe.needsGameFiles && localPlan == null) {
                 journal.step(recipe.id, SetupStep.ACQUIRE)
                 val step1 = if (game.store == Store.BACKUP) "importing your backup" else "downloading from ${game.store.label}"
-                val steps = if (recipe.unity != null || recipe.embed != null) 2 else 3
+                val steps = provider.counted
                 val message = if (recipe.hadesAudio != null) "Checking the Steam file list" else "Step 1 of $steps: $step1"
                 s.jobs.update(key) { it.copy(message = message) }
                 track(downloadKey(game), "Downloading ${game.name}") { doDownload(game, recipe, it) }
             }
             journal.update(recipe.id) { it.copy(build = s.files.record(game)?.fingerprint) }
-            if (recipe.macos != null) {
-                // macOS games: the files go to shared storage, then PortHub builds the game's app, which runs them there.
-                journal.step(recipe.id, SetupStep.PREPARE)
-                s.jobs.update(key) { it.copy(message = "Step 2 of 3: putting the game files in place") }
-                track(dataKey(recipe), "Moving game files") { doPlaceMac(game, recipe, it) }
-                journal.step(recipe.id, SetupStep.BUILD)
-                s.jobs.update(key) { it.copy(message = "Step 3 of 3: building ${game.name} for Android") }
-                track(apkKey(recipe), "Building ${game.name}") { doMacBuild(game, recipe, it) }
-            } else if (recipe.unity != null) {
-                // Unity games: PortHub builds the game's own app on the device (and copies its bundles).
-                journal.step(recipe.id, SetupStep.BUILD)
-                s.jobs.update(key) { it.copy(message = "Step 2 of 2: building ${game.name} for Android") }
-                track(apkKey(recipe), "Building ${game.name}") { doUnityBuild(game, recipe, it) }
-            } else if (recipe.hadesAudio != null) {
-                journal.step(recipe.id, SetupStep.BUILD)
-                s.jobs.update(key) { it.copy(message = "Preparing Hades", setupStep = 1) }
-                track(apkKey(recipe), "Preparing Hades") { k ->
-                    val root = s.files.dir(game)
-                    val plan = localPlan ?: s.placer.plan(root, fitted(recipe).data)
-                    val apk = HadesSetup.build(ctx, recipe, root, plan, s.embedBuilder) { p, m ->
-                        s.jobs.update(k) { it.copy(progress = p, message = m) }
-                    }
-                    try {
-                        journal.step(recipe.id, SetupStep.INSTALL)
-                        s.jobs.update(k) { it.copy(progress = null, message = "Confirm installation in Android") }
-                        s.jobs.update(key) { it.copy(message = "Confirm installation in Android", setupStep = 2, cancellable = false) }
-                        check(s.installer.install(apk) == HadesSetup.PACKAGE)
-                    } finally {
-                        apk.delete()
-                    }
-                    "Installed Hades"
-                }
-            } else if (recipe.embed != null) {
-                // Ports that import a game built into their APK: the game goes into the port's app, nothing is copied.
-                journal.step(recipe.id, SetupStep.BUILD)
-                s.jobs.update(key) { it.copy(message = "Step 2 of 2: adding ${game.name} to the port's app") }
-                track(apkKey(recipe), "Building ${recipe.name}") { doEmbedBuild(game, recipe, it) }
-            } else if (needsInstall(recipe)) {
-                journal.step(recipe.id, SetupStep.INSTALL)
-                s.jobs.update(key) { it.copy(message = "Step 2 of 3: installing the port") }
-                track(apkKey(recipe), "Installing ${recipe.name}") { doInstall(recipe, it) }
-            }
-            for (app in missingCompanions(recipe)) {
-                s.jobs.update(key) { it.copy(message = "Installing ${app.name}, which ${recipe.name} runs in") }
-                track(apkKey(app), "Installing ${app.name}") { doInstall(app, it) }
-            }
-            if (recipe.needsGameFiles && recipe.unity == null && recipe.embed == null && recipe.macos == null) {
-                journal.step(recipe.id, SetupStep.PREPARE)
-                s.jobs.update(key) { it.copy(message = "Step 3 of 3: copying game files") }
-                track(dataKey(recipe), "Copying game files") { doPlace(game, recipe, it) }
-            }
+            val host = Host(game, recipe, key) { legacySetUp(game, recipe, key, localPlan) }
+            provider.prepare(host)
+            host.installCompanions()
             // Games played inside a shared runner get an app of their own, so they show on the home screen.
             // Declining Android's install dialog only skips that; the game page offers it again.
             if (recipe.launch != null && !hasHomeApp(recipe)) {
@@ -487,18 +446,49 @@ class Actions(private val ctx: Context) {
             recordDone(recipe)
             val launched = launchPort(recipe, game)
             if (recipe.hadesAudio != null) check(launched) { "Could not launch the signed Hades runner" }
-            return "Ready" + when {
-                recipe.hadesAudio != null -> ""
-                recipe.embed != null -> " — the port imports the game the first time it opens"
-                recipe.data.mode == "stage" -> " — now follow the steps under \"Finish in the port\""
-                recipe.data.mode == "source" -> " — pick ${game.meta["path"]} when the port asks for your game"
-                else -> ""
+            return "Ready" + provider.nextStep(recipe, game)
+    }
+
+    /** The setup of the kinds of port that have no provider of their own yet ([dev.porthub.providers.LegacyProvider]). */
+    private suspend fun legacySetUp(game: LibraryGame, recipe: Recipe, key: String, localPlan: dev.porthub.ports.DataPlacer.Plan?) {
+        if (recipe.macos != null) {
+            // macOS games: the files go to shared storage, then PortHub builds the game's app, which runs them there.
+            s.journal.step(recipe.id, SetupStep.PREPARE)
+            s.jobs.update(key) { it.copy(message = "Step 2 of 3: putting the game files in place") }
+            track(dataKey(recipe), "Moving game files") { doPlaceMac(game, recipe, it) }
+            s.journal.step(recipe.id, SetupStep.BUILD)
+            s.jobs.update(key) { it.copy(message = "Step 3 of 3: building ${game.name} for Android") }
+            track(apkKey(recipe), "Building ${game.name}") { doMacBuild(game, recipe, it) }
+        } else if (recipe.hadesAudio != null) {
+            s.journal.step(recipe.id, SetupStep.BUILD)
+            s.jobs.update(key) { it.copy(message = "Preparing Hades", setupStep = 1) }
+            track(apkKey(recipe), "Preparing Hades") { k ->
+                val root = s.files.dir(game)
+                val plan = localPlan ?: s.placer.plan(root, fitted(recipe).data)
+                val apk = HadesSetup.build(ctx, recipe, root, plan, s.embedBuilder) { p, m ->
+                    s.jobs.update(k) { it.copy(progress = p, message = m) }
+                }
+                try {
+                    s.journal.step(recipe.id, SetupStep.INSTALL)
+                    s.jobs.update(k) { it.copy(progress = null, message = "Confirm installation in Android") }
+                    s.jobs.update(key) { it.copy(message = "Confirm installation in Android", setupStep = 2, cancellable = false) }
+                    check(s.installer.install(apk) == HadesSetup.PACKAGE)
+                } finally {
+                    apk.delete()
+                }
+                "Installed Hades"
             }
+        } else if (recipe.embed != null) {
+            // Ports that import a game built into their APK: the game goes into the port's app, nothing is copied.
+            s.journal.step(recipe.id, SetupStep.BUILD)
+            s.jobs.update(key) { it.copy(message = "Step 2 of 2: adding ${game.name} to the port's app") }
+            track(apkKey(recipe), "Building ${recipe.name}") { doEmbedBuild(game, recipe, it) }
+        }
     }
 
     /** The shared folder [recipe]'s game files go to, as [GameFiles] knows it. */
     private fun sharedTarget(game: LibraryGame, recipe: Recipe): String? =
-        if (recipe.unity != null) "PortHub/${folderName(game)}" else recipe.data.target
+        Providers.of(recipe).sharedFolder(recipe, folderName(game))
 
     fun readiness(game: LibraryGame, recipe: Recipe): Readiness = Readiness.of(
         s.journal[recipe.id], s.installer.signer(s.installer.knownPackage(recipe)),
@@ -738,7 +728,7 @@ class Actions(private val ctx: Context) {
             recorded(game, recipe) {
                 preflight(recipe, key)
                 s.journal.step(recipe.id, SetupStep.BUILD)
-                doUnityBuild(game, recipe, key).also { recordDone(recipe) }
+                UnityProvider.build(Host(game, recipe, key)).also { recordDone(recipe) }
             }
         }
 
@@ -1006,47 +996,72 @@ class Actions(private val ctx: Context) {
         return { f -> f.relativeTo(root).invariantSeparatorsPath.lowercase().let { p -> p in new && new[p] == old[p] } }
     }
 
-    /**
-     * Builds a Unity game's app on the device from its download ([dev.porthub.ports.UnityBuilder]) and installs it.
-     * The first time, Unity's player is downloaded from Unity, after the player agrees to Unity's terms.
-     */
-    private suspend fun doUnityBuild(game: LibraryGame, recipe: Recipe, key: String): String {
-        val spec = requireNotNull(recipe.unity)
-        val needsLibs = spec.classLibs?.let { !s.unityClassLibs.isReady(it) } ?: false
-        if (!s.unityPlayer.termsAccepted && (!s.unityPlayer.isReady(spec.player) || needsLibs)) {
-            s.jobs.update(key) { it.copy(progress = null, message = "Waiting for you to agree to Unity's terms…") }
+    /** What providers use to set up [recipe] ([dev.porthub.providers.SetupHost]). [setup] is the job the player follows. */
+    private inner class Host(
+        override val game: LibraryGame, override val recipe: Recipe, private val setup: String,
+        private val old: suspend () -> Unit = { error("${recipe.name} has a provider") },
+    ) : SetupHost {
+        override val folder = folderName(game)
+        override val unity = object : UnityTools {
+            override fun needsTerms(spec: dev.porthub.ports.UnitySpec): Boolean {
+                val needsLibs = spec.classLibs?.let { !s.unityClassLibs.isReady(it) } ?: false
+                return !s.unityPlayer.termsAccepted && (!s.unityPlayer.isReady(spec.player) || needsLibs)
+            }
+
+            override fun acceptTerms() { s.unityPlayer.termsAccepted = true }
+
+            override suspend fun build(recipe: Recipe, folder: String, from: GameBuild) =
+                s.unityBuilder.build(recipe, from.files, folder, from.unchanged, from.progress)
+        }
+
+        private fun key(part: SetupPart) = when (part) {
+            SetupPart.APP -> apkKey(recipe)
+            SetupPart.FILES -> dataKey(recipe)
+        }
+
+        override fun step(step: SetupStep) = s.journal.step(recipe.id, step)
+
+        override fun say(message: String) = s.jobs.update(setup) { it.copy(message = message) }
+
+        override fun progress(part: SetupPart, progress: Float?, message: String) =
+            s.jobs.update(key(part)) { it.copy(progress = progress, message = message) }
+
+        override suspend fun run(part: SetupPart, label: String, work: suspend () -> String) = track(key(part), label) { work() }
+
+        override suspend fun ask(waiting: String, title: String, text: String, confirm: String, url: String?, urlLabel: String?): Boolean {
+            progress(SetupPart.APP, null, waiting)
             val answer = CompletableDeferred<Boolean>()
-            _confirmRequest.value = ConfirmRequest(
-                title = "Unity's player",
-                text = "${game.name} runs on Unity's Android player. PortHub downloads it once from Unity " +
-                    "(about ${spec.player.size / (1024 * 1024)} MB) and keeps it on this device only. " +
-                    (spec.classLibs?.let {
-                        "It also needs Mono's libraries from Unity's Editor: PortHub reads about ${it.download / (1024 * 1024)} MB " +
-                            "of the Editor download and keeps 44 MB. "
-                    } ?: "") + "It's covered by Unity's terms.",
-                confirm = "Agree and download",
-                url = "https://unity.com/legal/terms-of-service",
-                urlLabel = "Read Unity's terms",
-                result = answer,
-            )
-            check(answer.await()) { "Unity's terms weren't agreed to, so Unity's player wasn't downloaded" }
-            s.unityPlayer.termsAccepted = true
+            _confirmRequest.value = ConfirmRequest(title, text, confirm, url, urlLabel, answer)
+            return answer.await()
         }
-        val progress: (Float?, String) -> Unit = { p, m -> s.jobs.update(key) { it.copy(progress = p, message = m) } }
-        val record = checkedBuild(game, recipe, key)
-        val target = "PortHub/${folderName(game)}"
-        val done = "Installed ${game.name}. Its bundles and saves are in Internal storage/PortHub/${folderName(game)}"
-        val inputs = buildInputs(game, recipe, record)
-        if (installedBefore(recipe, spec.packageName, inputs)) return done
-        builtBefore(recipe, spec.packageName, inputs)?.let { apk ->
-            installGameApp(game, recipe, spec.packageName, apk, inputs, key)
-            return done
+
+        override fun needsInstall() = needsInstall(recipe)
+
+        override suspend fun installPort() = doInstall(recipe, key(SetupPart.APP))
+
+        override suspend fun installCompanions() {
+            for (app in missingCompanions(recipe)) {
+                say("Installing ${app.name}, which ${recipe.name} runs in")
+                track(apkKey(app), "Installing ${app.name}") { doInstall(app, it) }
+            }
         }
-        record?.let { s.files.markPlacing(target, it) }
-        val apk = s.unityBuilder.build(recipe, s.files.dir(game), folderName(game), unchangedSince(game, target, record), progress)
-        record?.let { s.files.markPlacedBuild(target, it) }
-        installGameApp(game, recipe, spec.packageName, apk, inputs, key)
-        return done
+
+        override suspend fun placeFiles() = doPlace(game, recipe, key(SetupPart.FILES))
+
+        override suspend fun installBuilt(packageName: String, build: suspend (GameBuild) -> java.io.File) {
+            val key = key(SetupPart.APP)
+            val record = checkedBuild(game, recipe, key)
+            val inputs = buildInputs(game, recipe, record)
+            if (installedBefore(recipe, packageName, inputs)) return
+            builtBefore(recipe, packageName, inputs)?.let { return installGameApp(game, recipe, packageName, it, inputs, key) }
+            val target = requireNotNull(sharedTarget(game, recipe))
+            record?.let { s.files.markPlacing(target, it) }
+            val apk = build(GameBuild(s.files.dir(game), unchangedSince(game, target, record)) { p, m -> progress(SetupPart.APP, p, m) })
+            record?.let { s.files.markPlacedBuild(target, it) }
+            installGameApp(game, recipe, packageName, apk, inputs, key)
+        }
+
+        override suspend fun legacy() = old()
     }
 
     /** Moves a macOS game's files into place, marking them complete only once all are there. */

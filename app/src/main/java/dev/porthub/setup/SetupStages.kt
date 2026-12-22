@@ -2,6 +2,7 @@ package dev.porthub.setup
 
 import dev.porthub.JobState
 import dev.porthub.ports.Recipe
+import dev.porthub.providers.Providers
 
 enum class StageState(val label: String) {
     PENDING("Pending"), RUNNING("Working"), WAITING("Waiting for you"), DONE("Done"), REUSED("Already there"), FAILED("Stopped")
@@ -27,13 +28,7 @@ object SetupStages {
     fun steps(recipe: Recipe): List<SetupStep> = buildList {
         add(SetupStep.PREFLIGHT)
         if (recipe.needsGameFiles) add(SetupStep.ACQUIRE)
-        when {
-            recipe.macos != null -> { add(SetupStep.PREPARE); add(SetupStep.BUILD); add(SetupStep.INSTALL) }
-            recipe.unity != null || recipe.hadesAudio != null -> { add(SetupStep.BUILD); add(SetupStep.INSTALL) }
-            // Its build and install are one step in the journal.
-            recipe.embed != null -> add(SetupStep.BUILD)
-            else -> { add(SetupStep.INSTALL); if (recipe.needsGameFiles) add(SetupStep.PREPARE) }
-        }
+        addAll(Providers.of(recipe).steps(recipe))
         add(SetupStep.LAUNCH)
     }
 
@@ -42,7 +37,7 @@ object SetupStages {
         SetupStep.ACQUIRE -> if (backup) "Import your backup" else "Download game files"
         SetupStep.PREPARE -> "Put files in place"
         SetupStep.BUILD -> if (recipe.embed != null) "Build and install the app" else "Build the app"
-        SetupStep.INSTALL -> if (recipe.unity != null || recipe.macos != null || recipe.hadesAudio != null) "Install the app" else "Install the port"
+        SetupStep.INSTALL -> if (Providers.of(recipe).ownApp) "Install the app" else "Install the port"
         SetupStep.LAUNCH -> "Finish"
     }
 
@@ -56,7 +51,7 @@ object SetupStages {
     }
 
     // Actions has no flag for this: its messages for Android's dialogs and PortHub's own questions all start this way.
-    fun waits(message: String) = message.startsWith("Confirm") || message.startsWith("Waiting for")
+    fun waits(message: String) = message.startsWith("Confirm") || message.startsWith("Waiting for you")
 
     /** The state of [recipe]'s setup. [setup] is its job; [part] the download, build or copy it's running. Null when it has never begun. */
     fun view(recipe: Recipe, record: SetupRecord?, setup: JobState?, part: JobState?, backup: Boolean = false): SetupView? {

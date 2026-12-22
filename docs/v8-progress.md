@@ -44,7 +44,7 @@ is uploaded, and a match says nothing about ownership.
 | Part | State on 2026-12-22 |
 |---|---|
 | Gate 0 | Done 2026-12-22: the report is `v8-baseline.md`, with the faults found, status by section, migration map and backlog |
-| Gate 1 | Started 2026-12-22: steps 1 to 6 of the backlog done, see below |
+| Gate 1 | Started 2026-12-22: steps 1 to 7 of the backlog done, see below |
 | Android 10 crash (issue 5) | Fixed in 42533c5, released; the issue is still open until someone confirms it |
 | Blank GOG sign-in | Done in 42533c5: failures are explained, with Try again, Start fresh and browser steps |
 | Skippable setup guide | Done: every page can be skipped and leads to Home, with or without an account |
@@ -52,7 +52,7 @@ is uploaded, and a match says nothing about ownership.
 | Everything else | See `v8-baseline.md` |
 
 ## Next
-Gate 1, step 7 of the backlog in `v8-baseline.md`: provider contracts, starting with the plain APK port and Unity.
+Gate 1, step 8 of the backlog in `v8-baseline.md`: Forge Vault, starting with a local folder for the 76 recipes that take one, with a file check.
 
 ## Gate 1, steps 1 and 2 (2026-12-22)
 
@@ -164,3 +164,19 @@ has no duplicates and kept its 76.
   nothing is downloaded. Before, players without the Steam download had to fetch about 8 GB again.
 - On the Thor: the update kept the game files, and the FPS button works. In the menu, the 30 limit measured 30 frames a second, Auto, 60
   and 90 measured 60 (its screen is set to 60 Hz), and the choice survived a restart. Not tested: during a run, or on a 120 Hz screen.
+
+## Gate 1, step 7: provider contracts (2026-12-22)
+
+`providers/PortProvider.kt` is the common interface: which recipes a provider handles, its setup steps, and the work between the
+download and opening the game. `Providers.of(recipe)` picks one, and Set up, the step list and "About this port" all use it.
+
+- **Moved:** plain APK ports (`ApkProvider`) and Unity games (`UnityProvider`).
+- **Wrapped unchanged:** the macOS, Hades and embedded kinds still run their old code through `host.legacy()`.
+- **Not there yet:** inspect, validate, migrate and roll back as provider steps, and a version number per provider.
+- **Tests:** `ProvidersTest` compares every recipe with the old rules, and runs the APK, Unity and wrapped providers against a fake host.
+- **Fixed on the way:** the setup card said "waiting for you" while PortHub was waiting for Steam.
+
+| Device | Test | Result |
+|---|---|---|
+| Retroid | FTL (plain port), Set up again | Downloaded, copied and opened to its menu. The port was already installed, so its install step didn't run |
+| Thor | Stacklands (Unity), Set up again | Downloaded, built and signed. Stopped at "Replace the old Stacklands app": installing and opening the new build not tested |

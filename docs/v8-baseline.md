@@ -40,7 +40,7 @@ Done: works and has tests or a device record. Partial: a usable part exists. Mis
 | 01 Scope | Partial | Native first, no root or ADB, saves kept | Guest mode, above |
 | 02 Architecture | Partial | Services in one process (`PortHubApp.kt`), engine code in `ports/` and `tools/` | One Gradle app module; `Actions.kt` (1,496 lines) runs every kind of setup itself. No provider layer |
 | 03 Identity | Partial | `StoreProductRef`, `BuildRecord`, recipe aliases, name matching. Several recipes can serve one game, with a chosen one kept in `Shelf` | No game or edition id: the same game from two stores is two entries, joined only by name. No database |
-| 04 SDK contracts | Missing | Recipe schema version 6 and `tools/check_recipes.py`; the bridge has its own protocol | Provider interface, manifest contract, CLI, contract tests |
+| 04 SDK contracts | Partial | Provider interface and its tests (`providers/`); recipe schema version 6 and `tools/check_recipes.py`; the bridge has its own protocol | Validate, migrate and roll back as provider steps; manifest contract; CLI |
 | 05 Vault | Partial | See "Local import" below | PC games from local files, archives, result states |
 | 06 Lifecycle | Partial | `SetupJournal` survives restarts and marks cut-off setups; `Readiness`; hashes for GitHub APKs; a build waiting for Android's dialog is reused | The job list is in memory only. No queue, pause or limit on setups at once, no metered network choice. Copies go straight into the target folder, with a marker for unfinished ones |
 | 07 Architectures | Partial | Device profile with CPU types, features, GPU, Vulkan; port needs read from 108 APKs | PortHub's own release is arm64 only, so it can't be installed on ARM32-only devices. Guest type isn't recorded |
@@ -114,7 +114,7 @@ Copy all of it before the first change, allow the migration to run twice without
 4. **Done 2026-12-22.** A CI build with the unit tests, started by hand.
 5. **Done 2026-12-22.** Release signing key (the current one stays) and update checks.
 6. **Done 2026-12-22.** Game ids. Joined when read instead of migrated, see `v8-progress.md`.
-7. Provider contracts, with the current setup kinds wrapped unchanged. Start with the plain APK port and Unity.
+7. **Done 2026-12-22.** Provider contracts: plain APK ports and Unity have providers, the other kinds are wrapped unchanged.
 8. Forge Vault: a local folder for the 76 recipes with a file check, then zip files, on the shared inspection.
 9. Lasting jobs: queue, limit, pause, network choice, space check at each stage.
 10. Runtime choice from the device profile, and regression tests for the six 32-bit Unity games.

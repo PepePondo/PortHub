@@ -5,6 +5,7 @@ import dev.porthub.ports.ApkSource
 import dev.porthub.ports.DataSpec
 import dev.porthub.ports.Recipe
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -30,6 +31,8 @@ class SetupStagesTest {
     @Test fun `waiting for the player is not a failure`() {
         val v = SetupStages.view(launcher, record(SetupStep.INSTALL, listOf(SetupStep.PREFLIGHT, SetupStep.INSTALL)), JobState("x"), JobState("y", null, "Confirm the install in Android's dialog"))!!
         assertTrue(v.waiting)
+        assertTrue(SetupStages.waits("Waiting for your answer…"))
+        assertFalse(SetupStages.waits("Waiting for Steam · Retry in 1s"))
     }
 
     @Test fun `a stopped setup says where, and a finished one has nothing left`() {

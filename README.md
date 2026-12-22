@@ -324,6 +324,7 @@ Release builds also need `-Pporthub.hadesAssets=<folder>` (see `tools/hades-runn
 | `ports/` | Catalog, recipes, offers, setup labels, credits, APK installer, file placement |
 | `backup/` | Console backups: identification, ISO extraction, Switch conversion |
 | `ui/` | Compose screens (library, game page, accounts) |
+| `providers/` | How each kind of port is set up (`PortProvider`): its steps, and the work between the download and opening the game |
 | `Actions.kt`, `StepOverlay.kt`, `CrashReports.kt`, `AppUpdater.kt` | Setup flow, floating step card, crash reports, PortHub updates |
 
 ## Reporting bugs
