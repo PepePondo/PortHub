@@ -206,7 +206,7 @@ internal fun GameSettingsPage(
                 }
             }
             SettingsTab.SAVES -> SavesTab(
-                hades = r.hadesAudio != null, can = r.saves != null || r.hadesAudio != null, upload = r.saves?.upload == true,
+                can = r.syncsSaves, upload = r.canUploadSaves,
                 onSync = { saves = SavesPage.MAIN }, onBackups = { saves = SavesPage.BACKUPS }, onLocal = { saves = SavesPage.LOCAL },
             )
             SettingsTab.ADVANCED -> {
@@ -421,15 +421,13 @@ internal fun ModOptions(mod: Mod, edited: Boolean, onSet: (ModOption, String) ->
 
 /** [can]: PortHub reaches this port's saves. [upload]: sending them to Steam has been tested with it. What isn't so yet is greyed out. */
 @Composable
-internal fun SavesTab(hades: Boolean, can: Boolean, upload: Boolean, onSync: () -> Unit, onBackups: () -> Unit, onLocal: () -> Unit) {
+internal fun SavesTab(can: Boolean, upload: Boolean, onSync: () -> Unit, onBackups: () -> Unit, onLocal: () -> Unit) {
     val later = "PortHub can't reach this port's saves yet."
     FlatRows(buildList {
         add { FlatRow("Steam Cloud", "Compare and sync. Manual only", later = later.takeIf { !can }, onClick = onSync) }
         if (!upload) add { FlatRow("Upload to Steam Cloud", later = "Not ready for this game yet. Downloading works.".takeIf { can } ?: "Not ready for this game yet.") }
-        if (!hades) {
-            add { FlatRow("Backup history", "What a sync replaced", later = later.takeIf { !can }, onClick = onBackups) }
-            add { FlatRow("Import and export", "Saves on this device only", later = later.takeIf { !can }, onClick = onLocal) }
-        }
+        add { FlatRow("Backup history", "What a sync replaced", later = later.takeIf { !can }, onClick = onBackups) }
+        add { FlatRow("Import and export", "Saves on this device only", later = later.takeIf { !can }, onClick = onLocal) }
     })
     Text("PortHub never syncs by itself.", style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle)
 }

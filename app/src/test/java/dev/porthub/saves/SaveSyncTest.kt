@@ -214,4 +214,53 @@ class SaveSyncTest {
         device("logs/x", "log")
         assertFalse(engine().justWritten())
     }
+
+    /** A game that keeps its own saves (Hades): [root] is only a copy of them. */
+    private val game = HashMap<String, String>()
+    private var gameOpen = false
+    private fun handOver(answer: Side? = null) = runBlocking {
+        root.deleteRecursively(); root.mkdirs()
+        game.forEach { (name, text) -> device(name, text) }
+        SaveSync(
+            cloud, 1, SaveSpec("", "", upload = true), root, backups, state, File(tmp.root, "staging"),
+            place = { it.substringAfterLast('/').takeIf { n -> n.endsWith(".sav") } },
+            deliver = { names -> if (gameOpen) throw IOException("Quit the game"); names.forEach { game[it] = File(root, it).readText() } },
+        ).sync(null, { asked++; answer }, {}, {})
+    }
+
+    @Test fun aGameThatKeepsItsOwnSavesGetsAndSendsThem() {
+        cloud.put("Hades/1.sav", "pc"); cloud.put("Hades/other", "x")
+        assertEquals(Side.CLOUD, handOver()!!.from)
+        assertEquals(mapOf("1.sav" to "pc"), game.toMap())
+        game["1.sav"] = "played"
+        assertEquals(Side.DEVICE, handOver()!!.from)
+        assertEquals("played", cloud.text("Hades/1.sav"))
+        assertEquals("pc", File(backup("Steam Cloud"), "1.sav").readText())
+        assertEquals(0, asked)
+    }
+
+    @Test fun aSaveTheGameRefusedIsNotTakenForSynced() {
+        cloud.put("Hades/1.sav", "one"); handOver()
+        cloud.put("Hades/1.sav", "two"); gameOpen = true
+        assertThrows(IOException::class.java) { handOver() }
+        assertEquals("one", game["1.sav"])
+        gameOpen = false
+        // Still the cloud's turn: the old save must not go up over the new one.
+        assertEquals(Side.CLOUD, handOver()!!.from)
+        assertEquals("two", game["1.sav"]); assertEquals("two", cloud.text("Hades/1.sav"))
+    }
+
+    @Test fun aHandOverCutOffHalfwayIsDoneAgain() {
+        cloud.put("Hades/1.sav", "one"); handOver()
+        cloud.put("Hades/1.sav", "two")
+        val old = state.readText()
+        handOver()
+        // As if PortHub was closed after the game got the save and before that was written down.
+        val kept = backup("device")
+        val base = dev.porthub.ports.PortJson.decodeFromString(SyncState.serializer(), old)
+        state.writeText(dev.porthub.ports.PortJson.encodeToString(SyncState.serializer(), base.copy(
+            pending = PendingDownload(kept.path, listOf("1.sav"), emptyList(), mapOf("1.sav" to SaveSync.sha1(File(root, "1.sav")))))))
+        assertEquals(Side.CLOUD, handOver()!!.from)
+        assertEquals("two", game["1.sav"]); assertEquals(0, asked)
+    }
 }

@@ -59,7 +59,7 @@ data class Recipe(
      * Shown instead of the setup steps; a hand-written entry also keeps the generic recipe from being offered.
      */
     val unavailable: String? = null,
-    /** Where the port keeps the game's Steam Cloud saves (download only for now). */
+    /** Where the port keeps the game's Steam Cloud saves. */
     val saves: SaveSpec? = null,
     /** How to start the port when it's a runner that needs the game's path; null: its launcher icon. */
     val launch: LaunchSpec? = null,
@@ -104,6 +104,10 @@ data class Recipe(
 
     /** The game's app, when PortHub builds it: those answer over the bridge ([PortBridge]). */
     val bridgePackage: String? get() = unity?.packageName ?: macos?.packageName
+
+    /** PortHub can reach the port's saves. Hades hands them over itself (HadesSaves), so it has no [saves] folder. */
+    val syncsSaves: Boolean get() = saves != null || hadesAudio != null
+    val canUploadSaves: Boolean get() = saves?.upload == true || hadesAudio != null
 
     /** The game can load a graphics driver other than Android's own. So far only the macOS runner's games. */
     val drivers: Boolean get() = macos != null
@@ -209,8 +213,8 @@ data class SaveSpec(
     val target: String,
     val exclude: List<String> = emptyList(),
     /**
-     * Sync may also send the device's saves to Steam. Only after a round trip was tested: saves made here load on a PC,
-     * and the game doesn't sync with Steam by itself at the same time. Files the cloud doesn't have yet are never sent.
+     * Sync may also send the device's saves to Steam. Only for games whose port writes the PC version's own saves, and
+     * doesn't sync with Steam by itself at the same time. Files the cloud doesn't have yet are never sent.
      */
     val upload: Boolean = false,
 )

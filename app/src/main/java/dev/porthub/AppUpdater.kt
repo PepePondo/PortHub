@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
@@ -32,10 +33,10 @@ class AppUpdater(
     private val scope: CoroutineScope,
 ) {
     @Serializable
-    private data class Asset(val name: String, val browser_download_url: String, val size: Long = 0, val digest: String? = null)
+    internal data class Asset(val name: String, val browser_download_url: String, val size: Long = 0, val digest: String? = null)
 
     @Serializable
-    private data class Release(
+    internal data class Release(
         val tag_name: String = "",
         val name: String? = null,
         val body: String? = null,
@@ -44,6 +45,9 @@ class AppUpdater(
         val prerelease: Boolean = false,
         val assets: List<Asset> = emptyList(),
     )
+
+    /** What changed in one version, in Markdown. */
+    data class Notes(val version: String, val text: String, val page: String)
 
     data class Update(val version: String, val notes: String, val page: String, val apk: ResolvedApk, val size: Long)
 
@@ -60,6 +64,11 @@ class AppUpdater(
     private val _state = MutableStateFlow<State>(State.Idle)
     val state: StateFlow<State> = _state
 
+    private val _whatsNew = MutableStateFlow<List<Notes>>(emptyList())
+
+    /** The versions the "What's new" window shows, newest first. Empty: it's closed. */
+    val whatsNew: StateFlow<List<Notes>> = _whatsNew
+
     val currentVersion: String = BuildConfig.VERSION_NAME
 
     /** Check for updates when PortHub starts. On by default. */
@@ -71,6 +80,37 @@ class AppUpdater(
     var dismissed: String?
         get() = prefs.getString(KEY_DISMISSED, null)
         set(v) = prefs.edit().putString(KEY_DISMISSED, v).apply()
+
+    /**
+     * On the first start after an update: gets the notes of every version since the one the player had, however it was
+     * updated. A new install shows none. Without a connection the next start tries again. Automatic checks off: PortHub
+     * doesn't ask GitHub by itself, and Settings still has the notes.
+     */
+    fun showWhatsNewIfUpdated() {
+        val seen = prefs.getString(KEY_SEEN, null)
+        if (seen == currentVersion) return
+        val updated = seen != null || context.packageManager.getPackageInfo(context.packageName, 0).let { it.lastUpdateTime > it.firstInstallTime }
+        if (!updated) { markSeen(); return }
+        if (!autoCheck) return
+        scope.launch {
+            runCatching { newIn(releases(), seen, currentVersion) }
+                .onSuccess { if (it.isEmpty()) markSeen() else _whatsNew.value = it }
+                .onFailure { Log.w("AppUpdater", "couldn't get what's new", it) }
+        }
+    }
+
+    /** Settings: the notes of the installed version. */
+    fun openWhatsNew() {
+        scope.launch {
+            runCatching { newIn(releases(), null, currentVersion) }
+                .onSuccess { if (it.isEmpty()) _state.value = State.Failed("PortHub $currentVersion has no release notes on GitHub.") else _whatsNew.value = it }
+                .onFailure { _state.value = State.Failed("Couldn't get the release notes: ${it.message ?: it.javaClass.simpleName}") }
+        }
+    }
+
+    fun closeWhatsNew() { markSeen(); _whatsNew.value = emptyList() }
+
+    private fun markSeen() = prefs.edit().putString(KEY_SEEN, currentVersion).apply()
 
     /** On start: checks if automatic checks are on and the last check was a while ago. */
     fun checkIfDue() {
@@ -137,13 +177,20 @@ class AppUpdater(
         return problem(installer.identityOf(apk), ApkIdentity(own, code, PortBridge.signers(context, own).toSet()))
     }
 
-    private suspend fun fetch(): Update? = withContext(Dispatchers.IO) {
-        val req = Request.Builder().url("https://api.github.com/repos/$REPO/releases/latest")
-            .header("Accept", "application/vnd.github+json").build()
-        val rel = http.newCall(req).execute().use { r ->
+    private fun github(path: String): String {
+        val req = Request.Builder().url("https://api.github.com/repos/$REPO/$path").header("Accept", "application/vnd.github+json").build()
+        return http.newCall(req).execute().use { r ->
             check(r.isSuccessful) { "GitHub returned HTTP ${r.code}" }
-            PortJson.decodeFromString(Release.serializer(), r.body.string())
+            r.body.string()
         }
+    }
+
+    private suspend fun releases(): List<Release> = withContext(Dispatchers.IO) {
+        PortJson.decodeFromString(ListSerializer(Release.serializer()), github("releases?per_page=30"))
+    }
+
+    private suspend fun fetch(): Update? = withContext(Dispatchers.IO) {
+        val rel = PortJson.decodeFromString(Release.serializer(), github("releases/latest"))
         val version = rel.tag_name.removePrefix("v")
         if (rel.draft || rel.prerelease || !isNewer(version, currentVersion)) return@withContext null
         val apks = rel.assets.filter { it.name.endsWith(".apk", ignoreCase = true) }
@@ -167,7 +214,17 @@ class AppUpdater(
         private const val KEY_LAST = "last_check"
         private const val KEY_FOUND = "found_version"
         private const val KEY_DISMISSED = "dismissed_version"
+        private const val KEY_SEEN = "notes_seen_version"
         private const val CHECK_EVERY_MS = 6L * 3600 * 1000
+
+        /** The notes from after [seen] up to [current], newest first. [seen] null (not known, or newer): only [current]'s. */
+        internal fun newIn(releases: List<Release>, seen: String?, current: String): List<Notes> {
+            val from = seen?.takeIf { isNewer(current, it) }
+            return releases.filter { !it.draft && !it.prerelease && !it.body.isNullOrBlank() }
+                .map { Notes(it.tag_name.removePrefix("v"), it.body.orEmpty().trim(), it.html_url) }
+                .filter { n -> !isNewer(n.version, current) && if (from != null) isNewer(n.version, from) else !isNewer(current, n.version) }
+                .sortedWith { a, b -> if (isNewer(a.version, b.version)) -1 else if (isNewer(b.version, a.version)) 1 else 0 }
+        }
 
         /** The SHA-256 in GitHub's "sha256:…" digest. */
         internal fun sha256Of(digest: String?): String? =

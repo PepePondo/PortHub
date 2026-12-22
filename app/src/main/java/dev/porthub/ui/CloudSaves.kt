@@ -100,7 +100,7 @@ internal fun CloudSavesPanel(game: LibraryGame, recipes: List<Recipe>, start: Sa
     val jobs by s.jobs.state.collectAsStateWithLifecycle()
     val job = jobs[actions.cloudKey(game)]
     val installed = remember(recipes) { recipes.filter { s.installer.isInstalled(s.installer.knownPackage(it)) }.distinctBy { it.id } }
-    val able = installed.filter { it.saves != null || it.hadesAudio != null }
+    val able = installed.filter { it.syncsSaves }
     var picked by remember { mutableStateOf(able.singleOrNull()) }
     var page by remember { mutableStateOf(start) }
     // Looked at for as long as the panel is open, so the buttons come alive by themselves once the game has closed.
@@ -140,20 +140,15 @@ internal fun CloudSavesPanel(game: LibraryGame, recipes: List<Recipe>, start: Sa
                 Text("Export makes a zip in the game's PortHub folder. Neither button touches Steam Cloud.", style = MaterialTheme.typography.bodySmall, color = PanelColors.subtle)
                 PanelButton("Export saves", { page = SavesPage.MAIN; actions.exportSaves(game, r) }, enabled = !busy)
                 PanelButton("Import saves from a zip", { page = SavesPage.MAIN; actions.importSaves(game, r) }, enabled = !busy)
+                if (r.hadesAudio != null) {
+                    PanelButton("Export .sav files", { page = SavesPage.MAIN; actions.transferHades(game, restore = false) }, enabled = !busy)
+                    PanelButton("Import a .sav file", { page = SavesPage.MAIN; actions.transferHades(game, restore = true) }, enabled = !busy)
+                    Text(".sav exports and backups are in Files → PortHub Saves.", style = MaterialTheme.typography.bodySmall, color = PanelColors.subtle)
+                }
                 PanelButton("Back", { page = SavesPage.MAIN })
             }
-            r.hadesAudio != null -> {
-                PanelTitle("Steam Cloud", "${r.name} / Steam account")
-                if (!working) GateLine(gate, saidClosed) { saidClosed = true }
-                PanelButton("Download from Steam", { actions.transferHades(game, Actions.SaveAction.IMPORT) }, primary = true, enabled = !busy)
-                PanelButton("Export local save", { actions.transferHades(game, Actions.SaveAction.EXPORT) }, enabled = !busy)
-                PanelButton("Import a .sav file", { actions.transferHades(game, Actions.SaveAction.RESTORE) }, enabled = !busy)
-                PanelStatus(job)
-                Text("Backups and exports are in Files → PortHub Saves.", style = MaterialTheme.typography.bodySmall, color = PanelColors.subtle)
-                PanelButton("Close", onClose)
-            }
             else -> SyncContent(
-                port = r.name, synced = lastSynced(game, r, job?.running == true), canUpload = r.saves!!.upload, busy = busy, job = job,
+                port = r.name, synced = lastSynced(game, r, job?.running == true), canUpload = r.canUploadSaves, busy = busy, job = job,
                 gate = { if (!working) GateLine(gate, saidClosed) { saidClosed = true } },
                 onSync = { actions.syncSaves(game, r, it) }, onBackups = { page = SavesPage.BACKUPS }, onLocal = { page = SavesPage.LOCAL }, onClose = onClose,
             )

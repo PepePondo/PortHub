@@ -4403,7 +4403,7 @@
       "data": { "mode": "unity" },
       "saves": {
         "cloud": "%WinAppDataLocalLow%Ved/Megabonk/",
-        "target": "PortHub/Megabonk/Saves"
+        "target": "PortHub/Megabonk/Saves", "upload": true
       },
       "unity": {
         "player": {

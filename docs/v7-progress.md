@@ -358,7 +358,7 @@ Emulator note: v7api29 can start apps with a 16 MB heap, and PortHub then crashe
   the order of the calls; no code was copied.
 
 **Uploads are off by default** (`SaveSpec.upload`). A game gets them once a save sent from Android has loaded on a PC: so far only
-Enter the Gungeon.
+Enter the Gungeon. On 2026-12-22 the maintainer asked for Megabonk and Hades too, before such a round trip: see docs/v8-progress.md.
 
 **Verified**
 - 170 unit tests. The 16 for sync use a made-up cloud: first sync, never-synced copies, same size, wrong clocks, cloud changing
@@ -390,7 +390,7 @@ Enter the Gungeon.
   again right before saves are touched. A save written in the last 5 seconds also holds them back. Ports that can't say whether
   they're open (no bridge, or one from before 2026-12-16) unlock when the player taps "I've quit the game".
 - Saves the cloud has no file for yet (a new slot) aren't sent, and the panel doesn't mention them.
-- Hades isn't part of the two-way sync.
+- Hades wasn't part of the two-way sync until 2026-12-22 (docs/v8-progress.md).
 - Steam has no lock PortHub can take: a PC saving in the moment between the last check and the upload isn't noticed.
 
 ## Phase 7: settings, drivers, mods, touch (in progress)

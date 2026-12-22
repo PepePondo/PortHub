@@ -451,7 +451,7 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
         RowCard(buildList<@Composable () -> Unit> {
             port?.let { p -> add { CompatibilityRow(p) } }
             if (game.steamAppId != null && !game.isUnowned) add {
-                val can = recipes.any { it.saves != null || it.hadesAudio != null }
+                val can = recipes.any { it.syncsSaves }
                 IconRow(Icons.Outlined.Cloud, "Steam Cloud", if (saving) "Syncing" else "Manual sync available", later = if (can) null else "PortHub can't reach this port's saves yet") { cloud = true }
             }
             port?.let { p -> add {

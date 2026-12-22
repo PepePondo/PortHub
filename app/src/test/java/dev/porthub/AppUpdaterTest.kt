@@ -49,4 +49,16 @@ class AppUpdaterTest {
         assertNull(AppUpdater.sha256Of("md5:ab12"))
         assertNull(AppUpdater.sha256Of(null))
     }
+
+    private fun release(v: String, body: String? = "notes $v", draft: Boolean = false, pre: Boolean = false) =
+        AppUpdater.Release(tag_name = "v$v", body = body, draft = draft, prerelease = pre)
+
+    @Test fun whatsNewCoversEveryVersionSinceTheLastOne() {
+        val all = listOf(release("0.5.0"), release("0.4.10"), release("0.4.2"), release("0.4.3"), release("0.4.4", draft = true), release("0.4.5", pre = true), release("0.4.6", body = " "))
+        fun versions(seen: String?, now: String) = AppUpdater.newIn(all, seen, now).map { it.version }
+        assertEquals(listOf("0.4.10", "0.4.3"), versions("0.4.2", "0.4.10"))
+        assertEquals("only this version when the last one isn't known", listOf("0.4.10"), versions(null, "0.4.10"))
+        assertEquals("after going back a version", listOf("0.4.3"), versions("0.5.0", "0.4.3"))
+        assertEquals("a version without a release", emptyList<String>(), versions(null, "0.6.0"))
+    }
 }

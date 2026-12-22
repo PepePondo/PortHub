@@ -144,6 +144,7 @@ class MainActivity : ComponentActivity() {
                         },
                     )
                 }
+                if (pendingCrash == null) dev.porthub.ui.WhatsNewDialog()
                 val state by services.steam.state.collectAsStateWithLifecycle()
                 val anySignedIn by services.anySignedIn.collectAsStateWithLifecycle()
                 // "setup" | "library" | "accounts" | "login:STEAM|GOG|EPIC" | "game:<store>:<id>"

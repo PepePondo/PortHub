@@ -272,7 +272,7 @@ from a console release only; their page points to the Consoles tab.
 | `primary` | `true` leads the game page even if Semi-auto, `false` folds a 1-Click installer away. |
 | `experimental`, `unavailable` | A warning badge; or why it can't be set up (shown instead of the steps, with a link). |
 | `backup` | Console ports: `system`, `n64Ids`, `sha1`, `titleIds`, `fileName`. |
-| `saves.upload` | Sync may also send the device's saves to Steam. Off by default; only for games where a save sent from Android was loaded on a PC (Enter the Gungeon). |
+| `saves.upload` | Sync may also send the device's saves to Steam. Off by default. On for Enter the Gungeon, where a save sent from Android was loaded on a PC, and for Megabonk and Hades (Hades has no `saves`: it hands its files over itself), where that isn't confirmed yet. |
 | `saves.cloud`, `saves.target` | Steam Cloud files under `cloud` (with its root token, e.g. `%GameInstall%Save/`) go to `Internal storage/<target>`, the port's save folder. Without it, cloud saves are mirrored to `Internal storage/PortHub/<game>/Steam Cloud/<token>/...`. |
 
 **Steam Cloud saves** (`saves/SaveSync.kt`, `SteamCloudSaves.kt`). Sync only runs when the player presses Sync now. A mapping is only possible when the port keeps saves

@@ -52,6 +52,13 @@ class SaveSync(
     private val state: File,
     private val staging: File,
     private val now: () -> Long = System::currentTimeMillis,
+    /** A cloud path's place in the save folder, null for files that don't belong in it. */
+    private val place: (String) -> String? = { dev.porthub.steam.SteamCloudSaves.localPath(it, spec) },
+    /**
+     * For a port that keeps its saves where PortHub can't write: [root] is a copy of them then, and this gives it the files
+     * (paths in [root]) that were just replaced there. When it throws, nothing may have changed in the port.
+     */
+    private val deliver: suspend (List<String>) -> Unit = {},
 ) {
     data class Result(val from: Side?, val files: Int, val backup: File?, val goneFromCloud: Int)
 
@@ -191,8 +198,9 @@ class SaveSync(
             try {
                 for ((path, file) in files) replace(file, resolve(root, path), file.lastModified())
                 for ((path, sha) in incoming) check(sha1(resolve(root, path)) == sha) { "$path wasn't written correctly" }
+                deliver(files.keys.toList())
             } catch (t: Throwable) {
-                undoPending()
+                undoPending(delivered = false)
                 throw IOException("Your saves weren't changed: ${t.message}", t)
             }
             write(read().copy(pending = null))
@@ -204,7 +212,7 @@ class SaveSync(
      * Puts the device's saves back as they were before a download that was cut off. If the game was played since, its
      * saves are left alone, and the next comparison sees them as changed.
      */
-    private fun undoPending() {
+    private suspend fun undoPending(delivered: Boolean = true) {
         val p = read().pending ?: return
         val backup = File(p.backup)
         val playedSince = (p.replaced + p.added).any { path ->
@@ -219,6 +227,7 @@ class SaveSync(
             }
             for (path in p.replaced) resolve(backup, path).let { replace(it, resolve(root, path), it.lastModified()) }
             for (path in p.added) resolve(root, path).delete()
+            if (delivered && p.replaced.isNotEmpty()) deliver(p.replaced)
         }
         write(read().copy(pending = null))
     }
@@ -264,7 +273,7 @@ class SaveSync(
         val out = LinkedHashMap<String, CloudFile>()
         val seen = HashSet<String>()
         for (f in cloud.list(appId)) {
-            val path = dev.porthub.steam.SteamCloudSaves.localPath(f.path, spec) ?: continue
+            val path = place(f.path) ?: continue
             if (!seen.add(path.lowercase())) throw IOException("Steam Cloud has two files for $path")
             if (f.size !in 0..MAX_FILE) throw IOException("$path is too large to sync")
             out[path] = f

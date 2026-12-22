@@ -100,26 +100,20 @@ class Actions(private val ctx: Context) {
     fun isoKey(recipe: Recipe) = "iso:${recipe.id}"
     fun cloudKey(game: LibraryGame) = "cloud:${game.key}"
 
-    enum class SaveAction { IMPORT, EXPORT, RESTORE }
-
     private fun hadesSaves() = HadesSaves(ctx, s.bridge, s.unityBuilder.signingCertificate())
 
-    fun transferHades(game: LibraryGame, action: SaveAction) {
+    /** Hades' saves as .sav files, to or from Files -> PortHub Saves. */
+    fun transferHades(game: LibraryGame, restore: Boolean) {
         require(game.steamAppId == 1145360)
-        val key = cloudKey(game)
-        launchJob(key, "Hades saves") {
-            if (action == SaveAction.EXPORT) return@launchJob hadesSaves().export()
-            val restore = action == SaveAction.RESTORE
-            val uri = if (restore) pickFile() ?: return@launchJob "Restore cancelled" else null
+        launchJob(cloudKey(game), "Hades saves") {
+            if (!restore) return@launchJob hadesSaves().export()
+            val uri = pickFile() ?: return@launchJob "Import cancelled"
             val answer = CompletableDeferred<Boolean>()
             _confirmRequest.value = ConfirmRequest(
-                if (restore) "Restore this Hades save?" else "Import Hades saves from Steam Cloud?",
-                "Matching slots will be replaced. A backup goes to Files → PortHub Saves first. Steam Cloud stays unchanged.",
-                if (restore) "Restore" else "Import", result = answer
+                "Import this Hades save?", "The same slot is replaced. A backup goes to Files → PortHub Saves first. Steam Cloud stays unchanged.", "Import", result = answer,
             )
             if (!answer.await()) return@launchJob "Cancelled"
-            if (uri != null) hadesSaves().restore(uri)
-            else hadesSaves().fromSteam(s.cloudSaves) { msg -> s.jobs.update(key) { it.copy(message = msg) } }
+            hadesSaves().restore(uri)
         }
     }
 
@@ -144,14 +138,26 @@ class Actions(private val ctx: Context) {
     private fun saveSync(game: LibraryGame, recipe: Recipe): dev.porthub.saves.SaveSync {
         val appId = requireNotNull(game.steamAppId)
         val account = s.steam.steamId64() ?: throw java.io.IOException("Sign in to Steam first")
+        val hades = recipe.hadesAudio != null
         val scope = "$account-$appId-${recipe.id}-${s.installer.knownPackage(recipe)}".replace(Regex("[^A-Za-z0-9._-]"), "_")
         return dev.porthub.saves.SaveSync(
-            s.cloudSaves, appId, requireNotNull(recipe.saves),
-            root = requireNotNull(s.placer.savesDir(recipe)),
+            s.cloudSaves, appId, if (hades) dev.porthub.ports.SaveSpec("", "", upload = true) else requireNotNull(recipe.saves),
+            root = if (hades) hadesCopy else requireNotNull(s.placer.savesDir(recipe)),
             backups = saveBackups(game, recipe),
             state = java.io.File(ctx.filesDir, "save-sync/$scope.json"),
             staging = java.io.File(ctx.cacheDir, "save-sync/$scope"),
+            place = if (hades) HadesSaves::slot else { path -> dev.porthub.steam.SteamCloudSaves.localPath(path, recipe.saves) },
+            deliver = { names -> if (hades) hadesSaves().install(hadesCopy, names) },
         )
+    }
+
+    /** Hades keeps its saves in its own storage, so a sync works on this copy of them. */
+    private val hadesCopy get() = java.io.File(ctx.cacheDir, "hades-copy")
+
+    /** [saveSync] with the saves as they are now. */
+    private suspend fun freshSaveSync(game: LibraryGame, recipe: Recipe): dev.porthub.saves.SaveSync {
+        if (recipe.hadesAudio != null) hadesSaves().snapshot(hadesCopy)
+        return saveSync(game, recipe)
     }
 
     /** Whether the port's saves can be touched now. */
@@ -197,11 +203,11 @@ class Actions(private val ctx: Context) {
     fun syncSaves(game: LibraryGame, recipe: Recipe, want: dev.porthub.saves.Side? = null) {
         launchJob(cloudKey(game), "Syncing saves") { key ->
             s.steam.awaitOnline()
-            val r = saveSync(game, recipe).sync(
+            val r = freshSaveSync(game, recipe).sync(
                 want = want,
                 choose = { plan ->
                     val answer = CompletableDeferred<dev.porthub.saves.Side?>()
-                    _saveChoice.value = SaveChoice(plan, recipe.saves!!.upload, answer)
+                    _saveChoice.value = SaveChoice(plan, recipe.canUploadSaves, answer)
                     try { answer.await() } finally { _saveChoice.value = null }
                 },
                 safe = { requireSavesFree(game, recipe) },
@@ -224,7 +230,7 @@ class Actions(private val ctx: Context) {
         val stamp = java.text.SimpleDateFormat("yyyy-MM-dd HH-mm-ss", java.util.Locale.US).format(java.util.Date())
         val zip = java.io.File(android.os.Environment.getExternalStorageDirectory(), "PortHub/${gameFolder(game)}/Save exports/$stamp.zip")
         launchJob(cloudKey(game), "Exporting saves") {
-            val n = saveSync(game, recipe).export(zip) { requireSavesFree(game, recipe) }
+            val n = freshSaveSync(game, recipe).export(zip) { requireSavesFree(game, recipe) }
             "Exported $n save file(s) to Internal storage/PortHub/${gameFolder(game)}/Save exports/${zip.name}"
         }
     }
@@ -239,7 +245,7 @@ class Actions(private val ctx: Context) {
             )
             if (!answer.await()) return@launchJob "Import cancelled"
             val input = ctx.contentResolver.openInputStream(uri) ?: throw java.io.IOException("Can't open that file")
-            val kept = input.use { saveSync(game, recipe).import(it) { requireSavesFree(game, recipe) } }
+            val kept = input.use { freshSaveSync(game, recipe).import(it) { requireSavesFree(game, recipe) } }
             "Imported the saves" + (kept?.let { ". What they replaced is kept under \"${it.name}\"" } ?: "")
         }
     }
@@ -250,7 +256,7 @@ class Actions(private val ctx: Context) {
 
     fun restoreSaves(game: LibraryGame, recipe: Recipe, backup: java.io.File) {
         launchJob(cloudKey(game), "Restoring saves") {
-            val kept = saveSync(game, recipe).restore(backup) { requireSavesFree(game, recipe) }
+            val kept = freshSaveSync(game, recipe).restore(backup) { requireSavesFree(game, recipe) }
             "Restored the saves from ${backup.name}" + (kept?.let { ". What they replaced is kept under \"${it.name}\"" } ?: "")
         }
     }

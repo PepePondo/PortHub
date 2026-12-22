@@ -211,7 +211,6 @@ archive kinds.
 | Retroid | FTL, a zip | The same |
 | Thor | FTL, first install, two folders down | The port was installed and the file copied with the right hash. The port then waits for "All files access" |
 | Thor | A game that isn't owned, wrong folder | Refused with the missing file's name, and no store download was started |
-
 | Retroid | Slime Rancher (Unity, 1.2 GB, 596 files), the folder around the game, on the SD card | Found, copied, built and played. PortHub asks before replacing a store download |
 | Retroid | The same, PortHub stopped during the copy | Carries on. It first copied everything again, because the list of copied files was only saved at the end. Now saved during the copy: the 12 finished files were kept |
 
@@ -219,5 +218,21 @@ archive kinds.
 
 **Slime Rancher (2026-12-22):** requested by a player, new recipe `slime-rancher-unity`, the first Unity 2019.4 game. Notes in
 `tools/unity-runner/README.md`, test in `docs/recipe-migration.md`. Slime Rancher 2 is next, from the maintainer's Epic copy.
+
+### Also done on 2026-12-22, on request
+
+**What's new and release notes.** After an update, however it was installed, PortHub shows the notes of every version since the one the
+player had (`AppUpdater.showWhatsNewIfUpdated`, `ui/WhatsNew.kt`). Settings > Updates opens them again. Notes were shown as raw Markdown
+there; `ui/Markdown.kt` formats headings, lists, bold, italic, code and web links. With automatic checks off, nothing is fetched by itself.
+Checked on the Retroid: after an update, from 0.4.0 to 0.4.2, scrolling with the D-pad, and the card with a newer version. Not checked:
+offline, and a new install.
+
+**Save uploads for Megabonk and Hades.** Megabonk has `upload` on. Hades keeps its saves in its own storage, so PortHub syncs a copy: the
+runner exports it, `SaveSync` compares it, and what comes from the cloud goes back through the runner's own import before it counts as synced
+(`SaveSync.deliver`). Hades now has the same panel as the others, with backups and zips. The runner didn't change.
+- Checked: unit tests with a made-up cloud, also with the game refusing a save and a hand-over cut off halfway. Retroid, Megabonk: the
+  comparison names the right side, and Cancel leaves both alone. Thor, Hades: the panel opens, and an export says there are no saves.
+- Not checked: a real upload for either game, a real download into Hades through the new path, and whether the saves then load on a PC.
+- Hades saves can only be reached by the PortHub that built the game. A Hades from a test PortHub needs that one's own export.
 
 Next: step 9, lasting jobs.

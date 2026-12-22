@@ -92,7 +92,7 @@ object PanelShots {
                         dev.porthub.ports.Mod(n, n, "1.2", "", on, listOf(dev.porthub.ports.ModOption(listOf("ShowHealth"), "true", dev.porthub.ports.ModOption.Kind.SWITCH)))
                     }, emptySet(), null, { _, _ -> }, { _, _, _ -> }, {},
                 )
-                SettingsTab.SAVES -> SavesTab(false, true, false, {}, {}, {})
+                SettingsTab.SAVES -> SavesTab(true, false, {}, {}, {})
                 SettingsTab.ADVANCED -> AdvancedTab(true, true, 61_000_000, emptyList(), {}, {}, {}, onSafe = {})
                 SettingsTab.GRAPHICS -> {
                     DriverSettingContent(driverChoices(drivers, null), drivers[0].id, "The game crashed while starting with ${drivers[0].name}, so it uses Android's own driver now.", true, {}, {}, {})
