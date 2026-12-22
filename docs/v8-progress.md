@@ -44,7 +44,7 @@ is uploaded, and a match says nothing about ownership.
 | Part | State on 2026-12-22 |
 |---|---|
 | Gate 0 | Done 2026-12-22: the report is `v8-baseline.md`, with the faults found, status by section, migration map and backlog |
-| Gate 1 | Started 2026-12-22: steps 1 to 3 of the backlog done, see below |
+| Gate 1 | Started 2026-12-22: steps 1 to 4 of the backlog done, see below |
 | Android 10 crash (issue 5) | Fixed in 42533c5, released; the issue is still open until someone confirms it |
 | Blank GOG sign-in | Done in 42533c5: failures are explained, with Try again, Start fresh and browser steps |
 | Skippable setup guide | Done: every page can be skipped and leads to Home, with or without an account |
@@ -52,7 +52,7 @@ is uploaded, and a match says nothing about ownership.
 | Everything else | See `v8-baseline.md` |
 
 ## Next
-Gate 1, step 4 of the backlog in `v8-baseline.md`: a CI build with the unit tests, started by hand.
+Gate 1, step 5 of the backlog in `v8-baseline.md`: the release signing key and update checks. The key needs the maintainer's decision; step 6, game ids, doesn't depend on it.
 
 ## Gate 1, steps 1 and 2 (2026-12-22)
 
@@ -104,3 +104,11 @@ Gate 1, step 4 of the backlog in `v8-baseline.md`: a CI build with the unit test
 - The log of a real setup, and a real game's log in a report.
 
 **Left for Gate 2:** previewing a report and leaving parts of it out (FGE-030), and logs from the games' own apps (FGE-027).
+
+## Gate 1, step 4: build on GitHub (2026-12-22)
+
+`.github/workflows/build.yml` builds PortHub from a clean checkout and runs the unit tests and lint. It has no schedule, needs no secrets
+and keeps the reports for 14 days, not the app. Lint only reports, because of its nine known errors.
+
+Four tests are always skipped there, because they read game files or drivers that only the maintainer's computer has. The release build
+there has no Hades runner. The app isn't started, so a crash at startup wouldn't be noticed.
