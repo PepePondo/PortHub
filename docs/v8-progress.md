@@ -233,7 +233,9 @@ runner exports it, `SaveSync` compares it, and what comes from the cloud goes ba
 - Checked: unit tests with a made-up cloud, also with the game refusing a save and a hand-over cut off halfway. Retroid, Megabonk: the
   comparison names the right side, and Cancel leaves both alone. Thor, Hades: a zip with the Retroid's
   save was imported into a game without saves and read back identical (SHA-1), and the comparison shows both dates. Cancel changes nothing.
-- Not checked: a real upload for either game, a real download into Hades through the new path, and whether the saves then load on a PC.
+- Real uploads (2026-12-22): the maintainer sent Megabonk's save from the Retroid and Hades' from the Thor. Steam synced both to a PC, and
+  the files there are identical to the devices' (SHA-1).
+- Not checked: opening those saves in the PC games, and a real download into Hades through the new path.
 - Hades saves can only be reached by the PortHub that built the game. A Hades from a test PortHub needs that one's own export.
 
 Next: step 9, lasting jobs.
