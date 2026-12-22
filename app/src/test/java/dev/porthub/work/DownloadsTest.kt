@@ -200,7 +200,7 @@ class DownloadsTest {
     @Test fun `the notification follows the work, and keeps the device awake only for that`() {
         val setup = JobState("Setting up A", message = "Step 1 of 3")
         val note = WorkNote.of(mapOf("setup:a" to setup.copy(pausable = true), "dl:a" to JobState("Downloading A", 0.42f, "10 MB"), "setup:b" to setup))
-        assertEquals(WorkNote("Downloading A", "10 MB · 1 more waiting", 42, busy = true, pausable = true), note)
+        assertEquals(WorkNote("Downloading A", "10 MB · 1 more", 42, busy = true, pausable = true), note)
         assertFalse(WorkNote.of(mapOf("setup:a" to setup, "dl:a" to JobState("Downloading A", message = "Waiting for Wi-Fi", idle = true))).busy)
         assertFalse(WorkNote.of(mapOf("setup:a" to setup, "apk:a" to JobState("Building A", message = "Confirm the install in Android's dialog…"))).busy)
         assertTrue(WorkNote.of(mapOf("setup:a" to setup, "dl:b" to JobState("B", message = "x", idle = true), "apk:a" to JobState("Building A", message = "Compiling"))).let { it.busy && it.title == "Building A" })

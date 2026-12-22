@@ -143,7 +143,7 @@ internal data class WorkNote(val title: String, val text: String, val percent: I
             val setups = running.keys.count { it.startsWith("setup:") }
             return WorkNote(
                 title = main?.label ?: "PortHub",
-                text = listOfNotNull(main?.message?.ifBlank { null }, "${setups - 1} more waiting".takeIf { setups > 1 }).joinToString(" · ").ifEmpty { "Working…" },
+                text = listOfNotNull(main?.message?.ifBlank { null }, "${setups - 1} more".takeIf { setups > 1 }).joinToString(" · ").ifEmpty { "Working…" },
                 percent = main?.progress?.let { (it * 100).toInt() }, busy = working.isNotEmpty(),
                 pausable = running.values.any { it.pausable },
             )
