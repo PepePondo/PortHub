@@ -119,10 +119,10 @@ object HadesSetup {
         if (ctx.packageManager.getLaunchIntentForPackage(PACKAGE) == null) check(ctx.filesDir.usableSpace > plan.totalBytes) {
             "Hades needs room for a private copy of the Steam download"
         }
-        val base = builder.baseApk(recipe)
-        ctx.assets.open("hades/runner.apk").use { input -> base.outputStream().use { input.copyTo(it) } }
+        copyRunner(ctx, builder.baseApk(recipe))
         val index = File.createTempFile("hades", ".bin", ctx.cacheDir)
         val host = File.createTempFile("host", ".txt", ctx.cacheDir)
+        val runner = File.createTempFile("runner", ".txt", ctx.cacheDir)
         try {
             // Overlap FMOD network latency with the full Steam file scan.
             val audioTask = async {
@@ -166,12 +166,68 @@ object HadesSetup {
             if (!audioTask.isCompleted) progress(null, "Preparing Android audio")
             val audio = audioTask.await()
             progress(null, "Building the Android app")
-            builder.build(recipe, audio.map { it to it.name } + listOf(index to "files.bin", host to "authority")) { _, message ->
+            runner.writeText(runnerId(ctx))
+            builder.build(recipe, audio.map { it to it.name } + listOf(index to "files.bin", host to "authority", runner to RUNNER)) { _, message ->
                 if (message.startsWith("Signing")) progress(null, "Signing the Android app")
             }
         } finally {
             index.delete()
             host.delete()
+            runner.delete()
+        }
+    }
+
+    private fun copyRunner(ctx: Context, to: File) =
+        ctx.assets.open("hades/runner.apk").use { input -> to.outputStream().use { input.copyTo(it) } }
+
+    private const val RUNNER = "runner"
+    /** What Hades' app was built with besides the runner. It checks the game files it already has against files.bin. */
+    private val carried = setOf("files.bin", "authority", "libfmod.so", "libfmodstudio.so")
+
+    /** SHA-256 of the runner this PortHub has. */
+    private fun runnerId(ctx: Context): String {
+        val md = MessageDigest.getInstance("SHA-256")
+        val buf = ByteArray(1 shl 18)
+        ctx.assets.open("hades/runner.apk").use { while (true) { val n = it.read(buf); if (n < 0) break; md.update(buf, 0, n) } }
+        return md.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private fun installedApk(ctx: Context): File? =
+        runCatching { File(ctx.packageManager.getApplicationInfo(PACKAGE, 0).sourceDir) }.getOrNull()?.takeIf { it.canRead() }
+
+    /** The runner [apk] was built with; null for apps older than this record. */
+    internal fun runnerIn(apk: File): String? = java.util.zip.ZipFile(apk).use { z ->
+        z.getEntry("assets/install/$RUNNER")?.let { e -> z.getInputStream(e).use { it.readBytes().decodeToString().trim() } }
+    }
+
+    /** Copies what [apk] was built with into [dir], as [EmbedBuilder.build] takes it. */
+    internal fun carriedBy(apk: File, dir: File): List<Pair<File, String>> = java.util.zip.ZipFile(apk).use { z ->
+        carried.map { name ->
+            val entry = checkNotNull(z.getEntry("assets/install/$name")) { "The installed Hades has no $name. Set it up again." }
+            val file = File(dir, name)
+            z.getInputStream(entry).use { input -> file.outputStream().use { input.copyTo(it) } }
+            file to name
+        }
+    }
+
+    /** The installed Hades has another runner than this PortHub, and is signed with [cert], so it can be updated in place. */
+    fun canUpdateRunner(ctx: Context, installer: ApkInstaller, cert: ByteArray?): Boolean = runCatching {
+        val apk = installedApk(ctx) ?: return false
+        cert != null && !installer.signedByOtherKey(PACKAGE, cert) && runnerIn(apk) != runnerId(ctx)
+    }.getOrDefault(false)
+
+    /** The installed Hades with this PortHub's runner. The game files and saves stay in the app, so nothing is downloaded. */
+    suspend fun rebuild(ctx: Context, recipe: Recipe, builder: EmbedBuilder, progress: (String) -> Unit): File = withContext(Dispatchers.IO) {
+        val apk = checkNotNull(installedApk(ctx)) { "Hades isn't installed" }
+        val dir = File(ctx.cacheDir, "hades-update").apply { deleteRecursively(); mkdirs() }
+        try {
+            progress("Building the Android app")
+            val files = carriedBy(apk, dir)
+            val runner = File(dir, RUNNER).apply { writeText(runnerId(ctx)) }
+            copyRunner(ctx, builder.baseApk(recipe))
+            builder.build(recipe, files + (runner to RUNNER)) { _, message -> if (message.startsWith("Signing")) progress("Signing the Android app") }
+        } finally {
+            dir.deleteRecursively()
         }
     }
 }

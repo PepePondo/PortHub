@@ -352,6 +352,29 @@ class Actions(private val ctx: Context) {
         launchJob(key, "Setting up ${recipe.name}") { recorded(game, recipe) { runSetUp(game, recipe, refreshSteam, key) } }
     }
 
+    /** Puts PortHub's newer Hades runner under the installed game, without the Steam download ([HadesSetup.rebuild]). */
+    fun updateHadesRunner(game: LibraryGame, recipe: Recipe) {
+        val key = setupKey(recipe)
+        launchJob(key, "Updating ${recipe.name}") {
+            recorded(game, recipe) {
+                preflight(recipe, key)
+                s.journal.step(recipe.id, SetupStep.BUILD)
+                val apk = HadesSetup.rebuild(ctx, recipe, s.embedBuilder) { m -> s.jobs.update(key) { it.copy(message = m, setupStep = 1) } }
+                try {
+                    s.journal.step(recipe.id, SetupStep.INSTALL)
+                    s.jobs.update(key) { it.copy(message = "Confirm installation in Android", setupStep = 2, cancellable = false) }
+                    check(s.installer.install(apk) == HadesSetup.PACKAGE)
+                } finally {
+                    apk.delete()
+                }
+                recordDone(recipe)
+                "Updated"
+            }
+        }
+    }
+
+    fun canUpdateHadesRunner(): Boolean = HadesSetup.canUpdateRunner(ctx, s.installer, s.unityBuilder.signingCertificate())
+
     /** Runs [work] as a setup the journal follows. [work] marks it done itself. */
     private suspend fun recorded(game: LibraryGame, recipe: Recipe, work: suspend () -> String): String {
         val journal = s.journal
