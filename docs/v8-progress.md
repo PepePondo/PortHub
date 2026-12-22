@@ -8,7 +8,7 @@ where V8.1 is shorter; where they differ, V8.1 counts.
 
 | Step | What | Comes from |
 |---|---|---|
-| 1. Gate 0, baseline | Finish the import audit (LF0) as part of a wider one: what exists, what's partial, what's missing. Reproduce the Android 10 crash (issue 5) and the blank GOG sign-in. | V8.1 sections 22 and 24, addendum LF0 |
+| 1. Gate 0, baseline | Finish the import audit (LF0) as part of a wider one: what exists, what's partial, what's missing. The blank GOG sign-in and the Android 10 crash (issue 5) were fixed in V7 Phase 1 (42533c5), so they aren't investigated again. | V8.1 sections 22 and 24, addendum LF0 |
 | 2. Gate 1, foundations | Guest mode and a setup guide that can be skipped. Game identity and its migration. Provider contracts, device capabilities, runtime choice. Forge Vault. Lasting jobs. ARM32 regression tests. Local logs and crash recovery (FGE-025, 026). Release signing key and update safety. | Sections 03 to 08, 10, 11, 26; addendum LF1 to LF3; signing and channels from V7 Phase 9 |
 | 3. Gate 2, first adapters | Wrap the existing runners. Bomb Rush Cyberfunk as a small pilot. Runner bridge and manual cloud saves. Storage list and rollback. Report screen, native crash details and queue (FGE-027, 030, 032, 033). | Sections 12 to 14, 20, 27; addendum LF4 and LF5 |
 | 4. Gate 3, expansion | GameMaker, FNA, Linux ARM and native templates. Touch and mods as shared services. Community reports and Discover. The report gateway (FGE-028, 029, 031, then 034). Supporter Preview. | Sections 15 to 17, 28, 29; rest of V7 Phase 9 |
@@ -44,8 +44,8 @@ is uploaded, and a match says nothing about ownership.
 | Part | State on 2026-12-22 |
 |---|---|
 | Gate 0 | Started: first pass of the import audit in `local-import-progress.md` |
-| Android 10 crash (issue 5) | Open, cause not known |
-| Blank GOG sign-in | Not reproduced yet |
+| Android 10 crash (issue 5) | Fixed in 42533c5, released; the issue is still open until someone confirms it |
+| Blank GOG sign-in | Done in 42533c5: failures are explained, with Try again, Start fresh and browser steps |
 | Skippable setup guide | Has a Skip button; the full guest mode test hasn't been done |
 | Crash log in reports | Hades only (0.4.2); no shared log or crash capture yet |
 | Everything else | Not audited against V8.1 yet |
