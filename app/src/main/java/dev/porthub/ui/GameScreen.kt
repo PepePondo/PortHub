@@ -468,6 +468,7 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
 
     val storage: @Composable () -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            GameStorage(game, recipes, listOf(tick, deleting))
             // Ports built with the game inside their app: once the port has imported it, that copy can go.
             installedRecipes.filter { it.embed != null }.forEach { r ->
                 val slim = jobs[actions.slimKey(r)]
@@ -592,7 +593,6 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                     dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
                 )
             }
-            if (!hasDownload && !hasBundles) Text("PortHub keeps no files for this game.", Modifier.padding(horizontal = 8.dp))
             Text(
                 "${android.text.format.Formatter.formatShortFileSize(ctx, ctx.filesDir.usableSpace)} free on this device. The build cache is under Game settings, Advanced.",
                 Modifier.padding(horizontal = 8.dp), style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle,
@@ -662,7 +662,7 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
             otherCopies = library.filter { it.key in copies && it.key != gameKey }.map { g -> g.store.label to { s.shelf.choose(g.key); onOpen(g.key) } },
             onHome = { r?.let { actions.addToHomeScreen(game, it) } },
             onReport = port?.let { p -> { actions.exportReport(game, p); Unit } },
-            onUninstall = { r?.let { scope.launch { s.installer.knownPackage(it)?.let { pkg -> s.installer.uninstall(pkg) }; tick++ } } },
+            onUninstall = { r?.let { scope.launch { s.installer.knownPackage(it)?.let { pkg -> if (s.installer.uninstall(pkg)) s.previousApps.delete(it.id) }; tick++ } } },
             onClose = { manage = false },
         )
     }

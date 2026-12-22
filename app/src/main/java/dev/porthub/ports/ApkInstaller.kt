@@ -324,6 +324,18 @@ class ApkInstaller(private val context: Context, private val http: OkHttpClient)
     fun runsAs(pkg: String): String? = runCatching { File(context.packageManager.getApplicationInfo(pkg, 0).nativeLibraryDir) }.getOrNull()
         ?.name?.let { mapOf("arm" to "32-bit", "x86" to "32-bit", "arm64" to "64-bit", "x86_64" to "64-bit")[it] }
 
+    private fun app(pkg: String) = runCatching { context.packageManager.getApplicationInfo(pkg, 0) }.getOrNull()
+
+    /** The APK [pkg] was installed from; null when it isn't installed, or came in several. */
+    fun apkOf(pkg: String): File? = app(pkg)?.takeIf { it.splitSourceDirs.isNullOrEmpty() }?.sourceDir?.let(::File)?.takeIf { it.canRead() }
+
+    fun versionOf(pkg: String): Long = context.packageManager.getPackageInfo(pkg, 0).let { if (Build.VERSION.SDK_INT >= 28) it.longVersionCode else it.versionCode.toLong() }
+
+    /** Space [pkg]'s app takes, without the data it keeps in its own storage, which only Android can see. */
+    fun appBytes(pkg: String): Long = app(pkg)?.let { a ->
+        (listOf(a.sourceDir) + a.splitSourceDirs.orEmpty()).sumOf { File(it).length() } + File(a.nativeLibraryDir ?: return@let 0L).walkTopDown().filter { it.isFile }.sumOf { it.length() }
+    } ?: 0L
+
     /** When [pkg] was last installed or updated; 0 when it isn't installed. */
     fun updatedAt(pkg: String): Long = runCatching { context.packageManager.getPackageInfo(pkg, 0).lastUpdateTime }.getOrDefault(0)
 

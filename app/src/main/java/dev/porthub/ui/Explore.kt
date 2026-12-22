@@ -225,7 +225,7 @@ internal enum class SettingsPage(val title: String) {
 }
 
 @Composable
-internal fun SettingsScreen(rail: Boolean, menu: () -> Unit, back: () -> Unit, accounts: () -> Unit, start: SettingsPage = SettingsPage.MAIN) {
+internal fun SettingsScreen(rail: Boolean, menu: () -> Unit, back: () -> Unit, accounts: () -> Unit, start: SettingsPage = SettingsPage.MAIN, open: (String) -> Unit = {}) {
     var page by rememberSaveable { mutableStateOf(start) }
     var last by rememberSaveable { mutableStateOf(SettingsPage.DEVICE) }
     val entry = remember { FocusRequester() }
@@ -249,7 +249,7 @@ internal fun SettingsScreen(rail: Boolean, menu: () -> Unit, back: () -> Unit, a
                     SettingsPage.STORAGE -> {
                         DownloadRules()
                         StorageCard()
-                        FlatRow("Build cache", "Cleared per game: its settings, Advanced")
+                        StorageList(open)
                     }
                     SettingsPage.UPDATES -> {
                         UpdatesCard()
@@ -298,7 +298,7 @@ private fun SettingsList(accounts: () -> Unit, focus: (SettingsPage) -> Modifier
     label("Game management")
     IconRow(Icons.Outlined.Memory, "Device compatibility", "Warnings and help during setup", focus(SettingsPage.COMPATIBILITY), purple) { go(SettingsPage.COMPATIBILITY) }
     IconRow(Icons.Outlined.Layers, "Graphics drivers", driverLine(drivers), tint = purple) { drivers = true }
-    IconRow(Icons.Outlined.Storage, "Storage & downloads", "When downloads run, and where they go", focus(SettingsPage.STORAGE), purple) { go(SettingsPage.STORAGE) }
+    IconRow(Icons.Outlined.Storage, "Storage & downloads", "What takes space, and where downloads go", focus(SettingsPage.STORAGE), purple) { go(SettingsPage.STORAGE) }
     IconRow(Icons.Outlined.Cloud, "Save management", "", tint = purple, later = "One place for every game isn't ready yet. Use the cloud on a game's page") {}
     line()
     label("PortHub")

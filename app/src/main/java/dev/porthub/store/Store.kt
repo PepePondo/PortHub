@@ -86,6 +86,10 @@ class GameFiles(private val context: Context) {
         return dir
     }
 
+    /** Every game folder in the places downloads go to, whether or not the game is in the library. */
+    fun stores(): List<File> = listOfNotNull(context.filesDir, context.getExternalFilesDir(null), card())
+        .flatMap { root -> Store.entries.map { File(root, it.name.lowercase()) } }.flatMap { it.listFiles().orEmpty().toList() }.filter { it.isDirectory }
+
     fun isDownloaded(game: LibraryGame) = prefs.getBoolean("done_${game.key}", false) && dir(game).exists()
     fun downloadedBranch(game: LibraryGame): String? = prefs.getString("branch_${game.key}", null)
 

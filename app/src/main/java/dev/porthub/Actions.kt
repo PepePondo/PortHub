@@ -49,6 +49,7 @@ import dev.porthub.vault.SourceGoneException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -1345,6 +1346,7 @@ class Actions(private val ctx: Context) {
      */
     private suspend fun installGameApp(game: LibraryGame, recipe: Recipe, packageName: String, apk: java.io.File, inputs: String, key: String) {
         s.journal.step(recipe.id, SetupStep.INSTALL)
+        s.jobs.state.first { it[restoreKey(recipe)]?.running != true }
         if (s.journal[recipe.id]?.status == SetupStatus.RUNNING) {
             val sha = withContext(Dispatchers.IO) { s.installer.sha256(apk) }
             s.journal.update(recipe.id) { it.copy(built = BuiltApp(apk.path, sha, packageName, inputs, System.currentTimeMillis())) }
@@ -1367,14 +1369,221 @@ class Actions(private val ctx: Context) {
             check(answer) { "The old ${game.name} app is still installed, so the new one couldn't be installed" }
             check(s.installer.uninstall(packageName)) { "The old ${game.name} app wasn't uninstalled" }
         }
+        keepInstalled(recipe, packageName, key)
         val pkg = installSaying(apk, key)
         s.installer.rememberPackage(recipe.id, pkg)
+        s.previousApps.commit(recipe.id, placedBuild(game, recipe))
         } catch (e: InstallNotConfirmedException) {
             keep = s.journal[recipe.id]?.built != null
             throw e
         } finally {
+            s.previousApps.discard(recipe.id)
             if (!keep) { apk.delete(); forgetBuilt(recipe) } // hundreds of MB
         }
+    }
+
+    // ------------------------------------------------------------ going back to the previous app
+
+    /** The game build the port's files are from now. */
+    private fun placedBuild(game: LibraryGame, recipe: Recipe): String? =
+        sharedTarget(game, recipe)?.let { s.files.placedBuild(it)?.fingerprint } ?: s.files.record(game)?.fingerprint
+
+    /** Sets the installed app aside before a new one replaces it, when it's PortHub's and there's room. Never a reason not to install. */
+    private suspend fun keepInstalled(recipe: Recipe, packageName: String, key: String) = withContext(Dispatchers.IO) {
+        val ours = s.unityBuilder.signingCertificate()?.let(PortBridge::sha256)
+        val app = s.installer.apkOf(packageName)
+        if (app == null || ours == null || s.installer.signer(packageName) != ours) return@withContext
+        s.jobs.update(key) { it.copy(progress = null, message = "Keeping the app you have now, so you can go back to it…") }
+        runCatching {
+            if (!s.previousApps.take(recipe.id, app, packageName, s.installer.versionOf(packageName), s.installer.updatedAt(packageName), s.installer::sha256))
+                dev.porthub.diagnostics.Log.i("PortHub", "no room to keep the previous app of ${recipe.id}")
+        }.onFailure {
+            if (it is kotlinx.coroutines.CancellationException) throw it
+            dev.porthub.diagnostics.Log.w("PortHub", "couldn't keep the previous app of ${recipe.id}", it)
+        }
+    }
+
+    fun restoreKey(recipe: Recipe) = "restore:${recipe.id}"
+
+    /** The app [recipe]'s game had before its last update, and whether it fits the game's files as they are now (null: not known). */
+    class Previous(val app: dev.porthub.ports.PreviousApp, val fits: Boolean?, val installed: Boolean)
+
+    fun previous(game: LibraryGame, recipe: Recipe): Previous? {
+        val app = s.previousApps.get(recipe.id) ?: return null
+        return Previous(app, dev.porthub.ports.PreviousApps.fits(app, placedBuild(game, recipe)), s.installer.isInstalled(app.packageName))
+    }
+
+    /** Puts the previous app back. The one it replaces is kept in turn, so the player can change their mind. */
+    fun restorePrevious(game: LibraryGame, recipe: Recipe) = launchJob(restoreKey(recipe), "Going back to the previous version") { key ->
+        val old = previous(game, recipe) ?: throw java.io.IOException("There's no previous version to go back to")
+        check(old.fits != false) { "The game's files were updated since, so the previous version no longer fits them" }
+        check(jobsOf(game, recipe).none(s.jobs::isRunning)) { "Wait for Set up to finish first" }
+        check(portStatus(recipe)?.running != true) { "The game is open. Quit it, then try again." }
+        val pkg = old.app.packageName
+        val ours = s.unityBuilder.signingCertificate()?.let(PortBridge::sha256)
+        check(ours != null && s.installer.signer(pkg) == ours) { "The installed app isn't the one PortHub set up" }
+        val kept = s.previousApps.file(recipe.id)
+        val out = java.io.File(java.io.File(ctx.cacheDir, "restore").apply { mkdirs() }, "${recipe.id}.apk")
+        var saves: java.io.File? = null
+        var back = false
+        try {
+            withContext(Dispatchers.IO) {
+                check(s.installer.sha256(kept) == old.app.sha256) { "The previous version is damaged, so it wasn't installed" }
+                // Two copies while signing, then Android's own.
+                val need = kept.length() * 2 + (256L shl 20)
+                check(out.parentFile!!.usableSpace > need) { "Going back needs ${dev.porthub.work.Space.size(need)} free on this device" }
+                saves = backUpSaves(game, recipe)
+            }
+            // The same number as now: the next build is always higher.
+            s.unityBuilder.withVersion(kept, out, s.installer.versionOf(pkg).toInt()) { p -> s.jobs.update(key) { it.copy(progress = p, message = "Getting the previous version ready…") } }
+            keepInstalled(recipe, pkg, key)
+            check(installSaying(out, key) == pkg)
+            back = true
+            // Without room to keep both, the one that's back in use isn't the previous one any more.
+            if (!s.previousApps.setAside(recipe.id)) s.previousApps.delete(recipe.id)
+            s.previousApps.commit(recipe.id, old.app.gameBuild)
+        } catch (e: InstallNotConfirmedException) {
+            throw java.io.IOException("The install wasn't confirmed, so the game is as it was", e)
+        } finally {
+            // Nothing changed, so there's nothing the copy protects from.
+            if (!back) saves?.deleteRecursively()
+            s.previousApps.discard(recipe.id)
+            out.delete()
+        }
+        "The previous version is back"
+    }
+
+    fun deletePrevious(recipe: Recipe) = launchJob(restoreKey(recipe), "Deleting the previous version") {
+        withContext(Dispatchers.IO) { s.previousApps.delete(recipe.id) }
+        "Deleted the previous version"
+    }
+
+    /** Every job that changes [recipe]'s app or files. */
+    private fun jobsOf(game: LibraryGame, recipe: Recipe) = listOf(setupKey(recipe), downloadKey(game), apkKey(recipe), dataKey(recipe))
+
+    /** Where the game app keeps its saves, if that's a folder of its own. */
+    private fun ownSaves(game: LibraryGame, recipe: Recipe): java.io.File? =
+        recipe.macos?.let { s.macBuilder.homeDir(it) } ?: recipe.unity?.let { s.unityBuilder.savesDir(folderName(game)) }
+
+    /** Copies the saves to the game's save backups, where the player can put them back. Null without any. */
+    private fun backUpSaves(game: LibraryGame, recipe: Recipe): java.io.File? {
+        val own = ownSaves(game, recipe) ?: return null
+        // Backups are read from the folder that syncs, which can be inside the saves folder, or around it.
+        val synced = s.placer.savesDir(recipe)?.takeIf { it.startsWith(own) || own.startsWith(it) }
+        val from = if (synced != null && synced.startsWith(own)) synced else own
+        val mods = java.io.File(own, "Mods")
+        val files = from.walkTopDown().onEnter { it != mods }.filter { it.isFile }.toList()
+        if (files.isEmpty()) return null
+        val stamp = java.text.SimpleDateFormat("yyyy-MM-dd HH-mm-ss", java.util.Locale.US).format(java.util.Date())
+        val to = java.io.File(saveBackups(game, recipe), "$stamp device")
+        for (f in files) f.copyTo(java.io.File(to, f.relativeTo(synced ?: own).path), overwrite = true).setLastModified(f.lastModified())
+        return to
+    }
+
+    // ------------------------------------------------------------ storage
+
+    /** What PortHub downloads again when a build needs it. */
+    private fun toolFolders() = listOf("unity", "embed", "directx", "fmod").map { java.io.File(ctx.filesDir, it) }
+
+    /** What builds, downloads and updates leave in the cache. The rest of it belongs to parts of PortHub that have it open. */
+    private fun temporaryFiles(): List<java.io.File> {
+        val names = setOf("apks", "unitybuild", "macbuild", "embed", "home-apps", "update", "hades-update", "hades-copy", "directx", "restore", "driver.zip")
+        return ctx.cacheDir.listFiles().orEmpty().filter { it.name in names || (it.name.startsWith("unity-") && it.name.endsWith(".pkg")) }
+    }
+
+    /**
+     * Everything PortHub and the games it set up take. Walks a lot of files: call it off the main thread. Downloads come
+     * last, [onPart] by [onPart]: on an SD card that's busy they take most of a minute.
+     */
+    suspend fun storageUse(onPart: (dev.porthub.store.StorageUse) -> Unit) {
+        val measure = dev.porthub.store.Measure
+        // Asking Android where storage is takes a while, so once for the whole library.
+        val roots = listOf(s.placer.sharedRoot()) + s.placer.cards()
+        val downloads = s.files.stores()
+        val downloaded = downloads.map { "${it.parentFile?.name}/${it.name}" }.toSet()
+        fun has(game: LibraryGame) = "${game.store.name.lowercase()}/${game.id}" in downloaded
+        val folders = roots.map { java.io.File(it, "PortHub") }
+        val seen = HashSet<java.io.File>()
+        val games = ArrayList<dev.porthub.store.GameUse>()
+        // Copies of a game share its folders, so the one that's downloaded goes first.
+        for (game in s.library.value.filter { !it.isPlaceholder }.sortedByDescending(::has)) {
+            val recipes = s.recipes.forGame(game)
+            if (recipes.isEmpty() && !has(game)) continue
+            val bytes = gameBytes(game, recipes, roots, null, seen)
+            if (has(game) || bytes.values.any { it > 0 }) games += dev.porthub.store.GameUse(game.key, game.name, bytes)
+        }
+        // Folders of games that aren't in the library now, such as those of a store that's signed out.
+        for (folder in folders.flatMap { it.listFiles().orEmpty().toList() }.filter { it.isDirectory && seen.add(it) }) {
+            val bytes = measure.folder(folder)
+            if (bytes.values.sum() > 0) games += dev.porthub.store.GameUse(null, folder.name, bytes)
+        }
+        fun files(vararg names: String) = names.sumOf { measure.of(java.io.File(ctx.filesDir, it)) }
+        val tools = toolFolders().sumOf { measure.of(it) }
+        val temporary = temporaryFiles().sumOf { measure.of(it) }
+        val drivers = files("drivers")
+        val imported = files("imported", "system-files")
+        // Downloads and previous apps in PortHub's own folder are counted with their games.
+        val counted = files("previous") + downloads.filter { it.startsWith(ctx.filesDir) }.sumOf { measure.of(it) }
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+        val own = measure.of(ctx.filesDir) + measure.of(ctx.cacheDir) - tools - temporary - drivers - imported - counted
+        val common = mapOf(
+            dev.porthub.store.SharedKind.TOOLS to tools, dev.porthub.store.SharedKind.TEMPORARY to temporary, dev.porthub.store.SharedKind.DRIVERS to drivers,
+            dev.porthub.store.SharedKind.IMPORTED to imported, dev.porthub.store.SharedKind.OWN to own.coerceAtLeast(0),
+        )
+        fun tell(done: Boolean) = onPart(dev.porthub.store.StorageUse(games.filter { it.total > 0 }.sortedByDescending { it.total }, common, done))
+        tell(downloads.isEmpty())
+        val byKey = s.library.value.filter(::has).associateBy { "${it.store.name.lowercase()}/${it.id}" }
+        // Internal storage first: it answers at once.
+        downloads.sortedBy { d -> !d.startsWith(roots.first()) && !d.startsWith(ctx.filesDir) }.forEachIndexed { i, folder ->
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            val size = measure.of(folder)
+            val at = byKey["${folder.parentFile?.name}/${folder.name}"]?.let { g -> games.indexOfFirst { it.key == g.key } } ?: -1
+            if (at >= 0) games[at] = games[at].with(dev.porthub.store.StorageKind.DOWNLOAD, size)
+            else games += dev.porthub.store.GameUse(null, "A download not in your library (${folder.parentFile?.name} ${folder.name})", mapOf(dev.porthub.store.StorageKind.DOWNLOAD to size))
+            tell(i == downloads.lastIndex)
+        }
+    }
+
+    /** What [game] takes on this device. */
+    fun gameBytes(game: LibraryGame, recipes: List<Recipe>) =
+        gameBytes(game, recipes, listOf(s.placer.sharedRoot()) + s.placer.cards(), s.files.dir(game), HashSet())
+
+    /** [roots]: the storage games are put on. [seen]: folders already counted, for games that share one. */
+    private fun gameBytes(game: LibraryGame, recipes: List<Recipe>, roots: List<java.io.File>, download: java.io.File?, seen: MutableSet<java.io.File>): Map<dev.porthub.store.StorageKind, Long> {
+        val measure = dev.porthub.store.Measure
+        val out = HashMap<dev.porthub.store.StorageKind, Long>()
+        fun add(kind: dev.porthub.store.StorageKind, bytes: Long) { if (bytes > 0) out.merge(kind, bytes, Long::plus) }
+        if (download != null && seen.add(download)) add(dev.porthub.store.StorageKind.DOWNLOAD, measure.of(download))
+        val own = roots.map { java.io.File(it, "PortHub/${folderName(game)}") }
+        val placed = recipes.mapNotNull { r -> r.data.target?.takeIf { r.data.mode != "saf" } }.flatMap { t -> roots.map { java.io.File(it, t) } }
+        // A port's folder inside the game's PortHub folder is counted with it.
+        val folders = (own + placed.filter { p -> own.none { p.startsWith(it) } }).distinct()
+        val saves = recipes.mapNotNull { s.placer.savesDir(it) }
+        for (folder in folders) if (folder.isDirectory && seen.add(folder)) measure.folder(folder, saves).forEach(::add)
+        for (dir in saves.distinct()) if (folders.none { dir.startsWith(it) } && seen.add(dir)) add(dev.porthub.store.StorageKind.SAVES, measure.of(dir))
+        for (r in recipes) {
+            val pkg = s.installer.knownPackage(r)
+            if (pkg != null && seen.add(java.io.File("/app/$pkg"))) add(dev.porthub.store.StorageKind.APP, s.installer.appBytes(pkg))
+            if (seen.add(java.io.File("/previous/${r.id}"))) add(dev.porthub.store.StorageKind.PREVIOUS, s.previousApps.bytes(r.id))
+        }
+        return out
+    }
+
+    val storageKey = "storage"
+
+    fun clearShared(kind: dev.porthub.store.SharedKind) = launchJob(storageKey, "Freeing up space") { key ->
+        check(s.jobs.state.value.none { (k, j) -> k != key && j.running }) { "Wait for PortHub's other work to finish first" }
+        withContext(Dispatchers.IO) {
+            val waiting = s.journal.waitingApps()
+            val gone = when (kind) {
+            dev.porthub.store.SharedKind.TOOLS -> toolFolders()
+                // An app that's built but not installed yet saves the next try the whole build.
+            dev.porthub.store.SharedKind.TEMPORARY -> temporaryFiles().flatMap { f -> f.walkBottomUp().filter { it.isFile && it !in waiting }.toList() }
+                else -> emptyList()
+            }
+            gone.forEach { it.deleteRecursively() }
+        }
+        "Freed up the space"
     }
 
     // ------------------------------------------------------------ embedded game

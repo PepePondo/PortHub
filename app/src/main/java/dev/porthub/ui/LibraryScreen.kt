@@ -337,7 +337,7 @@ fun LibraryScreen(home: Boolean, setHome: (Boolean) -> Unit, onOpen: (String) ->
         if (extra == "Discover") {
             DiscoverScreen(withState.filter { !it.spare }, rail, ::menuAction, onOpen)
         } else if (extra == "Settings") {
-            SettingsScreen(rail, ::menuAction, { extra = null }, onAccounts)
+            SettingsScreen(rail, ::menuAction, { extra = null }, onAccounts, open = onOpen)
         } else if (extra == "Activity") {
             ActivityScreen(tasks, rail, ::menuAction, { extra = null }, onOpen)
         } else if (home) {

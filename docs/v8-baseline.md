@@ -48,7 +48,7 @@ Done: works and has tests or a device record. Partial: a usable part exists. Mis
 | 09 Upstream reuse | Partial | Credits, third-party notices, vetting rules, pinned hashes for Unity and FMOD | Licence and revision per recipe |
 | 10 Accounts | Partial | Tokens sealed with the Android Keystore; sign-in failures explained; GOG Linux installers unpacked without running them | Local use without an account |
 | 11 Library and setup | Partial | Favourites, recently played, Discover, controller focus, a guide with Skip that stays away after updates | Skip doesn't reach home |
-| 12 Storage and updates | Partial | SD card downloads, build cache size and clearing, app updates over Android's signature check | One list of all storage used, rollback, channels, signed release data |
+| 12 Storage and updates | Partial | SD card downloads, build cache size and clearing, app updates over Android's signature check, one list of all storage used, going back to the previous game app | Channels, signed release data |
 | 13 Saves and bridge | Partial | Bridge protocol 1, checked by certificate both ways; Hades' save provider; exports and imports with limits | Saves through the shared bridge; settings schema |
 | 14 Cloud saves | Done | Manual only, compares with the last sync, asks on conflict, backs up, undoes a cut-off download, tested | More games mapped; upload stays limited to Gungeon |
 | 15 Controls and mods | Partial | Touch engine, editor and profiles; mods for three recipes | A shared mod adapter; second screens |

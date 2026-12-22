@@ -46,7 +46,12 @@ class PortHubApp : Application(), coil.ImageLoaderFactory {
         services.actions.carryOn()
         services.dialogs.notifyWhenAway(services.appScope, services.actions.foreground, services.actions.confirmRequest.map { it?.title })
         // Unity builds left behind when Android killed PortHub mid-build (no build runs this early).
-        Thread { java.io.File(cacheDir, "unitybuild").deleteRecursively(); services.installer.clearOldSessions() }.start()
+        val waiting = services.journal.waitingApps()
+        Thread {
+            java.io.File(cacheDir, "unitybuild").listFiles().orEmpty().filter { it !in waiting }.forEach { it.deleteRecursively() }
+            services.previousApps.discardAll()
+            services.installer.clearOldSessions()
+        }.start()
     }
 
     /**
@@ -96,6 +101,7 @@ class Services(app: Application) {
     val history = dev.porthub.store.PlayHistory(app)
     val shelf = dev.porthub.store.Shelf(app)
     val gameSettings = dev.porthub.ports.GameSettings(app)
+    val previousApps = dev.porthub.ports.PreviousApps(java.io.File(app.filesDir, "previous"))
 
     /** Every owned game across the signed-in stores. */
     val recipes = RecipeRepository(app)

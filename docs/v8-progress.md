@@ -311,3 +311,25 @@ Gate 1 is done.
 Unity's Android package has Mono for `armeabi-v7a` only. That was checked in five packages: 2019.4.29, 2021.3.20, 2021.3.30, 2021.3.45
 and Loddlenaut's. 64-bit exists only as IL2CPP. So the plan's first idea, 64-bit Mono through today's setup, can't be done with Unity's files.
 What's left is turning the game's C# into C++ with Unity's IL2CPP on a PC, which the plan calls research and optional.
+
+### Step 2: what takes space, and going back to the previous version (2026-12-23)
+
+- **One list** (Settings, Storage & downloads): each game's app, previous version, download, game files and saves, biggest first, then PortHub's
+  build tools, temporary files, drivers, imported console files and own data. A game opens its page, whose Storage tab says the same. Folders of
+  games that aren't in the library now are listed too (`store/StorageUse.kt`, `Actions.storageUse`).
+- **Can be cleared there:** build tools and temporary files. Never saves. An app that's built but not installed yet is left alone.
+- **Not counted:** what a game keeps in its own app storage, which only Android can see. Ports that save among the game's own files have those
+  counted as game files. An SD card that's busy with a download answers slowly (about 30 seconds), so downloads are added to the list last.
+- **Previous version** (`ports/PreviousApps.kt`): when PortHub installs a newly built game app, it keeps the one it replaces, one per game, if
+  the device has twice the app's size and 3 GB free. The Storage tab puts it back or deletes it. The one it replaces is kept in turn.
+- **How going back works:** Android refuses an older version number, so the kept app is signed again with the current one. Its hash is checked,
+  the game has to be closed, and the saves are copied to the game's save backups first. A version made for other game files than the ones in
+  place now isn't offered; when that isn't known, the dialog says so.
+- **Covers** games whose app PortHub builds: Unity and Mac. Not Celeste and Hades, whose saves are inside the app, nor ports by others, which
+  PortHub can't sign.
+- **Also fixed:** an app that was built but not confirmed was meant to survive a restart of PortHub, but its folder was emptied at every start.
+- **Tests:** `PreviousAppsTest`, `StorageUseTest`.
+- **On the Retroid, with Slime Rancher (1.1 GB):** rebuilt, the old app kept, refused while the game was open, declined in Android's dialog
+  (nothing lost), then put back in under a minute; the game starts and has its save.
+- **Not done:** release channels and signed release data (both need the release pipeline), a storage choice per game, and picking among more than
+  one older version.

@@ -75,6 +75,9 @@ class SetupJournal(private val dir: File, private val now: () -> Long = System::
         }
         .associate { r -> r.recipe to if (r.status == SetupStatus.RUNNING || r.status == SetupStatus.QUEUED) r.copy(status = SetupStatus.INTERRUPTED) else r }
 
+    /** Apps that are built but not installed yet. */
+    fun waitingApps(): Set<File> = _records.value.values.mapNotNull { it.built?.path?.let(::File) }.toSet()
+
     operator fun get(recipe: String): SetupRecord? = _records.value[recipe]
 
     /** Starts over at the first step. What's known about the installed app and an unconfirmed build is kept. [again]: by itself, after a restart. */

@@ -612,6 +612,40 @@ class UnityBuilder(
             .sign()
     }
 
+    /** Writes [apk], an app PortHub made, to [out] with [code] as its version, signed again: Android won't replace an app with an older version. */
+    suspend fun withVersion(apk: File, out: File, code: Int, progress: (Float?) -> Unit) = withContext(Dispatchers.IO) {
+        val unsigned = File(out.path + ".unsigned")
+        try {
+            val counter = CountingStream(BufferedOutputStream(unsigned.outputStream(), 1 shl 16))
+            java.util.zip.ZipFile(apk).use { src ->
+                val total = apk.length().coerceAtLeast(1)
+                var last = 0
+                ZipOutputStream(counter).use { zip ->
+                    for (e in src.entries()) {
+                        coroutineContext.ensureActive()
+                        if (e.isDirectory || e.name.startsWith("META-INF/")) continue
+                        val copy = ZipEntry(e.name)
+                        if (e.name == "AndroidManifest.xml") {
+                            val bytes = ResStrings.setVersionCode(src.getInputStream(e).use { it.readBytes() }, code)
+                            zip.putNextEntry(copy); zip.write(bytes)
+                        } else {
+                            if (e.method == ZipEntry.STORED) storedEntry(copy, e.size, e.crc, counter.count, e.name)
+                            zip.putNextEntry(copy)
+                            src.getInputStream(e).use { it.copyTo(zip, 1 shl 16) }
+                        }
+                        zip.closeEntry()
+                        val now = (counter.count * 100 / total).toInt()
+                        if (now != last) { last = now; progress((counter.count.toFloat() / total).coerceAtMost(1f)) }
+                    }
+                }
+            }
+            progress(null)
+            sign(unsigned, out)
+        } finally {
+            unsigned.delete()
+        }
+    }
+
     internal class CountingStream(out: OutputStream) : FilterOutputStream(out) {
         var count = 0L
         override fun write(b: Int) { out.write(b); count++ }
