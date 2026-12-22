@@ -255,7 +255,8 @@ runner exports it, `SaveSync` compares it, and what comes from the cloud goes ba
 Android ignores a dialog opened by an app that isn't on screen, and PortHub opened it from a receiver, whether it was on screen or not. Now
 PortHub's screen opens it. In the background a notification asks the player back. When nothing came of it, PortHub offers it again, the
 second time by another route, with a link to the setting and a note on Samsung's Auto Blocker. Waiting time only counts while PortHub is on
-screen. Uninstall dialogs go the same way. Reports now say what a setup is waiting for. The cause on that phone isn't confirmed.
+screen. Uninstall dialogs go the same way. "Confirm the install" was also shown while a big app was
+still being copied to Android and while the download was deleted afterwards (a minute for Celeste on an SD card); both now say so. Reports now say what a setup is waiting for. The cause on that phone isn't confirmed.
 
 **Freezes at start.** The library compared every game with every recipe on the main thread, cleaning up each title again every time, and did so
 for every change of the library. With thousands of Steam games PortHub froze for 6 seconds, four times per start; 0.4.2 has the same code.
@@ -264,9 +265,9 @@ instead of 6.1 s, no freezes logged. A unit test compares the lookup with the ol
 
 **Tested on the Retroid** with Celeste and Cobalt Core: queue and order, PortHub crashed and updated during a download, metered Wi-Fi, "Use mobile
 data this time", Wi-Fi off and on, pause with the next game taking over, finished files reused, the install asked for while PortHub was in
-the background, the dialog declined and tapped away, "Show it again", and the install after it.
+the background, the dialog declined and tapped away, "Show it again", and two installs waiting at once, one dialog after the other.
 
 **Not tested on a device:** the space question, waiting for the battery, two or three downloads at once, "nothing was shown" with the second
-route, and Samsung.
+route, the new copying and finishing messages, and Samsung.
 
 Next: step 10, runtime choice from the device profile and regression tests for the six 32-bit Unity games.

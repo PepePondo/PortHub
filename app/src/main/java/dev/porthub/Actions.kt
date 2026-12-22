@@ -443,8 +443,8 @@ class Actions(private val ctx: Context) {
                 val apk = HadesSetup.rebuild(ctx, recipe, s.embedBuilder) { m -> s.jobs.update(key) { it.copy(message = m, setupStep = 1) } }
                 try {
                     s.journal.step(recipe.id, SetupStep.INSTALL)
-                    s.jobs.update(key) { it.copy(message = "Confirm installation in Android", setupStep = 2, cancellable = false) }
-                    check(s.installer.install(apk) == HadesSetup.PACKAGE)
+                    s.jobs.update(key) { it.copy(message = "Getting the app ready to install…", setupStep = 2, cancellable = false) }
+                    check(installSaying(apk, key) == HadesSetup.PACKAGE)
                 } finally {
                     apk.delete()
                 }
@@ -568,9 +568,8 @@ class Actions(private val ctx: Context) {
                 }
                 try {
                     s.journal.step(recipe.id, SetupStep.INSTALL)
-                    s.jobs.update(k) { it.copy(progress = null, message = "Confirm installation in Android") }
-                    s.jobs.update(key) { it.copy(message = "Confirm installation in Android", setupStep = 2, cancellable = false) }
-                    check(s.installer.install(apk) == HadesSetup.PACKAGE)
+                    s.jobs.update(key) { it.copy(message = "Getting the app ready to install…", setupStep = 2, cancellable = false) }
+                    check(installSaying(apk, k, key) == HadesSetup.PACKAGE)
                 } finally {
                     apk.delete()
                 }
@@ -726,8 +725,7 @@ class Actions(private val ctx: Context) {
             if (cert != null && s.installer.signedByOtherKey(pkg, cert)) check(s.installer.uninstall(pkg)) {
                 "The old ${game.name} home-screen app wasn't uninstalled"
             }
-            s.jobs.update(key) { it.copy(message = "Confirm the install in Android's dialog…") }
-            s.installer.install(apk)
+            installSaying(apk, key)
             s.gameSettings.markApplied(recipe, dev.porthub.ports.GameSettings.HOME)
         } finally {
             apk.delete()
@@ -1381,8 +1379,7 @@ class Actions(private val ctx: Context) {
             check(answer) { "The old ${game.name} app is still installed, so the new one couldn't be installed" }
             check(s.installer.uninstall(packageName)) { "The old ${game.name} app wasn't uninstalled" }
         }
-        s.jobs.update(key) { it.copy(progress = null, message = "Confirm the install in Android's dialog…") }
-        val pkg = s.installer.install(apk)
+        val pkg = installSaying(apk, key)
         s.installer.rememberPackage(recipe.id, pkg)
         } catch (e: InstallNotConfirmedException) {
             keep = s.journal[recipe.id]?.built != null
@@ -1413,8 +1410,7 @@ class Actions(private val ctx: Context) {
             if (!s.embedBuilder.baseApk(recipe).isFile) downloadBaseApk(recipe, key)
             val apk = s.embedBuilder.build(recipe, emptyList(), progress)
             try {
-                s.jobs.update(key) { it.copy(progress = null, message = "Confirm the update in Android's dialog…") }
-                s.installer.install(apk)
+                installSaying(apk, key, confirm = "Confirm the update in Android's dialog…")
             } finally {
                 apk.delete()
             }
@@ -1466,8 +1462,7 @@ class Actions(private val ctx: Context) {
                 check(answer) { "${recipe.name} is still installed, so PortHub's build couldn't be installed" }
                 check(s.installer.uninstall(pkg)) { "${recipe.name} wasn't uninstalled" }
             }
-            s.jobs.update(key) { it.copy(progress = null, message = "Confirm the install in Android's dialog…") }
-            s.installer.install(apk)
+            installSaying(apk, key)
             s.installer.rememberPackage(recipe.id, pkg)
             embedPrefs.edit().putLong(recipe.id, bytes).apply()
         } finally {
@@ -1478,6 +1473,16 @@ class Actions(private val ctx: Context) {
 
     fun folderName(game: LibraryGame) =
         game.name.replace(Regex("[^A-Za-z0-9 ._-]"), "").trim().ifEmpty { "Game${game.id}" }
+
+    /**
+     * Installs [apk] and says on the jobs [keys] what's really happening: handing a game of gigabytes to Android takes a
+     * while before there's a dialog to confirm, and so can what comes after it.
+     */
+    private suspend fun installSaying(apk: java.io.File, vararg keys: String, confirm: String = "Confirm the install in Android's dialog…"): String {
+        fun say(progress: Float?, message: String) = keys.forEach { k -> s.jobs.update(k) { it.copy(progress = progress, message = message) } }
+        say(null, "Getting the app ready to install…")
+        return s.installer.install(apk, { say(it, "Getting the app ready to install…") }, { say(null, confirm) }).also { say(null, "Installed. Finishing up…") }
+    }
 
     private suspend fun doInstall(recipe: Recipe, key: String): String {
         val apk = s.installer.resolve(recipe.apk)
@@ -1490,8 +1495,7 @@ class Actions(private val ctx: Context) {
         val ready = recipe.apk.patch?.let { patched(it, file, recipe, key) } ?: file
         try {
             replaceOtherKey(recipe, ready, key)
-            s.jobs.update(key) { it.copy(progress = null, message = "Confirm the install in Android's dialog…") }
-            val pkg = s.installer.install(ready)
+            val pkg = installSaying(ready, key)
             s.installer.rememberPackage(recipe.id, pkg)
             return "Installed $pkg"
         } finally {

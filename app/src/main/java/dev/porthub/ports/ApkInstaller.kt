@@ -194,8 +194,8 @@ class ApkInstaller(private val context: Context, private val http: OkHttpClient)
 
     fun canInstall(): Boolean = context.packageManager.canRequestPackageInstalls()
 
-    /** Starts a PackageInstaller session; Android shows its own confirmation dialog. */
-    suspend fun install(apk: File): String = withContext(Dispatchers.IO) {
+    /** Starts a PackageInstaller session. [onCopy]: how much of the app Android has; [onAsk]: next, Android asks the player. */
+    suspend fun install(apk: File, onCopy: (Float) -> Unit = {}, onAsk: () -> Unit = {}): String = withContext(Dispatchers.IO) {
         val archive = context.packageManager.getPackageArchiveInfo(apk.absolutePath, 0)
             ?: error("Not a valid APK: ${apk.name}")
         val minSdk = archive.applicationInfo?.minSdkVersion ?: 1
@@ -220,7 +220,18 @@ class ApkInstaller(private val context: Context, private val http: OkHttpClient)
             installer.openSession(sessionId).use { session ->
                 try {
                     session.openWrite("base.apk", 0, apk.length()).use { out ->
-                        apk.inputStream().use { it.copyTo(out, 256 * 1024) }
+                        val size = apk.length().coerceAtLeast(1)
+                        var done = 0L
+                        apk.inputStream().use { input ->
+                            val buffer = ByteArray(1 shl 20)
+                            while (true) {
+                                val n = input.read(buffer)
+                                if (n < 0) break
+                                out.write(buffer, 0, n)
+                                done += n
+                                if (size > 32L shl 20) onCopy(done.toFloat() / size)
+                            }
+                        }
                         session.fsync(out)
                     }
                 } catch (e: Exception) {
@@ -234,6 +245,7 @@ class ApkInstaller(private val context: Context, private val http: OkHttpClient)
                 val flags = PendingIntent.FLAG_UPDATE_CURRENT or
                     (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
                 val pi = PendingIntent.getBroadcast(context, sessionId, intent, flags)
+                onAsk()
                 session.commit(pi.intentSender)
             }
             // Android doesn't always say when its dialog was closed (the Retroid doesn't), or forgets the install. Time only
