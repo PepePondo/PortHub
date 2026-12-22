@@ -179,4 +179,4 @@ download and opening the game. `Providers.of(recipe)` picks one, and Set up, the
 | Device | Test | Result |
 |---|---|---|
 | Retroid | FTL (plain port), Set up again | Downloaded, copied and opened to its menu. The port was already installed, so its install step didn't run |
-| Thor | Stacklands (Unity), Set up again | Downloaded, built, replaced the old app (signed by an earlier PortHub install) and opened it; the save was kept. Stopped at the game's storage permission prompt, so its menu wasn't reached |
+| Thor | Stacklands (Unity), Set up again | Downloaded, built, replaced the old app (signed by an earlier PortHub install) and opened it; the save was kept. After its storage permission was allowed, the menu offered to continue the saved run |
