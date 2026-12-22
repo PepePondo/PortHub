@@ -221,7 +221,7 @@ internal fun GameSettingsPage(
                 AdvancedTab(
                     builds = r.unity != null || r.macos != null || r.embed != null, installed = here, cache = cache,
                     jobs = listOfNotNull(jobs[actions.setupKey(r)], jobs[actions.reportKey(r)], cleared),
-                    onSetUp = { onSetUp(r) }.takeIf { r.unavailable == null && !game.isUnowned },
+                    onSetUp = { onSetUp(r) }.takeIf { r.unavailable == null && (!game.isUnowned || PortHubApp.services.vault.source(game) != null) },
                     onClear = { actions.clearBuildCache(r) }, onReport = { actions.exportReport(game, r) },
                     onSafe = safeStart.takeIf { here && actions.canStartSafe(r, status?.getOrNull()) },
                     version = versions.indexOfFirst { it.branch == chosen }.takeIf { it >= 0 }?.let { now ->

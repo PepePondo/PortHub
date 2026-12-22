@@ -93,7 +93,7 @@ internal fun tasks(
         val (game, recipe) = of(key.removePrefix("setup:")) ?: continue
         shown += listOf(actions.downloadKey(game), actions.apkKey(recipe), actions.dataKey(recipe), actions.homeKey(recipe))
         recipe.companions.forEach { shown += "apk:$it" }
-        val view = SetupStages.view(recipe, records[recipe.id], job, actions.setupPart(game, recipe, jobs), game.store == Store.BACKUP) ?: continue
+        val view = SetupStages.view(recipe, records[recipe.id], job, actions.setupPart(game, recipe, jobs), game.store == Store.BACKUP, actions.ownFolder(recipe, game) != null) ?: continue
         val stop = if (view.cancellable) ({ actions.cancel(game, recipe) }) else null
         if (view.waiting) attention += Task(game.name, view.message, game, cancel = stop)
         else active += Task(

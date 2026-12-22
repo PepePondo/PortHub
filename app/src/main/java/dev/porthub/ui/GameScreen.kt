@@ -104,6 +104,7 @@ import dev.porthub.ports.Offers
 import dev.porthub.ports.PortCredit
 import dev.porthub.ports.Recipe
 import dev.porthub.ports.SetupLevel
+import dev.porthub.vault.LocalCheck
 import dev.porthub.store.LibraryGame
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -240,6 +241,29 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
         }
     }
 
+    val ownFolders by s.vault.sources.collectAsStateWithLifecycle()
+    /** Whether [r] can be set up from the player's own copy of the game, bought anywhere. */
+    fun takesFolder(r: Recipe) = game.store != dev.porthub.store.Store.BACKUP && LocalCheck.supports(r)
+    /** The recipe the player is choosing their own files for. */
+    var ownFilesFor by remember { mutableStateOf<Recipe?>(null) }
+    fun pickOwnFiles(r: Recipe, zip: Boolean) {
+        ownFilesFor = null
+        scope.launch {
+            if (zip) s.vault.chooseZip(game, actions.pickFile() ?: return@launch)
+            else s.vault.choose(game, actions.pickFolder("Your ${game.name} folder") ?: return@launch)
+            startSetup(r)
+        }
+    }
+    ownFilesFor?.let { r ->
+        AlertDialog(
+            onDismissRequest = { ownFilesFor = null },
+            title = { Text("Use your own copy of ${game.name}") },
+            text = { Text("Choose the folder the game is installed in, or a zip of it. PortHub checks that it's the right game, then copies what it needs. Your own files are only read, and nothing is uploaded.") },
+            confirmButton = { TextButton({ pickOwnFiles(r, zip = false) }) { Text("Choose a folder") } },
+            dismissButton = { TextButton({ pickOwnFiles(r, zip = true) }) { Text("Choose a zip") } },
+        )
+    }
+
     // Bumped on resume so permission and "installed" checks refresh after visiting Settings or the installer.
     var tick by remember { mutableIntStateOf(0) }
     LifecycleResumeEffect(Unit) {
@@ -327,6 +351,7 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
     /** The setup of [r] as the checklist shows it: running, or where the last one stopped. */
     fun setupOf(r: Recipe) = SetupStages.view(
         r, journal[r.id], jobs[actions.setupKey(r)], actions.setupPart(game, r, jobs), backup = game.store == dev.porthub.store.Store.BACKUP,
+        own = actions.ownFolder(r, game) != null,
     )
     val check = rememberPortCheck(game, port, selected != null, tick, port?.let { jobs[actions.setupKey(it)] })
     val canPlay = selected != null && settingUp != selected && !saving && !deleting
@@ -360,10 +385,16 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
         }
         when {
             view != null -> SetupStageContent(view, first, onChecklist = { page = GamePage.PROGRESS }) { actions.cancel(game, settingUp) }
-            game.isUnowned -> {
-                StatusLine("Not in your library. Once you own it on Steam, GOG or Epic you can set it up here.")
-                PrimaryButton("Open the Steam store page", first) {
-                    ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://store.steampowered.com/app/${game.id}/")))
+            game.isUnowned && (port == null || !takesFolder(port) || selected == null && gameKey !in ownFolders) -> {
+                val store = { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://store.steampowered.com/app/${game.id}/"))) }
+                val own = port?.takeIf { takesFolder(it) && s.device.check(it).blocks.isEmpty() }
+                StatusLine(
+                    if (own == null) "Not in your library. Once you own it on Steam, GOG or Epic you can set it up here."
+                    else "Not in your library. If you have the game's files, you can set it up from those.",
+                )
+                if (own == null) PrimaryButton("Open the Steam store page", first, onClick = store) else {
+                    PrimaryButton("Choose your files", first) { ownFilesFor = own }
+                    LinkText("Open the Steam store page", onClick = store)
                 }
             }
             port == null -> {
@@ -378,6 +409,7 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                 }
                 if (check.ready == Readiness.UNFINISHED) {
                     PrimaryButton("Continue setup", first, enabled = !deleting && !saving) { startSetup(selected) }
+                    if (actions.ownFolder(selected, game) != null) LinkText("Choose other files", arrow = false) { ownFilesFor = selected }
                     LinkText("Play anyway", arrow = false) { if (canPlay) play(selected) }
                 } else PrimaryButton("Play", first, enabled = canPlay, icon = Icons.Outlined.PlayCircle) { play(selected) }
                 check.FailedStartCard(game, selected)
@@ -405,6 +437,7 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                     if (stopped != null) "Continue setup" else if (failed != null) "Try again" else "Set up game",
                     first, enabled = blocked == null && !gone && !deleting,
                 ) { startSetup(port) }
+                if (failed != null && blocked == null && actions.ownFolder(port, game) != null) LinkText("Choose other files", arrow = false) { ownFilesFor = port }
                 if (recipes.size > 1 && page != GamePage.DETAILS) LinkText("${recipes.size} installers available", onClick = toDetails)
             }
         }
@@ -585,16 +618,17 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                     choose = { ChooseInstaller(game, primaryRecipes + alternativeRecipes, r, bestRecipe, installedRecipes, notes, mark) },
                     compatibility = { CompatibilityCard(game, r) },
                     // A private import uses a temporary read grant, even on the first install.
-                    permissions = { if (!game.isUnowned && hades == null && r.unavailable == null) key(tick) { PermissionsCard(needsFileAccess = r.data.mode != "private") } },
+                    permissions = { if ((!game.isUnowned || takesFolder(r)) && hades == null && r.unavailable == null) key(tick) { PermissionsCard(needsFileAccess = r.data.mode != "private") } },
                     steps = {
                         if (hades != null) HadesInstallation(
                             hades, setup,
                             installedRecipes.isNotEmpty(), s.files.isDownloaded(game), !saving && !deleting,
                             onReinstall = { startSetup(hades) }, onUpdate = { startSetup(hades, true) },
                             onRunner = { actions.updateHadesRunner(game, hades) }.takeIf { newRunner },
-                        ) else if (!game.isUnowned) key(r.id to tick) {
+                        ) else if (!game.isUnowned || takesFolder(r)) key(r.id to tick) {
                             RecipeCard(
-                                game, r, actions, onSetUp = { startSetup(r) },
+                                game, r, actions, onSetUp = { if (game.isUnowned && gameKey !in ownFolders) ownFilesFor = r else startSetup(r) },
+                                onOwnFiles = { ownFilesFor = r }.takeIf { takesFolder(r) },
                                 onPickBackup = { pickBackup(r, setUp = false) },
                                 onPickFolder = { pickBackup(r, setUp = false, folder = true) },
                                 onExtractIso = { pickBackup(r, setUp = false, fromIso = true) },
@@ -811,6 +845,8 @@ private fun RecipeCard(
     onPickFolder: () -> Unit,
     onExtractIso: () -> Unit,
     onConvert: () -> Unit,
+    /** Picks the player's own files of the game; null when this port can't be set up from those. */
+    onOwnFiles: (() -> Unit)? = null,
 ) {
     val ctx = LocalContext.current
     val s = PortHubApp.services
@@ -826,6 +862,8 @@ private fun RecipeCard(
     val setupJob = jobs[actions.setupKey(recipe)]
     val isoJob = jobs[actions.isoKey(recipe)]
 
+    val ownFolders by s.vault.sources.collectAsStateWithLifecycle()
+    val own = ownFolders[game.key]?.takeIf { onOwnFiles != null }
     val request = actions.requestFor(recipe, game)
     val downloaded = s.files.isDownloadedFor(game, request) && dlJob?.running != true
     val pkg = s.installer.knownPackage(recipe)
@@ -944,7 +982,19 @@ private fun RecipeCard(
                         )
                     }
                 }
-            } else if (recipe.needsGameFiles && !game.isPlaceholder) Step(
+            } else if (own != null || game.isUnowned && onOwnFiles != null) Step(
+                done = downloaded,
+                title = "1. Check and copy your files",
+                detail = if (own != null) "From \"${own.name}\". Your own files are only read" else "From the folder or zip you have the game in",
+                job = dlJob,
+                canCancel = !busy,
+                onCancel = { actions.cancel(game, recipe) },
+                button = "Choose files",
+                enabled = !busy,
+                onClick = { onOwnFiles?.invoke() },
+                altButton = if (own == null) null else if (game.isUnowned) "Forget these files" else "Use ${game.store.label} instead",
+                onAlt = { s.vault.clear(game) },
+            ) else if (recipe.needsGameFiles && !game.isPlaceholder) Step(
                 done = downloaded,
                 title = when {
                     isBackup && s.backups.usedInPlace(game) -> "1. Check your backup"
@@ -967,6 +1017,8 @@ private fun RecipeCard(
                     else -> if (downloaded) "Update / verify" else "Download"
                 },
                 onClick = { actions.downloadGame(game, recipe) },
+                altButton = if (onOwnFiles != null && !busy) "Use my own files" else null,
+                onAlt = { onOwnFiles?.invoke() },
             )
             if (recipe.hadesAudio != null) Step(
                 done = installed,

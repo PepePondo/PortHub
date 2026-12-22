@@ -33,6 +33,7 @@ import dev.porthub.ports.DataSpec
 import dev.porthub.ports.Recipe
 import dev.porthub.ports.HadesSetup
 import dev.porthub.ports.HadesSaves
+import dev.porthub.providers.ApkProvider
 import dev.porthub.providers.GameBuild
 import dev.porthub.providers.Providers
 import dev.porthub.providers.SetupHost
@@ -42,6 +43,10 @@ import dev.porthub.providers.UnityTools
 import dev.porthub.store.LibraryGame
 import dev.porthub.store.Store
 import dev.porthub.steam.rootMessage
+import dev.porthub.vault.Listing
+import dev.porthub.vault.LocalCheck
+import dev.porthub.vault.LocalSource
+import dev.porthub.vault.SourceGoneException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -345,7 +350,14 @@ class Actions(private val ctx: Context) {
     /** [recipe] with the files this device's graphics driver needs. */
     private fun fitted(recipe: Recipe) = HadesSetup.fitted(recipe, s.device.profile.value.bc7)
 
-    fun requestFor(recipe: Recipe, game: LibraryGame) = fitted(recipe).buildRequest(game, branchFor(recipe, game))
+    fun requestFor(recipe: Recipe, game: LibraryGame): BuildRequest {
+        val request = fitted(recipe).buildRequest(game, branchFor(recipe, game))
+        return if (ownFolder(recipe, game) == null) request else request.copy(files = LocalCheck.wanted(recipe), local = true)
+    }
+
+    /** The player's own folder or zip [recipe] is set up from; null: [game]'s store. */
+    fun ownFolder(recipe: Recipe, game: LibraryGame): LocalSource? =
+        if (game.store != Store.BACKUP && LocalCheck.supports(recipe)) s.vault.source(game) else null
 
     // ------------------------------------------------------------------ one-tap
 
@@ -421,14 +433,22 @@ class Actions(private val ctx: Context) {
             }
             if (recipe.needsGameFiles && localPlan == null) {
                 journal.step(recipe.id, SetupStep.ACQUIRE)
-                val step1 = if (game.store == Store.BACKUP) "importing your backup" else "downloading from ${game.store.label}"
+                val own = ownFolder(recipe, game)
+                val step1 = when {
+                    own != null -> "checking your files"
+                    game.store == Store.BACKUP -> "importing your backup"
+                    else -> "downloading from ${game.store.label}"
+                }
                 val steps = provider.counted
                 val message = if (recipe.hadesAudio != null) "Checking the Steam file list" else "Step 1 of $steps: $step1"
                 s.jobs.update(key) { it.copy(message = message) }
-                track(downloadKey(game), "Downloading ${game.name}") { doDownload(game, recipe, it) }
+                track(downloadKey(game), if (own != null) "Copying your files" else "Downloading ${game.name}") { doDownload(game, recipe, it) }
             }
             journal.update(recipe.id) { it.copy(build = s.files.record(game)?.fingerprint) }
-            val host = Host(game, recipe, key) { legacySetUp(game, recipe, key, localPlan) }
+            // The copy of the player's own folder is only there for this setup, so its files can be moved on: no second copy.
+            val moves = ownFolder(recipe, game) != null && provider == ApkProvider && recipe.data.mode in listOf("shared", "stage")
+            val used = if (moves) recipe.copy(data = recipe.data.copy(move = true)) else recipe
+            val host = Host(game, used, key) { legacySetUp(game, recipe, key, localPlan) }
             provider.prepare(host)
             host.installCompanions()
             // Games played inside a shared runner get an app of their own, so they show on the home screen.
@@ -837,6 +857,9 @@ class Actions(private val ctx: Context) {
         val dir = s.files.settle(game)
         val progress: (Float, String) -> Unit = { p, msg -> s.jobs.update(key) { it.copy(progress = p, message = msg) } }
         val request = requestFor(recipe, game)
+        ownFolder(recipe, game)?.let { return@withContext copyOwnFiles(game, recipe, request, it, dir, key, progress) }
+        check(!game.isUnowned) { "Choose the folder you have ${game.name} in: it isn't in your library, so there's nothing to download" }
+        s.vault.forgetCopy(game)
         when (game.store) {
             Store.STEAM -> {
                 val branch = request.branch!!
@@ -885,6 +908,66 @@ class Actions(private val ctx: Context) {
                 val msg = s.backups.import(game, recipe, dir, progress); s.files.markDone(game); msg
             }
         }
+    }
+
+    /**
+     * Checks the player's own folder and copies what [recipe] needs from it to [dir], in place of a store's download. The
+     * folder is only read, and nothing is copied before it's known to be the right game.
+     */
+    private suspend fun copyOwnFiles(
+        game: LibraryGame, recipe: Recipe, request: BuildRequest, source: LocalSource, dir: java.io.File, key: String, progress: (Float, String) -> Unit,
+    ): String {
+        s.jobs.update(key) { it.copy(progress = null, message = "Looking through \"${source.name}\"") }
+        val listing = try {
+            s.vault.list(source) { n -> s.jobs.update(key) { it.copy(message = "Looking through \"${source.name}\": $n files") } }
+        } catch (e: SourceGoneException) {
+            // The copy from last time may still be here, whole.
+            val record = s.files.record(game)
+            if (record == null || !s.files.isDownloadedFor(game, request) || !s.vault.holds(game, source) ||
+                BuildCheck.damaged(record.build.files, contents = false) { java.io.File(dir, it) }.isNotEmpty()) throw e
+            return "\"${source.name}\" can't be opened now, so PortHub used the copy it already had"
+        }
+        listing.use { return copyListed(game, recipe, request, source, it, dir, key, progress) }
+    }
+
+    private suspend fun copyListed(
+        game: LibraryGame, recipe: Recipe, request: BuildRequest, source: LocalSource, listing: Listing, dir: java.io.File, key: String,
+        progress: (Float, String) -> Unit,
+    ): String {
+        s.jobs.update(key) { it.copy(message = "Checking your files") }
+        val build = LocalCheck.find(listing.files, recipe, request, game.name, listing::read)
+        if (build.missing.isNotEmpty()) check(
+            askPlayer(
+                key, "Some files are missing",
+                "Your copy of ${game.name} doesn't have ${build.missing.joinToString()}, which ${recipe.name} looks for. It may be another " +
+                    "version of the game, or not all of it. You can still set it up and try.",
+                "Set up anyway",
+            ),
+        ) { "Your copy of ${game.name} doesn't have ${build.missing.joinToString()}. Your files weren't changed." }
+        if (s.files.isDownloaded(game) && s.files.record(game)?.request?.local != true) check(
+            askPlayer(
+                key, "Replace the download?",
+                "PortHub already has ${game.name} from ${game.store.label}. Setting up from your own files deletes that download. " +
+                    "You can get it again from ${game.store.label}.",
+                "Use my files",
+            ),
+        ) { "Your files weren't used: PortHub kept the download from ${game.store.label}" }
+        s.files.markStarted(game)
+        // First, so the space these take is free for the copy.
+        removeStale(dir, build.files.map { FileEntry(it.path, it.size) })
+        val files = s.vault.copy(game, source, listing, build, dir, progress)
+        val record = BuildRecord.of(request, StoreBuild(files = files), account = null, savedAt = System.currentTimeMillis())
+        s.files.markDone(game, request.branch, record)
+        inspect(game, recipe, record)
+        return "Checked and copied ${files.size} files from \"${source.name}\""
+    }
+
+    /** Asks a yes/no while the job [key] waits. */
+    private suspend fun askPlayer(key: String, title: String, text: String, confirm: String): Boolean {
+        s.jobs.update(key) { it.copy(progress = null, message = "Waiting for your answer…") }
+        val answer = CompletableDeferred<Boolean>()
+        _confirmRequest.value = ConfirmRequest(title = title, text = text, confirm = confirm, result = answer)
+        return answer.await()
     }
 
     private fun accountOf(game: LibraryGame): String? = when (game.store) {
@@ -973,7 +1056,7 @@ class Actions(private val ctx: Context) {
         check(s.files.isDownloaded(game)) { "The game files aren't fully downloaded yet. Download them first." }
         val request = requestFor(recipe, game)
         val record = s.files.record(game)
-            ?: (if (game.store == Store.STEAM) adoptSteamDownload(game, recipe, request, key) else null)
+            ?: (if (game.store == Store.STEAM && !request.local) adoptSteamDownload(game, recipe, request, key) else null)
             ?: error("These files were downloaded by an older PortHub and couldn't be checked. Run the download step again: files that are still right aren't downloaded twice.")
         BuildCheck.mismatch(record, request, accountOf(game))?.let {
             throw WrongBuildException("The downloaded files can't be used for ${recipe.name}: $it. Run the download step again to get the right ones.")
@@ -1443,6 +1526,8 @@ class Actions(private val ctx: Context) {
      */
     private fun afterPlaced(game: LibraryGame): String {
         s.files.markPlaced(game)
+        // The player still has their own folder, so PortHub's copy of it has nothing left to do.
+        if (s.files.record(game)?.request?.local == true) { s.files.delete(game); return "" }
         if (!s.files.deleteAfterSetup) return ""
         s.files.delete(game)
         return ". Deleted PortHub's download to free space"

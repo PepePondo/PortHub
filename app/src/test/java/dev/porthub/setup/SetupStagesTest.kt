@@ -32,6 +32,7 @@ class SetupStagesTest {
         val v = SetupStages.view(launcher, record(SetupStep.INSTALL, listOf(SetupStep.PREFLIGHT, SetupStep.INSTALL)), JobState("x"), JobState("y", null, "Confirm the install in Android's dialog"))!!
         assertTrue(v.waiting)
         assertTrue(SetupStages.waits("Waiting for your answer…"))
+        assertEquals("Check and copy your files", SetupStages.view(shared, record(SetupStep.ACQUIRE, emptyList()), null, null, own = true)!!.now.label)
         assertFalse(SetupStages.waits("Waiting for Steam · Retry in 1s"))
     }
 

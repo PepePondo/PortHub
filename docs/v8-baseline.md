@@ -115,7 +115,7 @@ Copy all of it before the first change, allow the migration to run twice without
 5. **Done 2026-12-22.** Release signing key (the current one stays) and update checks.
 6. **Done 2026-12-22.** Game ids. Joined when read instead of migrated, see `v8-progress.md`.
 7. **Done 2026-12-22.** Provider contracts: plain APK ports and Unity have providers, the other kinds are wrapped unchanged.
-8. Forge Vault: a local folder for the 76 recipes with a file check, then zip files, on the shared inspection.
+8. **Done 2026-12-22.** Forge Vault: local folders and zips for recipes with required files, checked before anything is copied.
 9. Lasting jobs: queue, limit, pause, network choice, space check at each stage.
 10. Runtime choice from the device profile, and regression tests for the six 32-bit Unity games.
 

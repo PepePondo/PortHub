@@ -180,3 +180,39 @@ download and opening the game. `Providers.of(recipe)` picks one, and Set up, the
 |---|---|---|
 | Retroid | FTL (plain port), Set up again | Downloaded, copied and opened to its menu. The port was already installed, so its install step didn't run |
 | Thor | Stacklands (Unity), Set up again | Downloaded, built, replaced the old app (signed by an earlier PortHub install) and opened it; the save was kept. After its storage permission was allowed, the menu offered to continue the saved run |
+
+## Gate 1, step 8: Forge Vault, local folders and zips (2026-12-22)
+
+A game can be set up from the player's own copy instead of a store's download: "Use my own files" on step 1 of the game page. Games that
+aren't in the library can be set up this way too, and those never get a store download. PortHub remembers the choice for each game.
+
+**How it works** (package `vault`)
+- `LocalCheck` finds the game in the picked folder (up to 3 folders down) and checks it before anything is copied: required files, the
+  operating system of the build, the Unity version, and the title inside a GameMaker game. Another game or a wrong build is refused. If a few
+  files are missing, it asks. An unknown version of the right game is allowed.
+- `ZipArchive` reads a zip in place. It refuses unsafe paths, passwords and damaged files, and holds each file to the size the zip gives.
+- `Vault` lists the files, checks the free space, and copies what the recipe needs with a SHA-256 for each file. The player's files are only
+  read. A copy that was cut off carries on.
+- After that, setup is the same as for a download. A plain port gets the copied files moved, so they take their space once.
+- `BuildRequest.local` keeps local files and store files apart: neither passes for the other.
+
+**Which recipes:** those that need game files and name at least one required file. Hades (it has its own signed list) and console games
+(Backups) are left out. So are the recipes without any required file, because a wrong folder couldn't be told from the right one.
+
+**Not there yet:** a list of trusted builds to compare hashes with, so files aren't labelled verified or unknown; GOG installers and other
+archive kinds.
+
+**Tested** (337 unit tests, plus every recipe against every game in a real Steam library: no wrong game was accepted)
+
+| Device | Test | Result |
+|---|---|---|
+| Retroid | FTL, a folder without the game | Refused; the installed game wasn't touched |
+| Retroid | FTL, the folder around the game | Found, copied with the right hash and opened to its menu. The original is unchanged and no second copy was left |
+| Retroid | FTL, a zip | The same |
+| Thor | FTL, first install, two folders down | The port was installed and the file copied with the right hash. The port then waits for "All files access" |
+| Thor | A game that isn't owned, wrong folder | Refused with the missing file's name, and no store download was started |
+
+**Not tested on a device:** a Unity game or a large game from a folder, the question about missing files, a cut-off copy that carries on,
+and a complete setup of a game that isn't owned.
+
+Next: step 9, lasting jobs.

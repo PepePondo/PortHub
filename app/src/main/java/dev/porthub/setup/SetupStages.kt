@@ -32,18 +32,18 @@ object SetupStages {
         add(SetupStep.LAUNCH)
     }
 
-    private fun label(step: SetupStep, recipe: Recipe, backup: Boolean) = when (step) {
+    private fun label(step: SetupStep, recipe: Recipe, backup: Boolean, own: Boolean) = when (step) {
         SetupStep.PREFLIGHT -> "Check device"
-        SetupStep.ACQUIRE -> if (backup) "Import your backup" else "Download game files"
+        SetupStep.ACQUIRE -> if (own) "Check and copy your files" else if (backup) "Import your backup" else "Download game files"
         SetupStep.PREPARE -> "Put files in place"
         SetupStep.BUILD -> if (recipe.embed != null) "Build and install the app" else "Build the app"
         SetupStep.INSTALL -> if (Providers.of(recipe).ownApp) "Install the app" else "Install the port"
         SetupStep.LAUNCH -> "Finish"
     }
 
-    private fun about(step: SetupStep, backup: Boolean) = when (step) {
+    private fun about(step: SetupStep, backup: Boolean, own: Boolean) = when (step) {
         SetupStep.PREFLIGHT -> "Making sure the game can run here."
-        SetupStep.ACQUIRE -> if (backup) "Reading your own copy." else "Files you already have aren't downloaded again."
+        SetupStep.ACQUIRE -> if (own) "Your own copy is only read, never changed." else if (backup) "Reading your own copy." else "Files you already have aren't downloaded again."
         SetupStep.PREPARE -> "Copying the game to where its app reads it."
         SetupStep.BUILD -> "Making the game's Android app on this device."
         SetupStep.INSTALL -> "Android asks you to confirm."
@@ -53,8 +53,11 @@ object SetupStages {
     // Actions has no flag for this: its messages for Android's dialogs and PortHub's own questions all start this way.
     fun waits(message: String) = message.startsWith("Confirm") || message.startsWith("Waiting for you")
 
-    /** The state of [recipe]'s setup. [setup] is its job; [part] the download, build or copy it's running. Null when it has never begun. */
-    fun view(recipe: Recipe, record: SetupRecord?, setup: JobState?, part: JobState?, backup: Boolean = false): SetupView? {
+    /**
+     * The state of [recipe]'s setup. [setup] is its job; [part] the download, build or copy it's running. [own]: from the
+     * player's own files. Null when it has never begun.
+     */
+    fun view(recipe: Recipe, record: SetupRecord?, setup: JobState?, part: JobState?, backup: Boolean = false, own: Boolean = false): SetupView? {
         if (record == null) return null
         val steps = steps(recipe)
         val at = steps.indexOf(record.step).takeIf { it >= 0 } ?: steps.indexOfLast { it.ordinal <= record.step.ordinal }.coerceAtLeast(0)
@@ -68,7 +71,7 @@ object SetupStages {
                 running -> if (waits(message)) StageState.WAITING else StageState.RUNNING
                 else -> StageState.FAILED
             }
-            Stage(step, label(step, recipe, backup), about(step, backup), state)
+            Stage(step, label(step, recipe, backup, own), about(step, backup, own), state)
         }
         return SetupView(stages, at, message, part?.progress?.takeIf { running && it > 0f }, running && setup?.cancellable == true)
     }
