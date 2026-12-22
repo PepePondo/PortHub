@@ -43,12 +43,12 @@ is uploaded, and a match says nothing about ownership.
 ## Status
 | Part | State on 2026-12-22 |
 |---|---|
-| Gate 0 | Started: first pass of the import audit in `local-import-progress.md` |
+| Gate 0 | Done 2026-12-22: the report is `v8-baseline.md`, with the faults found, status by section, migration map and backlog |
 | Android 10 crash (issue 5) | Fixed in 42533c5, released; the issue is still open until someone confirms it |
 | Blank GOG sign-in | Done in 42533c5: failures are explained, with Try again, Start fresh and browser steps |
-| Skippable setup guide | Has a Skip button; the full guest mode test hasn't been done |
-| Crash log in reports | Hades only (0.4.2); no shared log or crash capture yet |
-| Everything else | Not audited against V8.1 yet |
+| Skippable setup guide | Has a Skip button, but it leads to the accounts screen, which has no way past it without an account |
+| Crash capture | PortHub's own crashes and exit reasons are kept and shown; the Hades log is in its report. No shared log yet |
+| Everything else | See `v8-baseline.md` |
 
 ## Next
-Gate 0: finish LF0, then the baseline report with each V8.1 part marked done, partial, missing or blocked.
+Gate 1, in the order of the backlog in `v8-baseline.md`. Guest mode comes first.

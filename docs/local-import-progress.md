@@ -2,9 +2,9 @@
 
 The plan is `PortHub_V7_Addendum_Local_Import_and_Game_File_Verification.md` (milestones LF0 to LF6). Since 2026-12-22 it's part of V8.1, as Forge Vault: see `v8-progress.md` for the order and for the rules that changed.
 
-## LF0: audit (started 2026-12-18, not finished)
+## LF0: audit (finished 2026-12-22)
 
-A first pass over what already exists and where it lives. The remaining LF0 work is to read each part closely and to record its tests.
+What already exists and where it lives. The closer reading, what each store records and which recipes could take a local folder are in `v8-baseline.md`.
 
 | Addendum part | What exists now | Where |
 |---|---|---|
@@ -24,4 +24,4 @@ A first pass over what already exists and where it lives. The remaining LF0 work
 - No result screen with the addendum's states (verified, limited, incomplete, unsupported, unknown, unsafe).
 
 ## Next
-Finish LF0: read `Backups.kt` and the picker flow in full, list what each store adapter records, and note which recipes could take a local folder. This is part of V8.1's Gate 0. LF1 (one inventory and verifier result for store and local files) belongs to Gate 1.
+LF1, one inventory and verifier result for store and local files. It belongs to V8.1's Gate 1 (step 8 of the backlog in `v8-baseline.md`).
