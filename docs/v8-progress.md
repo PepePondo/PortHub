@@ -44,11 +44,36 @@ is uploaded, and a match says nothing about ownership.
 | Part | State on 2026-12-22 |
 |---|---|
 | Gate 0 | Done 2026-12-22: the report is `v8-baseline.md`, with the faults found, status by section, migration map and backlog |
+| Gate 1 | Started 2026-12-22: steps 1 and 2 of the backlog done, see below |
 | Android 10 crash (issue 5) | Fixed in 42533c5, released; the issue is still open until someone confirms it |
 | Blank GOG sign-in | Done in 42533c5: failures are explained, with Try again, Start fresh and browser steps |
-| Skippable setup guide | Has a Skip button, but it leads to the accounts screen, which has no way past it without an account |
+| Skippable setup guide | Done: every page can be skipped and leads to Home, with or without an account |
 | Crash capture | PortHub's own crashes and exit reasons are kept and shown; the Hades log is in its report. No shared log yet |
 | Everything else | See `v8-baseline.md` |
 
 ## Next
-Gate 1, in the order of the backlog in `v8-baseline.md`. Guest mode comes first.
+Gate 1, step 3 of the backlog in `v8-baseline.md`: a shared log and one cleaner for all reports.
+
+## Gate 1, steps 1 and 2 (2026-12-22)
+
+**Changed**
+- No screen needs an account any more (`StartScreen.kt`). Skip and "Not now" lead to Home, and the accounts screen always has Back and Done.
+- An empty library says how to add games. Discover shows PortHub's own ports when it has never been online.
+- PortHub asks for notifications when the first setup or download starts, not when it first opens.
+- Picked files that need a copy get a safe name, and a second file of the same name is kept (`ImportedFiles.kt`). Removing a folder no
+  longer keeps games of another folder whose name starts the same.
+- Android 8: checking who signed an installed app no longer uses Android 9's fields.
+- `acb-android` is marked unavailable, because its page is gone from GitHub.
+
+**Verified**
+- 280 unit tests. Lint has 9 errors left, none of them real Android 8 problems.
+- Emulator, Android 16, clean install, no network: skip to Home, Library, Discover, accounts and back, and a restart.
+- Emulator, no account: open and leave Steam's sign-in, add a console file through Android's picker, restart, remove it, install over
+  the app, open the guide again.
+
+**Not verified**
+- Signing out of the last account, a sign-in that fails, and a setup from start to finish without an account.
+- The new moment for the notification question.
+- Android 8: there is no such device or emulator here.
+
+**Known:** a file added while a scan is running isn't looked at until the next scan, because `Backups.rescan` returns at once then.

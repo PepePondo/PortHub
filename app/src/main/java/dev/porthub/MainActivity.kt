@@ -20,6 +20,7 @@ import dev.porthub.store.Store
 import dev.porthub.ui.AccountsScreen
 import dev.porthub.ui.GameScreen
 import dev.porthub.ui.StoreLoginScreen
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.verticalScroll
@@ -69,7 +70,6 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) openApp.value = intent?.getStringExtra("porthub_game_app")
-        if (Build.VERSION.SDK_INT >= 33) notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
 
         val services = PortHubApp.services
         val actions = services.actions
@@ -114,7 +114,7 @@ class MainActivity : ComponentActivity() {
                                     .verticalScroll(androidx.compose.foundation.rememberScrollState())
                             ) {
                                 androidx.compose.material3.Text(
-                                    "Copy this report and send it so the cause can be found. It also stays on the accounts screen.",
+                                    "Copy this report and send it so the cause can be found. It also stays in Settings.",
                                     style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
                                 )
                                 androidx.compose.material3.Text(
@@ -147,7 +147,7 @@ class MainActivity : ComponentActivity() {
                 var screen by rememberSaveable {
                     val hasAccount = services.steam.hasSavedLogin || services.gog.signedIn.value || services.epic.signedIn.value ||
                         services.backups.folders.value.isNotEmpty() || services.backups.files.value.isNotEmpty()
-                    mutableStateOf(debugLogin ?: if (hasAccount) "library" else if (!services.device.setupDone) "setup" else "accounts")
+                    mutableStateOf(debugLogin ?: StartScreen.first(services.device.setupDone, hasAccount))
                 }
                 val hubState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
                 var home by rememberSaveable { mutableStateOf(true) }
@@ -164,6 +164,14 @@ class MainActivity : ComponentActivity() {
                     if (fileRequest != null) {
                         runCatching { filePicker.launch(arrayOf("*/*")) }.onFailure { actions.completeFileRequest(null) }
                     }
+                }
+                // Notifications only show long work, so ask when the first of it starts.
+                val working by remember { services.jobs.state.map { all -> all.any { (key, job) -> job.running && (key.startsWith("setup:") || key.startsWith("dl:")) } } }
+                    .collectAsStateWithLifecycle(false)
+                LaunchedEffect(working) {
+                    if (working && Build.VERSION.SDK_INT >= 33 &&
+                        checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                    ) notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
                 }
                 // Setup asks for a folder (e.g. a port's own storage); open the picker right on it.
                 LaunchedEffect(treeRequest) {
@@ -227,12 +235,11 @@ class MainActivity : ComponentActivity() {
                     openApp.value = null
                     screen = "game:${game.key}"
                 }
-                val firstRun = !anySignedIn && !services.steam.hasSavedLogin
                 val guide by services.device.guideRequested.collectAsStateWithLifecycle()
                 LaunchedEffect(guide) { if (guide) { services.device.guideRequested.value = false; screen = "setup" } }
 
                 when {
-                    screen == "setup" -> dev.porthub.ui.DeviceSetupScreen(onDone = { screen = if (firstRun) "accounts" else "library" })
+                    screen == "setup" -> dev.porthub.ui.DeviceSetupScreen(onDone = { addGames -> screen = StartScreen.afterSetup(addGames) })
                     screen == "login:STEAM" -> {
                         BackHandler { services.steam.cancelLogin(); screen = "accounts" }
                         LoginScreen(services.steam, state)
@@ -242,11 +249,11 @@ class MainActivity : ComponentActivity() {
                         BackHandler { screen = "accounts" }
                         StoreLoginScreen(store, onDone = { screen = if (anySignedIn) "library" else "accounts" })
                     }
-                    screen == "accounts" || firstRun -> {
-                        if (!firstRun) BackHandler { screen = "library" }
+                    screen == "accounts" -> {
+                        BackHandler { screen = "library" }
                         AccountsScreen(
                             onSignIn = { st -> screen = "login:${st.name}" },
-                            onDone = if (firstRun) null else ({ screen = "library" }),
+                            onDone = { screen = "library" },
                         )
                     }
                     screen.startsWith("game:") -> {

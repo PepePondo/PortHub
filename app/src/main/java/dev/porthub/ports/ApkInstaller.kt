@@ -237,6 +237,8 @@ class ApkInstaller(private val context: Context, private val http: OkHttpClient)
 
     /** True if [pkg] is installed but signed with none of [cert], so an APK signed with [cert] can't update it. */
     fun signedByOtherKey(pkg: String, cert: ByteArray): Boolean {
+        // Android 8 has no signing history, only the certificates themselves.
+        if (Build.VERSION.SDK_INT < 28) return PortBridge.signers(context, pkg).let { it.isNotEmpty() && PortBridge.sha256(cert) !in it }
         val info = runCatching {
             context.packageManager.getPackageInfo(pkg, PackageManager.GET_SIGNING_CERTIFICATES)
         }.getOrNull() ?: return false

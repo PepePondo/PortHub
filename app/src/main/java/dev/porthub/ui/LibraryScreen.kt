@@ -334,7 +334,7 @@ fun LibraryScreen(home: Boolean, setHome: (Boolean) -> Unit, onOpen: (String) ->
             HomeScreen(withState, loading, rail, ::menuAction, tasks, { extra = "Activity" }, onOpen, { browse(it, false) }, { browse(null, true) }, onAccounts)
         } else {
             androidx.compose.runtime.key(destinationId) {
-                LibraryContent(narrow, rail, ::menuAction, selected, shown, tabs, systems, loading, rows, catalogPorts.size, onOpen)
+                LibraryContent(narrow, rail, ::menuAction, selected, shown, tabs, systems, loading, rows, catalogPorts.size, onOpen, onAccounts)
             }
         }
     }
@@ -344,7 +344,7 @@ fun LibraryScreen(home: Boolean, setHome: (Boolean) -> Unit, onOpen: (String) ->
 private fun LibraryContent(
     narrow: Boolean, rail: Boolean, menuAction: () -> Unit, selected: String,
     shown: List<Shown>, tabs: List<Store?>, systems: List<String>, loading: Boolean,
-    rows: List<LibRow>, catalogCount: Int, onOpen: (String) -> Unit,
+    rows: List<LibRow>, catalogCount: Int, onOpen: (String) -> Unit, onAccounts: () -> Unit,
 ) {
     val s = PortHubApp.services
     val ctx = LocalContext.current
@@ -572,11 +572,14 @@ private fun LibraryContent(
                 return@Column
             }
             if (shown.isEmpty()) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                val none = query.isBlank() && storeFilter != Store.BACKUP && rows.all { it.game.isPlaceholder }
+                Column(Modifier.fillMaxSize(), Arrangement.spacedBy(12.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
                     Text(
-                        if (query.isNotBlank()) "No games match \"$query\"." else "No games with these filters.",
+                        if (none) "No games yet. Sign in to a store or add your own console backups."
+                        else if (query.isNotBlank()) "No games match \"$query\"." else "No games with these filters.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    if (none) androidx.compose.material3.Button(onClick = onAccounts, modifier = Modifier.focusRing()) { Text("Add my games") }
                 }
                 return@Column
             }

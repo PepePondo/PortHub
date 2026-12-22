@@ -185,7 +185,7 @@ internal fun DeviceBanner() {
 
 /** The first-run guide: four pages, each skippable. Closing PortHub part-way carries on from the same page next time. */
 @Composable
-internal fun DeviceSetupScreen(onDone: () -> Unit) {
+internal fun DeviceSetupScreen(onDone: (addGames: Boolean) -> Unit) {
     val s = PortHubApp.services
     val device = s.device
     val ctx = LocalContext.current
@@ -198,7 +198,7 @@ internal fun DeviceSetupScreen(onDone: () -> Unit) {
 
     val again = remember { device.setupDone }
     fun go(to: Int) { page = to; device.setupPage = to }
-    fun finish() { device.setupDone = true; device.setupPage = 0; onDone() }
+    fun finish(addGames: Boolean = false) { device.setupDone = true; device.setupPage = 0; onDone(addGames) }
     BackHandler(enabled = page > 0) { go(page - 1) }
     LaunchedEffect(page) { runCatching { next.requestFocus() } }
 
@@ -238,15 +238,15 @@ internal fun DeviceSetupScreen(onDone: () -> Unit) {
                             ctx.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${ctx.packageName}")))
                         }
                     }
-                    else -> Text(if (again) "Nothing about your games or accounts has changed." else "Next, sign in to a store or add your own console backups, and PortHub lists the games that have a port.")
+                    else -> Text(if (again) "Nothing about your games or accounts has changed." else "Next, sign in to a store or add your own console backups, and PortHub lists the games that have a port. You can also look around first and do this later from Home.")
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Button(
-                        onClick = { if (page < LAST_PAGE) go(page + 1) else finish() },
+                        onClick = { if (page < LAST_PAGE) go(page + 1) else finish(addGames = !again) },
                         modifier = Modifier.focusRequester(next).focusRing(RoundedCornerShape(24.dp)),
                     ) { Text(listOf("Get started", "Continue", "Continue", if (again) "Done" else "Add my games")[page]) }
                     if (page > 0) TextButton(onClick = { go(page - 1) }, modifier = Modifier.focusRing(RoundedCornerShape(20.dp))) { Text("Back") }
-                    if (page < LAST_PAGE) TextButton(onClick = ::finish, modifier = Modifier.focusRing(RoundedCornerShape(20.dp))) { Text("Skip") }
+                    if (page < LAST_PAGE || !again) TextButton(onClick = { finish() }, modifier = Modifier.focusRing(RoundedCornerShape(20.dp))) { Text(if (page < LAST_PAGE) "Skip" else "Not now") }
                 }
             }
         }

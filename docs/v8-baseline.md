@@ -108,8 +108,8 @@ Copy all of it before the first change, allow the migration to run twice without
 ## Backlog in order
 
 **Gate 1, foundations**
-1. Guest mode: home without an account, for new and signed-out players, with tests. *Blocks the next stable release.*
-2. The other faults above: Android 8, file names, folder prefix, `acb-android`.
+1. **Done 2026-12-22, see `v8-progress.md`.** Guest mode: home without an account, for new and signed-out players, with tests.
+2. **Done 2026-12-22.** The other faults above: Android 8, file names, folder prefix, `acb-android`.
 3. Shared log with rotation and one cleaner for all reports (FGE-025), then the crash report on top of it (FGE-026).
 4. A CI build with the unit tests, started by hand.
 5. Release signing key and update checks. *Needs a decision, below.*

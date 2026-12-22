@@ -38,10 +38,10 @@ import dev.porthub.steam.SteamState
 import dev.porthub.store.Store
 import kotlinx.coroutines.launch
 
-/** Sign in or out of each store. Shown first when no store is signed in. */
+/** Sign in or out of each store. PortHub works without any. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AccountsScreen(onSignIn: (Store) -> Unit, onDone: (() -> Unit)?) {
+fun AccountsScreen(onSignIn: (Store) -> Unit, onDone: () -> Unit) {
     val s = PortHubApp.services
     val steam by s.steam.state.collectAsStateWithLifecycle()
     val gog by s.gog.signedIn.collectAsStateWithLifecycle()
@@ -54,9 +54,9 @@ fun AccountsScreen(onSignIn: (Store) -> Unit, onDone: (() -> Unit)?) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (onDone == null) "PortHub" else "Accounts") },
+                title = { Text("Accounts") },
                 navigationIcon = {
-                    if (onDone != null) IconButton(onClick = onDone) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+                    IconButton(onClick = onDone) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
                 },
             )
         },
@@ -66,7 +66,7 @@ fun AccountsScreen(onSignIn: (Store) -> Unit, onDone: (() -> Unit)?) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                "Sign in to your stores to find games with Android ports.",
+                "Sign in to your stores to find games with Android ports. You can also browse ports and add console backups without an account.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             fun count(st: Store) = library.count { it.store == st }
@@ -93,15 +93,7 @@ fun AccountsScreen(onSignIn: (Store) -> Unit, onDone: (() -> Unit)?) {
             BackupsCard()
             SystemFilesCard()
             SwitchKeysCard()
-            // In Settings too, which can't be opened before the first sign-in.
-            if (onDone == null) {
-                StorageCard()
-                UpdatesCard()
-                LastCrashReportCard()
-            }
-            if (onDone != null) {
-                Button(onClick = onDone, modifier = Modifier.align(Alignment.End)) { Text("Done") }
-            }
+            Button(onClick = onDone, modifier = Modifier.align(Alignment.End)) { Text("Done") }
         }
     }
 }

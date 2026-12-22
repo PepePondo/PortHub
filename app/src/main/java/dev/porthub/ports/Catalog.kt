@@ -88,6 +88,8 @@ class Catalog(private val context: Context, private val http: OkHttpClient) {
                 }
             } catch (t: Throwable) {
                 Log.w("Catalog", "refresh failed", t)
+                // Offline since it was installed: the ports PortHub brings itself can still be browsed.
+                if (_ports.value.isEmpty()) parse("{}")
             }
         }
     }

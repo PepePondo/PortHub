@@ -18,7 +18,7 @@ object CrashReports {
     private const val FILE = "last-crash.txt"
     /** A report not yet copied or dismissed: shown at every launch until the player acts on it. */
     private const val PENDING = "pending-report.txt"
-    /** The most recent report, kept for the accounts screen. */
+    /** The most recent report, kept for Settings. */
     private const val LAST = "last-report.txt"
     private const val PREFS = "crash_reports"
     private const val KEY_SEEN_EXIT = "seen_exit_timestamp"
@@ -70,7 +70,7 @@ object CrashReports {
         File(context.filesDir, PENDING).delete()
     }
 
-    /** The most recent report, for copying from the accounts screen; null if PortHub never closed unexpectedly. */
+    /** The most recent report, for copying from Settings; null if PortHub never closed unexpectedly. */
     fun last(context: Context): String? =
         File(context.filesDir, LAST).takeIf { it.exists() }?.let { runCatching { it.readText() }.getOrNull() }
 
