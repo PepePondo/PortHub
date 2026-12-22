@@ -175,6 +175,13 @@ class Vault(private val context: Context) {
         if (needed >= free) throw IOException("Not enough free storage: copying your files needs ${needed shr 20} MB, ${free shr 20} MB free.")
         val done = ArrayList(kept.values)
         var bytes = 0L
+        fun save() {
+            dir.mkdirs()
+            val new = File(dir, list(game).name + ".new")
+            new.writeText(VaultJson.encodeToString(CopiedList.serializer(), CopiedList(source.uri, done)))
+            if (!new.renameTo(list(game))) throw IOException("Couldn't save the list of copied files")
+        }
+        var saved = System.nanoTime()
         try {
             for (f in build.files) {
                 ensureActive()
@@ -200,13 +207,14 @@ class Vault(private val context: Context) {
                     out.delete()
                     if (!part.renameTo(out)) throw IOException("Couldn't save ${f.path}")
                     done += Copied(f.path, f.size, f.modified, "sha256:" + md.digest().hex())
+                    // Android can end the app without running the finally below. Not after every file: a game can have thousands.
+                    if (System.nanoTime() - saved > SAVE_EVERY_NS) { save(); saved = System.nanoTime() }
                 }
                 bytes += f.size
             }
         } finally {
             // Also when it's cut off: the next try carries on from here.
-            dir.mkdirs()
-            list(game).writeText(VaultJson.encodeToString(CopiedList.serializer(), CopiedList(source.uri, done)))
+            save()
         }
         done.map { FileEntry(it.path, it.size, it.hash) }
     }
@@ -229,6 +237,7 @@ class Vault(private val context: Context) {
 
     private companion object {
         val VaultJson = Json { ignoreUnknownKeys = true }
+        const val SAVE_EVERY_NS = 2_000_000_000L
         val SOURCES = MapSerializer(String.serializer(), LocalSource.serializer())
         val COLUMNS = arrayOf(
             DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME,

@@ -228,6 +228,22 @@ Bomb Rush Cyberfunk (Steam app 1353230) is a Windows build of Unity 2021.3.20f1 
 
 **Known gaps:** the instanced variants and the storage-buffer variants of `Particles/Standard` and the post-processing debug shaders are still untranslated. Materials no longer ask for the first, and GLES 3.0 never picks the second. Scripts that call `Graphics.DrawMeshInstanced` would still miss them. To test with adb, send buttons with `input gamepad keyevent`: plain `input keyevent` arrives as a new controller rather than as a button press.
 
+## Slime Rancher (Windows, Unity 2019.4)
+
+Slime Rancher (Steam app 433340, recipe `slime-rancher-unity`) is a Windows build of Unity 2019.4.29f1 (Mono) with Direct3D 11 shaders. The steps are Bomb Rush Cyberfunk's, except for the points below.
+
+**What's different:**
+- **Class libraries:** 2019.4's Linux Editor has them in `unityjit`, without `-linux`. The folder sits in the first 50 MB of the archive. The Android player has no `libmono-native.so`.
+- **Shaders:** 2019.4 keeps each program's parameters on the program itself and has no platform list or editor hash on the pass. The player refuses a GLES 3 shader unless every vertex program has a fragment entry with the same keywords, so `patcher/Gles2020.cs` adds empty ones. Without them everything is pink.
+- **LZMA bundle:** the credits are in an LZMA-compressed bundle. `patcher/Lzma.cs` reads it, and it is written back with LZ4.
+- **Realtime lighting:** the files in `GI/` end in `.sse`. The ARM player asks for `.neo`, so `prepare` renames them.
+- **Controllers:** InControl reads the Windows version to choose its layouts. The patcher makes it report Android and turns off its XInput and native managers.
+- **Resolution:** the game starts at 800x600 when there is no profile, and otherwise uses the size in the profile, which may come from a PC through Steam Cloud. The patcher uses the screen's own size for the default, for sizes larger than the screen and for other shapes.
+- **Crash reports:** the game sends errors to its developer through Sentry. The patcher switches that off, because errors from this port aren't theirs to fix.
+- **Libraries to stub:** `steam_api64,rail_api,discord-rpc,InControlNative,XInputInterface64,XGamingRuntimeThunks,Microsoft_Xbox_Services_141_GDK_C_Thunks,user32,kernel32`.
+
+**Known gaps:** some instanced variants of the GlitchVoxels, RecolorX8 PaintTri and legacy Diffuse and VertexLit shaders aren't translated.
+
 ## Darkwood (Linux, Unity 2021)
 
 Darkwood 1.4.2 (recipe `darkwood-unity`) is a Unity 2021.3.30f1 Mono game. The Linux depot (274523) suits the runner well:

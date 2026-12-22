@@ -187,6 +187,7 @@ Only the ones with a Retroid date have been set up on a device. They keep the Un
 | `snap64recomp` | IMPORT | Semi-auto or manual |  | Not started |
 | `srw64-marchwind` | IMPORT | Semi-auto or manual |  | Not started |
 | `risk-of-rain-2-unity` | RETAIN | 1-Click | yes | Verified before V7, not rechecked |
+| `slime-rancher-unity` | New | 1-Click | yes | Retroid 2026-12-22: clean Set up from Steam (7 minutes), then file access, menu, a ranch started, saved and continued after a restart; 60 fps at 1080p. Move, look, vacpack, jump and pause work with simulated controller input. Sound plays, not listened to. Still to do: a longer session, Steam Cloud saves, the Thor, touch buttons |
 
 ## Ports without source (2026-12-16)
 

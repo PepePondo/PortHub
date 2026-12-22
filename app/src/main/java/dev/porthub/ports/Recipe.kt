@@ -401,7 +401,7 @@ data class LaunchSpec(
 
 /**
  * A Unity Mono game run on Unity's Android player ([dev.porthub.ports.UnityBuilder]): Linux builds of Unity 2017.4, or
- * Windows builds of Unity 2021 and 2022 with Direct3D 11 shaders ([classLibs], [gles3], [gles3Bundles]). PortHub downloads Unity's Android
+ * Windows builds of Unity 2019.4, 2021 and 2022 with Direct3D 11 shaders ([classLibs], [gles3], [gles3Bundles]). PortHub downloads Unity's Android
  * player from Unity's server ([player]), patches the game with the bundled unity-runner tools and builds and signs an
  * APK for it on the device. Nothing of Unity's or the game's ships with PortHub.
  */

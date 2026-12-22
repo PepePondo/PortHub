@@ -29,7 +29,7 @@ What we stick to:
 | --- | --- |
 | **Community ports** | Ports made by their own developers, installed from their own releases. Most come from the [OpenPortsGames](https://openportsgames.com) catalog; `assets/extra_ports.json` adds ones from GitHub that aren't listed there yet. |
 | **PortHub forks** | Community ports with small changes so they find the game and start straight into it ([full list](#what-we-built-or-changed-for-1-click)). They credit the original developer. |
-| **PortHub's own** | Apps PortHub builds on your device from your copy of the game. The Unity runner plays Enter the Gungeon, Stacklands, Bomb Rush Cyberfunk, Darkwood, Ori and Risk of Rain 2 on Unity's own Android player, no port needed. Embed builds put your game inside a community port's APK (CelesteAndroid). |
+| **PortHub's own** | Apps PortHub builds on your device from your copy of the game. The Unity runner plays Enter the Gungeon, Stacklands, Bomb Rush Cyberfunk, Darkwood, Ori, Risk of Rain 2 and Slime Rancher on Unity's own Android player, no port needed. Embed builds put your game inside a community port's APK (CelesteAndroid). |
 
 Each port has a **recipe** that says which files it needs, where they go and how it starts (see
 [Recipes](#recipes)). Community ports without one get a generic setup: install the APK and copy the game to
@@ -171,6 +171,7 @@ into one tap.
 | Darkwood | Unity runner: the Linux build, with its 4 GB of textures and sound kept in shared storage and gamepad mode fixed. Needs a controller. |
 | Ori and the Blind Forest: DE | Unity runner: Unity 5.3, with our own controller support. |
 | Risk of Rain 2 | Unity runner: the Windows build with sound, tuned to fix garbage-collection stutter. |
+| Slime Rancher | Unity runner: the Windows build, with its Direct3D shaders converted to OpenGL ES and controllers recognized as on Android. |
 | Celeste | Embed build: your Steam files go inside CelesteAndroid's APK, which imports them on first launch. |
 
 ### PortHub forks

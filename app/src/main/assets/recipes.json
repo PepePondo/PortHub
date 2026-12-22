@@ -5016,6 +5016,143 @@
       ]
     },
     {
+      "id": "slime-rancher-unity",
+      "verified": true,
+      "name": "Slime Rancher (PortHub Unity runner)",
+      "game": "Slime Rancher",
+      "steamAppIds": [
+        433340
+      ],
+      "settings": {
+        "version": 1,
+        "options": [
+          {
+            "id": "resolution",
+            "tab": "graphics",
+            "name": "Resolution",
+            "default": "game",
+            "choices": [
+              {
+                "value": "game",
+                "label": "Game default"
+              },
+              {
+                "value": "720",
+                "label": "720p (faster)",
+                "runner": {
+                  "height": 720
+                }
+              },
+              {
+                "value": "900",
+                "label": "900p",
+                "runner": {
+                  "height": 900
+                }
+              }
+            ]
+          },
+          {
+            "id": "fps",
+            "tab": "graphics",
+            "name": "Frame rate limit",
+            "default": "game",
+            "choices": [
+              {
+                "value": "game",
+                "label": "Game default"
+              },
+              {
+                "value": "30",
+                "label": "30 FPS (saves battery)",
+                "runner": {
+                  "fps": 30
+                }
+              },
+              {
+                "value": "60",
+                "label": "60 FPS",
+                "runner": {
+                  "fps": 60
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "steam": {
+        "os": "windows",
+        "branches": [
+          "public"
+        ]
+      },
+      "apk": {
+        "packageName": "dev.porthub.slimerancher"
+      },
+      "data": {
+        "mode": "unity"
+      },
+      "saves": {
+        "cloud": "%WinAppDataLocalLow%Monomi Park/Slime Rancher/",
+        "target": "PortHub/Slime Rancher/Saves",
+        "exclude": [
+          "Unity/",
+          "Player.log",
+          "Player-prev.log",
+          "output_log.txt"
+        ]
+      },
+      "unity": {
+        "player": {
+          "version": "2019.4.29f1",
+          "url": "https://download.unity3d.com/download_unity/0eeae20b1d82/MacEditorTargetInstaller/UnitySetup-Android-Support-for-Editor-2019.4.29f1.pkg",
+          "sha256": "0e6e3ca61244e145bea796f678cba1c628a48563f24615c888a513bd64e9e0ac",
+          "size": 334817284,
+          "libs": [
+            "Variations/mono/Release/Libs/armeabi-v7a/libmain.so",
+            "Variations/mono/Release/Libs/armeabi-v7a/libunity.so",
+            "Variations/mono/Release/MonoLibs/armeabi-v7a/libmonobdwgc-2.0.so",
+            "Variations/mono/Release/MonoLibs/armeabi-v7a/libMonoPosixHelper.so"
+          ],
+          "patchLibunity": false
+        },
+        "dataDir": "SlimeRancher_Data",
+        "packageName": "dev.porthub.slimerancher",
+        "stubLibs": [
+          "steam_api64",
+          "rail_api",
+          "discord-rpc",
+          "InControlNative",
+          "XInputInterface64",
+          "XGamingRuntimeThunks",
+          "Microsoft_Xbox_Services_141_GDK_C_Thunks",
+          "user32",
+          "kernel32"
+        ],
+        "settings": [
+          "BuildSettings.m_GraphicsAPIs=11"
+        ],
+        "classLibs": {
+          "version": "2019.4.29f1",
+          "url": "https://download.unity3d.com/download_unity/0eeae20b1d82/LinuxEditorInstaller/Unity.tar.xz",
+          "folder": "Editor/Data/MonoBleedingEdge/lib/mono/unityjit/",
+          "digest": "cedf475588b405f55cc35c73cbf59bff2920119991c8e33988eeea71c520e75b",
+          "download": 50331648
+        },
+        "gles3": [
+          "Resources/unity_builtin_extra",
+          "globalgamemanagers.assets",
+          "resources.assets",
+          "sharedassets*.assets"
+        ],
+        "gles3Bundles": true,
+        "unityArgs": "-force-gles30",
+        "frameRate": 60
+      },
+      "experimental": true,
+      "notes": "Runs the Windows version on Unity's own Android player, with its Direct3D 11 shaders converted to OpenGL ES 3 and PortHub's patches. The game's developer also sells its own Android version; this route is for the copy you own on Steam. PortHub builds the game's app on this device: the first time it downloads Unity's Android player (about 335 MB) and reads the start of Unity's Linux Editor download for Mono's libraries (about 50 MB). Allow storage access when the game asks. Play with a controller: there are no touch controls in the ranch yet. Steam is switched off: no achievements; the cloud button copies your Steam Cloud saves to the device (download only). The game's crash reports to its developer are switched off."
+    },
+    {
       "id": "risk-of-rain-2-unity",
       "verified": true,
       "name": "Risk of Rain 2 (PortHub Unity runner)",

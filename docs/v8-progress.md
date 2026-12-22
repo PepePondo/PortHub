@@ -212,7 +212,12 @@ archive kinds.
 | Thor | FTL, first install, two folders down | The port was installed and the file copied with the right hash. The port then waits for "All files access" |
 | Thor | A game that isn't owned, wrong folder | Refused with the missing file's name, and no store download was started |
 
-**Not tested on a device:** a Unity game or a large game from a folder, the question about missing files, a cut-off copy that carries on,
-and a complete setup of a game that isn't owned.
+| Retroid | Slime Rancher (Unity, 1.2 GB, 596 files), the folder around the game, on the SD card | Found, copied, built and played. PortHub asks before replacing a store download |
+| Retroid | The same, PortHub stopped during the copy | Carries on. It first copied everything again, because the list of copied files was only saved at the end. Now saved during the copy: the 12 finished files were kept |
+
+**Not tested on a device:** the question about missing files, and a complete setup of a game that isn't owned.
+
+**Slime Rancher (2026-12-22):** requested by a player, new recipe `slime-rancher-unity`, the first Unity 2019.4 game. Notes in
+`tools/unity-runner/README.md`, test in `docs/recipe-migration.md`. Slime Rancher 2 is next, from the maintainer's Epic copy.
 
 Next: step 9, lasting jobs.
