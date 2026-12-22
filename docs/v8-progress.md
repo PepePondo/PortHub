@@ -44,15 +44,15 @@ is uploaded, and a match says nothing about ownership.
 | Part | State on 2026-12-22 |
 |---|---|
 | Gate 0 | Done 2026-12-22: the report is `v8-baseline.md`, with the faults found, status by section, migration map and backlog |
-| Gate 1 | Started 2026-12-22: steps 1 and 2 of the backlog done, see below |
+| Gate 1 | Started 2026-12-22: steps 1 to 3 of the backlog done, see below |
 | Android 10 crash (issue 5) | Fixed in 42533c5, released; the issue is still open until someone confirms it |
 | Blank GOG sign-in | Done in 42533c5: failures are explained, with Try again, Start fresh and browser steps |
 | Skippable setup guide | Done: every page can be skipped and leads to Home, with or without an account |
-| Crash capture | PortHub's own crashes and exit reasons are kept and shown; the Hades log is in its report. No shared log yet |
+| Crash capture | PortHub's own crashes and exit reasons are kept and shown; the Hades log is in its report. The shared log is in both kinds of report |
 | Everything else | See `v8-baseline.md` |
 
 ## Next
-Gate 1, step 3 of the backlog in `v8-baseline.md`: a shared log and one cleaner for all reports.
+Gate 1, step 4 of the backlog in `v8-baseline.md`: a CI build with the unit tests, started by hand.
 
 ## Gate 1, steps 1 and 2 (2026-12-22)
 
@@ -77,3 +77,30 @@ Gate 1, step 3 of the backlog in `v8-baseline.md`: a shared log and one cleaner 
 - Android 8: there is no such device or emulator here.
 
 **Known:** a file added while a scan is running isn't looked at until the next scan, because `Backups.rescan` returns at once then.
+
+## Gate 1, step 3: shared log and crash reports (FGE-025, FGE-026; 2026-12-22)
+
+**Changed**
+- `diagnostics/Log.kt` replaces Android's `Log` everywhere in PortHub. Lines still go to Android's log, and also to small files in
+  PortHub's private storage: at most 5 MB, seven days. Each line has its time, level, part of PortHub, and the job and run it belongs to.
+  New code should use this `Log`, not `android.util.Log`.
+- Jobs log their start, end and failure, and setups log each step.
+- `diagnostics/ReportCleaner.kt` is the only place that decides what's private. It cleans log lines before they're written, and crash and
+  game reports. It takes out sign-in tokens, cookies, what follows `?` in web addresses, email addresses, Steam ids, the names of
+  signed-in accounts, network addresses and the player's own file paths. Paths in PortHub's folders stay.
+- Crash reports end with PortHub's log from before the crash, and game reports with its log for that game.
+- After two crashes in a row within 15 seconds of opening, PortHub shows the report and waits before it signs in and loads anything.
+- Settings > About & diagnostics can copy the log.
+- **Fixed:** a port list that was cut off while being saved (a flat battery, for example) crashed PortHub at every start until its data
+  was cleared. It's downloaded again now, and saved so that it can't be cut off.
+
+**Verified**
+- 293 unit tests, among them a 256 KB line without spaces for each kind of pattern.
+- Emulator, Android 16: two early crashes, the wait, recovery from the broken port list, a later crash, the copied log. The cleaner gives
+  the same answers with Android's own pattern engine (`BridgeCheck -e clean`).
+
+**Not verified**
+- Android 10 and ARM32, which the plan asks for: there's no such device or emulator here.
+- The log of a real setup, and a real game's log in a report.
+
+**Left for Gate 2:** previewing a report and leaving parts of it out (FGE-030), and logs from the games' own apps (FGE-027).

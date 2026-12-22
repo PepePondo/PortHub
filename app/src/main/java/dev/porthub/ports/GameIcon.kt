@@ -5,7 +5,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
-import android.util.Log
+import dev.porthub.diagnostics.Log
 import dev.porthub.steam.SteamManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext

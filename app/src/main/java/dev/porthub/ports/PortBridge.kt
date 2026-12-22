@@ -89,7 +89,7 @@ class PortBridge(private val context: Context, private val scope: CoroutineScope
         if (!trusted(pkg, authority, certificate)) return null
         val answer = scope.async(Dispatchers.IO) {
             runCatching { context.contentResolver.call(Uri.parse("content://$authority"), method, null, extras) }
-                .onFailure { android.util.Log.w("PortBridge", "$pkg refused $method", it) }.getOrNull()
+                .onFailure { dev.porthub.diagnostics.Log.w("PortBridge", "$pkg refused $method", it) }.getOrNull()
         }
         return withTimeoutOrNull(limitMs) { answer.await() }
     }

@@ -47,7 +47,7 @@ class MistriaMods(private val context: Context, private val game: File, private 
             if (parts[0] == "mod" && parts.size == 4) reported[File(parts[1]).name] = parts[3].take(200).takeIf { parts[2] == "skipped" }
         }
         if (r.exit != 0) {
-            android.util.Log.w("MistriaMods", r.output.takeLast(4_000))
+            dev.porthub.diagnostics.Log.w("MistriaMods", r.output.takeLast(4_000))
             throw IOException("The mods couldn't be put in the game. Switch off the one you added last and try again.")
         }
         marker.writeText((listOf(stamp()) + on).joinToString("\n"))

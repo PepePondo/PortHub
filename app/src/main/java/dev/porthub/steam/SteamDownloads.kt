@@ -1,6 +1,6 @@
 package dev.porthub.steam
 
-import android.util.Log
+import dev.porthub.diagnostics.Log
 import `in`.dragonbra.javasteam.depotdownloader.DepotDownloader
 import `in`.dragonbra.javasteam.depotdownloader.IDownloadListener
 import `in`.dragonbra.javasteam.depotdownloader.data.AppItem

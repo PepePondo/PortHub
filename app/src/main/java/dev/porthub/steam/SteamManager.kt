@@ -1,7 +1,7 @@
 package dev.porthub.steam
 
 import android.content.Context
-import android.util.Log
+import dev.porthub.diagnostics.Log
 import `in`.dragonbra.javasteam.enums.EResult
 import `in`.dragonbra.javasteam.steam.authentication.AuthSessionDetails
 import `in`.dragonbra.javasteam.steam.authentication.IChallengeUrlChanged
@@ -241,6 +241,8 @@ class SteamManager(context: Context, private val scope: CoroutineScope) {
         }
     }
 
+    /** The account name last signed in with, for keeping it out of reports. */
+    val savedAccount: String? get() = prefs.getString(KEY_ACCOUNT, null)
     val hasSavedLogin: Boolean get() = prefs.getString(KEY_TOKEN, null) != null
 
     /** Resume with the saved refresh token, if any. */

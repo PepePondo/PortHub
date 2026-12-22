@@ -694,11 +694,13 @@ class Actions(private val ctx: Context) {
                 status?.failedAt?.let { "The last start ended in a crash" },
                 s.gameSettings.values(recipe).takeIf { it.isNotEmpty() }?.let { v -> "Settings: " + v.entries.joinToString { "${it.key}=${it.value}" } },
                 record?.let { "Last setup: ${it.step} ${it.status}" + (it.error?.let { e -> " ($e)" } ?: "") },
+                dev.porthub.diagnostics.Log.tail { e -> e.work?.substringAfter(':') in setOf(recipe.id, game.key) }
+                    .ifEmpty { null }?.let { "\nPortHub's log for this game:\n$it" },
                 log?.let { "\nThe game's last log:\n" + dev.porthub.ports.logTail(it) },
             ).joinToString("\n")
             val stamp = java.text.SimpleDateFormat("yyyy-MM-dd HH-mm-ss", java.util.Locale.US).format(java.util.Date())
             dir.mkdirs()
-            java.io.File(dir, "Report $stamp.txt").writeText(dev.porthub.ports.withoutAccounts(text))
+            java.io.File(dir, "Report $stamp.txt").writeText(dev.porthub.diagnostics.ReportCleaner.clean(text))
             "Saved Internal storage/PortHub/${folderName(game)}/Report $stamp.txt. Read it before you share it."
         }
     }
@@ -839,7 +841,7 @@ class Actions(private val ctx: Context) {
                 )
                 val build = SteamBuilds.read(dir, fitted(recipe).steam.files)
                 // Without Steam's list the download still works; its files are just all checked again next time.
-                if (build == null) android.util.Log.w("PortHub", "Steam's file list for ${game.key} couldn't be read")
+                if (build == null) dev.porthub.diagnostics.Log.w("PortHub", "Steam's file list for ${game.key} couldn't be read")
                 val record = BuildRecord.of(request, build ?: StoreBuild(), accountOf(game), System.currentTimeMillis())
                 val damaged = BuildCheck.damaged(record.build.files, contents = false) { locate(game, recipe, record, it) }
                 check(damaged.isEmpty()) {
@@ -896,7 +898,7 @@ class Actions(private val ctx: Context) {
         if (files.isNullOrEmpty()) return
         val stale = BuildCheck.stale(dir, files)
         stale.forEach { it.delete() }
-        if (stale.isNotEmpty()) android.util.Log.i("PortHub", "removed ${stale.size} files of an earlier build from $dir")
+        if (stale.isNotEmpty()) dev.porthub.diagnostics.Log.i("PortHub", "removed ${stale.size} files of an earlier build from $dir")
     }
 
     /**
@@ -910,7 +912,7 @@ class Actions(private val ctx: Context) {
         val why = BuildCheck.mismatch(record, request, accountOf(game))
             ?: BuildCheck.damaged(record.build.files, contents = false) { locate(game, recipe, record, it) }
                 .takeIf { it.isNotEmpty() }?.let { "${it.size} files are missing or changed size" }
-        if (why != null) android.util.Log.i("PortHub", "checking every file of ${game.key}: $why")
+        if (why != null) dev.porthub.diagnostics.Log.i("PortHub", "checking every file of ${game.key}: $why")
         return why == null
     }
 
@@ -929,7 +931,7 @@ class Actions(private val ctx: Context) {
         }) { java.io.File(dir, it) }
         s.jobs.update(key) { it.copy(progress = null) }
         if (damaged.isNotEmpty()) {
-            android.util.Log.i("PortHub", "old download of ${game.key}: ${damaged.size} files don't match Steam's list")
+            dev.porthub.diagnostics.Log.i("PortHub", "old download of ${game.key}: ${damaged.size} files don't match Steam's list")
             return null
         }
         // Whose account it was isn't known, so it isn't claimed.
@@ -945,7 +947,7 @@ class Actions(private val ctx: Context) {
         if (unity != null) BuildCheck.requireUnity(found, unity.player.version, unity.il2cpp != null, game.name)
         if (recipe.builds.isNotEmpty()) {
             val variant = BuildCheck.match(recipe.builds, record, found, { locate(game, recipe, record, it) }, game.name)
-            android.util.Log.i("PortHub", "${recipe.id}: build ${variant.id}")
+            dev.porthub.diagnostics.Log.i("PortHub", "${recipe.id}: build ${variant.id}")
         }
     }
 
@@ -1381,7 +1383,7 @@ class Actions(private val ctx: Context) {
         if (game.store != Store.STEAM) return null
         val owned = runCatching { s.steam.confirmedOwned(spec.packs.keys) }.getOrElse {
             if (it is kotlinx.coroutines.CancellationException && !it.isSteamTimeout()) throw it
-            android.util.Log.w("PortHub", "couldn't ask Steam which DLC is owned", it)
+            dev.porthub.diagnostics.Log.w("PortHub", "couldn't ask Steam which DLC is owned", it)
             return DlcList(null, ". Steam didn't say which DLC you own, so it stays locked: set up again later to add it")
         }
         val text = spec.text(owned) ?: return DlcList(null, "")
@@ -1418,7 +1420,7 @@ class Actions(private val ctx: Context) {
         if (s.jobs.isRunning(key)) return
         s.jobs.set(key, JobState(label, cancellable = true))
         WorkService.start(ctx, label)
-        val job = s.appScope.launch {
+        val job = s.appScope.launch(dev.porthub.diagnostics.Log.during(key)) {
             try {
                 track(key, label, block)
             } catch (_: Throwable) {
@@ -1441,13 +1443,16 @@ class Actions(private val ctx: Context) {
     /** Runs [block] inline, recording progress/result/error on [key]. Rethrows so chains stop. */
     private suspend fun track(key: String, label: String, block: suspend (String) -> String) {
         if (s.jobs.state.value[key]?.running != true) s.jobs.set(key, JobState(label))
+        dev.porthub.diagnostics.Log.i("Jobs", "$label: started")
         try {
             val msg = block(key)
+            dev.porthub.diagnostics.Log.i("Jobs", "$label: done. $msg")
             s.jobs.set(key, JobState(label, 1f, msg, running = false))
         } catch (t: Throwable) {
             // Steam timeouts are CancellationExceptions too, but those are retried below this and reach here
             // as other errors; a cancellation that gets this far is the player pressing Cancel.
             val cancelled = t is kotlinx.coroutines.CancellationException
+            if (cancelled) dev.porthub.diagnostics.Log.i("Jobs", "$label: cancelled") else dev.porthub.diagnostics.Log.e("Jobs", "$label: failed", t)
             s.jobs.set(key, JobState(label, null, if (cancelled) CANCELLED else "", running = false,
                 error = if (cancelled) null else t.rootMessage()))
             throw t

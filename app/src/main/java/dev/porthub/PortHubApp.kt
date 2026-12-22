@@ -35,11 +35,14 @@ class PortHubApp : Application(), coil.ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        dev.porthub.diagnostics.Log.open(java.io.File(filesDir, "log"))
         CrashReports.install(this)
+        CrashReports.logStart(this)
         installFullBouncyCastle()
         dev.porthub.steam.LzmaWindows.install()
-        android.util.Log.i("PortHubApp", "LZMA windows capped: ${dev.porthub.steam.LzmaWindows.installed()}")
+        dev.porthub.diagnostics.Log.i("PortHubApp", "LZMA windows capped: ${dev.porthub.steam.LzmaWindows.installed()}")
         services = Services(this)
+        services.hideAccountNames()
         // Unity builds left behind when Android killed PortHub mid-build (no build runs this early).
         Thread { java.io.File(cacheDir, "unitybuild").deleteRecursively() }.start()
     }
@@ -101,6 +104,16 @@ class Services(app: Application) {
     val credits = dev.porthub.ports.CreditsRepository(app)
     val catalog = Catalog(app, http)
     val backups = Backups(app, recipes, catalog)
+
+    /** Keeps the signed-in stores' names and ids out of logs and reports. */
+    fun hideAccountNames() {
+        steam.savedAccount?.let(dev.porthub.diagnostics.ReportCleaner::hide)
+        appScope.launch { steam.state.collect { if (it is dev.porthub.steam.SteamState.SignedIn) dev.porthub.diagnostics.ReportCleaner.hide(it.account) } }
+        appScope.launch { gog.signedIn.collect { dev.porthub.diagnostics.ReportCleaner.hide(gog.userId) } }
+        appScope.launch {
+            epic.signedIn.collect { listOf(epic.userId, epic.displayName).forEach(dev.porthub.diagnostics.ReportCleaner::hide) }
+        }
+    }
 
     /** The user's backups plus a placeholder for each supported console port they haven't added yet. */
     private val consoleGames = combine(backups.library, catalog.ports) { b, _ -> b + backups.placeholders(b) }

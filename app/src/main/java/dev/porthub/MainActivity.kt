@@ -20,6 +20,7 @@ import dev.porthub.store.Store
 import dev.porthub.ui.AccountsScreen
 import dev.porthub.ui.GameScreen
 import dev.porthub.ui.StoreLoginScreen
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.heightIn
@@ -85,7 +86,7 @@ class MainActivity : ComponentActivity() {
             services.appScope.launch {
                 for (id in ids.split(',').mapNotNull { it.trim().toIntOrNull() }) {
                     val files = runCatching { services.cloudSaves.list(id) }
-                    android.util.Log.i("SteamCloudSaves", "list $id: " + files.fold(
+                    dev.porthub.diagnostics.Log.i("SteamCloudSaves", "list $id: " + files.fold(
                         { f -> "${f.size} files: " + f.joinToString(" | ") { it.path } }, { "failed: ${it.message}" }))
                 }
             }
@@ -95,6 +96,7 @@ class MainActivity : ComponentActivity() {
             ?.takeIf { name -> Store.entries.any { it.name == name } }?.let { "login:$it" }
         // Why PortHub closed last time (if it crashed or was killed): shown until copied or dismissed.
         val crashReport = CrashReports.pending(this)
+        val stuck = crashReport != null && CrashReports.stuck(this)
 
         setContent {
             PortHubTheme {
@@ -114,7 +116,8 @@ class MainActivity : ComponentActivity() {
                                     .verticalScroll(androidx.compose.foundation.rememberScrollState())
                             ) {
                                 androidx.compose.material3.Text(
-                                    "Copy this report and send it so the cause can be found. It also stays in Settings.",
+                                    (if (stuck) "This happened more than once right after it opened, so PortHub waits for you before it signs in and loads your games. " else "") +
+                                        "Copy this report and send it so the cause can be found. It also stays in Settings. Account names, addresses and file names of yours are left out, but read it before you share it.",
                                     style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
                                 )
                                 androidx.compose.material3.Text(
@@ -214,6 +217,8 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(Unit) {
                     if (!started.value) {
                         started.value = true
+                        if (stuck) androidx.compose.runtime.snapshotFlow { pendingCrash }.first { it == null }
+                        launch { CrashReports.settled(this@MainActivity) }
                         services.steam.resume()
                         launch { services.gog.refreshLibrary() }
                         launch { services.epic.refreshLibrary() }

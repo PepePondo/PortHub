@@ -22,7 +22,7 @@ class WorkService : Service() {
      * crashes the app, so stop it; the jobs carry on while PortHub stays open.
      */
     override fun onTimeout(startId: Int, fgsType: Int) {
-        android.util.Log.w("WorkService", "foreground time limit reached; leaving the foreground")
+        dev.porthub.diagnostics.Log.w("WorkService", "foreground time limit reached; leaving the foreground")
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -51,7 +51,7 @@ class WorkService : Service() {
             // Android 15 allows dataSync services 6 hours a day and then refuses to start one
             // (ForegroundServiceStartNotAllowedException). The jobs keep running while PortHub is
             // open; only the "keep running in the background" guarantee is lost.
-            android.util.Log.w("WorkService", "can't run in the foreground", e)
+            dev.porthub.diagnostics.Log.w("WorkService", "can't run in the foreground", e)
             stopSelf()
             return START_NOT_STICKY
         }

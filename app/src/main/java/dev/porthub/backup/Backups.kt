@@ -4,7 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.Environment
 import android.provider.DocumentsContract
-import android.util.Log
+import dev.porthub.diagnostics.Log
 import dev.porthub.ports.Catalog
 import dev.porthub.ports.PortInput
 import dev.porthub.ports.PortJson

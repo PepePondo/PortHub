@@ -1,7 +1,7 @@
 package dev.porthub.ports
 
 import android.content.Context
-import android.util.Log
+import dev.porthub.diagnostics.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -76,7 +76,8 @@ class Catalog(private val context: Context, private val http: OkHttpClient) {
     @Volatile private var index = CatalogIndex(emptyList())
 
     suspend fun load(forceRefresh: Boolean = false) = withContext(Dispatchers.IO) {
-        if (cache.exists()) parse(cache.readText())
+        // A copy cut off while it was written (a flat battery) must not end PortHub at every start: get it again.
+        if (cache.exists()) runCatching { parse(cache.readText()) }.onFailure { Log.w("Catalog", "the saved list can't be read", it); cache.delete() }
         val stale = !cache.exists() || System.currentTimeMillis() - cache.lastModified() > DAY
         if (forceRefresh || stale) {
             try {
@@ -84,7 +85,9 @@ class Catalog(private val context: Context, private val http: OkHttpClient) {
                     check(r.isSuccessful) { "HTTP ${r.code}" }
                     val body = r.body.string()
                     parse(body)
-                    cache.writeText(body)
+                    val part = File(cache.path + ".part")
+                    part.outputStream().use { it.write(body.toByteArray()); it.fd.sync() }
+                    check(part.renameTo(cache)) { "couldn't save the list" }
                 }
             } catch (t: Throwable) {
                 Log.w("Catalog", "refresh failed", t)

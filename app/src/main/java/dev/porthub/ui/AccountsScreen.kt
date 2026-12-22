@@ -140,6 +140,21 @@ internal fun StorageCard() {
     }
 }
 
+/** PortHub's own log, for a bug report about something that isn't a crash. */
+@Composable
+internal fun LogRow() {
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    val scope = rememberCoroutineScope()
+    var said by remember { mutableStateOf<String?>(null) }
+    FlatRow("Copy PortHub's log", said ?: "What it did lately, without account names or addresses. Read it before you share it") {
+        scope.launch {
+            val text = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { dev.porthub.diagnostics.Log.tail(400, 60_000) }
+            if (text.isNotEmpty()) clipboard.setText(androidx.compose.ui.text.AnnotatedString(text))
+            said = if (text.isEmpty()) "Nothing logged yet" else "Copied"
+        }
+    }
+}
+
 /** The most recent "PortHub closed unexpectedly" report, so testers can copy it any time. */
 @Composable
 internal fun LastCrashReportCard() {

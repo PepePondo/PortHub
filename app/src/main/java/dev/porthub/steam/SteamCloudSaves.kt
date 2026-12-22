@@ -1,6 +1,6 @@
 package dev.porthub.steam
 
-import android.util.Log
+import dev.porthub.diagnostics.Log
 import dev.porthub.ports.SaveSpec
 import `in`.dragonbra.javasteam.enums.ESteamRealm
 import `in`.dragonbra.javasteam.protobufs.steamclient.Enums.ECloudStoragePersistState
@@ -55,7 +55,7 @@ class SteamCloudSaves(private val steam: SteamManager) : dev.porthub.saves.Cloud
      */
     suspend fun pull(appId: Int, spec: SaveSpec?, mirrorRoot: File, onProgress: (String) -> Unit): Result = withContext(Dispatchers.IO) {
         val files = list(appId)
-        Log.i(TAG, "app $appId: ${files.size} cloud files: ${files.take(20).joinToString { it.path }}")
+        Log.i(TAG, "app $appId: ${files.size} cloud files")
         if (files.isEmpty()) throw IOException("No Steam Cloud saves for this game on your account")
         val root = spec?.let { File(android.os.Environment.getExternalStorageDirectory(), it.target) } ?: mirrorRoot
         val wanted = files.mapNotNull { f -> localPath(f.path, spec)?.let { f to File(root, it) } }

@@ -2,7 +2,7 @@ package dev.porthub.gog
 
 import android.content.Context
 import android.net.Uri
-import android.util.Log
+import dev.porthub.diagnostics.Log
 import dev.porthub.security.KeystoreCipher
 import dev.porthub.security.SecretCodec
 import dev.porthub.security.clearWebSignIns
@@ -69,6 +69,8 @@ class GogClient(context: Context, private val http: OkHttpClient, private val sc
     private val tokenLock = Mutex()
 
     override val platforms = Store.GOG.platforms!!
+    /** The store's own id for the player, for keeping it out of reports. */
+    val userId: String? get() = prefs.getString(KEY_USER, null)
     override val account: String? get() = prefs.getString(KEY_USER, null)?.let { accountKey(Store.GOG, it) }
 
     private val _signedIn = MutableStateFlow(prefs.getString(KEY_REFRESH, null) != null)

@@ -69,7 +69,9 @@ class SetupJournal(private val dir: File, private val now: () -> Long = System::
     /** Changes [recipe]'s record; does nothing for a port that's being worked on outside a setup and has none. */
     fun update(recipe: String, change: (SetupRecord) -> SetupRecord) { get(recipe)?.let { put(change(it)) } }
 
-    fun step(recipe: String, step: SetupStep) = update(recipe) { it.copy(step = step, ran = if (step in it.ran) it.ran else it.ran + step) }
+    fun step(recipe: String, step: SetupStep) = update(recipe) {
+        dev.porthub.diagnostics.Log.i("Setup", "$recipe: ${step.name}")
+        it.copy(step = step, ran = if (step in it.ran) it.ran else it.ran + step) }
     fun stop(recipe: String, error: String?) = update(recipe) { it.copy(status = SetupStatus.STOPPED, error = error) }
     fun done(recipe: String) = update(recipe) { it.copy(status = SetupStatus.DONE, error = null, built = null) }
 
