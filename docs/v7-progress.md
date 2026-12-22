@@ -472,7 +472,7 @@ Enter the Gungeon.
 **Left**
 - Touch controls for the Unity games.
 
-## Phase 8: recipe migration (in progress)
+## Phase 8: recipe migration (paused 2026-12-22, resumes after V8.1, see `v8-progress.md`)
 
 The record for each recipe is [recipe-migration.md](recipe-migration.md).
 
