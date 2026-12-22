@@ -217,7 +217,8 @@ archive kinds.
 **Not tested on a device:** the question about missing files, and a complete setup of a game that isn't owned.
 
 **Slime Rancher (2026-12-22):** requested by a player, new recipe `slime-rancher-unity`, the first Unity 2019.4 game. Notes in
-`tools/unity-runner/README.md`, test in `docs/recipe-migration.md`. Slime Rancher 2 is next, from the maintainer's Epic copy.
+`tools/unity-runner/README.md`, test in `docs/recipe-migration.md`. Slime Rancher 2 (the maintainer's Epic copy) is
+parked: on the Thor it signs in and loads the ranch, but with a black 3D view, about 3 fps, and Android stops it for using 4.6 GB.
 
 ### Also done on 2026-12-22, on request
 
@@ -238,4 +239,34 @@ runner exports it, `SaveSync` compares it, and what comes from the cloud goes ba
 - Not checked: opening those saves in the PC games, and a real download into Hades through the new path.
 - Hades saves can only be reached by the PortHub that built the game. A Hades from a test PortHub needs that one's own export.
 
-Next: step 9, lasting jobs.
+### Step 9: lasting jobs (2026-12-23)
+
+- **Queue** (`work/Turns.kt`, `work/Downloads.kt`): one game downloads at a time, or two or three (Settings > Storage & downloads). Builds
+  take turns too. Waiting setups go in the order they were asked for, also after a restart.
+- **Carrying on** (`Actions.carryOn`): a setup that was waiting or downloading when PortHub was closed or killed starts again by itself,
+  at most three times. One cut off later on still waits for the player.
+- **Pause** on the game page, in Activity and in the notification. A paused setup stays paused after a restart; finished files are kept.
+- **Network and battery** (`work/Hold.kt`): "Download games on Wi-Fi only" is on by default, "Use mobile data this time" overrides it.
+  Downloads also wait without a connection, and at 10% battery when not charging.
+- **Space** (`work/Space.kt`): checked against what's still missing and what other downloads will take. PortHub asks before going on.
+- **Changed:** a finished game isn't opened by itself while other setups are running.
+
+**Install dialogs** (`SystemDialogs.kt`, `ui/SystemDialogHelper.kt`). A player's Samsung reached Celeste's install and showed no dialog.
+Android ignores a dialog opened by an app that isn't on screen, and PortHub opened it from a receiver, whether it was on screen or not. Now
+PortHub's screen opens it. In the background a notification asks the player back. When nothing came of it, PortHub offers it again, the
+second time by another route, with a link to the setting and a note on Samsung's Auto Blocker. Waiting time only counts while PortHub is on
+screen. Uninstall dialogs go the same way. Reports now say what a setup is waiting for. The cause on that phone isn't confirmed.
+
+**Freezes at start.** The library compared every game with every recipe on the main thread, cleaning up each title again every time, and did so
+for every change of the library. With thousands of Steam games PortHub froze for 6 seconds, four times per start; 0.4.2 has the same code.
+Titles are now prepared once and looked up (`Catalog.normalize`, `CatalogIndex`, `RecipeRepository`). Thor: first picture after 0.56 s
+instead of 6.1 s, no freezes logged. A unit test compares the lookup with the old comparison for every port in the sample catalog.
+
+**Tested on the Retroid** with Celeste and Cobalt Core: queue and order, PortHub crashed and updated during a download, metered Wi-Fi, "Use mobile
+data this time", Wi-Fi off and on, pause with the next game taking over, finished files reused, the install asked for while PortHub was in
+the background, the dialog declined and tapped away, "Show it again", and the install after it.
+
+**Not tested on a device:** the space question, waiting for the battery, two or three downloads at once, "nothing was shown" with the second
+route, and Samsung.
+
+Next: step 10, runtime choice from the device profile and regression tests for the six 32-bit Unity games.

@@ -43,8 +43,10 @@ class PortHubApp : Application(), coil.ImageLoaderFactory {
         dev.porthub.diagnostics.Log.i("PortHubApp", "LZMA windows capped: ${dev.porthub.steam.LzmaWindows.installed()}")
         services = Services(this)
         services.hideAccountNames()
+        services.actions.carryOn()
+        services.dialogs.notifyWhenAway(services.appScope, services.actions.foreground, services.actions.confirmRequest.map { it?.title })
         // Unity builds left behind when Android killed PortHub mid-build (no build runs this early).
-        Thread { java.io.File(cacheDir, "unitybuild").deleteRecursively() }.start()
+        Thread { java.io.File(cacheDir, "unitybuild").deleteRecursively(); services.installer.clearOldSessions() }.start()
     }
 
     /**
@@ -227,6 +229,8 @@ class Services(app: Application) {
     val switchConvert = dev.porthub.backup.SwitchConvert(app)
     val systemFiles = dev.porthub.backup.SystemFiles(app, switchConvert).also { appScope.launch { it.rescan() } }
     val jobs = Jobs()
+    val work = dev.porthub.work.Downloads(app)
+    val dialogs = SystemDialogs(app)
     val actions = Actions(app)
     val updater = AppUpdater(app, http, installer, appScope).also { it.checkIfDue(); it.showWhatsNewIfUpdated() }
 }

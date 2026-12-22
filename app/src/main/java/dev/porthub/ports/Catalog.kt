@@ -158,27 +158,42 @@ class Catalog(private val context: Context, private val http: OkHttpClient) {
             return short.length >= 4 && long.startsWith(short) && long.removePrefix(short) in EDITION_SUFFIXES
         }
 
-        fun normalize(name: String): String {
+        private val normalized = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+        /** Kept once worked out: every list of games compares the same few thousand titles again and again. */
+        fun normalize(name: String): String = normalized.getOrPut(name) { work(name) }
+
+        private val MARKS = Regex("[™®©]")
+        private val FILLER = Regex("""\b(the|edition|classic|remastered|definitive|enhanced)\b""")
+        private val BETWEEN = Regex("[^a-z0-9]+")
+
+        private fun work(name: String): String {
             val words = name.lowercase()
-                .replace(Regex("[™®©]"), "")
-                .replace(Regex("""\b(the|edition|classic|remastered|definitive|enhanced)\b"""), " ")
-                .split(Regex("[^a-z0-9]+"))
+                .replace(MARKS, "")
+                .replace(FILLER, " ")
+                .split(BETWEEN)
                 .filter { it.isNotEmpty() }
                 .map { ROMAN[it] ?: it }
             return words.joinToString("")
         }
+
+        /** The keys besides [key] itself that [sameKey] takes for the same game. */
+        internal fun editionKeys(key: String): List<String> =
+            (if (key.length >= 4) EDITION_SUFFIXES.map { key + it } else emptyList()) +
+                EDITION_SUFFIXES.filter { key.endsWith(it) && key.length - it.length >= 4 }.map { key.removeSuffix(it) }
     }
 }
 
 /** Looks up catalog ports by their original game's title (no Android dependencies, so it's unit-testable). */
 class CatalogIndex(val ports: List<CatalogPort>) {
     private val byGame = ports.groupBy { Catalog.normalize(it.game) }
+    private val order = byGame.keys.withIndex().associate { (i, k) -> k to i }
 
     fun matchesFor(storeName: String): List<CatalogPort> {
         val key = Catalog.normalize(storeName)
         byGame[key]?.let { return it }
         // "Morrowind Game of the Year Edition" vs "Morrowind": allow a prefix match only when the
         // leftover is an edition label, so "Forza Horizon 4" doesn't match "Forza Horizon".
-        return byGame.entries.filter { (k, _) -> Catalog.sameKey(key, k) }.flatMap { it.value }
+        return Catalog.editionKeys(key).filter { it in byGame }.sortedBy { order[it] }.flatMap { byGame.getValue(it) }
     }
 }

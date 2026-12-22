@@ -10,6 +10,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -96,6 +97,28 @@ fun AccountsScreen(onSignIn: (Store) -> Unit, onDone: () -> Unit) {
             Button(onClick = onDone, modifier = Modifier.align(Alignment.End)) { Text("Done") }
         }
     }
+}
+
+/** When downloads run ([dev.porthub.work.Downloads]). */
+@Composable
+internal fun DownloadRules() {
+    val work = PortHubApp.services.work
+    var wifi by remember { mutableStateOf(work.wifiOnly) }
+    var atOnce by remember { mutableStateOf(work.atOnce) }
+    Card(Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Download games on Wi-Fi only", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                Text(
+                    "On mobile data or a hotspot marked as metered, game downloads wait and then carry on by themselves.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            androidx.compose.material3.Switch(checked = wifi, onCheckedChange = { wifi = it; work.wifiOnly = it })
+        }
+    }
+    Choice(Icons.Outlined.Download, "Games downloading at once", atOnce, listOf(1, 2, 3), { it.toString() }) { atOnce = it; work.atOnce = it }
 }
 
 /** Where downloads go, and whether they're deleted as soon as setup has copied the game files for the port. */

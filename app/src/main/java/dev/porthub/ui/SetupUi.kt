@@ -61,7 +61,8 @@ internal fun rememberPortCheck(game: LibraryGame, recipe: Recipe?, installed: Bo
     return PortCheck(ready, status, when {
         ready == Readiness.UNFINISHED -> {
             val doing = record?.takeIf { it.status != SetupStatus.DONE && it.step != SetupStep.PREFLIGHT }?.step?.doing ?: "putting the game files in place"
-            "Setup stopped while $doing" + (record?.error?.let { ": ${it.trimEnd('.')}." } ?: ".") + " The game may not work until it's finished."
+            if (record?.status == SetupStatus.PAUSED) "Setup is paused while $doing. The game may not work until it's finished."
+            else "Setup stopped while $doing" + (record?.error?.let { ": ${it.trimEnd('.')}." } ?: ".") + " The game may not work until it's finished."
         }
         ready == Readiness.REPLACED -> "The installed app isn't the one PortHub set up: it's signed by someone else."
         status?.storage == false -> "Allow storage access when the game asks: its files are in Internal storage."

@@ -586,6 +586,12 @@ class RecipeRepository(val all: List<Recipe>) {
         fun parse(text: String): List<Recipe> = PortJson.decodeFromString(RecipeFile.serializer(), text).recipes
     }
 
+    /** Catalog ports with a recipe of our own. */
+    val covered: Set<String> by lazy { all.mapNotNullTo(HashSet()) { it.catalogId } }
+
+    /** Each recipe's titles, ready to compare. */
+    private val titles: Map<String, List<String>> by lazy { all.groupBy({ it.id }) { r -> (listOfNotNull(r.game) + r.aliases).map(Catalog::normalize) }.mapValues { it.value.flatten() } }
+
     /** Why this device can't run a recipe ([dev.porthub.device.DeviceProfiles.blocked]); null: it can, or that isn't certain. */
     var blocked: (Recipe) -> String? = { null }
 
@@ -613,7 +619,7 @@ class RecipeRepository(val all: List<Recipe>) {
         else if (appId != null) appId in r.steamAppIds
         // Launcher-only recipes with Steam app ids fetch the game from Steam themselves, so they only fit Steam
         // copies; one without (a launcher that signs in to GOG, say) matches GOG/Epic copies by title.
-        else (r.needsGameFiles || r.steamAppIds.isEmpty()) && (listOfNotNull(r.game) + r.aliases).any { Catalog.sameGame(g.name, it) }
+        else (r.needsGameFiles || r.steamAppIds.isEmpty()) && titles.getValue(r.id).any { Catalog.sameKey(Catalog.normalize(g.name), it) }
     }
 
     /**

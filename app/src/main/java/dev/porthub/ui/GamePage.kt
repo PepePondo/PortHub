@@ -135,15 +135,17 @@ internal fun ThinBar(progress: Float, modifier: Modifier = Modifier) =
 
 /** In Play's place while a setup runs (V4 design, page 6). */
 @Composable
-internal fun SetupStageContent(view: SetupView, modifier: Modifier = Modifier, onChecklist: () -> Unit, onCancel: () -> Unit) {
+internal fun SetupStageContent(view: SetupView, modifier: Modifier = Modifier, onChecklist: () -> Unit, onPause: () -> Unit, onMobile: (() -> Unit)?, onCancel: () -> Unit) {
     Text(view.now.label, Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-    StatusLine(view.count + if (view.waiting) " / waiting for you" else "", if (view.waiting) MaterialTheme.colorScheme.tertiary else Color.White)
+    StatusLine(view.count + if (view.waiting) " / waiting for you" else if (view.now.state == StageState.QUEUED) " / in the queue" else "", if (view.waiting) MaterialTheme.colorScheme.tertiary else Color.White)
     ThinBar(view.progress, Modifier.padding(horizontal = 4.dp))
     Text(
         view.message.ifBlank { view.now.about } + (view.part?.let { "  ${(it * 100).toInt()}%" } ?: ""),
         Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle,
     )
     LinkCard("View progress", "Full checklist", modifier, onClick = onChecklist)
+    onMobile?.let { LinkText("Use mobile data this time", arrow = false, onClick = it) }
+    if (view.pausable) LinkText("Pause", arrow = false, color = Color.White, onClick = onPause)
     if (view.cancellable) LinkText("Cancel setup", arrow = false, color = Color.White, onClick = onCancel)
 }
 

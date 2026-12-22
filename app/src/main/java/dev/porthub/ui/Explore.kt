@@ -247,6 +247,7 @@ internal fun SettingsScreen(rail: Boolean, menu: () -> Unit, back: () -> Unit, a
                     SettingsPage.LIBRARY -> LibrarySettings()
                     SettingsPage.COMPATIBILITY -> { CompatibilityPage(); StepsSwitch() }
                     SettingsPage.STORAGE -> {
+                        DownloadRules()
                         StorageCard()
                         FlatRow("Build cache", "Cleared per game: its settings, Advanced")
                     }
@@ -297,7 +298,7 @@ private fun SettingsList(accounts: () -> Unit, focus: (SettingsPage) -> Modifier
     label("Game management")
     IconRow(Icons.Outlined.Memory, "Device compatibility", "Warnings and help during setup", focus(SettingsPage.COMPATIBILITY), purple) { go(SettingsPage.COMPATIBILITY) }
     IconRow(Icons.Outlined.Layers, "Graphics drivers", driverLine(drivers), tint = purple) { drivers = true }
-    IconRow(Icons.Outlined.Storage, "Storage & downloads", "Where downloads go and when they're deleted", focus(SettingsPage.STORAGE), purple) { go(SettingsPage.STORAGE) }
+    IconRow(Icons.Outlined.Storage, "Storage & downloads", "When downloads run, and where they go", focus(SettingsPage.STORAGE), purple) { go(SettingsPage.STORAGE) }
     IconRow(Icons.Outlined.Cloud, "Save management", "", tint = purple, later = "One place for every game isn't ready yet. Use the cloud on a game's page") {}
     line()
     label("PortHub")
@@ -348,7 +349,7 @@ private fun Setting(icon: ImageVector, label: String, click: () -> Unit, modifie
 }
 
 @Composable
-private fun <T> Choice(icon: ImageVector, label: String, current: T, values: List<T>, title: (T) -> String,
+internal fun <T> Choice(icon: ImageVector, label: String, current: T, values: List<T>, title: (T) -> String,
     modifier: Modifier = Modifier, select: (T) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box {

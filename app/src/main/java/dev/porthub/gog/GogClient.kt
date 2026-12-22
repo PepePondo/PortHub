@@ -184,12 +184,12 @@ class GogClient(context: Context, private val http: OkHttpClient, private val sc
     // ----------------------------------------------------------------- download
 
     override suspend fun download(
-        game: LibraryGame, request: BuildRequest, dir: File, onProgress: (Float, String) -> Unit,
+        game: LibraryGame, request: BuildRequest, dir: File, onSize: (Long, Long) -> Unit, onProgress: (Float, String) -> Unit,
     ): StoreBuild =
         withContext(Dispatchers.IO) {
             check(request.platform in platforms) { "PortHub can't download ${request.platform.label} files from GOG" }
             dir.mkdirs()
-            if (request.platform == Platform.LINUX) return@withContext downloadLinux(game, dir, onProgress)
+            if (request.platform == Platform.LINUX) return@withContext downloadLinux(game, dir, onSize, onProgress)
             onProgress(0f, "Finding the Windows build…")
             val builds = getJson("$CONTENT/products/${game.id}/os/windows/builds?&generation=2").jsonObject
             val items = builds["items"]?.jsonArray?.map { it.jsonObject }.orEmpty()
@@ -246,6 +246,7 @@ class GogClient(context: Context, private val http: OkHttpClient, private val sc
 
             // Containers first: the small files are cut out of them afterwards.
             val (containers, rest) = files.partition { it.sfc == null && it.path.startsWith(".sfc/") }
+            onSize(rest.sumOf { it.size }, files.sumOf { f -> if (File(dir, f.path).length() == f.size) 0L else f.size })
             val gate = Semaphore(PARALLEL)
             coroutineScope {
                 containers.map { f -> async { gate.withPermit { fetchFile(dir, f, endpoints, done, ::report) } } }.awaitAll()
@@ -266,7 +267,7 @@ class GogClient(context: Context, private val http: OkHttpClient, private val sc
      * GOG's Galaxy downloads have no Linux builds, only an installer script per game: see [GogInstaller]. Files that are
      * already right are kept, so an interrupted download carries on.
      */
-    private suspend fun downloadLinux(game: LibraryGame, dir: File, onProgress: (Float, String) -> Unit): StoreBuild {
+    private suspend fun downloadLinux(game: LibraryGame, dir: File, onSize: (Long, Long) -> Unit, onProgress: (Float, String) -> Unit): StoreBuild {
         onProgress(0f, "Finding the Linux build…")
         val installers = getJson("https://api.gog.com/products/${game.id}?expand=downloads").jsonObject["downloads"]?.jsonObject
             ?.get("installers")?.jsonArray?.map { it.jsonObject }.orEmpty().filter { it.str("os") == "linux" }
@@ -303,9 +304,7 @@ class GogClient(context: Context, private val http: OkHttpClient, private val sc
             f.isFile && f.length() == e.size && dev.porthub.builds.BuildCheck.hash(f, "crc32") == e.file.hash
         }
         val needed = missing.sumOf { it.size }
-        check(dir.usableSpace > needed + (256L shl 20)) {
-            "Not enough space: ${game.name} needs ${needed / (1L shl 30) + 1} GB more, and ${dir.usableSpace / (1L shl 30)} GB is free"
-        }
+        onSize(entries.sumOf { it.size }, needed)
         val total = entries.sumOf { it.packed }.coerceAtLeast(1)
         val done = AtomicLong(total - missing.sumOf { it.packed })
         val meter = SpeedMeter()

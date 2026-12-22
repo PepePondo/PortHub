@@ -48,4 +48,14 @@ class SetupStagesTest {
         val v = SetupStages.view(shared, record(SetupStep.PREPARE, emptyList()), JobState("x"), null)!!
         assertTrue(v.stages.none { it.state == StageState.REUSED })
     }
+
+    @Test fun `in the queue and paused show at the download`() {
+        val job = JobState("x", cancellable = true, pausable = true)
+        val q = SetupStages.view(shared, record(SetupStep.PREFLIGHT, listOf(SetupStep.PREFLIGHT), SetupStatus.QUEUED), job, null)!!
+        assertEquals("Download game files" to StageState.QUEUED, q.now.label to q.now.state)
+        assertTrue(q.pausable && !q.waiting)
+        val p = SetupStages.view(shared, record(SetupStep.PREFLIGHT, listOf(SetupStep.PREFLIGHT), SetupStatus.PAUSED), null, null)!!
+        assertEquals("Download game files" to StageState.PAUSED, p.now.label to p.now.state)
+        assertFalse(p.pausable)
+    }
 }

@@ -233,7 +233,7 @@ class EpicClient(context: Context, private val http: OkHttpClient, private val s
     // ----------------------------------------------------------------- download
 
     override suspend fun download(
-        game: LibraryGame, request: BuildRequest, dir: File, onProgress: (Float, String) -> Unit,
+        game: LibraryGame, request: BuildRequest, dir: File, onSize: (Long, Long) -> Unit, onProgress: (Float, String) -> Unit,
     ): StoreBuild =
         withContext(Dispatchers.IO) {
             check(request.platform in platforms) { "PortHub only downloads Windows files from Epic" }
@@ -273,6 +273,7 @@ class EpicClient(context: Context, private val http: OkHttpClient, private val s
                 { it.name }, { it.sha1.hex() },
             )
             val total = files.sumOf { it.size }.coerceAtLeast(1)
+            onSize(total, files.sumOf { f -> if (File(dir, f.name).length() == f.size) 0L else f.size })
             val done = AtomicLong(0)
             val meter = SpeedMeter()
             fun report(force: Boolean = false) {

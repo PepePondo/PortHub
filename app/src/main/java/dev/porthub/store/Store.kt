@@ -168,8 +168,11 @@ interface StoreDownloader {
     /** Names the signed-in account ([dev.porthub.builds.accountKey]); null when not signed in or not known yet. */
     val account: String?
 
-    /** Fetches the newest build that answers [request], re-checks files already in [dir], and says which build it is. */
-    suspend fun download(game: LibraryGame, request: BuildRequest, dir: File, onProgress: (Float, String) -> Unit): StoreBuild
+    /**
+     * Fetches the newest build that answers [request], re-checks files already in [dir], and says which build it is. [onSize]
+     * gets the game's size and how much of it isn't in [dir] yet, before anything is written; it throws when that won't fit.
+     */
+    suspend fun download(game: LibraryGame, request: BuildRequest, dir: File, onSize: (total: Long, missing: Long) -> Unit, onProgress: (Float, String) -> Unit): StoreBuild
 }
 
 /** One JSON file per [BuildRecord]. Read once, then kept in memory: the game page asks on every redraw. */

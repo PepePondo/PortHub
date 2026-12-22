@@ -151,4 +151,26 @@ class OffersTest {
             }
         }
     }
+
+    @Test fun `looking a title up finds the same ports as comparing it with every one`() {
+        val names = catalog.ports.map { it.game } + catalog.ports.flatMap { p -> listOf("GOTY Edition", "Deluxe", "HD", "2", "Redux").map { "${p.game} $it" } } +
+            listOf("", "HD", "Gold", "Doom", "Morrowind Game of the Year Edition", "Forza Horizon 4")
+        val byGame = catalog.ports.groupBy { Catalog.normalize(it.game) }
+        for (name in names) {
+            val key = Catalog.normalize(name)
+            val all = byGame[key] ?: byGame.entries.filter { Catalog.sameKey(key, it.key) }.flatMap { it.value }
+            assertEquals(name, all, catalog.matchesFor(name))
+        }
+    }
+
+    @Test fun `a library of thousands of games is matched quickly`() {
+        // It ran on every change of a library and froze PortHub for seconds each time.
+        val games = (1..5000).map { gog("Some Game of the Year $it Edition") }
+        games.take(50).forEach { offers(it) }
+        val start = System.nanoTime()
+        games.forEach { offers(it) }
+        val ms = (System.nanoTime() - start) / 1_000_000
+        println("matched 5000 games in $ms ms")
+        assertTrue("took $ms ms", ms < 2_000)
+    }
 }

@@ -247,7 +247,8 @@ class SteamManager(context: Context, private val scope: CoroutineScope) {
 
     /** Resume with the saved refresh token, if any. */
     fun resume() {
-        if (!hasSavedLogin) return
+        // Opening PortHub again mustn't sign in anew under a running download.
+        if (!hasSavedLogin || (wantOnline && (loggedOn || pending != null))) return
         begin(Pending.Resume)
     }
 

@@ -357,6 +357,8 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
     val canPlay = selected != null && settingUp != selected && !saving && !deleting
 
     val view = settingUp?.let(::setupOf)
+    val hold by s.work.hold.collectAsStateWithLifecycle()
+    val paused = port != null && journal[port.id]?.status == SetupStatus.PAUSED
     val played = copies.any { s.history.lastPlayed(it) > 0 }
     val whole = selected != null && view == null && !saving && check.problem == null
     val status: Pair<String, Color>? = when {
@@ -384,7 +386,8 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
             }
         }
         when {
-            view != null -> SetupStageContent(view, first, onChecklist = { page = GamePage.PROGRESS }) { actions.cancel(game, settingUp) }
+            view != null -> SetupStageContent(view, first, onChecklist = { page = GamePage.PROGRESS }, onPause = { actions.pause(settingUp) },
+                onMobile = if (hold == dev.porthub.work.Hold.MOBILE && view.message == dev.porthub.work.Hold.MOBILE.message) ({ s.work.mobileThisTime() }) else null) { actions.cancel(game, settingUp) }
             game.isUnowned && (port == null || !takesFolder(port) || selected == null && gameKey !in ownFolders) -> {
                 val store = { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://store.steampowered.com/app/${game.id}/"))) }
                 val own = port?.takeIf { takesFolder(it) && s.device.check(it).blocks.isEmpty() }
@@ -408,7 +411,7 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                     check.ready == Readiness.STEPS_LEFT && !played -> StatusLine("The Installers tab lists what to do the first time you open it.")
                 }
                 if (check.ready == Readiness.UNFINISHED) {
-                    PrimaryButton("Continue setup", first, enabled = !deleting && !saving) { startSetup(selected) }
+                    PrimaryButton(if (paused) "Resume setup" else "Continue setup", first, enabled = !deleting && !saving) { startSetup(selected) }
                     if (actions.ownFolder(selected, game) != null) LinkText("Choose other files", arrow = false) { ownFilesFor = selected }
                     LinkText("Play anyway", arrow = false) { if (canPlay) play(selected) }
                 } else PrimaryButton("Play", first, enabled = canPlay, icon = Icons.Outlined.PlayCircle) { play(selected) }
@@ -419,7 +422,7 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                 val profile by s.device.profile.collectAsStateWithLifecycle()
                 val fit = remember(port, profile) { s.device.check(port) }
                 val blocked = port.unavailable ?: fit.blocks.joinToString(" ").takeIf { fit.blocks.isNotEmpty() }
-                val stopped = journal[port.id]?.takeIf { it.step != SetupStep.PREFLIGHT && it.status != SetupStatus.DONE }
+                val stopped = journal[port.id]?.takeIf { paused || it.step != SetupStep.PREFLIGHT && it.status != SetupStatus.DONE }
                 val failed = jobs[actions.setupKey(port)]?.error ?: stopped?.error
                 val input = if (game.store == dev.porthub.store.Store.BACKUP) s.backups.inputFor(port) else null
                 val gone = input?.pick == "gone"
@@ -427,6 +430,7 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                     blocked != null -> StatusLine(blocked, error)
                     gone -> StatusLine("This port was taken down and can't be installed.", error)
                     failed != null -> StatusLine("Setup stopped: $failed", error)
+                    paused -> StatusLine(if (s.journal[port.id]?.step == SetupStep.PREFLIGHT) "Setup is paused before its download." else "Setup is paused. What's downloaded is kept.", warn)
                     stopped != null -> StatusLine("Setup stopped while ${stopped.step.doing}. Files that are right are kept.", warn)
                     game.isPlaceholder && input != null && input.needs.isNotBlank() -> StatusLine("Needs: ${input.needs}")
                     fit.advice.isNotEmpty() -> StatusLine(fit.advice.joinToString(" "), warn)
@@ -434,7 +438,7 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                 }
                 if (port.noSource) StatusLine("The port's author hasn't shared its code.", warn)
                 PrimaryButton(
-                    if (stopped != null) "Continue setup" else if (failed != null) "Try again" else "Set up game",
+                    if (paused) "Resume setup" else if (stopped != null) "Continue setup" else if (failed != null) "Try again" else "Set up game",
                     first, enabled = blocked == null && !gone && !deleting,
                 ) { startSetup(port) }
                 if (failed != null && blocked == null && actions.ownFolder(port, game) != null) LinkText("Choose other files", arrow = false) { ownFilesFor = port }

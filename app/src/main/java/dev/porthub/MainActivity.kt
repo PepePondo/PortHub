@@ -187,6 +187,7 @@ class MainActivity : ComponentActivity() {
 
                 // Setup asks a yes/no (e.g. agreeing to Unity's terms before downloading its player).
                 dev.porthub.ui.SaveChoiceDialog()
+                dev.porthub.ui.SystemDialogHelper()
                 val confirmRequest by actions.confirmRequest.collectAsStateWithLifecycle()
                 confirmRequest?.let { req ->
                     androidx.compose.material3.AlertDialog(

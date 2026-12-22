@@ -54,6 +54,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 
 /** Asks the UI for a yes/no, with an optional link to read first ([url]); [result] gets the answer. */
 class ConfirmRequest(
@@ -83,6 +84,15 @@ class Actions(private val ctx: Context) {
     private val _confirmRequest = MutableStateFlow<ConfirmRequest?>(null)
     val confirmRequest: StateFlow<ConfirmRequest?> = _confirmRequest
 
+    private val questions = kotlinx.coroutines.sync.Mutex()
+
+    /** Asks the player a yes/no. Setups run side by side and there's one dialog, so each question waits for the one before. */
+    private suspend fun ask(title: String, text: String, confirm: String, url: String? = null, urlLabel: String? = null): Boolean = questions.withLock {
+        val answer = CompletableDeferred<Boolean>()
+        _confirmRequest.value = ConfirmRequest(title, text, confirm, url, urlLabel, answer)
+        try { answer.await() } finally { _confirmRequest.value = null }
+    }
+
     /** Called by the UI when the player answers a [ConfirmRequest]. */
     fun completeConfirmRequest(yes: Boolean) {
         _confirmRequest.value?.result?.complete(yes)
@@ -108,11 +118,10 @@ class Actions(private val ctx: Context) {
         launchJob(cloudKey(game), "Hades saves") {
             if (!restore) return@launchJob hadesSaves().export()
             val uri = pickFile() ?: return@launchJob "Import cancelled"
-            val answer = CompletableDeferred<Boolean>()
-            _confirmRequest.value = ConfirmRequest(
-                "Import this Hades save?", "The same slot is replaced. A backup goes to Files → PortHub Saves first. Steam Cloud stays unchanged.", "Import", result = answer,
+            val answer = ask(
+                "Import this Hades save?", "The same slot is replaced. A backup goes to Files → PortHub Saves first. Steam Cloud stays unchanged.", "Import"
             )
-            if (!answer.await()) return@launchJob "Cancelled"
+            if (!answer) return@launchJob "Cancelled"
             hadesSaves().restore(uri)
         }
     }
@@ -238,12 +247,11 @@ class Actions(private val ctx: Context) {
     fun importSaves(game: LibraryGame, recipe: Recipe) {
         launchJob(cloudKey(game), "Importing saves") {
             val uri = pickFile() ?: return@launchJob "Import cancelled"
-            val answer = CompletableDeferred<Boolean>()
-            _confirmRequest.value = ConfirmRequest(
+            val answer = ask(
                 "Import these saves?", "Saves with the same name on this device are replaced, and backed up first. Steam Cloud stays as it is.",
-                "Import", result = answer,
+                "Import"
             )
-            if (!answer.await()) return@launchJob "Import cancelled"
+            if (!answer) return@launchJob "Import cancelled"
             val input = ctx.contentResolver.openInputStream(uri) ?: throw java.io.IOException("Can't open that file")
             val kept = input.use { freshSaveSync(game, recipe).import(it) { requireSavesFree(game, recipe) } }
             "Imported the saves" + (kept?.let { ". What they replaced is kept under \"${it.name}\"" } ?: "")
@@ -286,7 +294,7 @@ class Actions(private val ctx: Context) {
         if (s.jobs.isRunning(key)) return done.apply { complete(null) }
         val label = "Converting ${base.name}"
         s.jobs.set(key, JobState(label, cancellable = true))
-        WorkService.start(ctx, label)
+        WorkService.start(ctx)
         val job = s.appScope.launch {
             try {
                 track(key, label) { k ->
@@ -301,8 +309,6 @@ class Actions(private val ctx: Context) {
                     s.jobs.set(key, JobState(label, null, "Cancelled. Your .nsp/.xci is unchanged.", running = false))
                 }
                 done.complete(null)
-            } finally {
-                WorkService.stopIfIdle(ctx)
             }
         }
         s.jobs.attach(key, job)
@@ -320,7 +326,7 @@ class Actions(private val ctx: Context) {
         if (s.jobs.isRunning(key)) return done.apply { complete(null) }
         val label = "Extracting ${iso.name}"
         s.jobs.set(key, JobState(label))
-        WorkService.start(ctx, label)
+        WorkService.start(ctx)
         s.appScope.launch {
             try {
                 track(key, label) { k ->
@@ -334,8 +340,6 @@ class Actions(private val ctx: Context) {
                 done.complete(dest.path)
             } catch (_: Throwable) {
                 done.complete(null)
-            } finally {
-                WorkService.stopIfIdle(ctx)
             }
         }
         return done
@@ -371,10 +375,63 @@ class Actions(private val ctx: Context) {
      * Download → install (if needed) → copy → launch. The journal records where it is, so a setup that's cut off can say so
      * and carry on. Every step is safe to run again: what's already right isn't downloaded, copied or built twice.
      */
-    fun setUp(game: LibraryGame, recipe: Recipe, refreshSteam: Boolean = false) {
+    fun setUp(game: LibraryGame, recipe: Recipe, refreshSteam: Boolean = false) = setUp(game, recipe, refreshSteam, again = false)
+
+    private fun setUp(game: LibraryGame, recipe: Recipe, refreshSteam: Boolean, again: Boolean) {
         val key = setupKey(recipe)
-        launchJob(key, "Setting up ${recipe.name}") { recorded(game, recipe) { runSetUp(game, recipe, refreshSteam, key) } }
+        launchJob(key, "Setting up ${recipe.name}") { recorded(game, recipe, refreshSteam, again) { runSetUp(game, recipe, refreshSteam, key) } }
     }
+
+    /** Stops a setup that's waiting or downloading until the player resumes it, also when PortHub is closed. What's downloaded is kept. */
+    fun pause(recipe: Recipe) {
+        val key = setupKey(recipe)
+        if (s.jobs.state.value[key]?.let { it.running && it.pausable } != true) return
+        s.journal.pause(recipe.id)
+        s.jobs.cancel(key)
+    }
+
+    fun pauseAll() = s.jobs.state.value.filterValues { it.running && it.pausable }.keys.forEach { key ->
+        s.journal.pause(key.removePrefix("setup:"))
+        s.jobs.cancel(key)
+    }
+
+    /** Carries on with a paused setup, at the end of the queue. */
+    fun resume(game: LibraryGame, recipe: Recipe) = setUp(game, recipe, s.journal[recipe.id]?.refresh == true)
+
+    /** Leaves a paused setup for good. The game page still offers to carry on from what's there. */
+    fun drop(recipe: Recipe) { if (s.journal[recipe.id]?.status == SetupStatus.PAUSED) s.journal.stop(recipe.id, null) }
+
+    /**
+     * Carries on with what was waiting or downloading when PortHub went away: Android closed it, or the device restarted.
+     * The rest needs the player, so it stays under "Needs attention".
+     */
+    fun carryOn() {
+        val cutOff = s.journal.cutOff
+        if (cutOff.isEmpty()) return
+        launchJob("resume:all", "Carrying on with your downloads") { key ->
+            s.jobs.update(key) { it.copy(message = "Reading your library") }
+            // PortHub's screen normally does this, and Android may have started PortHub without it.
+            s.steam.resume()
+            var started = 0
+            for (r in cutOff) {
+                val game = kotlinx.coroutines.withTimeoutOrNull(LIBRARY_MS) { s.library.first { all -> all.any { it.key == r.game } } }
+                    ?.first { it.key == r.game } ?: continue
+                val recipe = recipesOf(game).firstOrNull { it.id == r.recipe } ?: continue
+                // The player was quicker, or has cancelled it since.
+                if (s.journal[r.recipe]?.status != SetupStatus.INTERRUPTED) continue
+                setUp(game, recipe, r.refresh, again = true)
+                started++
+                // In line before the next one starts, or that one could get in first.
+                kotlinx.coroutines.withTimeoutOrNull(IN_LINE_MS) {
+                    s.jobs.state.first { all -> all[downloadKey(game)]?.let { it.running && (it.idle || it.message.isNotEmpty() || s.journal[r.recipe]?.step == SetupStep.ACQUIRE) } == true || all[setupKey(recipe)]?.running != true }
+                }
+            }
+            if (started == 0) "Nothing left to carry on with" else "Carried on with $started"
+        }
+    }
+
+    private fun recipesOf(game: LibraryGame): List<Recipe> =
+        dev.porthub.ports.Offers.forGame(game, s.recipes, s.catalog.matchesFor(game.name)).let { o -> o.recipes + o.generic.mapNotNull { genericRecipe(it, game) } }
 
     /** Puts PortHub's newer Hades runner under the installed game, without the Steam download ([HadesSetup.rebuild]). */
     fun updateHadesRunner(game: LibraryGame, recipe: Recipe) {
@@ -400,14 +457,14 @@ class Actions(private val ctx: Context) {
     fun canUpdateHadesRunner(): Boolean = HadesSetup.canUpdateRunner(ctx, s.installer, s.unityBuilder.signingCertificate())
 
     /** Runs [work] as a setup the journal follows. [work] marks it done itself. */
-    private suspend fun recorded(game: LibraryGame, recipe: Recipe, work: suspend () -> String): String {
+    private suspend fun recorded(game: LibraryGame, recipe: Recipe, refresh: Boolean = false, again: Boolean = false, work: suspend () -> String): String {
         val journal = s.journal
-        journal.begin(recipe.id, game.key, game.name)
+        journal.begin(recipe.id, game.key, game.name, refresh, again)
         try {
             return work()
         } catch (t: Throwable) {
             // The game itself opening can't fail a setup that's done.
-            if (journal[recipe.id]?.status != SetupStatus.DONE) {
+            if (journal[recipe.id]?.status !in listOf(SetupStatus.DONE, SetupStatus.PAUSED)) {
                 journal.stop(recipe.id, if (t is kotlinx.coroutines.CancellationException) null else t.rootMessage())
             }
             throw t
@@ -425,7 +482,15 @@ class Actions(private val ctx: Context) {
     private suspend fun runSetUp(game: LibraryGame, recipe: Recipe, refreshSteam: Boolean, key: String): String {
             val journal = s.journal
             val provider = Providers.of(recipe)
+            // First, while the player is still here to answer: the rest may run hours later.
             preflight(recipe, key)
+            return s.work.alone(game.key, { queue(recipe, key, "Waiting for the other setup of ${game.name}") }) { setUpFiles(game, recipe, refreshSteam, key, provider, journal) }
+    }
+
+    private suspend fun setUpFiles(
+        game: LibraryGame, recipe: Recipe, refreshSteam: Boolean, key: String, provider: dev.porthub.providers.PortProvider, journal: dev.porthub.setup.SetupJournal,
+    ): String {
+            unqueue(recipe, key)
             var localPlan: dev.porthub.ports.DataPlacer.Plan? = null
             if (recipe.hadesAudio != null) {
                 check(game.steamAppId == 1145360)
@@ -438,7 +503,6 @@ class Actions(private val ctx: Context) {
                 }
             }
             if (recipe.needsGameFiles && localPlan == null) {
-                journal.step(recipe.id, SetupStep.ACQUIRE)
                 val own = ownFolder(recipe, game)
                 val step1 = when {
                     own != null -> "checking your files"
@@ -448,20 +512,28 @@ class Actions(private val ctx: Context) {
                 val steps = provider.counted
                 val message = if (recipe.hadesAudio != null) "Checking the Steam file list" else "Step 1 of $steps: $step1"
                 s.jobs.update(key) { it.copy(message = message) }
-                track(downloadKey(game), if (own != null) "Copying your files" else "Downloading ${game.name}") { doDownload(game, recipe, it) }
+                track(downloadKey(game), if (own != null) "Copying your files" else "Downloading ${game.name}") { acquire(game, recipe, it, key) }
             }
             journal.update(recipe.id) { it.copy(build = s.files.record(game)?.fingerprint) }
             // The copy of the player's own folder is only there for this setup, so its files can be moved on: no second copy.
             val moves = ownFolder(recipe, game) != null && provider == ApkProvider && recipe.data.mode in listOf("shared", "stage")
             val used = if (moves) recipe.copy(data = recipe.data.copy(move = true)) else recipe
             val host = Host(game, used, key) { legacySetUp(game, recipe, key, localPlan) }
-            provider.prepare(host)
-            host.installCompanions()
+            s.work.builds.take({ s.jobs.update(key) { it.copy(message = "Waiting for another game's setup to finish") } }) {
+                provider.prepare(host)
+                host.installCompanions()
+            }
             // Games played inside a shared runner get an app of their own, so they show on the home screen.
             // Declining Android's install dialog only skips that; the game page offers it again.
             if (recipe.launch != null && !hasHomeApp(recipe)) {
                 s.jobs.update(key) { it.copy(message = "Adding ${game.name} to the home screen") }
                 runCatching { track(homeKey(recipe), "Adding ${game.name} to the home screen") { doHomeApp(game, recipe, it) } }
+            }
+            // Opening the game would take the memory the other setups need, and nobody may be looking.
+            if (s.jobs.state.value.any { (k, j) -> k != key && j.running && k.startsWith("setup:") }) {
+                journal.step(recipe.id, SetupStep.LAUNCH)
+                recordDone(recipe)
+                return "Ready" + provider.nextStep(recipe, game)
             }
             if (recipe.hadesAudio != null) {
                 s.jobs.update(key) { it.copy(setupStep = 3, message = if (foreground.value) "Opening Hades" else "Return to PortHub to open Hades") }
@@ -732,6 +804,9 @@ class Actions(private val ctx: Context) {
                 },
                 status?.failedAt?.let { "The last start ended in a crash" },
                 s.gameSettings.values(recipe).takeIf { it.isNotEmpty() }?.let { v -> "Settings: " + v.entries.joinToString { "${it.key}=${it.value}" } },
+                (s.jobs.state.value[setupKey(recipe)]?.takeIf { it.running })?.let { "Now: " + (setupPart(game, recipe, s.jobs.state.value)?.message?.ifBlank { null } ?: it.message) },
+                "May install apps: ${if (s.installer.canInstall()) "yes" else "no"}" +
+                    s.dialogs.requests.value.joinToString("") { ". Waiting for: ${it.title} (opened ${it.opened} times, ${if (it.seen) "shown" else "not seen"})" },
                 record?.let { "Last setup: ${it.step} ${it.status}" + (it.error?.let { e -> " ($e)" } ?: "") },
                 dev.porthub.diagnostics.Log.tail { e -> e.work?.substringAfter(':') in setOf(recipe.id, game.key) }
                     .ifEmpty { null }?.let { "\nPortHub's log for this game:\n$it" },
@@ -747,14 +822,16 @@ class Actions(private val ctx: Context) {
     // ------------------------------------------------------------- single steps
 
     fun downloadGame(game: LibraryGame, recipe: Recipe) =
-        launchJob(downloadKey(game), "Downloading ${game.name}") { preflight(recipe, it); doDownload(game, recipe, it) }
+        launchJob(downloadKey(game), "Downloading ${game.name}") { key -> preflight(recipe, key); s.work.alone(game.key, {}) { acquire(game, recipe, key) } }
 
     fun buildUnity(game: LibraryGame, recipe: Recipe) =
         launchJob(apkKey(recipe), "Building ${game.name}") { key ->
             recorded(game, recipe) {
                 preflight(recipe, key)
                 s.journal.step(recipe.id, SetupStep.BUILD)
-                UnityProvider.build(Host(game, recipe, key)).also { recordDone(recipe) }
+                s.work.alone(game.key, {}) {
+                    s.work.builds.take({ s.jobs.update(key) { it.copy(message = "Waiting for another game's setup to finish") } }) { UnityProvider.build(Host(game, recipe, key)) }
+                }.also { recordDone(recipe) }
             }
         }
 
@@ -764,11 +841,13 @@ class Actions(private val ctx: Context) {
             check(!s.jobs.isRunning(setupKey(recipe)) && !s.jobs.isRunning(dataKey(recipe))) {
                 "Set up is still putting the game files in place; it builds the app when that's done"
             }
-            if (!s.macBuilder.isPlaced(requireNotNull(recipe.macos))) {
-                s.jobs.update(key) { it.copy(progress = null, message = "Moving the game files into place") }
-                doPlaceMac(game, recipe, key)
+            s.work.builds.take({ s.jobs.update(key) { it.copy(message = "Waiting for another game's setup to finish") } }) {
+                if (!s.macBuilder.isPlaced(requireNotNull(recipe.macos))) {
+                    s.jobs.update(key) { it.copy(progress = null, message = "Moving the game files into place") }
+                    doPlaceMac(game, recipe, key)
+                }
+                doMacBuild(game, recipe, key)
             }
-            doMacBuild(game, recipe, key)
         }
 
     fun installApk(recipe: Recipe) =
@@ -835,38 +914,111 @@ class Actions(private val ctx: Context) {
         check(fit.blocks.isEmpty()) { fit.blocks.joinToString(" ") }
         if (recipe.noSource && !installed && !s.device.acceptedNoSource(recipe)) {
             s.jobs.update(key) { it.copy(progress = null, message = "Waiting for your answer…") }
-            val accepted = CompletableDeferred<Boolean>()
-            _confirmRequest.value = ConfirmRequest(
+            val accepted = ask(
                 title = "${recipe.name} has no public source",
                 text = "Its author shares the app but not its code, so PortHub can't check what's in it. " +
                     "It comes from the author's page, github.com/${recipe.apk.repo}. Install it only if you trust them.",
-                confirm = "Install anyway",
-                result = accepted,
+                confirm = "Install anyway"
             )
-            check(accepted.await()) { "Not set up: ${recipe.name} has no public source" }
+            check(accepted) { "Not set up: ${recipe.name} has no public source" }
             s.device.acceptNoSource(recipe)
         }
         if (installed || fit.advice.isEmpty() || !s.device.warnings || s.device.wasWarned(recipe, fit)) return
         s.jobs.update(key) { it.copy(progress = null, message = "Waiting for your answer…") }
-        val answer = CompletableDeferred<Boolean>()
-        _confirmRequest.value = ConfirmRequest(
+        val answer = ask(
             title = "${recipe.name} may not work here",
             text = fit.advice.joinToString("\n\n") + "\n\nYou can still set it up and try.",
-            confirm = "Set up anyway",
-            result = answer,
+            confirm = "Set up anyway"
         )
-        check(answer.await()) { "Not set up: it may not work on this device" }
+        check(answer) { "Not set up: it may not work on this device" }
         s.device.markWarned(recipe, fit)
     }
 
-    private suspend fun doDownload(game: LibraryGame, recipe: Recipe, key: String): String = withContext(Dispatchers.IO) {
+    /** Shows a setup as waiting for its turn. */
+    private fun queue(recipe: Recipe, key: String, message: String) {
+        s.journal.queued(recipe.id, true)
+        s.jobs.update(key) { it.copy(message = message, pausable = true, idle = true) }
+    }
+
+    private fun unqueue(recipe: Recipe, key: String) {
+        if (s.journal[recipe.id]?.status == SetupStatus.QUEUED) s.journal.queued(recipe.id, false)
+        s.jobs.update(key) { it.copy(pausable = false, idle = false) }
+    }
+
+    /**
+     * Gets the game's files when it's their turn. A store's download only runs while the network and battery allow it, and
+     * carries on by itself after that. [setup]: the setup's own job, when it's part of one.
+     */
+    private suspend fun acquire(game: LibraryGame, recipe: Recipe, key: String, setup: String? = null): String {
+        val store = game.store != Store.BACKUP && ownFolder(recipe, game) == null
+        val turns = if (store) s.work.downloads else s.work.builds
+        fun pausable(on: Boolean) { if (setup != null) s.jobs.update(setup) { it.copy(pausable = on) } }
+        var fits = false
+        try {
+            while (true) {
+                try {
+                    return turns.take({ ahead ->
+                        if (setup != null) queue(recipe, setup, "In the queue")
+                        s.jobs.update(key) { it.copy(progress = null, idle = true, message = if (ahead == 0) "Next in the queue" else "In the queue, $ahead ahead of it") }
+                    }, since = s.journal[recipe.id]?.takeIf { setup != null }?.askedAt ?: System.currentTimeMillis()) {
+                        if (setup != null) { unqueue(recipe, setup); s.journal.step(recipe.id, SetupStep.ACQUIRE) }
+                        s.jobs.update(key) { it.copy(idle = false, message = "") }
+                        if (!store) return@take doDownload(game, recipe, key, fits)
+                        pausable(true)
+                        dev.porthub.work.whileAllowed(s.work.hold, onHold = { why ->
+                            s.jobs.update(key) { it.copy(progress = null, idle = true, message = why.message) }
+                        }) {
+                            s.jobs.update(key) { it.copy(idle = false) }
+                            doDownload(game, recipe, key, fits)
+                        }
+                    }
+                } catch (e: dev.porthub.work.TightSpace) {
+                    // Asked outside the turn, so a question nobody answers doesn't hold up the other downloads.
+                    pausable(false)
+                    if (!askPlayer(key, "${game.name} may not fit", "${e.message} Setup would stop part-way unless you free up some space.", "Download anyway")) throw e
+                    fits = true
+                }
+            }
+        } finally {
+            pausable(false)
+        }
+    }
+
+    /**
+     * About how much internal storage putting the download in place takes, and where; null when it takes none. An installed
+     * game is replaced, so it already has most of its space.
+     */
+    private fun laterSpace(game: LibraryGame, recipe: Recipe): Pair<Long, java.io.File>? {
+        val provider = Providers.of(recipe)
+        if (s.installer.isInstalled(s.installer.knownPackage(recipe)) || recipe.data.move) return null
+        if (provider == ApkProvider && recipe.data.mode !in listOf("shared", "stage", "saf")) return null
+        val shared = android.os.Environment.getExternalStorageDirectory()
+        val there = sharedTarget(game, recipe)?.let { java.io.File(shared, it) }?.takeIf { it.isDirectory }
+            ?.walkTopDown()?.filter { it.isFile }?.sumOf { it.length() } ?: 0L
+        return there to shared
+    }
+
+    /** [fits]: the player said to go on although putting the game in place may not fit. */
+    private suspend fun doDownload(game: LibraryGame, recipe: Recipe, key: String, fits: Boolean): String = withContext(Dispatchers.IO) {
+        try { download(game, recipe, key, fits) } finally { s.work.space.release(key) }
+    }
+
+    private suspend fun download(game: LibraryGame, recipe: Recipe, key: String, fits: Boolean): String {
         val dir = s.files.settle(game)
-        val progress: (Float, String) -> Unit = { p, msg -> s.jobs.update(key) { it.copy(progress = p, message = msg) } }
+        val progress: (Float, String) -> Unit = { p, msg ->
+            s.work.space.progress(key, p)
+            s.jobs.update(key) { it.copy(progress = p, message = msg) }
+        }
+        /** The store said how big the game is: all of it, and what isn't here yet. */
+        val size: (Long, Long) -> Unit = { total, missing ->
+            val later = if (fits) null else laterSpace(game, recipe)
+            s.work.space.claim(key, game.name, dir, missing, later?.let { (total - it.first).coerceAtLeast(0) } ?: 0, later?.second)
+        }
         val request = requestFor(recipe, game)
-        ownFolder(recipe, game)?.let { return@withContext copyOwnFiles(game, recipe, request, it, dir, key, progress) }
+        ownFolder(recipe, game)?.let { return copyOwnFiles(game, recipe, request, it, dir, key, progress) }
         check(!game.isUnowned) { "Choose the folder you have ${game.name} in: it isn't in your library, so there's nothing to download" }
         s.vault.forgetCopy(game)
-        when (game.store) {
+        return when (game.store) {
             Store.STEAM -> {
                 val branch = request.branch!!
                 // Read before markStarted clears it. Steam's own install record is kept only while the files it describes
@@ -875,7 +1027,7 @@ class Actions(private val ctx: Context) {
                 s.steamDownloads.download(
                     game.steamAppId!!, dir, recipe.steam.os, branch, recipe.steam.osArch, recipe.steam.depots,
                     files = fitted(recipe).steam.files,
-                    previousRunCompleted = intact, onProgress = progress,
+                    previousRunCompleted = intact, onProgress = progress, onSize = size,
                     onReady = {
                         s.files.markStarted(game)
                         if (recipe.hadesAudio != null) HadesSetup.invalidate(ctx)
@@ -901,7 +1053,7 @@ class Actions(private val ctx: Context) {
                         "${store.platforms.joinToString { it.label }} files from ${game.store.label}"
                 }
                 s.files.markStarted(game)
-                val build = store.download(game, request, dir, progress)
+                val build = store.download(game, request, dir, size, progress)
                 removeStale(dir, build.files)
                 // Read after the download: signing in again, or a first download since updating, has named the account by now.
                 val record = BuildRecord.of(request, build, store.account, System.currentTimeMillis())
@@ -971,9 +1123,8 @@ class Actions(private val ctx: Context) {
     /** Asks a yes/no while the job [key] waits. */
     private suspend fun askPlayer(key: String, title: String, text: String, confirm: String): Boolean {
         s.jobs.update(key) { it.copy(progress = null, message = "Waiting for your answer…") }
-        val answer = CompletableDeferred<Boolean>()
-        _confirmRequest.value = ConfirmRequest(title = title, text = text, confirm = confirm, result = answer)
-        return answer.await()
+        val answer = ask(title = title, text = text, confirm = confirm)
+        return answer
     }
 
     private fun accountOf(game: LibraryGame): String? = when (game.store) {
@@ -1119,9 +1270,8 @@ class Actions(private val ctx: Context) {
 
         override suspend fun ask(waiting: String, title: String, text: String, confirm: String, url: String?, urlLabel: String?): Boolean {
             progress(SetupPart.APP, null, waiting)
-            val answer = CompletableDeferred<Boolean>()
-            _confirmRequest.value = ConfirmRequest(title, text, confirm, url, urlLabel, answer)
-            return answer.await()
+            val answer = this@Actions.ask(title, text, confirm, url, urlLabel)
+            return answer
         }
 
         override fun needsInstall() = needsInstall(recipe)
@@ -1221,16 +1371,14 @@ class Actions(private val ctx: Context) {
         val cert = s.unityBuilder.signingCertificate()
         if (cert != null && s.installer.signedByOtherKey(packageName, cert)) {
             s.jobs.update(key) { it.copy(progress = null, message = "Waiting for you to remove the old ${game.name} app…") }
-            val answer = CompletableDeferred<Boolean>()
-            _confirmRequest.value = ConfirmRequest(
+            val answer = ask(
                 title = "Replace the old ${game.name} app",
                 text = "The ${game.name} app on this device was built by an earlier PortHub install, so Android won't " +
                     "update it. Uninstall it, then PortHub installs the new one. Saves in " +
                     "Internal storage/PortHub/${folderName(game)} are kept.",
-                confirm = "Uninstall the old app",
-                result = answer,
+                confirm = "Uninstall the old app"
             )
-            check(answer.await()) { "The old ${game.name} app is still installed, so the new one couldn't be installed" }
+            check(answer) { "The old ${game.name} app is still installed, so the new one couldn't be installed" }
             check(s.installer.uninstall(packageName)) { "The old ${game.name} app wasn't uninstalled" }
         }
         s.jobs.update(key) { it.copy(progress = null, message = "Confirm the install in Android's dialog…") }
@@ -1308,16 +1456,14 @@ class Actions(private val ctx: Context) {
             val cert = s.unityBuilder.signingCertificate()
             if (cert != null && s.installer.signedByOtherKey(pkg, cert)) {
                 s.jobs.update(key) { it.copy(progress = null, message = "Waiting for you to replace ${recipe.name}…") }
-                val answer = CompletableDeferred<Boolean>()
-                _confirmRequest.value = ConfirmRequest(
+                val answer = ask(
                     title = "Replace ${recipe.name}",
                     text = "${recipe.name} is already installed from its own release, so Android won't let PortHub's " +
                         "build replace it until it's uninstalled. Uninstalling deletes its saves: if you've played, " +
                         "cancel, open it and use Backup saves first, then Import PC saves after setup.",
-                    confirm = "Uninstall and continue",
-                    result = answer,
+                    confirm = "Uninstall and continue"
                 )
-                check(answer.await()) { "${recipe.name} is still installed, so PortHub's build couldn't be installed" }
+                check(answer) { "${recipe.name} is still installed, so PortHub's build couldn't be installed" }
                 check(s.installer.uninstall(pkg)) { "${recipe.name} wasn't uninstalled" }
             }
             s.jobs.update(key) { it.copy(progress = null, message = "Confirm the install in Android's dialog…") }
@@ -1382,17 +1528,15 @@ class Actions(private val ctx: Context) {
         val cert = s.unityBuilder.signingCertificate() ?: return
         if (!s.installer.isInstalled(pkg) || s.installer.signedByOtherKey(pkg, cert) != (recipe.apk.patch != null)) return
         s.jobs.update(key) { it.copy(progress = null, message = "Waiting for you to replace ${recipe.name}…") }
-        val answer = CompletableDeferred<Boolean>()
-        _confirmRequest.value = ConfirmRequest(
+        val answer = ask(
             title = "Replace ${recipe.name}",
             text = (if (recipe.apk.patch != null) "The author's own version of ${recipe.name} is installed. "
                 else "The version of ${recipe.name} that PortHub fixed is installed. ") +
                 "Android can't update one to the other, so it has to be uninstalled first. That deletes its saves and " +
                 "the game files it imported.",
-            confirm = "Uninstall and continue",
-            result = answer,
+            confirm = "Uninstall and continue"
         )
-        check(answer.await()) { "${recipe.name} wasn't changed" }
+        check(answer) { "${recipe.name} wasn't changed" }
         check(s.installer.uninstall(pkg)) { "${recipe.name} wasn't uninstalled" }
     }
 
@@ -1548,14 +1692,12 @@ class Actions(private val ctx: Context) {
     private fun launchJob(key: String, label: String, block: suspend (String) -> String) {
         if (s.jobs.isRunning(key)) return
         s.jobs.set(key, JobState(label, cancellable = true))
-        WorkService.start(ctx, label)
+        WorkService.start(ctx)
         val job = s.appScope.launch(dev.porthub.diagnostics.Log.during(key)) {
             try {
                 track(key, label, block)
             } catch (_: Throwable) {
                 // already recorded on the job by track()
-            } finally {
-                WorkService.stopIfIdle(ctx)
             }
         }
         s.jobs.attach(key, job)
@@ -1590,6 +1732,9 @@ class Actions(private val ctx: Context) {
 
     companion object {
         const val CANCELLED = "Cancelled"
+        /** Long enough for a big library to load after a restart without a connection. */
+        private const val LIBRARY_MS = 120_000L
+        private const val IN_LINE_MS = 15_000L
         // "Steamworks Common Redistributables" and its June 2010 DirectX package.
         private const val DIRECTX_APP = 228980
         private const val DIRECTX_DEPOT = 228990

@@ -209,49 +209,63 @@ class ApkInstaller(private val context: Context, private val http: OkHttpClient)
             if (Build.VERSION.SDK_INT >= 31) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_REQUIRED)
         }
         val sessionId = installer.createSession(params)
-        val result = CompletableDeferred<Pair<Int, String?>>()
-        waiting[sessionId] = result
-        installer.openSession(sessionId).use { session ->
-            try {
-                session.openWrite("base.apk", 0, apk.length()).use { out ->
-                    apk.inputStream().use { it.copyTo(out, 256 * 1024) }
-                    session.fsync(out)
+        val wait = Waiting(archive.applicationInfo?.let { info ->
+            // The label is read from the file, which its app info doesn't point to by itself.
+            info.sourceDir = apk.absolutePath; info.publicSourceDir = apk.absolutePath
+            runCatching { info.loadLabel(context.packageManager).toString() }.getOrNull()
+        } ?: pkg)
+        waiting[sessionId] = wait
+        var answer: Pair<Int, String?>? = null
+        try {
+            installer.openSession(sessionId).use { session ->
+                try {
+                    session.openWrite("base.apk", 0, apk.length()).use { out ->
+                        apk.inputStream().use { it.copyTo(out, 256 * 1024) }
+                        session.fsync(out)
+                    }
+                } catch (e: Exception) {
+                    val free = context.dataDir.usableSpace / (1024 * 1024)
+                    // Android refuses installs once free space drops below its low-storage threshold (~1 GB).
+                    if (free < 1500) error("Not enough free storage to install the port: ${free} MB free. " +
+                        "Android needs about 1 GB free to install apps. Free up some space and try again.")
+                    throw e
                 }
-            } catch (e: Exception) {
-                waiting.remove(sessionId)
-                session.abandon()
-                val free = context.dataDir.usableSpace / (1024 * 1024)
-                // Android refuses installs once free space drops below its low-storage threshold (~1 GB).
-                if (free < 1500) error("Not enough free storage to install the port: ${free} MB free. " +
-                    "Android needs about 1 GB free to install apps. Free up some space and try again.")
-                throw e
+                val intent = Intent(context, InstallResultReceiver::class.java).putExtra(EXTRA_SESSION, sessionId)
+                val flags = PendingIntent.FLAG_UPDATE_CURRENT or
+                    (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
+                val pi = PendingIntent.getBroadcast(context, sessionId, intent, flags)
+                session.commit(pi.intentSender)
             }
-            val intent = Intent(context, InstallResultReceiver::class.java).putExtra(EXTRA_SESSION, sessionId)
-            val flags = PendingIntent.FLAG_UPDATE_CURRENT or
-                (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
-            val pi = PendingIntent.getBroadcast(context, sessionId, intent, flags)
-            session.commit(pi.intentSender)
+            // Android doesn't always say when its dialog was closed (the Retroid doesn't), or forgets the install. Time only
+            // counts while the player is looking at PortHub: they may come back to a finished download hours later.
+            var left = INSTALL_WAIT_MS
+            // Once it's confirmed, Play Protect may still be asking the player something, or Android be busy.
+            var more = CONFIRMED_WAIT_MS
+            var gone = 0
+            while (answer == null && left > 0 && more > 0 && gone < 3) {
+                answer = withTimeoutOrNull(STEP_MS) { wait.result.await() }
+                val session = installer.getSessionInfo(sessionId)
+                if (session == null) gone++
+                if (confirmed(session?.progress)) more -= STEP_MS else if (dev.porthub.PortHubApp.services.actions.foreground.value) left -= STEP_MS
+            }
+        } finally {
+            waiting.remove(sessionId)
+            wait.request?.let(dev.porthub.PortHubApp.services.dialogs::close)
+            // Its copy of the app takes as much space as the app.
+            if (answer?.first != PackageInstaller.STATUS_SUCCESS) runCatching { installer.abandonSession(sessionId) }
         }
-        // Cancelling Android's install dialog doesn't always send a result back (the Retroid sends none),
-        // so stop waiting after a while instead of hanging setup.
-        var answer = withTimeoutOrNull(INSTALL_WAIT_MS) { result.await() }
-        // Once it's confirmed, Play Protect may still be asking the player something, or Android be busy.
-        var more = CONFIRMED_WAIT_MS
-        while (answer == null && more > 0 && confirmed(installer.getSessionInfo(sessionId)?.progress)) {
-            answer = withTimeoutOrNull(CONFIRMED_STEP_MS) { result.await() }
-            more -= CONFIRMED_STEP_MS
-        }
-        waiting.remove(sessionId)
-        if (answer == null) {
-            runCatching { installer.abandonSession(sessionId) }
-            throw InstallNotConfirmedException("Android's install dialog wasn't answered within ${INSTALL_WAIT_MS / 60_000} minutes, " +
-                "so the install was stopped. Set up again to retry.")
-        }
+        answer ?: throw InstallNotConfirmedException("Android didn't install it: its dialog wasn't answered. Set up again to retry.")
         val (status, message) = answer
         if (blockedByCheck(message)) error("Google Play Protect stopped the install. PortHub can't change that.")
         if (status == PackageInstaller.STATUS_FAILURE_ABORTED) throw InstallNotConfirmedException("The install wasn't confirmed. Set up again to carry on.")
         if (status != PackageInstaller.STATUS_SUCCESS) error("Install failed: ${message ?: "status $status"}")
         pkg
+    }
+
+    /** Installs a PortHub that's gone left half-way. Android keeps their copies, which can be gigabytes. */
+    fun clearOldSessions() = runCatching {
+        val installer = context.packageManager.packageInstaller
+        installer.mySessions.filter { !waiting.containsKey(it.sessionId) && !confirmed(it.progress) }.forEach { runCatching { installer.abandonSession(it.sessionId) } }
     }
 
     fun isInstalled(pkg: String?): Boolean = pkg != null && runCatching {
@@ -272,15 +286,23 @@ class ApkInstaller(private val context: Context, private val http: OkHttpClient)
 
     /** Opens Android's uninstall dialog for [pkg] and waits until it's gone (or the player says no). */
     suspend fun uninstall(pkg: String): Boolean {
-        context.startActivity(
-            Intent(Intent.ACTION_DELETE, Uri.parse("package:$pkg")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-        )
-        // The dialog gives no answer back; check until the app is gone, giving up after two minutes.
-        repeat(240) {
-            delay(500)
-            if (!isInstalled(pkg)) return true
+        val name = runCatching { context.packageManager.run { getApplicationLabel(getApplicationInfo(pkg, 0)).toString() } }.getOrDefault(pkg)
+        val stopped = CompletableDeferred<Unit>()
+        val services = dev.porthub.PortHubApp.services
+        val request = dev.porthub.SystemDialogs.Request("Uninstall $name", Intent(Intent.ACTION_DELETE, Uri.parse("package:$pkg")), null, { !isInstalled(pkg) }, { stopped.complete(Unit) })
+        services.dialogs.ask(request)
+        try {
+            // The dialog gives no answer back: check until the app is gone, for ten minutes of the player being here.
+            var left = INSTALL_WAIT_MS
+            while (left > 0 && !stopped.isCompleted) {
+                delay(500)
+                if (!isInstalled(pkg)) return true
+                if (services.actions.foreground.value) left -= 500
+            }
+            return false
+        } finally {
+            services.dialogs.close(request)
         }
-        return false
     }
 
     /** SHA-256 of the certificate [pkg] is signed with; null when it isn't installed. */
@@ -302,17 +324,23 @@ class ApkInstaller(private val context: Context, private val http: OkHttpClient)
 
     companion object {
         const val EXTRA_SESSION = "session"
-        private const val INSTALL_WAIT_MS = 3 * 60_000L
+        private const val INSTALL_WAIT_MS = 10 * 60_000L
         private const val CONFIRMED_WAIT_MS = 20 * 60_000L
-        private const val CONFIRMED_STEP_MS = 5_000L
+        private const val STEP_MS = 5_000L
 
         /** Play Protect's no arrives with the same status as a cancelled dialog; only the message tells them apart. */
         internal fun blockedByCheck(message: String?): Boolean = message != null && "INSTALL_FAILED_VERIFICATION_FAILURE" in message
 
         /** A finished copy counts for 0.8 of a session's progress. Android goes past that only after the player's yes. */
         internal fun confirmed(progress: Float?): Boolean = progress != null && progress > 0.85f
-        internal val waiting = ConcurrentHashMap<Int, CompletableDeferred<Pair<Int, String?>>>()
+        internal val waiting = ConcurrentHashMap<Int, Waiting>()
     }
+}
+
+/** An install that waits for Android's answer. */
+internal class Waiting(val name: String) {
+    val result = CompletableDeferred<Pair<Int, String?>>()
+    @Volatile var request: dev.porthub.SystemDialogs.Request? = null
 }
 
 class InstallResultReceiver : BroadcastReceiver() {
@@ -326,11 +354,24 @@ class InstallResultReceiver : BroadcastReceiver() {
             val confirm = if (Build.VERSION.SDK_INT >= 33)
                 intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
             else intent.getParcelableExtra(Intent.EXTRA_INTENT)
-            confirm?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            if (confirm != null) context.startActivity(confirm)
+            // Nothing waits for it any more, for instance after a restart: that setup asks again itself.
+            val wait = ApkInstaller.waiting[session] ?: return
+            if (confirm == null) { wait.result.complete(PackageInstaller.STATUS_FAILURE to "Android gave no dialog to confirm it"); return }
+            // The same question without Android's own extras, which newer versions check before they open it.
+            val plain = Intent(confirm.action).setPackage(confirm.`package` ?: confirm.component?.packageName).putExtra(PackageInstaller.EXTRA_SESSION_ID, session)
+            val installer = context.packageManager.packageInstaller
+            val request = dev.porthub.SystemDialogs.Request(
+                "Install ${wait.name}", confirm, plain.takeIf { it.action != null },
+                busy = { wait.result.isCompleted || ApkInstaller.confirmed(installer.getSessionInfo(session)?.progress) },
+                stop = { wait.result.complete(PackageInstaller.STATUS_FAILURE_ABORTED to "stopped by the player") },
+            )
+            // Android can ask a second time for one install.
+            wait.request?.let(dev.porthub.PortHubApp.services.dialogs::close)
+            wait.request = request
+            dev.porthub.PortHubApp.services.dialogs.ask(request)
             return
         }
-        ApkInstaller.waiting[session]?.complete(status to message)
+        ApkInstaller.waiting[session]?.result?.complete(status to message)
     }
 }
 

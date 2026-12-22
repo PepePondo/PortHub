@@ -5,7 +5,7 @@ import dev.porthub.ports.Recipe
 import dev.porthub.providers.Providers
 
 enum class StageState(val label: String) {
-    PENDING("Pending"), RUNNING("Working"), WAITING("Waiting for you"), DONE("Done"), REUSED("Already there"), FAILED("Stopped")
+    PENDING("Pending"), QUEUED("In the queue"), PAUSED("Paused"), RUNNING("Working"), WAITING("Waiting for you"), DONE("Done"), REUSED("Already there"), FAILED("Stopped")
 }
 
 /** One line of a setup's checklist. */
@@ -15,7 +15,7 @@ data class Stage(val step: SetupStep, val label: String, val about: String, val 
  * A setup as every screen shows it: the game page, its checklist, Activity and Home. Only what the journal and the running
  * job say; PortHub doesn't record smaller steps (checking files, converting shaders), so they're only in [message].
  */
-data class SetupView(val stages: List<Stage>, val at: Int, val message: String, val part: Float?, val cancellable: Boolean) {
+data class SetupView(val stages: List<Stage>, val at: Int, val message: String, val part: Float?, val cancellable: Boolean, val pausable: Boolean = false) {
     val now get() = stages[at]
     val waiting get() = now.state == StageState.WAITING
     val count get() = "Step ${at + 1} of ${stages.size}"
@@ -60,7 +60,9 @@ object SetupStages {
     fun view(recipe: Recipe, record: SetupRecord?, setup: JobState?, part: JobState?, backup: Boolean = false, own: Boolean = false): SetupView? {
         if (record == null) return null
         val steps = steps(recipe)
-        val at = steps.indexOf(record.step).takeIf { it >= 0 } ?: steps.indexOfLast { it.ordinal <= record.step.ordinal }.coerceAtLeast(0)
+        // Waiting for its turn to download, or paused then: that's the step it's at, though none of it has been done.
+        val before = record.status == SetupStatus.QUEUED || (record.status == SetupStatus.PAUSED && record.step == SetupStep.PREFLIGHT)
+        val at = if (before && SetupStep.ACQUIRE in steps) steps.indexOf(SetupStep.ACQUIRE) else steps.indexOf(record.step).takeIf { it >= 0 } ?: steps.indexOfLast { it.ordinal <= record.step.ordinal }.coerceAtLeast(0)
         val running = setup?.running == true
         val message = part?.message?.takeIf { it.isNotBlank() } ?: setup?.message.orEmpty()
         val stages = steps.mapIndexed { i, step ->
@@ -68,11 +70,13 @@ object SetupStages {
                 record.status == SetupStatus.DONE && i >= at -> StageState.DONE
                 i > at -> StageState.PENDING
                 i < at -> if (record.ran.isNotEmpty() && step !in record.ran) StageState.REUSED else StageState.DONE
+                record.status == SetupStatus.PAUSED -> StageState.PAUSED
+                running && record.status == SetupStatus.QUEUED -> StageState.QUEUED
                 running -> if (waits(message)) StageState.WAITING else StageState.RUNNING
                 else -> StageState.FAILED
             }
             Stage(step, label(step, recipe, backup, own), about(step, backup, own), state)
         }
-        return SetupView(stages, at, message, part?.progress?.takeIf { running && it > 0f }, running && setup?.cancellable == true)
+        return SetupView(stages, at, message, part?.progress?.takeIf { running && it > 0f }, running && setup?.cancellable == true, running && setup?.pausable == true)
     }
 }
