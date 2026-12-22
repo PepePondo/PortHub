@@ -32,6 +32,8 @@ static class Prep
             var name = Path.GetFileName(f);
             if (name.EndsWith(".mdb") || name.EndsWith(".pdb") || name == "output_log.txt") continue;
             if (skipStreams && top == rel && Streams.IsStream(name)) continue;
+            // Realtime GI data comes per SIMD flavour: the ARM player asks for .neo, which has the .sse layout.
+            if (top == "GI" && rel.EndsWith(".sse")) rel = rel[..^4] + ".neo";
             var dst = Path.Combine(data, rel);
             Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
             File.Copy(f, dst, true);
@@ -276,8 +278,8 @@ static class Prep
     public static void Settings(string path, IEnumerable<string> edits)
     {
         var d = File.ReadAllBytes(path);
-        // Unity 2020.3 (format 21) is read whole too, by layouts-2020.3.json
-        if (BinaryPrimitives.ReadUInt32BigEndian(d.AsSpan(8)) >= 22 || Encoding.ASCII.GetString(d, 20, 5) == "2020.") { Settings2022(path, d, edits); return; }
+        // Unity 2019.4 and 2020.3 (format 21) are read whole too, by layouts-2019.4.json and layouts-2020.3.json
+        if (BinaryPrimitives.ReadUInt32BigEndian(d.AsSpan(8)) >= 22 || Encoding.ASCII.GetString(d, 20, 5) is "2020." or "2019.") { Settings2022(path, d, edits); return; }
         var objects = ReadObjects(d);
         using var layouts = JsonDocument.Parse(Layouts(d));
         foreach (var e in edits)

@@ -538,6 +538,71 @@ if (mode == "patch")
                         ins[k].Operand is sbyte sv && (sv == 106 || sv == 109))
                     { ins[k].Operand = (sbyte)(sv == 106 ? 101 : 100); cmdFixed++; }
             }
+        // Slime Rancher starts at 800x600 and applies the resolution its profile names, which may come from a PC (Steam
+        // Cloud). The Android player stretches any other shape over the whole screen, so a size that is that default,
+        // larger than the screen or another shape becomes the screen's own; smaller ones chosen in the options stay.
+        var srRes = mod.GetType("OptionsDirector")?.Methods.FirstOrDefault(m => m.Name == "SetScreenResolution" && m.HasBody && m.Parameters.Count == 3);
+        var srScreen = srRes == null ? null : mod.GetTypeReferences().FirstOrDefault(r => r.FullName == "UnityEngine.Screen")?.Resolve();
+        if (srRes != null && srScreen != null)
+        {
+            var display = srScreen.Module.GetType("UnityEngine.Display");
+            var math = new TypeReference("System", "Math", mod, mod.TypeSystem.CoreLibrary).Resolve();
+            MethodReference Sized(string n) => mod.ImportReference(math.Methods.First(m => m.Name == n && m.Parameters[0].ParameterType.FullName == "System.Int32"));
+            var main = mod.ImportReference(display.Methods.First(m => m.Name == "get_main"));
+            var sw = mod.ImportReference(display.Methods.First(m => m.Name == "get_systemWidth"));
+            var sh = mod.ImportReference(display.Methods.First(m => m.Name == "get_systemHeight"));
+            var body = srRes.Body; var first = body.Instructions[0]; var il = body.GetILProcessor();
+            var w = new VariableDefinition(mod.TypeSystem.Int32); var h = new VariableDefinition(mod.TypeSystem.Int32);
+            body.InitLocals = true; body.Variables.Add(w); body.Variables.Add(h);
+            Instruction own = il.Create(OpCodes.Ldloc, w);
+            void Add(OpCode op, object? arg = null) => il.InsertBefore(first, arg switch
+            {
+                MethodReference r => il.Create(op, r), VariableDefinition v => il.Create(op, v), Instruction t => il.Create(op, t), ParameterDefinition p => il.Create(op, p), int n => il.Create(op, n), _ => il.Create(op),
+            });
+            foreach (var (v, pick) in new[] { (w, "Max"), (h, "Min") })
+            {
+                Add(OpCodes.Call, main); Add(OpCodes.Callvirt, sw); Add(OpCodes.Call, main); Add(OpCodes.Callvirt, sh);
+                Add(OpCodes.Call, Sized(pick)); Add(OpCodes.Stloc, v);
+            }
+            Add(OpCodes.Ldarg_1); Add(OpCodes.Ldc_I4, 800); Add(OpCodes.Ble, own);
+            Add(OpCodes.Ldarg_1); Add(OpCodes.Ldloc, w); Add(OpCodes.Bgt, own);
+            Add(OpCodes.Ldarg_1); Add(OpCodes.Ldloc, h); Add(OpCodes.Mul); Add(OpCodes.Ldarg_2); Add(OpCodes.Ldloc, w); Add(OpCodes.Mul); Add(OpCodes.Sub);
+            Add(OpCodes.Call, Sized("Abs"));
+            Add(OpCodes.Ldloc, w); Add(OpCodes.Ldloc, h); Add(OpCodes.Mul); Add(OpCodes.Ldc_I4, 50); Add(OpCodes.Div); Add(OpCodes.Ble, first);
+            il.InsertBefore(first, own); Add(OpCodes.Starg, srRes.Parameters[0]);
+            Add(OpCodes.Ldloc, h); Add(OpCodes.Starg, srRes.Parameters[1]);
+            cmdFixed++;
+            Console.WriteLine("  Slime Rancher: starts at the screen's own resolution");
+        }
+        // Sentry's Unity SDK in the game reports errors to its developers. Ours come from this unofficial port, so they
+        // would only mislead: the reporter never starts.
+        var sentry = mod.GetType("SentrySdk");
+        if (sentry != null)
+            foreach (var m in sentry.Methods.Where(m => m.Name is "Start" or "OnEnable" && m.HasBody && m.Parameters.Count == 0 && m.ReturnType.FullName == "System.Void"))
+            {
+                m.Body.Instructions.Clear(); m.Body.ExceptionHandlers.Clear(); m.Body.Variables.Clear();
+                m.Body.Instructions.Add(Instruction.Create(OpCodes.Ret));
+                cmdFixed++;
+            }
+        // A Windows build of InControl names its platform "Windows ...", which rules out every Android controller layout,
+        // and starts its XInput or native driver. Report Android, and leave the drivers off so it reads Unity's joysticks.
+        var icPlatform = mod.GetType("InControl.Utility")?.Methods.FirstOrDefault(m => m.Name == "GetWindowsVersion" && m.HasBody);
+        if (icPlatform != null)
+        {
+            void Return(MethodDefinition? m, params Instruction[] value)
+            {
+                if (m == null) return;
+                m.Body.Instructions.Clear(); m.Body.ExceptionHandlers.Clear(); m.Body.Variables.Clear();
+                foreach (var x in value) m.Body.Instructions.Add(x);
+                m.Body.Instructions.Add(Instruction.Create(OpCodes.Ret));
+                cmdFixed++;
+            }
+            MethodDefinition? Enable(string t) => mod.GetType(t)?.Methods.FirstOrDefault(m => m.Name == "Enable" && m.IsStatic && m.HasBody);
+            Return(icPlatform, Instruction.Create(OpCodes.Ldstr, "Android"));
+            if (Enable("InControl.NativeInputDeviceManager") is { } native && native.ReturnType.FullName == "System.Boolean") Return(native, Instruction.Create(OpCodes.Ldc_I4_0));
+            if (Enable("InControl.XInputDeviceManager") is { } xinput && xinput.ReturnType.FullName == "System.Void") Return(xinput);
+            Console.WriteLine("  InControl: Android controller layouts");
+        }
         // Diagnostic: log every Unity key/joystick-button press ("PORTHUB key JoystickButton10").
         var gmUpdate = gm?.Methods.FirstOrDefault(m => m.Name == "Update" && m.Parameters.Count == 0);
         if (gmUpdate != null && Environment.GetEnvironmentVariable("PATCH_KEYLOG") == "1")
