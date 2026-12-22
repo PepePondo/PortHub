@@ -33,6 +33,9 @@ jobs:
       - name: Check that the Gradle wrapper is Gradle's own
         run: echo "81a82aaea5abcc8ff68b3dfcb58b3c3c429378efd98e7433460610fecd7ae45f  gradle/wrapper/gradle-wrapper.jar" | sha256sum --check
 
+      - name: Template app, which some tests read
+        run: sh gradlew :unity-template:assembleRelease --console=plain
+
       - name: Unit tests and release build
         run: sh gradlew testDebugUnitTest assembleRelease -Pporthub.deviceOnly=true --continue --console=plain
 
