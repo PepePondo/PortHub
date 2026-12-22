@@ -129,7 +129,9 @@ object CompatibilityResolver {
             known = true
             if ("arm64-v8a" !in device.abis) blocks += "PortHub builds this game with tools for 64-bit ARM devices. This one is ${cpuName(device.abis.firstOrNull().orEmpty())}."
             else recipe.unity?.player?.abi?.let { abi ->
-                if (abi !in device.abis) blocks += "The game's engine is ${cpuName(abi)} code, which this device can't run."
+                if (abi !in device.abis) blocks +=
+                    if (abi == "armeabi-v7a") "This game runs on a 32-bit engine, and Android on this device only runs 64-bit apps."
+                    else "The game's engine is ${cpuName(abi)} code, which this device can't run."
             }
             if (!recipe.unity?.gles3.isNullOrEmpty()) graphics("OpenGL ES", "3.0", device.gles, certain = true, source = "")
         }
@@ -151,7 +153,8 @@ object CompatibilityResolver {
         val fit = when {
             blocks.isNotEmpty() -> Fit.BLOCKED
             advice.isNotEmpty() -> Fit.LIMITED
-            rules.tested.any { it.recipe == recipe.id && it.model.equals(device.model, ignoreCase = true) } -> Fit.TESTED
+            // The tests were with the recipe's own player.
+            recipe.unity?.runtime == null && rules.tested.any { it.recipe == recipe.id && it.model.equals(device.model, ignoreCase = true) } -> Fit.TESTED
             known && !unknown -> Fit.MEETS
             else -> Fit.UNKNOWN
         }

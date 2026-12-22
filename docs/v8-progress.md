@@ -270,4 +270,24 @@ the background, the dialog declined and tapped away, "Show it again", and two in
 **Not tested on a device:** the space question, waiting for the battery, two or three downloads at once, "nothing was shown" with the second
 route, the new copying and finishing messages, and Samsung.
 
-Next: step 10, runtime choice from the device profile and regression tests for the six 32-bit Unity games.
+### Step 10: runtime choice (2026-12-23)
+
+- **Choosing** (`device/Runtimes.kt`): a Unity recipe can list other players besides its own (`unity.others`), such as a 64-bit one. PortHub
+  takes the first this device can run: the player's choice, the recipe's own, then the others in order. One marked `experimental` is only
+  used when asked for. Each option says why it can't run here. The app's name and saves stay the same, and what was tested with the
+  recipe's own player isn't claimed for another.
+- **No recipe lists another player yet**, so no game runs on anything new, and there's no setting to pick one. The first will be the 64-bit
+  Bomb Rush Cyberfunk trial (Gate 2), which also has to bring that setting and rebuild the app when the choice changes.
+- **No mixed apps** (`ports/NativeLibs.kt`): every native library is checked for its CPU type while a Unity game's app is built, and a wrong one
+  stops the build.
+- **Shown:** the Compatibility page and the report say what a game runs on ("Unity 2022.3.4f1, 32-bit"). Reports also say whether the device
+  runs 32-bit apps and what the installed app runs as. On devices without 32-bit apps the reason is now in plain words.
+- **Tests** (`RuntimesTest`) for the 32-bit games, seven since Slime Rancher: package, data folder, engine version and hash, saves folder and
+  Steam id are pinned; all libraries are 32-bit; which devices they run on.
+- **On devices:** `python tools/check_unity_games.py <adb serial>` starts each installed 32-bit game and checks its process, crashes and picture.
+  Passed for Enter the Gungeon, Darkwood and Slime Rancher (Retroid), Stacklands and Bomb Rush Cyberfunk (Thor), all at their menu or
+  intro. Those apps were built by earlier versions. Not installed, so not started: Ori and Risk of Rain 2. No game was built again with the
+  new library check, but every library in the seven Unity games installed there (also Megabonk and TUNIC, 64-bit) passes its rule. No device
+  without 32-bit apps was tried.
+
+Gate 1 is done. Next: Gate 2, adapters.

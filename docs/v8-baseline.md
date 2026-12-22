@@ -117,7 +117,7 @@ Copy all of it before the first change, allow the migration to run twice without
 7. **Done 2026-12-22.** Provider contracts: plain APK ports and Unity have providers, the other kinds are wrapped unchanged.
 8. **Done 2026-12-22.** Forge Vault: local folders and zips for recipes with required files, checked before anything is copied.
 9. Lasting jobs: queue, limit, pause, network choice, space check at each stage.
-10. Runtime choice from the device profile, and regression tests for the six 32-bit Unity games.
+10. Runtime choice from the device profile, and regression tests for the 32-bit Unity games (seven since Slime Rancher).
 
 **Gate 2:** Unity, macOS and Hades behind providers; Bomb Rush Cyberfunk trial; storage list and rollback; report screen and queue; saves
 in the shared bridge.

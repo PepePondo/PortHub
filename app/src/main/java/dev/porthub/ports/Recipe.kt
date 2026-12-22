@@ -498,6 +498,23 @@ data class UnitySpec(
      * PortHub's IL2CPP loader (tools/unity-runner/il2cpp) instead of being patched for Mono.
      */
     val il2cpp: Il2cppSpec? = null,
+    /** Other players the game can run on, such as a 64-bit one ([dev.porthub.device.RuntimeResolver]). The best comes first. */
+    val others: List<UnityRuntime> = emptyList(),
+    /** Which of [others] this is set up with. Not for recipes.json: PortHub fills it in. */
+    val runtime: String? = null,
+)
+
+/** Another Unity player for the same game and saves. Its app replaces the one built with the recipe's own player. */
+@Serializable
+data class UnityRuntime(
+    val id: String,
+    /** "Unity 2021.3, 64-bit" */
+    val name: String,
+    /** Still being tried: only used when the player picks it. */
+    val experimental: Boolean = true,
+    val player: UnityPlayerSpec,
+    /** Null: the recipe's own. */
+    val classLibs: UnityClassLibsSpec? = null,
 )
 
 /**
@@ -595,10 +612,13 @@ class RecipeRepository(val all: List<Recipe>) {
     /** Why this device can't run a recipe ([dev.porthub.device.DeviceProfiles.blocked]); null: it can, or that isn't certain. */
     var blocked: (Recipe) -> String? = { null }
 
+    /** The recipe with what this device runs it on ([dev.porthub.device.RuntimeResolver]). */
+    var runtime: (Recipe) -> Recipe = { it }
+
     fun forApp(appId: Int): List<Recipe> = all.filter { appId in it.steamAppIds }
 
     /** Steam games match by app id; GOG/Epic games by title against [Recipe.game]. */
-    fun forGame(g: dev.porthub.store.LibraryGame): List<Recipe> = matching(g).map { r ->
+    fun forGame(g: dev.porthub.store.LibraryGame): List<Recipe> = matching(g).map(runtime).map { r ->
         if (r.verified && g.store != dev.porthub.store.Store.BACKUP && g.store !in r.verifiedStores) r.copy(verified = false) else r
     }.map { r ->
         val systems = g.store.platforms

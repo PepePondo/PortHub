@@ -490,7 +490,11 @@ class UnityBuilder(
             put("classes2.dex", dex.readBytes(), store = false)
             // Read by the template's GameActivity (where the saves folder is).
             put("assets/porthub.properties", (properties.trimEnd('\n') + "\n" + hostProperties()).toByteArray(Charsets.UTF_8), store = false)
-            for ((name, f) in libs) put("lib/${spec.player.abi}/$name", f.readBytes(), store = false)
+            for ((name, f) in libs) {
+                val bytes = f.readBytes()
+                NativeLibs.check(name, bytes, spec.player.abi)
+                put("lib/${spec.player.abi}/$name", bytes, store = false)
+            }
             // assets/bin: the engine's data; assets/aa: Addressables bundles (IL2CPP games), read in place, so stored
             for (dir in listOf("bin", "aa")) for (f in File(assets, dir).walkTopDown().filter { it.isFile }) {
                 coroutineContext.ensureActive()

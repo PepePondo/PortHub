@@ -157,6 +157,7 @@ internal fun CompatibilityRow(recipe: Recipe) {
         Text("Compatibility", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Text(fit.fit.label)
         (fit.blocks + fit.advice).forEach { Text(it, color = if (fit.fit == Fit.BLOCKED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.tertiary) }
+        dev.porthub.device.RuntimeResolver.engine(recipe)?.let { Text("Runs on $it", color = PanelColors.subtle) }
         DeviceRows(profile)
         PanelButton("Close", { open = false })
     }

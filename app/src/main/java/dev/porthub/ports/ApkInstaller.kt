@@ -320,6 +320,10 @@ class ApkInstaller(private val context: Context, private val http: OkHttpClient)
     /** SHA-256 of the certificate [pkg] is signed with; null when it isn't installed. */
     fun signer(pkg: String?): String? = pkg?.let { PortBridge.signers(context, it).firstOrNull() }
 
+    /** "32-bit" or "64-bit": what [pkg] runs as here. Null without native libraries, or when it isn't installed. */
+    fun runsAs(pkg: String): String? = runCatching { File(context.packageManager.getApplicationInfo(pkg, 0).nativeLibraryDir) }.getOrNull()
+        ?.name?.let { mapOf("arm" to "32-bit", "x86" to "32-bit", "arm64" to "64-bit", "x86_64" to "64-bit")[it] }
+
     /** When [pkg] was last installed or updated; 0 when it isn't installed. */
     fun updatedAt(pkg: String): Long = runCatching { context.packageManager.getPackageInfo(pkg, 0).lastUpdateTime }.getOrDefault(0)
 

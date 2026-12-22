@@ -794,7 +794,8 @@ class Actions(private val ctx: Context) {
             val text = listOfNotNull(
                 s.device.report(), "",
                 "Game: ${game.name} (${game.store.label})", "Port: ${recipe.name} [${recipe.id}]",
-                "App: ${if (version == null) "not installed" else "$pkg $version"}",
+                "App: ${if (version == null) "not installed" else "$pkg $version" + (s.installer.runsAs(pkg!!)?.let { ", $it" } ?: "")}",
+                dev.porthub.device.RuntimeResolver.engine(recipe)?.let { "Runs on: $it" },
                 status?.let { "Open: ${it.running ?: "not known"}, storage access: ${it.storage ?: "not known"}, has run: ${it.ran ?: "not known"}" },
                 status?.takeIf { it.drivers }?.let { st ->
                     "Graphics driver: " + (st.driver?.let { id -> s.drivers.find(id)?.let { "${it.name} (${it.version})" } ?: id.take(12) } ?: "Android's own") +
