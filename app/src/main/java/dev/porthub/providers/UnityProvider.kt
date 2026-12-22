@@ -7,7 +7,6 @@ import dev.porthub.setup.SetupStep
 object UnityProvider : PortProvider {
     override val id = "unity"
     override val ownApp = true
-    override val counted = 2
 
     override fun handles(recipe: Recipe) = recipe.unity != null
 
@@ -17,12 +16,17 @@ object UnityProvider : PortProvider {
 
     override suspend fun prepare(host: SetupHost) {
         host.step(SetupStep.BUILD)
-        host.say("Step 2 of 2: building ${host.game.name} for Android")
+        host.say("Building ${host.game.name} for Android")
         host.run(SetupPart.APP, "Building ${host.game.name}") { build(host) }
     }
 
+    override suspend fun buildAgain(host: SetupHost): String {
+        host.step(SetupStep.BUILD)
+        return build(host)
+    }
+
     /** Builds and installs the app. The first time, Unity's player is downloaded after the player agrees to Unity's terms. */
-    suspend fun build(host: SetupHost): String {
+    private suspend fun build(host: SetupHost): String {
         val game = host.game
         val spec = requireNotNull(host.recipe.unity)
         if (host.unity.needsTerms(spec)) {

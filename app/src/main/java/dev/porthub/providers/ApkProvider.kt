@@ -20,13 +20,13 @@ object ApkProvider : PortProvider {
         val recipe = host.recipe
         if (host.needsInstall()) {
             host.step(SetupStep.INSTALL)
-            host.say("Step 2 of 3: installing the port")
+            host.say("Installing the port")
             host.run(SetupPart.APP, "Installing ${recipe.name}") { host.installPort() }
         }
         host.installCompanions()
         if (recipe.needsGameFiles) {
             host.step(SetupStep.PREPARE)
-            host.say("Step 3 of 3: copying game files")
+            host.say("Copying game files")
             host.run(SetupPart.FILES, "Copying game files") { host.placeFiles() }
         }
     }

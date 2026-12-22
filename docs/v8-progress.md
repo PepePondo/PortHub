@@ -290,4 +290,24 @@ route, the new copying and finishing messages, and Samsung.
   new library check, but every library in the seven Unity games installed there (also Megabonk and TUNIC, 64-bit) passes its rule. No device
   without 32-bit apps was tried.
 
-Gate 1 is done. Next: Gate 2, adapters.
+Gate 1 is done.
+
+## Gate 2: adapters
+
+### Step 1: every kind of port has a provider (2026-12-23)
+
+- **Moved out of `Actions.kt`:** the setups of macOS games (`MacProvider`), Hades (`HadesProvider`) and ports with the game built in
+  (`EmbedProvider`, Celeste). The fallback for kinds without a provider is gone.
+- **New in the interface:** `ready` (can this be set up here, and are the files already known to be right), `buildAgain`, `mustOpen` and
+  `downloading`. What a provider may touch is in small sets of tools (`MacTools`, `HadesTools`, `EmbedTools`, `UnityTools`), so tests run the
+  whole order of a setup without a device.
+- **Changed:** Build again on a Mac game now goes the same way as on a Unity game: it checks the device and that the game isn't open, waits for
+  its turn, and is kept in the journal.
+- **Messages** no longer count steps themselves. A card could say "Step 3 of 4" and "Step 2 of 2" at once.
+- **Still outside:** Hades' runner update, cloud saves and start check are in `Actions.kt`.
+
+### Bomb Rush Cyberfunk, 64-bit: what was found (2026-12-23)
+
+Unity's Android package has Mono for `armeabi-v7a` only. That was checked in five packages: 2019.4.29, 2021.3.20, 2021.3.30, 2021.3.45
+and Loddlenaut's. 64-bit exists only as IL2CPP. So the plan's first idea, 64-bit Mono through today's setup, can't be done with Unity's files.
+What's left is turning the game's C# into C++ with Unity's IL2CPP on a PC, which the plan calls research and optional.

@@ -22,14 +22,26 @@ interface PortProvider {
     /** The steps between the download and opening the game, in the order [prepare] takes them. */
     fun steps(recipe: Recipe): List<SetupStep>
 
-    /** How many steps the setup's messages count, the download included. */
-    val counted: Int get() = 3
-
     /** The shared folder the game's files go to. [folder] is the game's name as a folder. */
     fun sharedFolder(recipe: Recipe, folder: String): String? = recipe.data.target
 
+    /** What the setup says while it downloads. Null: where the files come from. */
+    val downloading: String? get() = null
+
+    /** Whether the setup only ends well once the game has opened, with the player there to see it. */
+    val mustOpen: Boolean get() = false
+
+    /**
+     * Before the download: throws when the game can't be set up here. True when the files of an earlier download are known to
+     * be right, so the store isn't asked. [refresh]: the player wants it asked.
+     */
+    suspend fun ready(host: SetupHost, refresh: Boolean): Boolean = false
+
     /** Installs the app and puts the files in place. Safe to run again: what's already right is left alone. */
     suspend fun prepare(host: SetupHost)
+
+    /** Only for games whose app PortHub builds from files that stay on the device: builds and installs it again. Says how it went. */
+    suspend fun buildAgain(host: SetupHost): String = error("${host.recipe.name} isn't built from files on this device")
 
     /** What the player does next in the port, after "Ready". */
     fun nextStep(recipe: Recipe, game: LibraryGame): String = ""
@@ -44,6 +56,9 @@ interface SetupHost {
     val recipe: Recipe
     val folder: String
     val unity: UnityTools
+    val mac: MacTools
+    val hades: HadesTools
+    val embed: EmbedTools
 
     /** Records in the journal that [step] began. */
     fun step(step: SetupStep)
@@ -77,8 +92,8 @@ interface SetupHost {
      */
     suspend fun installBuilt(packageName: String, build: suspend (GameBuild) -> File)
 
-    /** The setup of a kind of port that has no provider of its own yet. */
-    suspend fun legacy()
+    /** Installs the app [build] makes from files already in place. */
+    suspend fun installMade(packageName: String, build: suspend (progress: (Float?, String) -> Unit) -> File)
 }
 
 /** The download an app is built from. [unchanged] tells whether a file is the same as in the build copied there last. */
@@ -90,6 +105,37 @@ interface UnityTools {
     fun needsTerms(spec: UnitySpec): Boolean
     fun acceptTerms()
     suspend fun build(recipe: Recipe, folder: String, from: GameBuild): File
+}
+
+/** PortHub's macOS runner. */
+interface MacTools {
+    /** Whether all the game's files are where the runner reads them. */
+    var placed: Boolean
+    suspend fun build(progress: (Float?, String) -> Unit): File
+    /** Gives the installed game the graphics driver the player chose for it. */
+    suspend fun sendDriver()
+}
+
+/** PortHub's Hades runner. */
+interface HadesTools {
+    /** Why this device can't run it. */
+    fun incompatibility(): String?
+    /** Whether the downloaded files are the ones checked last time. When they aren't, the next download checks every file. */
+    fun filesKnown(): Boolean
+    suspend fun build(progress: (Float?, String) -> Unit): File
+    /** Installs [apk] and deletes it. */
+    suspend fun install(apk: File)
+}
+
+/** Ports whose app gets the game built in. */
+interface EmbedTools {
+    /** The port's own app with the game's files inside. */
+    suspend fun build(progress: (Float?, String) -> Unit): File
+    /** The installed port is the author's own release, which Android won't let PortHub's build replace. */
+    fun fromAuthor(): Boolean
+    suspend fun uninstall(): Boolean
+    /** Installs [apk] and deletes it. Returns what to add for the player. */
+    suspend fun install(apk: File): String
 }
 
 object Providers {

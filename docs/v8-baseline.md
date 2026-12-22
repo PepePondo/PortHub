@@ -119,7 +119,7 @@ Copy all of it before the first change, allow the migration to run twice without
 9. Lasting jobs: queue, limit, pause, network choice, space check at each stage.
 10. Runtime choice from the device profile, and regression tests for the 32-bit Unity games (seven since Slime Rancher).
 
-**Gate 2:** Unity, macOS and Hades behind providers; Bomb Rush Cyberfunk trial; storage list and rollback; report screen and queue; saves
+**Gate 2:** Unity, macOS and Hades behind providers (**done 2026-12-23**); Bomb Rush Cyberfunk trial; storage list and rollback; report screen and queue; saves
 in the shared bridge.
 
 **Gate 3:** GameMaker, FNA and native templates; shared mods; community reports; gateway; Supporter Preview.

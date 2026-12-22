@@ -1046,7 +1046,7 @@ private fun RecipeCard(
                 onCancel = { actions.cancel(game, recipe) },
                 button = if (installed) "Build again" else "Build",
                 enabled = downloaded && s.installer.canInstall() && s.placer.hasAllFilesAccess(),
-                onClick = { if (recipe.macos != null) actions.buildMac(game, recipe) else actions.buildUnity(game, recipe) },
+                onClick = { actions.buildApp(game, recipe) },
             ) else Step(
                 done = installed,
                 title = if (recipe.needsGameFiles && !noFiles) "2. Install the port" else "Install the port",
