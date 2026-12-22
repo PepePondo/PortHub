@@ -127,9 +127,18 @@ there has no Hades runner. The app isn't started, so a crash at startup wouldn't
 **Verified:** the updater accepted a real build and refused one with another key, another app and a damaged file. It found, downloaded and
 checked the published 0.4.2. Cancelling left nothing behind.
 
-**Open: Play Protect blocks PortHub.** On an emulator with Android 16, updating to the published 0.4.2 from inside PortHub ended in "Harmful
-app blocked. This app may be harmful." It gives no reason, and "Install anyway" is under "More details". It wasn't pressed, so an update
-from inside PortHub hasn't been seen through to the end. Google takes appeals through its Play Protect form.
+**Open: Play Protect blocks our published releases.** Tested on an Android 16 emulator on 2026-12-22, installing through the Files app:
+
+| APK | Key | Play Protect |
+| --- | --- | --- |
+| Published 0.3.11, 0.4.0, 0.4.1, 0.4.2 | current | "Harmful app blocked" |
+| 0.4.2, signed again (same contents) | current | asked for a scan, then "looks safe"; installed without a warning later |
+| 0.4.2, signed again (same contents) | throwaway | asked for a scan, then "looks safe" |
+| Empty test app | current | asked for a scan, then "looks safe" |
+
+So neither the key nor the contents were enough to block a new file, and a new key wouldn't unblock the old ones. Google seems to have flagged
+the published files themselves, for a reason it doesn't give. A new release may pass at first and be flagged later. "Install anyway" was
+never pressed. Appeals need each APK's SHA-256: https://support.google.com/googleplay/android-developer/contact/protectappeals
 
 ## Gate 1, step 6: game ids (2026-12-22)
 
