@@ -27,8 +27,9 @@ class BridgeCheck : Instrumentation() {
     private var touch: String? = null
     private var access: String? = null
     private var clean: String? = null
+    private var update: String? = null
     override fun onCreate(arguments: Bundle) { super.onCreate(arguments); pkg = arguments.getString("pkg").orEmpty(); panel = arguments.getString("panel")
-        drivers = arguments.getString("drivers").orEmpty().split(',').filter { it.isNotEmpty() }; safe = arguments.getString("safe") != null; touch = arguments.getString("touch"); access = arguments.getString("access"); clean = arguments.getString("clean"); start()
+        drivers = arguments.getString("drivers").orEmpty().split(',').filter { it.isNotEmpty() }; safe = arguments.getString("safe") != null; touch = arguments.getString("touch"); access = arguments.getString("access"); clean = arguments.getString("clean"); update = arguments.getString("update"); start()
     }
 
     @Suppress("DEPRECATION")
@@ -41,6 +42,12 @@ class BridgeCheck : Instrumentation() {
             val began = System.nanoTime()
             val text = dev.porthub.diagnostics.ReportCleaner.clean(android.util.Base64.decode(it, 0).decodeToString().replace("{long}", "a.".repeat(128 * 1024)))
             out.putString("clean", text.take(4_000)); out.putString("ms", ((System.nanoTime() - began) / 1_000_000).toString())
+            return finish(Activity.RESULT_OK, out)
+        }
+        update?.let { files ->
+            // What the updater says about each APK, by path.
+            waitForIdleSync()
+            files.split(',').forEach { out.putString(it, dev.porthub.PortHubApp.services.updater.problemWith(java.io.File(it)) ?: "accepted") }
             return finish(Activity.RESULT_OK, out)
         }
         val ctx = targetContext

@@ -1,6 +1,10 @@
 package dev.porthub
 
+import dev.porthub.ports.ApkIdentity
+import dev.porthub.ports.ApkInstaller
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -12,5 +16,37 @@ class AppUpdaterTest {
         assertFalse(AppUpdater.isNewer("0.1.1", "0.1.1"))
         assertFalse(AppUpdater.isNewer("0.1.0", "0.1.1"))
         assertFalse(AppUpdater.isNewer("0.1.1-beta", "0.1.1"))
+    }
+
+    private val own = ApkIdentity("dev.porthub", 46, setOf("aa"))
+
+    @Test fun acceptsOnlyANewerPortHubWithTheSameKey() {
+        assertNull(AppUpdater.problem(own.copy(versionCode = 47), own))
+        assertTrue("isn't an app" in AppUpdater.problem(null, own)!!)
+        assertTrue("another app" in AppUpdater.problem(own.copy(packageName = "x.y"), own)!!)
+        assertTrue("another key" in AppUpdater.problem(own.copy(versionCode = 47, signers = setOf("bb")), own)!!)
+        assertTrue("older" in AppUpdater.problem(own.copy(versionCode = 45), own)!!)
+    }
+
+    @Test fun leavesUnreadableCertificatesToAndroid() {
+        assertNull(AppUpdater.problem(own.copy(versionCode = 47, signers = emptySet()), own))
+    }
+
+    @Test fun waitsOnlyForAConfirmedInstall() {
+        assertTrue(ApkInstaller.confirmed(0.9f))
+        assertFalse(ApkInstaller.confirmed(0.8f)) // the dialog is still open, or was left
+        assertFalse(ApkInstaller.confirmed(null)) // the session is gone
+    }
+
+    @Test fun tellsPlayProtectFromACancelledDialog() {
+        assertTrue(ApkInstaller.blockedByCheck("INSTALL_FAILED_VERIFICATION_FAILURE: Install not allowed for file:///data/app/x.tmp"))
+        assertFalse(ApkInstaller.blockedByCheck("INSTALL_FAILED_ABORTED: User rejected permissions"))
+        assertFalse(ApkInstaller.blockedByCheck(null))
+    }
+
+    @Test fun readsGitHubsDigest() {
+        assertEquals("ab12", AppUpdater.sha256Of("sha256:AB12"))
+        assertNull(AppUpdater.sha256Of("md5:ab12"))
+        assertNull(AppUpdater.sha256Of(null))
     }
 }

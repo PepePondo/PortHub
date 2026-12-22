@@ -1,7 +1,11 @@
 package dev.porthub
 
 import android.content.Context
+import dev.porthub.diagnostics.Log
+import dev.porthub.ports.ApkIdentity
 import dev.porthub.ports.ApkInstaller
+import dev.porthub.ports.InstallNotConfirmedException
+import dev.porthub.ports.PortBridge
 import dev.porthub.ports.PortJson
 import dev.porthub.ports.ResolvedApk
 import kotlinx.coroutines.CoroutineScope
@@ -18,7 +22,7 @@ import java.io.File
 /**
  * Keeps PortHub itself up to date from its GitHub releases (github.com/PepePondo/PortHub). It checks the latest
  * release when PortHub starts (at most every few hours, if the player leaves it on) and offers the update; one tap
- * downloads the APK and hands it to Android's installer, which asks the player to confirm. Releases are signed with
+ * downloads the APK, checks it and hands it to Android's installer, which asks the player to confirm. Releases are signed with
  * the same key, so they install over the current version and keep everything.
  */
 class AppUpdater(
@@ -28,7 +32,7 @@ class AppUpdater(
     private val scope: CoroutineScope,
 ) {
     @Serializable
-    private data class Asset(val name: String, val browser_download_url: String, val size: Long = 0)
+    private data class Asset(val name: String, val browser_download_url: String, val size: Long = 0, val digest: String? = null)
 
     @Serializable
     private data class Release(
@@ -103,15 +107,34 @@ class AppUpdater(
             runCatching {
                 val dir = File(context.cacheDir, "update").apply { deleteRecursively(); mkdirs() }
                 val file = installer.download(update.apk, dir) { p -> _state.value = State.Downloading(update, p) }
-                _state.value = State.Downloading(update, null)
-                installer.install(file)
-                file.delete()
+                try {
+                    problemWith(file)?.let { error(it) }
+                    _state.value = State.Downloading(update, null)
+                    installer.install(file)
+                } finally {
+                    file.delete()
+                }
             }.onFailure { e ->
-                _state.value = State.Failed("Update failed: ${e.message ?: e.javaClass.simpleName}", update)
+                Log.w("AppUpdater", "update to ${update.version} failed", e)
+                _state.value = State.Failed(
+                    if (e is InstallNotConfirmedException) "The update wasn't confirmed, so you still have PortHub $currentVersion."
+                    else "Update failed: ${e.message ?: e.javaClass.simpleName}",
+                    update,
+                )
             }.onSuccess {
                 _state.value = State.UpToDate(update.version)
             }
         }
+    }
+
+    /** Why [apk] can't update this PortHub, or null when it can. */
+    internal fun problemWith(apk: File): String? {
+        val own = context.packageName
+        @Suppress("DEPRECATION")
+        val code = context.packageManager.getPackageInfo(own, 0).let {
+            if (android.os.Build.VERSION.SDK_INT >= 28) it.longVersionCode else it.versionCode.toLong()
+        }
+        return problem(installer.identityOf(apk), ApkIdentity(own, code, PortBridge.signers(context, own).toSet()))
     }
 
     private suspend fun fetch(): Update? = withContext(Dispatchers.IO) {
@@ -133,7 +156,7 @@ class AppUpdater(
             version = version,
             notes = rel.body.orEmpty().trim(),
             page = rel.html_url,
-            apk = ResolvedApk(asset.browser_download_url, asset.name, rel.tag_name),
+            apk = ResolvedApk(asset.browser_download_url, asset.name, rel.tag_name, sha256Of(asset.digest)),
             size = asset.size,
         )
     }
@@ -145,6 +168,24 @@ class AppUpdater(
         private const val KEY_FOUND = "found_version"
         private const val KEY_DISMISSED = "dismissed_version"
         private const val CHECK_EVERY_MS = 6L * 3600 * 1000
+
+        /** The SHA-256 in GitHub's "sha256:…" digest. */
+        internal fun sha256Of(digest: String?): String? =
+            digest?.takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:")?.lowercase()
+
+        /**
+         * Android refuses these too, but only after the player has confirmed, and with a message that says little.
+         * When a certificate can't be read, Android decides.
+         */
+        internal fun problem(update: ApkIdentity?, own: ApkIdentity): String? = when {
+            update == null -> "the downloaded file isn't an app Android can read. Try again."
+            update.packageName != own.packageName -> "the downloaded file is another app (${update.packageName}), so it wasn't installed."
+            update.signers.isNotEmpty() && own.signers.isNotEmpty() && update.signers.none { it in own.signers } ->
+                "the downloaded file is signed with another key than your PortHub, so it wasn't installed. " +
+                    "If you installed PortHub from somewhere else, get it from its GitHub page."
+            update.versionCode < own.versionCode -> "the downloaded file is older than your PortHub, so it wasn't installed."
+            else -> null
+        }
 
         /** Compares dotted versions ("0.2.0" > "0.1.10"); any suffix after '-' is ignored. */
         fun isNewer(candidate: String, current: String): Boolean {

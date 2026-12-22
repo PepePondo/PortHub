@@ -310,6 +310,7 @@ The `Build and test` workflow does both from a clean checkout. It's only started
 ```
 
 Releases are signed with the same key as earlier builds so they install over them; keep using that key.
+Before publishing, run `python3 tools/check_release.py <apk>`: it checks the key, version and contents.
 
 PortHub updates itself (`AppUpdater.kt`): on start it checks this repo's latest full release (at most every 6 hours,
 switchable in Accounts) and offers to install it. For each release, raise `versionCode` and `versionName` in

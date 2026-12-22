@@ -32,6 +32,9 @@ data class ResolvedApk(
     val sha256: String? = null,
 )
 
+/** [signers] are the SHA-256s of the certificates it's signed with. */
+data class ApkIdentity(val packageName: String, val versionCode: Long, val signers: Set<String>)
+
 /** Android's install dialog was declined or never answered. The APK itself is fine. */
 class InstallNotConfirmedException(message: String) : IllegalStateException(message)
 
@@ -176,6 +179,19 @@ class ApkInstaller(private val context: Context, private val http: OkHttpClient)
     fun packageNameOf(apk: File): String? =
         context.packageManager.getPackageArchiveInfo(apk.absolutePath, 0)?.packageName
 
+    /** What an APK file is, before it's installed. Null when Android can't read the file. */
+    @Suppress("DEPRECATION")
+    fun identityOf(apk: File): ApkIdentity? {
+        val pm = context.packageManager
+        val info = pm.getPackageArchiveInfo(apk.path, if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES)
+            ?: return null
+        val certs = (if (Build.VERSION.SDK_INT >= 28) info.signingInfo?.apkContentsSigners else info.signatures)
+            // Some Android versions leave the newer field empty for a file.
+            ?: pm.getPackageArchiveInfo(apk.path, PackageManager.GET_SIGNATURES)?.signatures
+        val code = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
+        return ApkIdentity(info.packageName, code, certs.orEmpty().map { PortBridge.sha256(it.toByteArray()) }.toSet())
+    }
+
     fun canInstall(): Boolean = context.packageManager.canRequestPackageInstalls()
 
     /** Starts a PackageInstaller session; Android shows its own confirmation dialog. */
@@ -218,7 +234,13 @@ class ApkInstaller(private val context: Context, private val http: OkHttpClient)
         }
         // Cancelling Android's install dialog doesn't always send a result back (the Retroid sends none),
         // so stop waiting after a while instead of hanging setup.
-        val answer = withTimeoutOrNull(INSTALL_WAIT_MS) { result.await() }
+        var answer = withTimeoutOrNull(INSTALL_WAIT_MS) { result.await() }
+        // Once it's confirmed, Play Protect may still be asking the player something, or Android be busy.
+        var more = CONFIRMED_WAIT_MS
+        while (answer == null && more > 0 && confirmed(installer.getSessionInfo(sessionId)?.progress)) {
+            answer = withTimeoutOrNull(CONFIRMED_STEP_MS) { result.await() }
+            more -= CONFIRMED_STEP_MS
+        }
         waiting.remove(sessionId)
         if (answer == null) {
             runCatching { installer.abandonSession(sessionId) }
@@ -226,6 +248,7 @@ class ApkInstaller(private val context: Context, private val http: OkHttpClient)
                 "so the install was stopped. Set up again to retry.")
         }
         val (status, message) = answer
+        if (blockedByCheck(message)) error("Google Play Protect stopped the install. PortHub can't change that.")
         if (status == PackageInstaller.STATUS_FAILURE_ABORTED) throw InstallNotConfirmedException("The install wasn't confirmed. Set up again to carry on.")
         if (status != PackageInstaller.STATUS_SUCCESS) error("Install failed: ${message ?: "status $status"}")
         pkg
@@ -280,6 +303,14 @@ class ApkInstaller(private val context: Context, private val http: OkHttpClient)
     companion object {
         const val EXTRA_SESSION = "session"
         private const val INSTALL_WAIT_MS = 3 * 60_000L
+        private const val CONFIRMED_WAIT_MS = 20 * 60_000L
+        private const val CONFIRMED_STEP_MS = 5_000L
+
+        /** Play Protect's no arrives with the same status as a cancelled dialog; only the message tells them apart. */
+        internal fun blockedByCheck(message: String?): Boolean = message != null && "INSTALL_FAILED_VERIFICATION_FAILURE" in message
+
+        /** A finished copy counts for 0.8 of a session's progress. Android goes past that only after the player's yes. */
+        internal fun confirmed(progress: Float?): Boolean = progress != null && progress > 0.85f
         internal val waiting = ConcurrentHashMap<Int, CompletableDeferred<Pair<Int, String?>>>()
     }
 }
