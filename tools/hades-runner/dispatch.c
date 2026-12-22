@@ -8,6 +8,10 @@
 #include <time.h>
 #include <sys/system_properties.h>
 
+int hades_fps_choice_now(void);
+int hades_fps_limit_now(void);
+void hades_fps_persist(int choice);
+
 static pthread_mutex_t frame_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t frame_ready = PTHREAD_COND_INITIALIZER;
 static int paused;
@@ -459,6 +463,36 @@ static VkResult present(VkQueue q, const VkPresentInfoKHR *info)
     if (++frames <= 3 || !(frames % 300))
         fprintf(stderr, "[hades] presentation %u returned %d, %u indexed draws\n", frames, r,
                 __atomic_load_n(&draws, __ATOMIC_RELAXED));
+    static int saved_choice = -1;
+    int choice = hades_fps_choice_now();
+    if (saved_choice < 0) saved_choice = choice;
+    else if (choice != saved_choice) {
+        saved_choice = choice;
+        hades_fps_persist(choice);
+    }
+    int limit = hades_fps_limit_now();
+    static struct timespec next;
+    if (limit > 0) {
+        struct timespec now;
+        clock_gettime(CLOCK_MONOTONIC, &now);
+        if (!next.tv_sec && !next.tv_nsec) next = now;
+        if (now.tv_sec < next.tv_sec || (now.tv_sec == next.tv_sec && now.tv_nsec < next.tv_nsec)) {
+            clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next, NULL);
+            clock_gettime(CLOCK_MONOTONIC, &now);
+        }
+        long long period = 1000000000LL / limit;
+        next.tv_nsec += (long)(period % 1000000000LL);
+        next.tv_sec += (time_t)(period / 1000000000LL) + next.tv_nsec / 1000000000L;
+        next.tv_nsec %= 1000000000L;
+        if (next.tv_sec < now.tv_sec || (next.tv_sec == now.tv_sec && next.tv_nsec <= now.tv_nsec)) {
+            next = now;
+            next.tv_nsec += (long)(period % 1000000000LL);
+            next.tv_sec += (time_t)(period / 1000000000LL) + next.tv_nsec / 1000000000L;
+            next.tv_nsec %= 1000000000L;
+        }
+    } else {
+        next.tv_sec = next.tv_nsec = 0;
+    }
     return r == VK_SUBOPTIMAL_KHR ? VK_SUCCESS : r;
 }
 static void drop_pipeline(VkDevice d, VkPipeline p, const void *a)

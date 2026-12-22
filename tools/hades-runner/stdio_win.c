@@ -1,6 +1,7 @@
 // MS x64 variadic arguments occupy consecutive eight-byte slots, including
 // promoted doubles. Format the narrow diagnostics used during startup.
 #include "shim.h"
+#include "movie_path.h"
 #include <limits.h>
 
 static int format(char *dst, size_t cap, const char *fmt, const u64 *args)
@@ -88,7 +89,12 @@ static FILE *open_wide(const WCHAR16 *name, const WCHAR16 *mode, int share)
         (strncmp(path, shim_root(), strlen(shim_root())) || path[strlen(shim_root())] != '/')))
         errno = EACCES;
     else if (!stat(path, &st) && S_ISDIR(st.st_mode)) errno = EISDIR;
-    else file = fopen(path, m);
+    else {
+        file = fopen(path, m);
+        // Keep the direct path first so other installs and mods are unchanged.
+        char alt[PATH_MAX];
+        if (!file && movie_720p_fallback(path, alt, sizeof alt)) file = fopen(alt, m);
+    }
     free(path);
     free(m);
     return file;
