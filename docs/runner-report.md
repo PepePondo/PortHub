@@ -2,7 +2,7 @@
 
 Tested on one device, the Retroid Pocket 5 (Android 13), with the gamepad. "Plays" means it was taken from the menu into the game and controlled there.
 All runs were short, and nobody has listened to the sound.
-The table shows the released runners. Issues 4 and 6 to 8 have since been worked on; see the update below, not released yet.
+The table shows launcher build 17 and porthub-4. Issues 4 and 6 to 8 are fixed in launcher build 18 and porthub-5; see the update below.
 
 ## Results
 
@@ -27,7 +27,7 @@ The table shows the released runners. Issues 4 and 6 to 8 have since been worked
 - **MonoGame:** works, but each new game has needed something. Two games are too few to promise more.
 - Speed was never the problem. Games fail at starting, on missing functions, or on the screen and input around them.
 
-## Update, later on 2026-12-23 (in our forks, not released)
+## Update, later on 2026-12-23 (launcher build 18, GameMaker runner porthub-5)
 
 - **Solar 2 fills the screen** at 1920x1080 and at 1280x720, 60 fps. The change is for every MonoGame game in the launcher. It still runs as a demo.
 - **Void War** (30 fps, its normal speed): title, New Game, and the tutorial, with the captain selected by touch and moved with the pad. No real battle yet.
@@ -37,6 +37,8 @@ The table shows the released runners. Issues 4 and 6 to 8 have since been worked
   functions returning plain numbers instead of handles, `string_pos_ext` one letter off, taps landing in the wrong place. The fixes are for any game.
 - **Replayed on the new code:** Undertale (intro, naming), Downwell (start area, walking), Boneraiser (into the crypt), VA-11 HALL-A (language screen, intro).
   After that came one small change to asset tags and audio buses; only Void War and MINDWAVE were played again on it.
+- **On the published builds:** Axiom Verge, Cobalt Core and Solar 2 reach their title or menu at 60 fps, Boneraiser its opening story and VA-11 HALL-A its language
+  screen. An updated launcher replaces its old .NET patch. Celeste wasn't run.
 - **Checked against other projects:** nothing newer in Butterscotch itself. YoYo Games' own HTML5 runner (Apache-2.0) is open and shows how each function
   should behave; it corrected two of our functions. No code was copied.
 - **Mali (Mali-G68, Android 13), both on the 64-bit Unity player:** Enter the Gungeon's title draws correctly at 18 to 19 fps, 32 fps at a quarter of the pixels.
@@ -50,10 +52,10 @@ The table shows the released runners. Issues 4 and 6 to 8 have since been worked
 | 1 | Salt and Sanctuary stops at start | Our stand-in for Steam lacked 38 calls of that Steamworks version | Fixed in build 17 |
 | 2 | The same game then crashes | It always picks SDL3 while the launcher had set up SDL2 | Fixed in build 17 |
 | 3 | MonoGame games that come as a folder aren't recognised; Steam missing for .NET games | Only games packed into one file were handled | Fixed in build 17 |
-| 4 | Solar 2 draws at 800x480 in a corner | It keeps its starting window size; the game never heard about the new size | Fixed, not released |
+| 4 | Solar 2 draws at 800x480 in a corner | It keeps its starting window size; the game never heard about the new size | Fixed in build 18 or porthub-5 |
 | 5 | Solar 2 runs as a demo | It asks Steam whether the game is owned and the stand-in says no (read from its function names, not traced) | Open, needs a decision |
-| 6 | Void War: black screen | First a call to a function the runner couldn't find, then functions that did nothing (asset tags) or answered wrong | Fixed, not released |
-| 7 | MINDWAVE: can't choose | 77 functions missing, 20 of them hit before that question. It was taps landing in the wrong place, then missing functions | Fixed, not released |
+| 6 | Void War: black screen | First a call to a function the runner couldn't find, then functions that did nothing (asset tags) or answered wrong | Fixed in build 18 or porthub-5 |
+| 7 | MINDWAVE: can't choose | 77 functions missing, 20 of them hit before that question. It was taps landing in the wrong place, then missing functions | Fixed in build 18 or porthub-5 |
 | 8 | `gamemaker_check.py` found nothing missing for Void War | Functions that do nothing counted as present | It now lists those too: 20 for Void War on the released runner. One that answers wrong still only shows in play |
 | 9 | Test commands added two games twice | They named the same file by another path than PortHub does; PortHub itself doesn't | Fixed in build 17 |
 
@@ -63,9 +65,9 @@ The table shows the released runners. Issues 4 and 6 to 8 have since been worked
 published as build 17. On the published build both start with their saves, and Salt and Sanctuary reaches its title. Celeste, which shares the changed Steam
 stand-in, wasn't run again.
 
-**Step 2: MonoGame screen size (4). Done, not released.** Find why the size isn't updated and fix it for every MonoGame game in the launcher, not for Solar 2 alone.
+**Step 2: MonoGame screen size (4). Done, in build 18.** Find why the size isn't updated and fix it for every MonoGame game in the launcher, not for Solar 2 alone.
 
-**Step 3: GameMaker's newer games (6 to 8). Done for these two demos, not released.** First make the checker catch what Void War needs, so it can be trusted. Then add functions in the order games
+**Step 3: GameMaker's newer games (6 to 8). Done for these two demos, in porthub-5.** First make the checker catch what Void War needs, so it can be trusted. Then add functions in the order games
 hit them: Void War's, then what MINDWAVE uses before its first question. Offer general fixes to Butterscotch's authors.
 Look at Butterscotch's newest code and YoYo Games' HTML5 runner before writing a function.
 
