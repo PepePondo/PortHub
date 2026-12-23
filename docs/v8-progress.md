@@ -744,3 +744,17 @@ Both versions were installed side by side on the Retroid with a copy of the same
   always off, so it doesn't check who has the game. Not listed. Its notes showed the wrong trigger values, now fixed for every Godot game. It also has touch controls and a second-screen trackpad.
 - Godot 4.6 marks the window as full screen with `--fullscreen` but never hides Android's bars, so the game was drawn at 2x instead of 3x. `GameActivity` hides them.
 - **Open:** touch controls for playing (`VirtualPad`), Vital Shell and Overlooting not rebuilt with the last changes. The same Steam answer could settle Solar 2, which runs as the demo.
+
+### Players' reports and Discover's groups (FGE-031, 2026-12-24)
+
+- **"Say how it runs"** is in the game's menu and under Compatibility, for installed games: four answers from "Plays well" to "Doesn't start", how smooth, and what goes wrong. It makes a short text with the port and
+  its version, the device's model, chips, Android version and graphics driver, the game's settings (can be left out) and a note. No name, account or device id. The player reads it first, as with other reports.
+- **Nothing is sent.** It can be shared, copied or saved, and it has no GitHub button: the plan keeps good news out of the bug reports. The player's own last answer shows on the game's page.
+- **"What players say"** under Compatibility reads `assets/community.json`: how many players said what, on this model first, then on the same graphics chip, then on others. Reports about the installed version count alone;
+  if there are none, older ones show and it says so. It's kept apart from what PortHub tested, and changes nothing about what's allowed.
+- **Accepting reports:** `tools/community_reports.py` makes that file from a folder of reports somebody has read. It refuses anything that isn't one report of a known port, counts a report once, and counts only a
+  sender's newest for a port and model. Senders, notes and ids don't get into the file. Taking a report's file away takes it out again.
+- **Discover** has "Not tested yet" and "Can't be set up" (with the reason on the game's page) next to "Tested by PortHub", and its search also finds a game's other names.
+- **Checked on the Retroid:** the questions, the report, the answer on the game's page, the two groups, search by another name ("nuclear" finds Fallout). After closing the keyboard in Discover's search with Back, L1 did nothing in a test over adb; not looked into. `community.json` is empty, so the lines about other players were only checked in tests.
+- **Open:** how reports reach us. That's the report gateway, which needs the user's OK for hosting. Then also: reporting a bad report, and new lists without a new PortHub version. The plan's "research" group (games looked
+  into, without a port) isn't in the app; those notes are in `docs/`.

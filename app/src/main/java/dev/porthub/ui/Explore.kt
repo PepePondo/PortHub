@@ -39,8 +39,8 @@ internal fun PageTitle(title: String, rail: Boolean, menu: () -> Unit, back: (()
 }
 
 private enum class Shelf(val label: String) {
-    ALL("All ports"), EASY("1-Click"), TESTED("Tested by PortHub"), NEW("New"), PAD("Handheld friendly"), NATIVE("Native games"), TOUCH("Touch friendly"),
-    OWNED("In library"), MORE("Not owned")
+    ALL("All ports"), EASY("1-Click"), TESTED("Tested by PortHub"), UNTESTED("Not tested yet"), NEW("New"), PAD("Handheld friendly"), NATIVE("Native games"), TOUCH("Touch friendly"),
+    OWNED("In library"), MORE("Not owned"), LATER("Can't be set up")
 }
 
 /** Ports known to work with a controller, or with touch. Most ports don't say, and aren't listed under either. */
@@ -62,11 +62,13 @@ internal fun DiscoverScreen(games: List<Shown>, rail: Boolean, menu: () -> Unit,
     val card = remember { FocusRequester() }
     val results = remember(games, shelf, query) {
         games.filter {
-            it.row.ports > 0 && !it.game.isPlaceholder && it.game.name.contains(query.trim(), true) &&
+            (if (shelf == Shelf.LATER) it.row.unavailable != null else it.row.ports > 0) && !it.game.isPlaceholder && it.row.matches(query) &&
                 when (shelf) {
                     Shelf.ALL -> true
                     Shelf.EASY -> it.row.level == SetupLevel.ONE_CLICK
                     Shelf.TESTED -> it.row.installable.any { r -> r.verified }
+                    Shelf.UNTESTED -> it.row.installable.none { r -> r.verified }
+                    Shelf.LATER -> true
                     // When PortHub first saw a port for a game in the library. It doesn't know this for other games.
                     Shelf.NEW -> !it.game.isUnowned && System.currentTimeMillis() - it.added < 30L * 86_400_000
                     Shelf.PAD -> it.row.installable.any { r -> r.padReady() }
@@ -137,7 +139,7 @@ internal fun DiscoverScreen(games: List<Shown>, rail: Boolean, menu: () -> Unit,
                             Text(game.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
                             Text(if (game.isUnowned) "Not owned" else game.store.label,
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(item.row.level?.label ?: "View details", style = MaterialTheme.typography.labelMedium,
+                            Text(if (item.row.unavailable != null) "See why" else item.row.level?.label ?: "View details", style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.primary)
                         }
                     }
@@ -149,6 +151,7 @@ internal fun DiscoverScreen(games: List<Shown>, rail: Boolean, menu: () -> Unit,
 }
 
 /** Discover's front page: something new, easy ports and ways to browse. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun DiscoverFront(games: List<Shown>, rail: Boolean, menu: () -> Unit, open: (String) -> Unit, search: () -> Unit, browse: (Shelf) -> Unit) {
     val month = System.currentTimeMillis() - 30L * 86_400_000
@@ -202,7 +205,14 @@ private fun DiscoverFront(games: List<Shown>, rail: Boolean, menu: () -> Unit, o
                 { Collection(Icons.Outlined.PhoneAndroid, "Touch friendly", it) { browse(Shelf.TOUCH) } },
             )
             tiles.chunked(if (rail) 4 else 2).forEach { line -> Row(Modifier.height(IntrinsicSize.Max), Arrangement.spacedBy(8.dp)) { line.forEach { it(Modifier.weight(1f).fillMaxHeight()) } } }
-            LinkText("All ${ports.size} ports") { browse(Shelf.ALL) }
+            // How sure PortHub is about them.
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LinkText("All ${ports.size} ports") { browse(Shelf.ALL) }
+                LinkText("${ports.count { g -> g.row.installable.any { it.verified } }} tested by PortHub") { browse(Shelf.TESTED) }
+                LinkText("${ports.count { g -> g.row.installable.none { it.verified } }} not tested yet") { browse(Shelf.UNTESTED) }
+                val later = games.count { it.row.unavailable != null && !it.game.isPlaceholder }
+                if (later > 0) LinkText("$later can't be set up") { browse(Shelf.LATER) }
+            }
         }
         HintBar(listOf("Start" to "Menu", "Y" to "Search", "A" to "Open"))
     }

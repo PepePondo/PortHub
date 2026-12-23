@@ -139,7 +139,7 @@ private fun WarningsSwitch() {
 
 /** The Overview's first row: the verdict, opening what's known about the device behind it. */
 @Composable
-internal fun CompatibilityRow(recipe: Recipe) {
+internal fun CompatibilityRow(recipe: Recipe, onTell: (() -> Unit)? = null) {
     val device = PortHubApp.services.device
     val profile by device.profile.collectAsStateWithLifecycle()
     val fit = remember(recipe, profile) { device.check(recipe) }
@@ -158,6 +158,7 @@ internal fun CompatibilityRow(recipe: Recipe) {
         Text(fit.fit.label)
         (fit.blocks + fit.advice).forEach { Text(it, color = if (fit.fit == Fit.BLOCKED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.tertiary) }
         dev.porthub.device.RuntimeResolver.engine(recipe)?.let { Text("Runs on $it", color = PanelColors.subtle) }
+        PlayerWords(recipe, onTell?.let { tell -> { open = false; tell() } })
         DeviceRows(profile)
         PanelButton("Close", { open = false })
     }

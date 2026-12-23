@@ -453,10 +453,12 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
 
     val saveStatus = if (game.isUnowned || port == null) null else rememberSaveStatus(game, recipes, cloud = selected != null, again = chosen to tick)
     var cloud by remember { mutableStateOf(false) }
+    var telling by remember { mutableStateOf<Recipe?>(null) }
+    telling?.let { r -> PlayReportDialog(game, r) { telling = null } }
     if (cloud) CloudSavesPanel(game, recipes) { cloud = false }
     val overview: @Composable () -> Unit = {
         RowCard(buildList<@Composable () -> Unit> {
-            port?.let { p -> add { CompatibilityRow(p) } }
+            port?.let { p -> add { CompatibilityRow(p, if (p == selected) { { telling = p } } else null) } }
             if (saveStatus != null && game.store != dev.porthub.store.Store.BACKUP) add {
                 val syncing = jobs[actions.cloudKey(game)]?.running == true
                 IconRow(
@@ -668,6 +670,7 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
             otherCopies = library.filter { it.key in copies && it.key != gameKey }.map { g -> g.store.label to { s.shelf.choose(g.key); onOpen(g.key) } },
             onHome = { r?.let { actions.addToHomeScreen(game, it) } },
             onReport = port?.let { p -> { manage = false; actions.reviewReport(game, p); Unit } },
+            onTell = r?.let { { manage = false; telling = it } },
             onUninstall = { r?.let { scope.launch { s.installer.knownPackage(it)?.let { pkg -> if (s.installer.uninstall(pkg)) s.previousApps.delete(it.id) }; tick++ } } },
             onClose = { manage = false },
         )

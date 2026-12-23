@@ -195,7 +195,7 @@ internal fun ManageGame(
     favourite: Boolean, home: String?, uninstall: String?, updates: String?, report: dev.porthub.JobState?,
     /** The stores the player has other copies from, and what to do to use one. */
     otherCopies: List<Pair<String, () -> Unit>> = emptyList(),
-    onFavourite: () -> Unit, onHome: () -> Unit, onReport: (() -> Unit)?, onUninstall: () -> Unit, onClose: () -> Unit,
+    onFavourite: () -> Unit, onHome: () -> Unit, onReport: (() -> Unit)?, onTell: (() -> Unit)?, onUninstall: () -> Unit, onClose: () -> Unit,
 ) {
     var asking by remember { mutableStateOf(false) }
     if (asking && uninstall != null) {
@@ -211,6 +211,7 @@ internal fun ManageGame(
         otherCopies.forEach { (store, use) -> FlatRow("Use your $store copy", onClick = { onClose(); use() }) }
         if (home != null) FlatRow(home, onClick = { onHome(); onClose() })
         if (updates != null) FlatRow("Check for game updates", later = updates)
+        if (onTell != null) FlatRow("Say how it runs", "Helps players with the same device", onClick = onTell)
         if (onReport != null) FlatRow(
             "Report a problem", report?.let { it.error ?: it.message.ifBlank { if (it.running) it.label else null } } ?: "You see the report before anything is shared",
             enabled = report?.running != true, onClick = onReport,

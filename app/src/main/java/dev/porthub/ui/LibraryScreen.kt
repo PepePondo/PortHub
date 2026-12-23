@@ -125,7 +125,15 @@ internal data class LibRow(
     val level: SetupLevel? = null,
     val installable: List<Recipe> = emptyList(),
     val selfBuilt: List<Recipe> = emptyList(),
+    /** Why the ports PortHub knows can't be set up. Null when one can, or when it knows none. */
+    val unavailable: String? = null,
 ) {
+    /** Whether [words] are in the game's name, or in another name it's sold under. */
+    fun matches(words: String): Boolean {
+        val plain = dev.porthub.ports.Catalog.normalize(words)
+        return game.name.contains(words.trim(), true) ||
+            plain.isNotEmpty() && (listOf(game.name) + installable.flatMap { listOfNotNull(it.game) + it.aliases }).any { plain in dev.porthub.ports.Catalog.normalize(it) }
+    }
     val mods: Boolean get() = (installable + selfBuilt).any { it.supportsMods }
 }
 
@@ -244,6 +252,7 @@ fun LibraryScreen(home: Boolean, setHome: (Boolean) -> Unit, onOpen: (String) ->
                 level = SetupLevel.best(installable.map { SetupLevel.of(it, s.backups.inputFor(it)) }),
                 installable = installable,
                 selfBuilt = selfBuilt,
+                unavailable = if (installable.isEmpty() && selfBuilt.isEmpty()) offers.recipes.firstNotNullOfOrNull { it.unavailable } else null,
             )
         }
     }

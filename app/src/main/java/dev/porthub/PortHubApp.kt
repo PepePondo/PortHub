@@ -237,6 +237,15 @@ class Services(app: Application) {
     val unityClassLibs = dev.porthub.ports.UnityClassLibs(app, http)
     val bridge = dev.porthub.ports.PortBridge(app, appScope)
     val reports = dev.porthub.diagnostics.ReportQueue(java.io.File(app.filesDir, "reports"))
+    val ownPlayReports = dev.porthub.diagnostics.OwnPlayReports(java.io.File(app.filesDir, "play-reports.json"))
+    private val community by lazy {
+        runCatching { dev.porthub.ports.PortJson.decodeFromString(dev.porthub.diagnostics.CommunityReports.serializer(), app.assets.open("community.json").use { it.readBytes().decodeToString() }) }
+            .onFailure { dev.porthub.diagnostics.Log.e("PlayReports", "community.json can't be read", it) }.getOrDefault(dev.porthub.diagnostics.CommunityReports())
+    }
+
+    /** What players say about [recipe], for devices like this one first. */
+    fun playerWords(recipe: dev.porthub.ports.Recipe): List<String> =
+        device.profile.value.let { community.about(recipe.id, it.model, it.gpu, actions.playRelease(recipe)) }
     val journal = dev.porthub.setup.SetupJournal(java.io.File(app.filesDir, "setup"))
     val unityBuilder = dev.porthub.ports.UnityBuilder(app, unityPlayer, unityClassLibs, placer, dev.porthub.ports.GameIcon(steam, http), steamId = { steam.steamId64() }, hostProperties = bridge::hostProperties)
     val macBuilder = dev.porthub.ports.MacBuilder(app, unityBuilder, placer, dev.porthub.ports.GameIcon(steam, http), hostProperties = bridge::hostProperties)

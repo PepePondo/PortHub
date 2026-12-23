@@ -56,7 +56,7 @@ fun ReportDialog() {
     val draft by s.actions.reportDraft.collectAsStateWithLifecycle()
     val old by s.actions.openReport.collectAsStateWithLifecycle()
     draft?.let { d -> androidx.compose.runtime.key(d.made) { Review(d, null) { s.actions.closeReport() } } }
-        ?: old?.let { r -> androidx.compose.runtime.key(r.id) { Review(ReportDraft(r.about, emptyList(), r.made), r) { s.actions.closeReport() } } }
+        ?: old?.let { r -> androidx.compose.runtime.key(r.id) { Review(ReportDraft(r.about, emptyList(), r.made, r.play), r) { s.actions.closeReport() } } }
 }
 
 @Composable
@@ -79,7 +79,7 @@ private fun Review(draft: ReportDraft, old: KeptReport?, close: () -> Unit) {
         val t = text ?: return
         scope.launch {
             said = try {
-                if (kept?.text != t) kept = withContext(Dispatchers.IO) { s.reports.keep(draft.about, t) }
+                if (kept?.text != t) kept = withContext(Dispatchers.IO) { s.reports.keep(draft.about, t, draft.play) }
                 done(t)
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
@@ -107,7 +107,7 @@ private fun Review(draft: ReportDraft, old: KeptReport?, close: () -> Unit) {
                 onShare = {
                     use { t ->
                         val uri = withContext(Dispatchers.IO) { s.actions.shareableReport(t) }
-                        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_STREAM, uri).putExtra(Intent.EXTRA_SUBJECT, "PortHub report: ${draft.about}")
+                        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_STREAM, uri).putExtra(Intent.EXTRA_SUBJECT, (if (draft.play) "How it runs: " else "PortHub report: ") + draft.about)
                             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         send.clipData = ClipData.newRawUri(null, uri)
                         ctx.startActivity(Intent.createChooser(send, "Share the report")); null
@@ -129,11 +129,11 @@ internal fun ReportContent(
 ) {
     val ctx = LocalContext.current
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(if (old) "Report" else "Report a problem", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text(if (draft.play) "How it runs" else if (old) "Report" else "Report a problem", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Text(draft.about + if (old) " / ${dated(draft.made)}" else "", style = MaterialTheme.typography.bodySmall, color = PanelColors.subtle)
     }
     if (!old) {
-        OutlinedTextField(words, onWords, Modifier.fillMaxWidth(), label = { Text("What went wrong? (optional)") }, minLines = 2, maxLines = 6)
+        OutlinedTextField(words, onWords, Modifier.fillMaxWidth(), label = { Text(if (draft.play) "Anything to add? (optional)" else "What went wrong? (optional)") }, minLines = 2, maxLines = 6)
         GroupLabel("What's in it")
         Column {
             for (p in draft.parts) if (p.text.isNotBlank()) Row(
@@ -155,7 +155,8 @@ internal fun ReportContent(
         "PortHub sends nothing by itself. Account names, addresses and names of your own files are taken out, but read it before you share it.",
         style = MaterialTheme.typography.bodySmall, color = PanelColors.subtle,
     )
-    PanelButton("Open a GitHub issue", onGitHub, primary = true, enabled = ready)
+    if (draft.play) Text("PortHub can't collect these yet. You can share it with whoever makes the port, and it stays on this device.", style = MaterialTheme.typography.bodySmall, color = PanelColors.subtle)
+    else PanelButton("Open a GitHub issue", onGitHub, primary = true, enabled = ready)
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         PanelButton("Share", onShare, Modifier.weight(1f), enabled = ready)
         PanelButton("Copy", onCopy, Modifier.weight(1f), enabled = ready)
@@ -199,5 +200,5 @@ internal fun ReportRows() {
     val draft by s.actions.reportDraft.collectAsStateWithLifecycle()
     FlatRow("Report a problem with PortHub", "For a game, use the menu on its page") { s.actions.reviewAppReport() }
     val made by produceState(emptyList<KeptReport>(), open, draft) { value = withContext(Dispatchers.IO) { s.reports.all() } }
-    for (r in made) FlatRow("Report: ${r.about}", "Made ${dated(r.made)}. Kept on this device for 7 days") { s.actions.openReport(r) }
+    for (r in made) FlatRow((if (r.play) "How it runs: " else "Report: ") + r.about, "Made ${dated(r.made)}. Kept on this device for 7 days") { s.actions.openReport(r) }
 }

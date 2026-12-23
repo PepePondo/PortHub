@@ -990,6 +990,35 @@ class Actions(private val ctx: Context) {
         }
     }
 
+    /** The version of [recipe]'s port that's installed. A game PortHub built goes by PortHub's own. Null: not installed. */
+    fun playRelease(recipe: Recipe): String? {
+        val pkg = s.installer.knownPackage(recipe) ?: return null
+        val version = runCatching { ctx.packageManager.getPackageInfo(pkg, 0).versionName }.getOrNull() ?: return null
+        return if (recipe.bridgePackage != null) "PortHub ${BuildConfig.VERSION_NAME}" else dev.porthub.diagnostics.PlayReport.release(version)
+    }
+
+    /** Puts together what the player says about how [recipe] runs, for them to look at. It also stays on this device. */
+    fun reviewPlay(
+        game: LibraryGame, recipe: Recipe, result: dev.porthub.diagnostics.PlayResult, smooth: dev.porthub.diagnostics.Smoothness?, problems: List<dev.porthub.diagnostics.PlayProblem>,
+    ) = launchJob(reportKey(recipe), "Making a report") {
+        val driver = portStatus(recipe)?.takeIf { it.drivers }?.let { st -> st.driver?.let { s.drivers.find(it)?.name ?: "Another driver" } ?: "Android's own" }
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val device = s.device.profile.value
+            val report = dev.porthub.diagnostics.PlayReport(
+                java.util.UUID.randomUUID().toString(), game.name, game.store.label, recipe.id, recipe.name, playRelease(recipe) ?: "not known", result, smooth, problems,
+                device.model, device.soc, device.gpu, dev.porthub.device.CompatibilityResolver.androidName(device.sdk), driver,
+                java.time.LocalDate.now(java.time.ZoneOffset.UTC).toString(),
+            )
+            s.ownPlayReports.put(report)
+            val settings = s.gameSettings.values(recipe).entries.joinToString("\n") { "${it.key}=${it.value}" }
+            _reportDraft.value = dev.porthub.diagnostics.ReportDraft(game.name, listOf(
+                dev.porthub.diagnostics.ReportPart("play", "What you said, and the device", report.text(), required = true),
+                dev.porthub.diagnostics.ReportPart("settings", "The game's settings in PortHub", settings),
+            ), play = true)
+            ""
+        }
+    }
+
     /** Saves a report the player went through where other apps can find it. */
     fun saveReport(about: String, text: String): String {
         if (!s.placer.hasAllFilesAccess()) throw java.io.IOException("PortHub needs All files access to save it. Share or copy it instead.")

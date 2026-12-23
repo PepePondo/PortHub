@@ -8,11 +8,14 @@ import java.util.UUID
 /** One part of a report the player looks through. [required] parts can't be left out: without them the rest says nothing. */
 data class ReportPart(val id: String, val title: String, val text: String, val required: Boolean = false)
 
-/** A report before the player has gone through it. [about]: the game, or PortHub itself. */
-data class ReportDraft(val about: String, val parts: List<ReportPart>, val made: Long = System.currentTimeMillis()) {
+/**
+ * A report before the player has gone through it. [about]: the game, or PortHub itself.
+ * [play]: it says how a game runs, instead of what went wrong. Those never become GitHub issues.
+ */
+data class ReportDraft(val about: String, val parts: List<ReportPart>, val made: Long = System.currentTimeMillis(), val play: Boolean = false) {
     /** Exactly what leaves PortHub: [words] from the player, then the parts that aren't in [without]. Nothing is added after this. */
     fun text(words: String, without: Set<String>): String = ReportCleaner.clean(
-        (listOfNotNull(words.trim().take(MAX_WORDS).ifEmpty { null }?.let { "What happened:\n$it" }) + kept(without).map { "${it.title}:\n${it.text.trim()}" }).joinToString("\n\n")
+        (listOfNotNull(words.trim().take(MAX_WORDS).ifEmpty { null }?.let { (if (play) "Note" else "What happened") + ":\n$it" }) + kept(without).map { "${it.title}:\n${it.text.trim()}" }).joinToString("\n\n")
     )
 
     fun kept(without: Set<String>) = parts.filter { it.text.isNotBlank() && (it.required || it.id !in without) }
@@ -27,6 +30,8 @@ data class KeptReport(
     val id: String, val about: String, val made: Long, val text: String,
     /** The player said it may be sent. Without this it only stays on the device. */
     val approved: Boolean = false, val sent: Boolean = false, val tries: Int = 0, val nextTry: Long = 0, val problem: String? = null,
+    /** See [ReportDraft.play]. */
+    val play: Boolean = false,
 )
 
 /** Sends one report. There is none yet: PortHub has no server to send reports to, so nothing is ever sent. */
@@ -54,8 +59,8 @@ class ReportQueue(private val dir: File, private val now: () -> Long = System::c
         return keep.map { it.value }
     }
 
-    @Synchronized fun keep(about: String, text: String): KeptReport =
-        KeptReport(UUID.randomUUID().toString(), about, now(), text).also { write(it); all() }
+    @Synchronized fun keep(about: String, text: String, play: Boolean = false): KeptReport =
+        KeptReport(UUID.randomUUID().toString(), about, now(), text, play = play).also { write(it); all() }
 
     @Synchronized fun delete(id: String) { file(id).delete() }
 
