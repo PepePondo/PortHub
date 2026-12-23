@@ -599,4 +599,8 @@ Both versions were installed side by side on the Retroid with a copy of the same
 - **Licence:** Butterscotch is AGPL-3.0. It stays an app of its own, built from our public fork, so PortHub's code isn't part of it.
 - **Seen on the Retroid:** a copy altered to look compiled was refused in a few seconds; one-tap Set up of the updated Boneraiser Minions from Steam
   finished, with its new sound files in place.
-- **Not checked:** playing the updated Boneraiser Minions (the runner needs file access allowed first), and VA-11 HALL-A with this version of PortHub.
+- **The updated Boneraiser Minions (37.10.6) plays** with the runner already released (porthub-3): menus, a run, dying, gold kept after a restart, 60 fps
+  with the pad. Android has a sound track playing for it; nobody has listened yet.
+- **Fixed in our runner fork, not released yet:** the update asks for two functions the runner lacked (the weekday, for its daily challenges, and the
+  screen's refresh rate), and for text shaders that didn't compile. A local build with the fixes plays without those errors; what's left in its log is Steam's.
+- **Not checked:** VA-11 HALL-A with this version of PortHub or with the fixed runner; the daily challenges themselves.
