@@ -486,3 +486,15 @@ own. Details and what's left to find out are in `docs/backlog.md`.
 - **Still missing:** `libmono-native`, the helper `mscorlib` uses for files and for turning numbers into text. Part of its source is in `mono/corefx`. The
   test used a small stand-in.
 - **Not known yet:** whether Unity's 64-bit engine starts on this. That's step 2, and the one that decides the trial.
+
+### 64-bit Unity games, step 2: Darkwood plays (2026-12-23)
+
+- **The route works.** Unity's own 64-bit player starts on our Mono and runs Darkwood's own C# files. The process is 64-bit (`app_process64`).
+  Checked on the Retroid in a separate test app: brightness screen, main menu, new game, world generation, intro video, first room, pad prompts.
+  60 fps in the menu and the first room; the counter fell to 0.5 while the world was made (the 32-bit version wasn't timed next to it). About 1.4 GB of memory in the first room.
+- **What it took:** of the 229 functions the engine looks up, 138 are the same function under another name and 91 are short pieces of our own. Two
+  fixes after the first start: threads Mono doesn't know, and engine functions registered before Mono is up.
+- **`libmono-native`** is built too, from `mono/corefx`.
+- **Not checked:** sound by ear (the engine opens its output), saving and loading, longer play, controls beyond a few buttons, errors in the game's code
+  (Mono's signal handling next to the engine's), speed in heavy scenes, other games and engine versions, a device that runs only 64-bit apps.
+- **Left out on purpose for now:** stack frames for the debugger, memory snapshots, `Monitor` waits from the engine, `libMonoPosixHelper`.

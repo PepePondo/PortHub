@@ -95,7 +95,8 @@ or shipped, and setup stays on the device.
     are small lookups, or for profilers and debuggers, which a game doesn't need.
   - `build.pl` for arm64 wants a Linux machine, autoconf and Unity's own copy of NDK r19c. Its settings can be used with another NDK. The
     garbage collector is a separate repository (`Unity-Technologies/bdwgc`, commit f0abb33). Runtime licence: MIT, some parts BSD.
-- Unknown until tried: how structs are passed to engine functions, garbage collection between the two, and speed.
+- **Steps 1 and 2 done 2026-12-23:** Darkwood reaches its first room on the 64-bit player (`docs/v8-progress.md`, `tools/unity-runner/mono64`).
+  Step 3 is next.
 - Every native library of a game needs a 64-bit version too: stand-ins, and `libmono-native`.
 
 **Fallback: Unity's IL2CPP on a PC**, per game. Needs a Unity editor and a PC, and the result holds the game's code, so it can't be shared.
