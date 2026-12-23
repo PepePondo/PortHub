@@ -98,6 +98,7 @@ or shipped, and setup stays on the device.
 - **Steps 1 to 3 done 2026-12-23**: Darkwood plays, saves and loads on the 64-bit player, and PortHub offers it as a second player (`docs/v8-progress.md`, `tools/unity-runner/mono64`).
 - **Step 4 started 2026-12-23:** Bomb Rush Cyberfunk (2021.3.20) and Slime Rancher (2019.4.29) play on it too. Left: Risk of Rain 2 (2021.3.45, the
   engine's calls are all there), Stacklands (2022.3.4, its engine's calls aren't compared yet), Enter the Gungeon (2017.4, an older C# version).
+  Also check whether Gungeon, Stacklands, Ori DE and Risk of Rain 2 stop at 30 fps: their recipes set no `frameRate`.
 - Every native library of a game needs a 64-bit version too: stand-ins, and `libmono-native`.
 
 **Fallback: Unity's IL2CPP on a PC**, per game. Needs a Unity editor and a PC, and the result holds the game's code, so it can't be shared.

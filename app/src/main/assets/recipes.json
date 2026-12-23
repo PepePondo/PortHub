@@ -4621,7 +4621,8 @@
           "gfx-enable-gfx-jobs",
           "gfx-enable-native-gfx-jobs"
         ],
-        "unityArgs": "-force-gles30"
+        "unityArgs": "-force-gles30",
+        "frameRate": 60
       },
       "experimental": true,
       "notes": "Runs the Windows version on Unity's own Android player, with its Direct3D 11 shaders converted to OpenGL ES 3 and PortHub's patches. PortHub builds the game's app on this device: the first time it downloads Unity's Android player (about 530 MB) and reads part of Unity's Linux Editor download for Mono's libraries (about 250 MB). It copies the game's bundles (1.6 GB) to Internal storage/PortHub/Bomb Rush Cyberfunk and converts their shaders, which takes a while the first time. Allow storage access when the game asks. Steam is switched off: no achievements; the cloud button copies your Steam Cloud saves to the device (download only)."
@@ -5194,6 +5195,7 @@
           {
             "id": "arm64",
             "name": "Unity 2019.4.29f1, 64-bit",
+            "verified": true,
             "experimental": false,
             "classLibs": {
               "version": "2021.3.20f1",

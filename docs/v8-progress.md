@@ -533,11 +533,13 @@ Both versions were installed side by side on the Retroid with a copy of the same
 ### 64-bit Bomb Rush Cyberfunk and Slime Rancher (2026-12-23)
 
 - **Bomb Rush Cyberfunk** (Unity 2021.3.20) needed nothing new. Set up on the Retroid, then a new game: menus, pad, story scenes and the first room
-  work, at about 30 to 36 fps with another setup running. It hasn't been measured on its own or next to the 32-bit version.
+  work. It ran at exactly 30 fps with the graphics chip 31% busy: Android's Unity players stop at 30 unless told otherwise, and this recipe never
+  said so, for 32-bit either. With `frameRate: 60` it holds 60 fps in the same story scenes (worst frame 17 ms, graphics chip 71% busy). Its entry isn't
+  marked `verified`: no game has been saved in it yet, the city hasn't been reached, and 32-bit hasn't been tried at 60.
 - **Slime Rancher** is the first game on another engine version (Unity 2019.4.29). The same Mono runs it, with the class libraries of Unity 2021.3.20
   in place of its own, because our Mono needs its matching `mscorlib`. The bridge got the two calls that only 2019.4 makes, and looks up the two
   private fields that the newer class libraries renamed. A save loads and plays at 60 fps, walking included (worst frame 33 ms). It takes 2.4 GB of
-  memory, which stayed the same over 45 seconds; the 32-bit version's wasn't measured.
+  memory, which stayed the same over 45 seconds; the 32-bit version's wasn't measured. Saving, quitting and loading again work. Marked `verified`.
 - **`libMonoPosixHelper.so`** is built and shipped (`GZipStream`, `DeflateStream`). The test program has a check for it, and all its checks pass.
 - **Space:** Slime Rancher's first try stopped with "No space left on device" with 3 GB free, because a build kept three copies of the game at once.
   It now deletes the converted copy before signing, and says how much it needs before it starts writing.
