@@ -1,4 +1,4 @@
-<img src="docs/brand/porthub-icon.svg" alt="" width="96">
+<img src="docs/brand/porthub-banner.svg" alt="PortHub" width="240">
 
 # PortHub
 
