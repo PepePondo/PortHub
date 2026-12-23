@@ -68,6 +68,7 @@ il2cpp_current_thread_walk_frame_stack
 il2cpp_custom_attrs_construct
 il2cpp_custom_attrs_free
 il2cpp_custom_attrs_from_class
+il2cpp_custom_attrs_from_field
 il2cpp_custom_attrs_from_method
 il2cpp_custom_attrs_get_attr
 il2cpp_custom_attrs_has_attr
@@ -215,6 +216,7 @@ il2cpp_type_get_class_or_element_class
 il2cpp_type_get_name
 il2cpp_type_get_name_chunked
 il2cpp_type_get_object
+il2cpp_type_get_reflection_name
 il2cpp_type_get_type
 il2cpp_type_is_byref
 il2cpp_type_is_pointer_type

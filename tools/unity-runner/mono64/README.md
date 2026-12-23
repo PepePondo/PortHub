@@ -2,14 +2,14 @@
 
 A trial for the Unity games that are 32-bit only (issue 23; plan and findings in `docs/backlog.md`). Unity ships Mono for 32-bit Android only, and
 its 64-bit player runs only games compiled with IL2CPP. Here the 64-bit player gets a `libil2cpp.so` that is really Mono, so it runs a game's own C#
-files. PortHub offers Darkwood this way (`unity.others` in `recipes.json`, `mono64`): by itself on devices that only run 64-bit apps, and as a choice in the
+files. PortHub offers several games this way (`unity.others` in `recipes.json`, `mono64`): by itself on devices that only run 64-bit apps, and as a choice in the
 game's Advanced settings elsewhere.
 
 | File | What it does |
 |---|---|
 | `build.sh` | Builds Unity's Mono and its helper library for arm64 |
 | `src/bridge.c` | The functions the engine asks for that Mono has in another form, and start-up |
-| `gen.py`, `api.txt` | The rest are the same function under another name: `gen.py` writes those jumps from the list of what the engines look up (Unity 2019.4 and 2021.3) |
+| `gen.py`, `api.txt` | The rest are the same function under another name: `gen.py` writes those jumps from the list of what the engines look up (Unity 2019.4, 2021.3 and 2022.3) |
 | `build-bridge.sh` | Builds `libil2cpp.so` from both |
 
 ## Build

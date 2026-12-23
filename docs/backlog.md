@@ -96,9 +96,9 @@ or shipped, and setup stays on the device.
   - `build.pl` for arm64 wants a Linux machine, autoconf and Unity's own copy of NDK r19c. Its settings can be used with another NDK. The
     garbage collector is a separate repository (`Unity-Technologies/bdwgc`, commit f0abb33). Runtime licence: MIT, some parts BSD.
 - **Steps 1 to 3 done 2026-12-23**: Darkwood plays, saves and loads on the 64-bit player, and PortHub offers it as a second player (`docs/v8-progress.md`, `tools/unity-runner/mono64`).
-- **Step 4 started 2026-12-23:** Bomb Rush Cyberfunk (2021.3.20), Slime Rancher (2019.4.29) and Risk of Rain 2 (2021.3.45)
-  play on it too. Left: Stacklands (2022.3.4, its engine's calls aren't compared yet), Enter the Gungeon (2017.4, an older C# version).
-  Also check whether Gungeon, Stacklands and Ori DE stop at 30 fps: their recipes set no `frameRate`.
+- **Step 4 started 2026-12-23:** Bomb Rush Cyberfunk (2021.3.20), Slime Rancher (2019.4.29), Risk of Rain 2 (2021.3.45)
+  and Stacklands (2022.3.4) play on it too. Left: Enter the Gungeon (2017.4, an older C# version).
+  Also check whether Gungeon and Ori DE stop at 30 fps: their recipes set no `frameRate`.
 - Every native library of a game needs a 64-bit version too: stand-ins, and `libmono-native`.
 
 **Fallback: Unity's IL2CPP on a PC**, per game. Needs a Unity editor and a PC, and the result holds the game's code, so it can't be shared.

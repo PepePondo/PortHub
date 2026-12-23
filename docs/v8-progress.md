@@ -560,3 +560,13 @@ Both versions were installed side by side on the Retroid with a copy of the same
   each bundle has been read once.
 - **Touch:** in this game's menus a tap only moves the pointer, and a second tap on the same spot presses.
 - **Not checked:** sound by ear (Android measures sound), long play, later stages, a device that only runs 64-bit apps, 8 GB devices or smaller.
+
+### 64-bit Stacklands (2026-12-23)
+- **First game on Unity 2022.3** (2022.3.4). Its class libraries ask for the Mono version we already build, so the same Mono runs it with the game's
+  own libraries. The engine (compared with 2022.3.22's) looks up two functions that 2021.3 doesn't: `il2cpp_custom_attrs_from_field` and
+  `il2cpp_type_get_reflection_name`. Both are in the bridge now; nothing else was needed.
+- **Plays on the Thor.** Switching took two minutes. A save from the 32-bit version loads; dragging cards, the touch mod's three buttons, the pad
+  and the menus work; saving, restarting and loading again too. 0.9 GB of memory in both versions. Marked `verified`.
+- **60 fps:** the 32-bit version ran at 30 with little to do, because the recipe set no `frameRate`. With 60 set, the 64-bit version holds 60 in the
+  menu and in a run. The 32-bit version hasn't been run at 60.
+- **Not checked:** sound by ear (Android measures quiet sound), long play, a device that only runs 64-bit apps.

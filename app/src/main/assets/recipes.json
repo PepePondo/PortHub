@@ -4480,9 +4480,45 @@
             "Variations/mono/Release/MonoLibs/armeabi-v7a/libmono-native.so",
             "Variations/mono/Release/MonoLibs/armeabi-v7a/libMonoPosixHelper.so"
           ],
-          "patchLibunity": false
+          "patchLibunity": false,
+          "alsoKeep": [
+            "Variations/il2cpp/Release/Libs/arm64-v8a/libmain.so",
+            "Variations/il2cpp/Release/Libs/arm64-v8a/libunity.so",
+            "Variations/il2cpp/Release/Classes/classes.jar"
+          ]
         },
+        "others": [
+          {
+            "id": "arm64",
+            "name": "Unity 2022.3.4f1, 64-bit",
+            "verified": true,
+            "experimental": false,
+            "player": {
+              "version": "2022.3.4f1",
+              "url": "https://download.unity3d.com/download_unity/35713cd46cd7/MacEditorTargetInstaller/UnitySetup-Android-Support-for-Editor-2022.3.4f1.pkg",
+              "sha256": "831a0d5ffc74dc3d5bd01f155c80f64dbeccbc0d25b3ee2b1ca6bef37f951a44",
+              "size": 657565713,
+              "libs": [
+                "Variations/il2cpp/Release/Libs/arm64-v8a/libmain.so",
+                "Variations/il2cpp/Release/Libs/arm64-v8a/libunity.so"
+              ],
+              "patchLibunity": false,
+              "classes": "Variations/il2cpp/Release/Classes/classes.jar",
+              "abi": "arm64-v8a",
+              "mono64": true,
+              "alsoKeep": [
+                "Variations/mono/Release/Libs/armeabi-v7a/libmain.so",
+                "Variations/mono/Release/Libs/armeabi-v7a/libunity.so",
+                "Variations/mono/Release/MonoLibs/armeabi-v7a/libmonobdwgc-2.0.so",
+                "Variations/mono/Release/MonoLibs/armeabi-v7a/libmono-native.so",
+                "Variations/mono/Release/MonoLibs/armeabi-v7a/libMonoPosixHelper.so",
+                "Variations/mono/Release/Classes/classes.jar"
+              ]
+            }
+          }
+        ],
         "dataDir": "Stacklands_Data",
+        "frameRate": 60,
         "packageName": "dev.porthub.stacklands",
         "stubLibs": [
           "steam_api64",

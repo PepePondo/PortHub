@@ -152,11 +152,14 @@ static int has(P ca, P attr) { if (!ca) return 0; int r = mono_custom_attrs_has_
 EXPORT int il2cpp_class_has_attribute(P k, P a) { return has(mono_custom_attrs_from_class(k), a); }
 EXPORT int il2cpp_method_has_attribute(P m, P a) { return has(mono_custom_attrs_from_method(m), a); }
 EXPORT int il2cpp_field_has_attribute(P f, P a) { return has(mono_custom_attrs_from_field(mono_field_get_parent(f), f), a); }
+// 2022.3
+EXPORT P il2cpp_custom_attrs_from_field(P f) { return mono_custom_attrs_from_field(mono_field_get_parent(f), f); }
 EXPORT int il2cpp_field_is_literal(P f) { return (mono_field_get_flags(f) & 0x40) != 0; }
 EXPORT void il2cpp_field_set_value_object(P o, P f, P v)
 { mono_field_set_value(o, f, v && mono_class_is_valuetype(mono_class_from_mono_type(mono_field_get_type(f))) ? mono_object_unbox(v) : v); }
 EXPORT int il2cpp_type_equals(P a, P b) { return mono_metadata_type_equal(a, b); }
 EXPORT char* il2cpp_type_get_assembly_qualified_name(P t) { return mono_type_get_name_full(t, 3); }
+EXPORT char* il2cpp_type_get_reflection_name(P t) { return mono_type_get_name_full(t, 1); }   // 2022.3
 EXPORT P il2cpp_type_get_class_or_element_class(P t)
 { int k = mono_type_get_type(t); P c = mono_class_from_mono_type(t); return k == 0x0f || k == 0x14 || k == 0x1d ? mono_class_get_element_class(c) : c; }
 EXPORT void il2cpp_type_get_name_chunked(P t, void (*f)(P, P), P u) { char* s = mono_type_get_name_full(t, 0); f(s, u); mono_free(s); }
