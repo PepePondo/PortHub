@@ -26,6 +26,9 @@ private data class GhAsset(val name: String, val browser_download_url: String, v
 @Serializable
 private data class GhRelease(val tag_name: String = "", val assets: List<GhAsset> = emptyList())
 
+/** The number of a PortHub build in a release's tag or an app's version name ("porthub-4", "0.1.8-porthub2"). */
+fun forkBuild(name: String?): Int? = name?.let { Regex("""porthub[.-]?(\d+)$""").find(it) }?.groupValues?.get(1)?.toIntOrNull()
+
 data class ResolvedApk(
     val url: String, val fileName: String, val version: String,
     /** The file's SHA-256 as GitHub lists it; null when the source doesn't give one. */
@@ -328,6 +331,22 @@ class ApkInstaller(private val context: Context, private val http: OkHttpClient)
 
     /** The APK [pkg] was installed from; null when it isn't installed, or came in several. */
     fun apkOf(pkg: String): File? = app(pkg)?.takeIf { it.splitSourceDirs.isNullOrEmpty() }?.sourceDir?.let(::File)?.takeIf { it.canRead() }
+
+    /** Notes that [pkg] now comes from the release [tag], for [forkUpdate]. */
+    fun rememberRelease(pkg: String, tag: String) = prefs.edit().putString("release_$pkg", "${updatedAt(pkg)} $tag").apply()
+
+    /**
+     * Whether [src] is a PortHub build of a port and there's a newer one than the [pkg] installed. Other authors' ports stay
+     * as they are, and so does ours when GitHub can't be reached or it isn't known which build is installed.
+     */
+    suspend fun forkUpdate(src: ApkSource, pkg: String): Boolean {
+        if (src.repo == null || src.tag != "latest" || !pkg.endsWith(".porthub")) return false
+        val (time, tag) = prefs.getString("release_$pkg", null)?.split(' ', limit = 2) ?: listOf("", "")
+        val name = runCatching { context.packageManager.getPackageInfo(pkg, 0).versionName }.getOrNull()
+        val installed = forkBuild(tag.takeIf { time == updatedAt(pkg).toString() }) ?: forkBuild(name) ?: return false
+        val newest = try { forkBuild(resolve(src).version) } catch (e: java.io.IOException) { null } catch (e: IllegalStateException) { null }
+        return newest != null && newest > installed
+    }
 
     fun versionOf(pkg: String): Long = context.packageManager.getPackageInfo(pkg, 0).let { if (Build.VERSION.SDK_INT >= 28) it.longVersionCode else it.versionCode.toLong() }
 

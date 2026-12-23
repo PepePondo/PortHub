@@ -413,7 +413,13 @@ data class LaunchSpec(
      * be left out. Without it the game gets Butterscotch's default arrows + Z/X/C layout.
      */
     val layout: kotlinx.serialization.json.JsonArray? = null,
-)
+) {
+    /** Whether the game itself is in the shared storage at [root]: one runner's app is there for all of its games. */
+    fun placed(root: java.io.File, required: List<String>): Boolean {
+        val game = java.io.File(root, gamePath)
+        return game.isFile || game.isDirectory && required.all { java.io.File(game, it).exists() }
+    }
+}
 
 /**
  * A Unity Mono game run on Unity's Android player ([dev.porthub.ports.UnityBuilder]): Linux builds of Unity 2017.4, or

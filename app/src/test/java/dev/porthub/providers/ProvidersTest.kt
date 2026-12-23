@@ -203,7 +203,7 @@ class ProvidersTest {
             did += "ask"
             return answer
         }
-        override fun needsInstall() = !installed
+        override suspend fun needsInstall() = !installed
         override suspend fun installPort(): String { check(!installFails) { "no" }; did += "install"; return "" }
         override suspend fun installCompanions() { did += "companions" }
         override suspend fun placeFiles(): String { check(!placeFails) { "cut off" }; did += "place"; return "" }

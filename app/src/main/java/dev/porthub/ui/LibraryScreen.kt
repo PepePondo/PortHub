@@ -238,7 +238,7 @@ fun LibraryScreen(home: Boolean, setHome: (Boolean) -> Unit, onOpen: (String) ->
             val offers = Offers.forGame(g, s.recipes, s.catalog.matchesFor(g.name))
             val handWritten = offers.recipes.filter { it.unavailable == null }
             val installable = handWritten + offers.generic.mapNotNull { dev.porthub.Actions.genericRecipe(it, g) }
-            val selfBuilt = offers.recipes.filter { it.unavailable != null && s.installer.isInstalled(s.installer.knownPackage(it)) }
+            val selfBuilt = offers.recipes.filter { it.unavailable != null && s.isInstalled(it) }
             LibRow(
                 g, installable.size + selfBuilt.size, handWritten.size,
                 level = SetupLevel.best(installable.map { SetupLevel.of(it, s.backups.inputFor(it)) }),
@@ -262,7 +262,7 @@ fun LibraryScreen(home: Boolean, setHome: (Boolean) -> Unit, onOpen: (String) ->
             val all = copies[r.game.key] ?: listOf(r.game.key)
             Shown(
                 r,
-                installed = r.selfBuilt.isNotEmpty() || r.installable.any { s.installer.isInstalled(s.installer.knownPackage(it)) },
+                installed = r.selfBuilt.isNotEmpty() || r.installable.any(s::isInstalled),
                 played = all.maxOf(s.history::lastPlayed),
                 // Buying a game again elsewhere doesn't make it new.
                 added = all.minOf { maxOf(s.history.added(it), if ((byKey[it]?.ports ?: 0) > 0) s.history.ported(it) else 0L) },

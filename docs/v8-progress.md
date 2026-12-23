@@ -601,6 +601,13 @@ Both versions were installed side by side on the Retroid with a copy of the same
   finished, with its new sound files in place.
 - **The updated Boneraiser Minions (37.10.6) plays** with the runner already released (porthub-3): menus, a run, dying, gold kept after a restart, 60 fps
   with the pad. Android has a sound track playing for it; nobody has listened yet.
-- **Fixed in our runner fork, not released yet:** the update asks for two functions the runner lacked (the weekday, for its daily challenges, and the
-  screen's refresh rate), and for text shaders that didn't compile. A local build with the fixes plays without those errors; what's left in its log is Steam's.
-- **Not checked:** VA-11 HALL-A with this version of PortHub or with the fixed runner; the daily challenges themselves.
+- **Fixed in our runner fork, released as porthub-4:** the update asks for two functions the runner lacked (the weekday, for its daily challenges, and
+  the screen's refresh rate), and for text shaders that didn't compile. The released build plays without those errors; what's left in its log is Steam's.
+- **Set up updates our own builds:** it never updated a port that was already installed, so a fix in one of our forks only reached new installs. It now
+  compares our build numbers (the release PortHub installed, else the app's version name) and offers the newer one. Forks installed before this whose
+  version name has no build number (Rotating Art, Pocket Wormhole, Rekindled, Alabaster Dawn) can't be told apart and stay as they are, until the port is installed again. Other authors' ports are
+  left alone.
+- **One runner, several games:** with Butterscotch installed for one game, the other was shown as installed and Play ended in the runner's error. A game
+  that runs inside a shared runner now counts as installed only when its own files are there.
+- VA-11 HALL-A: one-tap Set up, title screen and menu by touch, on porthub-4. Its optional CRT filter still doesn't compile.
+- **Not checked:** the daily challenges themselves, sound by ear, and VA-11 HALL-A past its menu.

@@ -251,7 +251,7 @@ private fun Hero(r: Shown, rail: Boolean, modifier: Modifier, open: (String) -> 
     val s = PortHubApp.services
     val jobs by s.jobs.state.collectAsStateWithLifecycle()
     val recipe = remember(r) {
-        val here = (r.row.installable + r.row.selfBuilt).filter { s.installer.isInstalled(s.installer.knownPackage(it)) }
+        val here = (r.row.installable + r.row.selfBuilt).filter(s::isInstalled)
         here.firstOrNull { it.id == r.copies.firstNotNullOfOrNull(s.shelf::port) } ?: here.firstOrNull()
     } ?: return
     val busy = jobs[s.actions.setupKey(recipe)]?.running == true || jobs[s.actions.cloudKey(r.game)]?.running == true

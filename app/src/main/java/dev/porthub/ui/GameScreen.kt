@@ -305,7 +305,7 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
     val working = setup?.running == true
     val saving = hades != null && jobs[actions.cloudKey(game)]?.running == true
     val installedRecipes = remember(recipes, tick, working) {
-        recipes.filter { s.installer.isInstalled(s.installer.knownPackage(it)) }
+        recipes.filter(s::isInstalled)
             .distinctBy { s.installer.knownPackage(it) }
     }
     val newRunner by androidx.compose.runtime.produceState(false, hades?.id, tick, working) {

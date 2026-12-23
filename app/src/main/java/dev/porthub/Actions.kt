@@ -345,7 +345,7 @@ class Actions(private val ctx: Context) {
 
     private fun findSaveStatus(game: LibraryGame, recipes: List<Recipe>): dev.porthub.saves.SaveStatus {
         fun of(kind: dev.porthub.saves.SaveStatus.Kind, reason: String = "") = dev.porthub.saves.SaveStatus(kind, reason = reason, store = game.store.label)
-        val here = recipes.filter { s.installer.isInstalled(s.installer.knownPackage(it)) }
+        val here = recipes.filter(s::isInstalled)
         val recipe = here.firstOrNull { it.id == s.shelf.port(game.key) } ?: here.firstOrNull()
         return when {
             game.steamAppId == null && game.store != Store.GOG ->
@@ -1119,7 +1119,7 @@ class Actions(private val ctx: Context) {
      */
     private fun laterSpace(game: LibraryGame, recipe: Recipe): Pair<Long, java.io.File>? {
         val provider = Providers.of(recipe)
-        if (s.installer.isInstalled(s.installer.knownPackage(recipe)) || recipe.data.move) return null
+        if (s.isInstalled(recipe) || recipe.data.move) return null
         if (provider == ApkProvider && recipe.data.mode !in listOf("shared", "stage", "saf")) return null
         val shared = android.os.Environment.getExternalStorageDirectory()
         val there = sharedTarget(game, recipe)?.let { java.io.File(shared, it) }?.takeIf { it.isDirectory }
@@ -1463,7 +1463,7 @@ class Actions(private val ctx: Context) {
             return answer
         }
 
-        override fun needsInstall() = needsInstall(recipe)
+        override suspend fun needsInstall() = needsInstall(recipe) || s.installer.forkUpdate(recipe.apk, s.installer.knownPackage(recipe)!!)
 
         override suspend fun installPort() = doInstall(recipe, key(SetupPart.APP))
 
@@ -1846,6 +1846,7 @@ class Actions(private val ctx: Context) {
             replaceOtherKey(recipe, ready, key)
             val pkg = installSaying(ready, key)
             s.installer.rememberPackage(recipe.id, pkg)
+            s.installer.rememberRelease(pkg, apk.version)
             return "Installed $pkg"
         } finally {
             ready.delete()

@@ -75,7 +75,7 @@ interface SetupHost {
     /** Asks the player. The setup waits for the answer. */
     suspend fun ask(waiting: String, title: String, text: String, confirm: String, url: String? = null, urlLabel: String? = null): Boolean
 
-    fun needsInstall(): Boolean
+    suspend fun needsInstall(): Boolean
 
     /** Downloads the port's own app and installs it. */
     suspend fun installPort(): String

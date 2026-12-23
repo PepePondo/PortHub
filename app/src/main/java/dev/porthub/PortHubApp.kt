@@ -104,12 +104,19 @@ class Services(app: Application) {
     val gameSettings = dev.porthub.ports.GameSettings(app)
     val previousApps = dev.porthub.ports.PreviousApps(java.io.File(app.filesDir, "previous"))
 
+    /**
+     * Whether [recipe]'s game is on this device: its port's app and, when that's a runner several games share, the game's own
+     * files. Without file access the files can't be seen, so then the app counts.
+     */
+    fun isInstalled(recipe: dev.porthub.ports.Recipe): Boolean = installer.isInstalled(installer.knownPackage(recipe)) &&
+        (recipe.launch == null || !placer.hasAllFilesAccess() || recipe.launch.placed(placer.sharedRoot(), recipe.data.requiredFiles))
+
     /** Every owned game across the signed-in stores. */
     val recipes = RecipeRepository(app)
     val device = dev.porthub.device.DeviceProfiles(app, appScope).also { d ->
         recipes.runtime = { r -> if (r.unity?.others.isNullOrEmpty()) r else d.runtime(r, gameSettings.runtime(r)).recipe }
         // An installed game always keeps its Play button, whatever the rules say.
-        recipes.blocked = { r -> d.blocked(r)?.takeUnless { installer.isInstalled(installer.knownPackage(r)) } }
+        recipes.blocked = { r -> d.blocked(r)?.takeUnless { isInstalled(r) } }
     }
     val drivers = dev.porthub.device.DriverRegistry(app, device, appScope)
     val credits = dev.porthub.ports.CreditsRepository(app)

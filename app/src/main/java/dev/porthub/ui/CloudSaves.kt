@@ -151,7 +151,7 @@ internal fun CloudSavesPanel(game: LibraryGame, recipes: List<Recipe>, start: Sa
     val actions = s.actions
     val jobs by s.jobs.state.collectAsStateWithLifecycle()
     val job = jobs[actions.cloudKey(game)]
-    val installed = remember(recipes) { recipes.filter { s.installer.isInstalled(s.installer.knownPackage(it)) }.distinctBy { it.id } }
+    val installed = remember(recipes) { recipes.filter(s::isInstalled).distinctBy { it.id } }
     val able = installed.filter { it.syncsSaves }
     var picked by remember { mutableStateOf(able.singleOrNull()) }
     var page by remember { mutableStateOf(start) }
