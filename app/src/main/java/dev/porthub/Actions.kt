@@ -146,28 +146,68 @@ class Actions(private val ctx: Context) {
     /** Scoped to the Steam account, the game, the port and its app: none of them may pass for another's last sync. */
     private fun saveSync(
         game: LibraryGame, recipe: Recipe, account: Long = s.steam.steamId64() ?: throw java.io.IOException("Sign in to Steam first"),
+        copy: SaveCopy? = null,
     ): dev.porthub.saves.SaveSync {
         val appId = requireNotNull(game.steamAppId)
         val hades = recipe.hadesAudio != null
         val scope = "$account-$appId-${recipe.id}-${s.installer.knownPackage(recipe)}".replace(Regex("[^A-Za-z0-9._-]"), "_")
         return dev.porthub.saves.SaveSync(
             s.cloudSaves, appId, if (hades) dev.porthub.ports.SaveSpec("", "", upload = true) else requireNotNull(recipe.saves),
-            root = if (hades) hadesCopy else requireNotNull(s.placer.savesDir(recipe)),
+            root = copy?.dir ?: if (hades) hadesCopy else requireNotNull(s.placer.savesDir(recipe)),
             backups = saveBackups(game, recipe),
             state = java.io.File(ctx.filesDir, "save-sync/$scope.json"),
             staging = java.io.File(ctx.cacheDir, "save-sync/$scope"),
             place = if (hades) HadesSaves::slot else { path -> dev.porthub.steam.SteamCloudSaves.localPath(path, recipe.saves) },
-            deliver = { names -> if (hades) hadesSaves().install(hadesCopy, names) },
+            deliver = { names -> if (copy != null) copy.deliver(names) else if (hades) hadesSaves().install(hadesCopy, names) },
+            unchanged = { if (copy != null) copy.unchanged() else if (hades) requireSameHades() },
         )
     }
 
     /** Hades keeps its saves in its own storage, so a sync works on this copy of them. */
     private val hadesCopy get() = java.io.File(ctx.cacheDir, "hades-copy")
 
-    /** [saveSync] with the saves as they are now. */
+    private suspend fun requireSameHades() {
+        val again = java.io.File(ctx.cacheDir, "hades-again")
+        try {
+            hadesSaves().snapshot(again)
+            fun java.io.File.content() = listFiles().orEmpty().associate { it.name to dev.porthub.saves.SaveSync.sha1(it) }
+            if (again.content() != hadesCopy.content()) throw java.io.IOException(SAVES_MOVED_ON)
+        } finally { again.deleteRecursively() }
+    }
+
+    /** A copy of the saves that a game's app handed over ([PortBridge.saves]), and the way back. */
+    private inner class SaveCopy(val pkg: String, val folder: java.io.File, val dir: java.io.File, val spec: dev.porthub.ports.SaveSpec, all: List<dev.porthub.ports.PortSave>) {
+        private fun wanted(all: List<dev.porthub.ports.PortSave>) = all.filter { f -> spec.exclude.none { f.path.startsWith(it.replace('\\', '/'), ignoreCase = true) } }
+        val saves = wanted(all)
+        private val certificate = s.unityBuilder.signingCertificate()
+        /** False: this storage tells upper from lower case, which the save folder doesn't, so files could be missed. */
+        suspend fun fill(): Boolean {
+            dir.deleteRecursively(); dir.mkdirs()
+            val probe = java.io.File(dir, "Case")
+            probe.writeText("")
+            val same = java.io.File(dir, "cASE").exists()
+            probe.delete()
+            if (!same) return false
+            if (dir.usableSpace < saves.sumOf { it.size } * 2 + (16L shl 20)) throw java.io.IOException("Not enough free space to copy the saves")
+            s.bridge.copySaves(pkg, certificate, saves, dir)
+            return true
+        }
+        suspend fun unchanged() { if (s.bridge.saves(pkg, certificate, folder)?.let(::wanted)?.toSet() != saves.toSet()) throw java.io.IOException(SAVES_MOVED_ON) }
+        suspend fun deliver(names: List<String>) = s.bridge.putSaves(pkg, certificate, dir, names, saves)
+    }
+
+    /** [saveSync] with the saves as they are now. A game's app that can hand them over does, so that it can refuse while it's open. */
     private suspend fun freshSaveSync(game: LibraryGame, recipe: Recipe): dev.porthub.saves.SaveSync {
         if (recipe.hadesAudio != null) hadesSaves().snapshot(hadesCopy)
-        return saveSync(game, recipe)
+        val direct = saveSync(game, recipe)
+        val pkg = recipe.bridgePackage ?: return direct
+        val folder = s.placer.savesDir(recipe) ?: return direct
+        // Asked in any case: this is also when the app undoes a change of its own that was cut off.
+        val saves = s.bridge.saves(pkg, s.unityBuilder.signingCertificate(), folder) ?: return direct
+        // A sync that was cut off is undone in the folder itself, whichever way it went.
+        if (direct.read().pending != null) return direct
+        val copy = SaveCopy(pkg, folder, java.io.File(ctx.externalCacheDir ?: return direct, "save-copy/${recipe.id}"), requireNotNull(recipe.saves), saves)
+        return if (copy.saves.size <= PortBridge.MOST_SAVES && copy.fill()) saveSync(game, recipe, copy = copy) else direct
     }
 
     /** Whether the port's saves can be touched now. */
@@ -287,7 +327,7 @@ class Actions(private val ctx: Context) {
                     } else sync.look(
                         cloudLists[game.steamAppId]?.takeIf { it.account == account }?.files,
                         // Such as "PortHub/Risk of Rain 2", where the game's own files are too.
-                        shared = recipe.saves!!.target.count { it == '/' } < 2,
+                        shared = recipe.savesAmongGame,
                     )
                 } catch (e: java.io.IOException) {
                     of(dev.porthub.saves.SaveStatus.Kind.UNSUPPORTED, e.message ?: "The saves can't be read.")
@@ -2000,6 +2040,8 @@ class Actions(private val ctx: Context) {
     }
 
     companion object {
+        private const val SAVES_MOVED_ON = "The saves on this device changed meanwhile. Nothing was changed; try again."
+
         const val CANCELLED = "Cancelled"
         /** Long enough for a big library to load after a restart without a connection. */
         private const val LIBRARY_MS = 120_000L

@@ -107,6 +107,8 @@ data class Recipe(
 
     /** PortHub can reach the port's saves. Hades hands them over itself (HadesSaves), so it has no [saves] folder. */
     val syncsSaves: Boolean get() = saves != null || hadesAudio != null
+    /** The save folder also holds the game itself, such as "PortHub/Risk of Rain 2". */
+    val savesAmongGame: Boolean get() = saves != null && saves.target.count { it == '/' } < 2
     val canUploadSaves: Boolean get() = saves?.upload == true || hadesAudio != null
 
     /** The game can load a graphics driver other than Android's own. So far only the macOS runner's games. */

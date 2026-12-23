@@ -489,7 +489,7 @@ class UnityBuilder(
             }
             put("classes2.dex", dex.readBytes(), store = false)
             // Read by the template's GameActivity (where the saves folder is).
-            put("assets/porthub.properties", (properties.trimEnd('\n') + "\n" + hostProperties()).toByteArray(Charsets.UTF_8), store = false)
+            put("assets/porthub.properties", (properties.trimEnd('\n') + "\n" + PortBridge.saveProperty(recipe, placer.savesDir(recipe)) + hostProperties()).toByteArray(Charsets.UTF_8), store = false)
             for ((name, f) in libs) {
                 val bytes = f.readBytes()
                 NativeLibs.check(name, bytes, spec.player.abi)

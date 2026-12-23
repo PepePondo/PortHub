@@ -1,5 +1,42 @@
 # Backlog
 
+## Cloud saves beyond Steam (asked for 2026-12-23)
+
+Both use the engine that Steam's sync has now (`SaveSync`, `CloudTransport`): only when the player asks, a comparison with the last sync, a choice
+on conflict, backups, and nothing deleted. Syncing with a store stays free, as Steam's is.
+
+**1. GOG: possible, first.** The way is known from heroic-gogdl (GPL-3.0, like PortHub).
+- Files are at `cloudstorage.gog.com/v1/<user>/<game's client id>/<location>/<path>`, sent gzipped with the MD5 of the gzipped bytes, and their
+  time in `X-Object-Meta-LocalLastModified`. `remote-config.gog.com` says where each game keeps its saves.
+- The player's GOG sign-in is exchanged for a token for that game, using the client id and secret in the game's own build list. No new sign-in.
+- Checked in GOG's public lists on 2026-12-23. **Cloud saves:** Enter the Gungeon, Darkwood, TUNIC, Ori DE, Bomb Rush Cyberfunk, Stardew Valley, Hollow
+  Knight, RimWorld. **None:** Slime Rancher. (Celeste, Hades, Cobalt Core and others weren't found on GOG by name; not looked into further.)
+- The first four and Stardew Valley use the folder that their recipe already maps for Steam, or its parent or child. TUNIC's and Bomb Rush
+  Cyberfunk's locations are one folder deeper than some of their Steam paths.
+- To build: `gog/GogCloudSaves.kt`; a cloud per store instead of a Steam app id in `SaveSync`, `SavePlan` (MD5 of the gzipped file, not SHA-1),
+  `SaveStatus` and the panel's words; the last sync kept per store and account. The files' gzip has to come out the same everywhere, or
+  their hashes differ without a change, so compare what was downloaded instead when in doubt.
+- Download first. Uploading needs a real test with a save the player agrees to use, checked on a PC with GOG Galaxy.
+
+**2. Epic: possible, after GOG.** The way is known from Legendary (GPL-3.0).
+- `datastorage-public-service-liveegs.live.use1a.on.epicgames.com/api/v1/access/egstore/savesync/<account>/<app>/`, with the sign-in PortHub has.
+- Saves aren't plain files there: each upload is a manifest with chunks, like a game download. PortHub reads those (`EpicManifest.kt`) but
+  would have to write them too. A game's folder is in its catalog entry (`CloudSaveFolder`, `CloudIncludeList`).
+- More work, and few of the recipes' games are known to be on Epic with cloud saves. Which ones can only be seen when signed in; not checked.
+
+Neither store documents this for others, so it can stop working. Their terms are part of the legal review.
+
+**3. PortHub's own cloud saves, for supporters: an idea, nothing decided.** For saves that aren't tied to a store: ports whose store has no cloud
+saves (Slime Rancher on GOG, local copies, console ports), and moving between two devices.
+- Nothing that's free now moves behind it: syncing with stores, save backups, zips, import and export stay free.
+- **Cheaper to start with:** the player's own storage (a folder that Drive, Nextcloud or Syncthing keeps in sync). No server, no accounts, no saves of
+  other people to look after. It could be free, or the supporters' first extra.
+- **On a server of ours:** needs an account or key per player, encryption on the device before upload, limits, deletion, a retention and privacy
+  policy, a way to check who is a supporter that doesn't put a secret in the app, and someone to pay for and run it. V8.1 asks for the
+  supporter check on a server, for revoking it, and for working offline. When support ends, saves must stay downloadable for a while.
+- PortHub is GPL-3.0, so someone can build it without a check in the app. The server has to decide.
+- Fits next to the Supporter Preview in Gate 3. Decide before building: which of the two, price or tier, storage per player, retention.
+
 ## Steam Cloud saves
 
 Download-only sync is in (`steam/SteamCloudSaves.kt`, the cloud icon on a Steam game's page). A port gets

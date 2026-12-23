@@ -10,8 +10,8 @@ where V8.1 is shorter; where they differ, V8.1 counts.
 |---|---|---|
 | 1. Gate 0, baseline | Finish the import audit (LF0) as part of a wider one: what exists, what's partial, what's missing. The blank GOG sign-in and the Android 10 crash (issue 5) were fixed in V7 Phase 1 (42533c5), so they aren't investigated again. | V8.1 sections 22 and 24, addendum LF0 |
 | 2. Gate 1, foundations | Guest mode and a setup guide that can be skipped. Game identity and its migration. Provider contracts, device capabilities, runtime choice. Forge Vault. Lasting jobs. ARM32 regression tests. Local logs and crash recovery (FGE-025, 026). Release signing key and update safety. | Sections 03 to 08, 10, 11, 26; addendum LF1 to LF3; signing and channels from V7 Phase 9 |
-| 3. Gate 2, first adapters | Wrap the existing runners. Bomb Rush Cyberfunk as a small pilot. Runner bridge and manual cloud saves. Storage list and rollback. Report screen, native crash details and queue (FGE-027, 030, 032, 033). | Sections 12 to 14, 20, 27; addendum LF4 and LF5 |
-| 4. Gate 3, expansion | A first trial of 64-bit Unity games (`docs/backlog.md`, issue 23). GameMaker, FNA, Linux ARM and native templates. Touch and mods as shared services. Community reports and Discover. The report gateway (FGE-028, 029, 031, then 034). Supporter Preview. | Sections 15 to 17, 28, 29; rest of V7 Phase 9 |
+| 3. Gate 2, first adapters | Wrap the existing runners. Bomb Rush Cyberfunk as a small pilot. Runner bridge and manual cloud saves. Storage list and rollback. Report screen, native crash details and queue (FGE-027, 030, 032, 033). Added 2026-12-23: GOG cloud saves, then Epic's (`docs/backlog.md`). | Sections 12 to 14, 20, 27; addendum LF4 and LF5 |
+| 4. Gate 3, expansion | A first trial of 64-bit Unity games (`docs/backlog.md`, issue 23). GameMaker, FNA, Linux ARM and native templates. Touch and mods as shared services. Community reports and Discover. The report gateway (FGE-028, 029, 031, then 034). Supporter Preview. Added 2026-12-23, to be decided: PortHub's own cloud saves for supporters (`docs/backlog.md`). | Sections 15 to 17, 28, 29; rest of V7 Phase 9 |
 | 5. Port checks | The rest of V7 Phase 8: Set up and play tests per recipe, and moving Semi-auto and Manual games up. Also addendum LF6. | V7 appendices B and C, `recipe-migration.md` |
 | 6. Legal review | Last, but licences are still checked before anything new ships. | Its own plan |
 
@@ -35,6 +35,7 @@ is uploaded, and a match says nothing about ownership.
 
 ## Needs a decision before it starts
 - **Windows translation (FEX, Wine, DXVK):** V8.1 lists it as research. The standing rule is native ports first, with this shelved.
+- **PortHub's own cloud saves:** whether to offer them, where saves are stored, what it costs, and what supporters get (`docs/backlog.md`).
 - **Report gateway:** hosting, a GitHub App and a retention policy.
 - **Hades I performance and mods:** on hold until asked for.
 - **Supporter features and noncommercial licences:** some upstream projects don't allow them.
@@ -381,3 +382,25 @@ point, because newer phones only run 64-bit apps.
 - **Not seen on a device:** the filled-in GitHub form (only the address was seen, before the page loaded), a file received by another app, typing a
   description, the D-pad, the link under a stopped setup, start-up waiting for a report after repeated crashes, a phone held upright.
 - **Not part of this step:** diagnostics from the runners (FGE-027) and native crash details (FGE-032).
+
+### Step 4: saves in the shared bridge (2026-12-23)
+
+- **What it does:** a game's app that PortHub built hands over its saves itself (`saves`, `exportSaves`, `importSaves`; `docs/port-bridge.md`). It refuses
+  while the game is open, takes only paths inside the save folder, checks new saves before touching old ones, and puts in all or none. A change
+  that's cut off is undone before the game starts (`tools/bridge/.../SaveStore.java`).
+- **Who uses it:** Unity games whose recipe has a save folder of its own. PortHub's sync, import, export and restored backups go through it. Apps built
+  before this keep working the old way, with PortHub reading the folder itself, until they're built again. Risk of Rain 2 stays that way,
+  because its save folder is the game's folder.
+- **Why, when PortHub can read those folders anyway:** the game itself now guards its saves, and later ports that keep saves in their own storage
+  can use the same calls.
+- **Fault found and fixed:** Hades' saves were copied before the "which save?" question. Playing before answering could lose what was played since.
+  PortHub now compares again after the answer and stops if anything changed, for Hades and for the bridge.
+- **Hades** keeps its older provider. **Hades II** has no sync: its runner doesn't keep saves between runs yet. Steam lists them as
+  `%WinSavedGames%Hades II/Profile*.sav`, on a Mac in `Supergiant Games/Hades II`, for when it does.
+- **Tests:** `SaveStoreTest` (paths, damaged and changed files, a failure halfway, a cut-off change), `SaveSyncTest`; the full suite passes.
+- **On the Retroid, Slime Rancher:** export with the old app and with the rebuilt one gave the same contents. A save changed while the question was
+  open: refused, nothing changed. A download of six files from Steam arrived with their dates, the replaced file was backed up, the
+  rebuilt game lists the saves, and syncing is locked while it's open. The cloud wasn't changed.
+- **Not seen on a device:** an upload or a restored backup through the bridge, the new check for Hades, a cut-off change, Android 10, other games.
+- **Added to the plan, on request:** GOG's cloud saves next, then Epic's, and PortHub's own cloud saves for supporters as an idea to decide
+  (`docs/backlog.md`).

@@ -17,6 +17,9 @@ Provider authority: `<package>.porthub`, exported. Calls go through `ContentReso
 | `configure` | Optional; list it together with `settings` (string array of names) in `capabilities`. Keeps the numbers given as extras for the game's next start, 0 for any name left out, and returns what it kept. The Unity runner has `height` and `fps`. |
 | `safe` | Optional. The next start, if it comes within two minutes, leaves out the kept settings and the driver. Nothing that's kept is changed. Returns `safe`: true. |
 | `driver` | Optional, for a port that can load another Vulkan driver. Extras: `id` (SHA-256 of the package), `library`, `names`, `hashes` (SHA-256) and `files` (open `ParcelFileDescriptor`s). The port copies the files into its own storage, checks them, and returns the `driver` it kept. Without an `id` it goes back to Android's driver. |
+| `saves` | Optional; list it only if the port can reach its save folder. Every file's path in the folder (`names`), `sizes`, `times` (ms), and `folder`, the SHA-256 of the folder's path, so PortHub knows it means the same one. No `names`: too many files. |
+| `exportSaves` | With `saves`. Writes the files called `names` to `files` (open for writing). |
+| `importSaves` | With `saves`. Puts `files` (open for reading) in place as `names`, all or none. `hashes`: their SHA-256. `times`: when they were made. `was`: the size and time (`"<size>:<ms>"`) of the file each replaces, `"-"` for none; if one differs, nothing changes. |
 | `touch` | Optional, for a port with PortHub's touch controls (`touch=on` in its properties). Returns `touch`, the settings as JSON. With the extra `touch` it replaces them first; settings that don't pass the checks in `TouchSettings.java` are refused. A running game reads them at its next start. |
 
 `status` can also say how the last start went. `failedAt`: when it began, if it ended before the game got going. `driver`: the
@@ -38,12 +41,20 @@ asks the player to confirm that the game is closed.
 - The port checks `getCallingPackage()` and that app's certificate against `host` and `hostCert` (SHA-256, lower-case hex)
   in its `assets/porthub.properties`. PortHub writes both when it builds the app.
 - Run the provider in its own process (`android:process`), so a question doesn't load the game.
-- Don't offer a method that runs commands, returns file paths or hands out store sign-ins.
+- Don't offer a method that runs commands, returns full file paths or hands out store sign-ins.
 
 ## Saves
 
-Saves aren't part of protocol 1. Games built by the Unity runner keep them in Internal storage/PortHub/<game>/Saves, which
-PortHub reads directly. Hades keeps them private and has its own provider, `<package>.saves`
+PortHub names the save folder in the port's properties (`syncSaves=`), from the recipe's `saves`. `SaveStore.java` does the work: names can't
+leave the folder, links aren't followed, at most 500 files and 1 GB go at once, and all three methods refuse while the game is open. New saves are
+copied and checked first. The old ones are kept in the app's own storage until every new one is in place; if that's cut off, the next
+start or call puts them back.
+
+PortHub uses this for a sync, an export, an import and a restored backup (`Actions.freshSaveSync`), with its own backup on top. It works on a copy in
+its external cache. Without `saves`, as in apps built earlier, or with too many files, it uses the folder directly, as it did before. Looking at
+a save's status always does. A recipe whose save folder is the game's folder too (Risk of Rain 2) doesn't get `syncSaves`.
+
+Hades keeps them private and has its own provider, `<package>.saves`
 (`tools/hades-runner/SaveProvider.java`): it accepts only `Profile1.sav` to `Profile4.sav`, gets read-only files to import and
 separate write-only files to export to, and refuses while the game is open.
 

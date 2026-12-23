@@ -59,6 +59,8 @@ class SaveSync(
      * (paths in [root]) that were just replaced there. When it throws, nothing may have changed in the port.
      */
     private val deliver: suspend (List<String>) -> Unit = {},
+    /** Throws when the port's saves aren't what [root] was copied from any more: the player may have played while being asked. */
+    private val unchanged: suspend () -> Unit = {},
 ) {
     data class Result(val from: Side?, val files: Int, val backup: File?, val goneFromCloud: Int)
 
@@ -84,6 +86,7 @@ class SaveSync(
             if (plan.ask) UPLOAD_OFF else "This device has newer saves. $UPLOAD_OFF",
         )
         safe()
+        unchanged()
         try {
             staging.deleteRecursively(); staging.mkdirs()
             if (from == Side.CLOUD) download(plan, remote, progress) else upload(plan, remote, progress)

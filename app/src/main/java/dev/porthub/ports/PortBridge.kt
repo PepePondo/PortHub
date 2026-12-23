@@ -35,7 +35,15 @@ data class PortStatus(
     val driverUsed: String? = null,
     /** When the last start began, if it ended in a crash before the game got going. */
     val failedAt: Long? = null,
+    /** It hands over its saves ([PortBridge.saves]). */
+    val saves: Boolean = false,
 )
+
+/** A file in a port's save folder, by its path there. */
+data class PortSave(val path: String, val size: Long, val modified: Long) {
+    /** As the port tells one state of a file from another (SaveStore.stamp). */
+    val stamp get() = "$size:$modified"
+}
 
 /**
  * PortHub's side of the bridge: calls to a content provider inside the port's app. Ports answer only the PortHub that set
@@ -45,7 +53,7 @@ data class PortStatus(
  * Protocol 1: provider "<package>.porthub", methods "capabilities" ([PROTOCOL], [METHODS]) and "status" ("running",
  * "storage", "ran"). "running" is also listed as a method by ports whose answer to it can be trusted.
  * "configure" replaces the numbers listed in the capabilities' "settings", "safe" has the next start leave them out, and
- * "driver" gives the game a graphics driver. Hades' save provider (HadesSaves) is older and has its own methods, with the same checks.
+ * "driver" gives the game a graphics driver. "saves", "exportSaves" and "importSaves" read and replace its saves. Hades' save provider (HadesSaves) is older and has its own methods, with the same checks.
  */
 class PortBridge(private val context: Context, private val scope: CoroutineScope) {
 
@@ -72,6 +80,7 @@ class PortBridge(private val context: Context, private val scope: CoroutineScope
                     putBoolean("safe", "safe" in methods)
                     putBoolean("drivers", "driver" in methods)
                     putBoolean("touch", "touch" in methods)
+                    putBoolean("saves", "saves" in methods)
                 }
             }.getOrNull()
         }
@@ -80,7 +89,7 @@ class PortBridge(private val context: Context, private val scope: CoroutineScope
         return PortStatus(
             flag(b, "running"), flag(b, "storage"), flag(b, "ran"), b.getStringArray("settings")?.toSet(), b.getBoolean("safe"),
             b.getBoolean("drivers"), b.getBoolean("touch"), b.getString("driver")?.ifEmpty { null }, b.getBoolean("driverFailed"), b.getString("driverUsed")?.ifEmpty { null },
-            b.getLong("failedAt").takeIf { it > 0 },
+            b.getLong("failedAt").takeIf { it > 0 }, b.getBoolean("saves"),
         )
     }
 
@@ -147,6 +156,66 @@ class PortBridge(private val context: Context, private val scope: CoroutineScope
         return known.takeIf { it.all { k -> kept.getInt(k, -1) == (values[k] ?: 0) } }
     }
 
+    /**
+     * The files in [pkg]'s save folder. Null: it doesn't hand them over, or its folder isn't [folder], as in an app built from
+     * an older recipe, or there are too many. Throws when it does but can't now, such as while the game is open.
+     */
+    suspend fun saves(pkg: String, certificate: ByteArray?, folder: java.io.File): List<PortSave>? {
+        if (status(pkg, certificate)?.saves != true) return null
+        val b = call(pkg, certificate, "saves", null)
+        if (b.getString("folder") != sha256(folder.path.toByteArray())) return null
+        val names = b.getStringArray("names") ?: return null
+        val sizes = b.getLongArray("sizes"); val times = b.getLongArray("times")
+        if (names.size != sizes?.size || names.size != times?.size) throw java.io.IOException("The game gave no list of its saves")
+        return names.indices.map { PortSave(names[it], sizes[it], times[it]) }
+    }
+
+    /** Copies [saves] into [dir]. All of them, or it throws. */
+    suspend fun copySaves(pkg: String, certificate: ByteArray?, saves: List<PortSave>, dir: java.io.File) {
+        if (saves.isEmpty()) return
+        val open = ArrayList<android.os.ParcelFileDescriptor>()
+        try {
+            val copies = saves.map { dev.porthub.saves.SaveSync.resolve(dir, it.path) }
+            copies.mapTo(open) { it.parentFile?.mkdirs(); android.os.ParcelFileDescriptor.open(it, WRITE_NEW) }
+            call(pkg, certificate, "exportSaves", Bundle().apply {
+                putStringArray("names", saves.map { it.path }.toTypedArray())
+                putParcelableArrayList("files", open)
+            })
+            for ((s, f) in saves.zip(copies)) {
+                if (f.length() != s.size) throw java.io.IOException("The game's saves changed meanwhile. Try again.")
+                f.setLastModified(s.modified)
+            }
+        } finally { open.forEach { runCatching { it.close() } } }
+    }
+
+    /** Puts the files called [names] in [dir] into the game, all or none. [before]: its saves as they were read; any other are left alone. */
+    suspend fun putSaves(pkg: String, certificate: ByteArray?, dir: java.io.File, names: List<String>, before: List<PortSave>) {
+        val old = before.associateBy { it.path.lowercase() }
+        val open = ArrayList<android.os.ParcelFileDescriptor>()
+        try {
+            val files = names.map { dev.porthub.saves.SaveSync.resolve(dir, it) }
+            files.mapTo(open) { android.os.ParcelFileDescriptor.open(it, android.os.ParcelFileDescriptor.MODE_READ_ONLY) }
+            call(pkg, certificate, "importSaves", Bundle().apply {
+                putStringArray("names", names.map { old[it.lowercase()]?.path ?: it }.toTypedArray())
+                putStringArray("hashes", files.map(::sha256).toTypedArray())
+                putLongArray("times", files.map { it.lastModified() }.toLongArray())
+                putStringArray("was", names.map { old[it.lowercase()]?.stamp ?: "-" }.toTypedArray())
+                putParcelableArrayList("files", open)
+            })
+        } finally { open.forEach { runCatching { it.close() } } }
+    }
+
+    /** Like [ask], but waits for the answer however long it takes, because saves may be changing, and throws what the port says. */
+    private suspend fun call(pkg: String, certificate: ByteArray?, method: String, extras: Bundle?): Bundle = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        val authority = "$pkg.porthub"
+        if (!trusted(pkg, authority, certificate)) throw java.io.IOException("The game's app isn't the one PortHub built")
+        try {
+            context.contentResolver.call(Uri.parse("content://$authority"), method, null, extras)
+        } catch (e: RuntimeException) {
+            throw java.io.IOException(e.message ?: "The game's app refused", e)
+        } ?: throw java.io.IOException("The game's app didn't answer")
+    }
+
     /** What a port PortHub builds needs to know to recognise it: written into the app's porthub.properties. */
     fun hostProperties(): String {
         val cert = signers(context, context.packageName).firstOrNull() ?: return ""
@@ -156,6 +225,11 @@ class PortBridge(private val context: Context, private val scope: CoroutineScope
     companion object {
         const val PROTOCOL = "protocol"
         const val METHODS = "methods"
+        private const val WRITE_NEW = android.os.ParcelFileDescriptor.MODE_WRITE_ONLY or android.os.ParcelFileDescriptor.MODE_CREATE or android.os.ParcelFileDescriptor.MODE_TRUNCATE
+
+        /** Has [recipe]'s app hand over the saves in [folder]. Not when the game itself is in there too: PortHub reads those directly. */
+        fun saveProperty(recipe: Recipe, folder: java.io.File?): String =
+            if (folder == null || recipe.savesAmongGame) "" else "syncSaves=${folder.path}\n"
         private const val TIMEOUT_MS = 5_000L
         /** Tens of megabytes to copy and check. */
         private const val DRIVER_TIMEOUT_MS = 60_000L
@@ -168,6 +242,15 @@ class PortBridge(private val context: Context, private val scope: CoroutineScope
             else pm.getPackageInfo(pkg, PackageManager.GET_SIGNATURES).signatures
             found.orEmpty().map { sha256(it.toByteArray()) }
         }.getOrDefault(emptyList())
+
+        fun sha256(file: java.io.File): String {
+            val md = MessageDigest.getInstance("SHA-256")
+            file.inputStream().use { i -> val b = ByteArray(1 shl 16); while (true) { val n = i.read(b); if (n < 0) break; md.update(b, 0, n) } }
+            return md.digest().joinToString("") { "%02x".format(it) }
+        }
+
+        /** As many files as a port takes or gives in one go (SaveStore.MOST_FILES). */
+        const val MOST_SAVES = 500
 
         fun sha256(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
     }

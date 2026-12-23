@@ -239,6 +239,16 @@ class SaveSyncTest {
         assertEquals(0, asked)
     }
 
+    @Test fun playingWhileTheQuestionIsOpenStopsTheSync() {
+        cloud.put("Hades/1.sav", "pc"); game["1.sav"] = "here"; device("1.sav", "here")
+        for (answer in Side.entries) assertThrows(IOException::class.java) { runBlocking {
+            SaveSync(cloud, 1, SaveSpec("", "", upload = true), root, backups, state, File(tmp.root, "staging"), place = { it.substringAfterLast('/') },
+                deliver = { game["1.sav"] = "lost" }, unchanged = { if (game["1.sav"] != "here") throw IOException("changed") },
+            ).sync(null, { game["1.sav"] = "played"; answer }, {}, {})
+        } }
+        assertEquals("played", game["1.sav"]); assertEquals("pc", cloud.text("Hades/1.sav"))
+    }
+
     @Test fun aSaveTheGameRefusedIsNotTakenForSynced() {
         cloud.put("Hades/1.sav", "one"); handOver()
         cloud.put("Hades/1.sav", "two"); gameOpen = true
