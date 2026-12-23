@@ -97,7 +97,7 @@ or shipped, and setup stays on the device.
     garbage collector is a separate repository (`Unity-Technologies/bdwgc`, commit f0abb33). Runtime licence: MIT, some parts BSD.
 - **Steps 1 to 3 done 2026-12-23**: Darkwood plays, saves and loads on the 64-bit player, and PortHub offers it as a second player (`docs/v8-progress.md`, `tools/unity-runner/mono64`).
 - **Step 4 started 2026-12-23:** Bomb Rush Cyberfunk (2021.3.20), Slime Rancher (2019.4.29), Risk of Rain 2 (2021.3.45)
-  Stacklands (2022.3.4) and Enter the Gungeon (2017.4.27) play on it too. Step 4 is done; step 5 is next.
+  Stacklands (2022.3.4) and Enter the Gungeon (2017.4.27) play on it too. Step 4 is done; step 5 (a phone that runs only 64-bit apps) waits for a test phone to be paired.
   Also check whether Ori DE stops at 30 fps: its recipe sets no `frameRate`. (Gungeon runs at 60 without one.)
 - Every native library of a game needs a 64-bit version too: stand-ins, and `libmono-native`.
 
