@@ -60,8 +60,9 @@ public class GameActivity extends Activity {
     @Override protected void onCreate(Bundle state) {
         requestWindowFeature(Window.FEATURE_NO_TITLE);
         super.onCreate(state);
-        // Desktop games don't ask for this, and a cutscene may outlast Android's screen timeout.
-        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        // Desktop games don't ask for this, and a cutscene may outlast Android's screen timeout. On the view, because
+        // Unity clears the window's own flag when it starts.
+        getWindow().getDecorView().setKeepScreenOn(true);
         if (granted()) startPlayer();
         else requestPermissions(STORAGE, REQUEST_STORAGE);
     }
