@@ -48,7 +48,7 @@ public final class BridgeProvider extends ContentProvider {
         Bundle out = new Bundle();
         if ("capabilities".equals(method)) {
             out.putInt("protocol", PROTOCOL);
-            List<String> methods = new ArrayList<>(java.util.Arrays.asList("status", "running", "configure", "safe"));
+            List<String> methods = new ArrayList<>(java.util.Arrays.asList("status", "running", "configure", "safe", "diagnostics"));
             if ("on".equals(property("drivers"))) methods.add("driver");
             if ("on".equals(property("touch"))) methods.add("touch");
             if (canReachSaves(getContext())) methods.add("saves");
@@ -69,6 +69,8 @@ public final class BridgeProvider extends ContentProvider {
                 || driver[0].equals(Starts.line(c, Starts.STARTING, 0)) && !running(c)));
             // What the game said it drew with the last time. Empty: it didn't.
             out.putString("driverUsed", Starts.line(c, Starts.DRIVER_USED, 0));
+        } else if ("diagnostics".equals(method)) {
+            Runs.answer(getContext(), out);
         } else if ("safe".equals(method)) {
             // The next start, if it comes soon, leaves out the settings and the driver.
             Starts.write(getContext(), Starts.SAFE, "1");

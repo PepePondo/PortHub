@@ -863,7 +863,11 @@ class Actions(private val ctx: Context) {
             val version = pkg?.let { runCatching { ctx.packageManager.getPackageInfo(it, 0).versionName }.getOrNull() }
             val record = s.journal.records.value[recipe.id]
             val dir = java.io.File(s.placer.sharedRoot(), "PortHub/${folderName(game)}")
-            val log = listOf("last-run.log", "Logs/game.log").map { java.io.File(dir, it) }.firstOrNull { it.isFile && it.canRead() }
+            val runs = if (status?.diagnostics == true && pkg != null) s.bridge.diagnostics(pkg, s.unityBuilder.signingCertificate()) else null
+            // The run that crashed may not be the last one: players open the game again to see if it works.
+            val before = runs?.crashed == 1
+            val names = if (before) listOf("previous-run.log", "Logs/game.prev.log") else listOf("last-run.log", "Logs/game.log")
+            val log = names.map { java.io.File(dir, it) }.firstOrNull { it.isFile && it.canRead() }
                 ?: if (recipe.hadesAudio != null && pkg != null) hadesSaves().log() else null
             val about = listOfNotNull(
                 "PortHub ${BuildConfig.VERSION_NAME}, Android ${android.os.Build.VERSION.RELEASE}",
@@ -886,10 +890,11 @@ class Actions(private val ctx: Context) {
             )
             _reportDraft.value = dev.porthub.diagnostics.ReportDraft(game.name, listOf(
                 part("about", "About", about.joinToString("\n"), required = true),
+                part("runs", "How the game closed", runs?.text()?.ifBlank { null }),
                 part("device", "Device", s.device.report()),
                 part("state", "Settings and state", state.joinToString("\n")),
                 part("log", "PortHub's log for this game", dev.porthub.diagnostics.Log.tail { e -> e.work?.substringAfter(':') in setOf(recipe.id, game.key) }),
-                part("game", "The game's last log", log?.let { dev.porthub.ports.logTail(it) }),
+                part("game", if (before) "The game's log from the run that crashed" else "The game's last log", log?.let { dev.porthub.ports.logTail(it) }),
             ))
             ""
         }

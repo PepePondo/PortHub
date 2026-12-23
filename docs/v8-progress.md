@@ -381,7 +381,7 @@ point, because newer phones only run 64-bit apps.
   the browser with the report copied (nothing posted), a forced PortHub crash and its report, a kept report opened and deleted.
 - **Not seen on a device:** the filled-in GitHub form (only the address was seen, before the page loaded), a file received by another app, typing a
   description, the D-pad, the link under a stopped setup, start-up waiting for a report after repeated crashes, a phone held upright.
-- **Not part of this step:** diagnostics from the runners (FGE-027) and native crash details (FGE-032).
+- **Not part of this step:** diagnostics from the runners (FGE-027) and native crash details (FGE-032); step 5 has them.
 
 ### Step 4: saves in the shared bridge (2026-12-23)
 
@@ -404,3 +404,23 @@ point, because newer phones only run 64-bit apps.
 - **Not seen on a device:** an upload or a restored backup through the bridge, the new check for Hades, a cut-off change, Android 10, other games.
 - **Added to the plan, on request:** GOG's cloud saves next, then Epic's, and PortHub's own cloud saves for supporters as an idea to decide
   (`docs/backlog.md`).
+
+### Step 5: what the games' apps know about a crash (FGE-027, FGE-032; 2026-12-23)
+
+- **In the game's app** (`tools/bridge/.../Runs.java`, Unity and macOS runners): it notes its last five starts and what they started with, keeps the last Java
+  crash, and passes on Android's own record of why it closed (Android 11 and later). PortHub asks over the bridge (`diagnostics`), only when a report is made.
+- **In the report:** a new part, "How the game closed": the last three runs, why each ended and the memory it used, then the crash or, for a hang, what the
+  main thread was doing. It comes right after "About", because a GitHub link only holds the start of a report.
+- **The right log:** a Unity game's log was replaced at each start, so opening the game again lost the one that mattered. The run before is now kept as
+  `previous-run.log`, and the report takes the log of the run that crashed. A log stops at 4 MB and keeps its end.
+- **Native crashes** (`diagnostics/NativeCrash.kt`): reads Android's crash file, which is binary since Android 12, and only its signal, message, thread name and calls,
+  because the file also holds memory. Older Androids: from Android's crash log.
+- **Fault found and fixed:** PortHub's own native crash reports showed that binary file as text. They have the calls now.
+- **Source lines:** `tools/symbolize.py`. Our own libraries had no build ids, so their build scripts now add them; it counts from each library's next build.
+- **Unity catches native crashes itself** and ends in a Java error that has the signal and calls in it (seen with 2019.4). So Android calls those Java crashes.
+- **Tests:** `GameRunsTest`; the full suite passes.
+- **On the Retroid, Slime Rancher (32-bit):** a forced Java crash, a forced native crash with the game opened again after it, and a forced hang each gave the
+  right run, reason and log. A forced native crash of PortHub gave its calls. The crashes came from a temporary build that isn't in the repository.
+- **Not seen on a device:** Android 10 and 11, the macOS runner, a 64-bit game, a game closed for memory, a log reaching 4 MB.
+- **Games built earlier** need building again for this. Until then their reports are as before.
+- **Not built:** a card on the game's page after a crash in the middle of play. Only a failed start shows one.

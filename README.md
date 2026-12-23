@@ -366,7 +366,7 @@ that bug is fixed.
     it. PortHub sends nothing by itself.
   - PortHub crashes: PortHub shows a crash report the next time it opens, with the same choices. It also stays in
     Settings > About & diagnostics.
-  - Unity runner games write `Internal storage/PortHub/<game>/last-run.log` every time they run. Attach it.
+  - Unity runner games write `Internal storage/PortHub/<game>/last-run.log` every time they run, and keep the one before as `previous-run.log`. Attach the one from the run that went wrong.
   - With a computer: reproduce the bug, then run `adb logcat -d > log.txt` and attach the file.
 - **Screenshots or a short video** for anything visual (black screens, broken graphics, wrong controls).
 

@@ -20,6 +20,7 @@ Provider authority: `<package>.porthub`, exported. Calls go through `ContentReso
 | `saves` | Optional; list it only if the port can reach its save folder. Every file's path in the folder (`names`), `sizes`, `times` (ms), and `folder`, the SHA-256 of the folder's path, so PortHub knows it means the same one. No `names`: too many files. |
 | `exportSaves` | With `saves`. Writes the files called `names` to `files` (open for writing). |
 | `importSaves` | With `saves`. Puts `files` (open for reading) in place as `names`, all or none. `hashes`: their SHA-256. `times`: when they were made. `was`: the size and time (`"<size>:<ms>"`) of the file each replaces, `"-"` for none; if one differs, nothing changes. |
+| `diagnostics` | Optional. How the last runs went. `runs`: up to 5 lines, newest first, `<start in ms> <process id> <settings it started with>`. `crash`: `<ms> <process id>`, then the last Java crash. From Android 11, Android's own records as arrays, newest first: `exitTimes`, `exitPids`, `exitReasons`, `exitStatuses`, `exitMemory` (KB), `exitNotes`, and `trace`, a read-only file about entry number `traceOf` if it's a native crash or a hang. Before Android 12, `crashLog`: the end of Android's crash log. |
 | `touch` | Optional, for a port with PortHub's touch controls (`touch=on` in its properties). Returns `touch`, the settings as JSON. With the extra `touch` it replaces them first; settings that don't pass the checks in `TouchSettings.java` are refused. A running game reads them at its next start. |
 
 `status` can also say how the last start went. `failedAt`: when it began, if it ended before the game got going. `driver`: the
@@ -57,6 +58,15 @@ a save's status always does. A recipe whose save folder is the game's folder too
 Hades keeps them private and has its own provider, `<package>.saves`
 (`tools/hades-runner/SaveProvider.java`): it accepts only `Profile1.sav` to `Profile4.sav`, gets read-only files to import and
 separate write-only files to export to, and refuses while the game is open.
+
+## Diagnostics
+
+`Runs.java` notes each start and keeps the last Java crash. PortHub asks only when the player reports a problem. It matches starts and endings by
+process id and time (`GameRuns.kt`). From Android's file about a native crash it reads only the signal, message, thread name and calls (`NativeCrash.kt`), because
+the file also holds the game's memory. All of it goes through `ReportCleaner` and is shown before it's shared.
+
+The log itself stays a file in the game's folder: `last-run.log` and `previous-run.log`, or `Logs/game.log` and `Logs/game.prev.log`. If the run before the
+last one crashed, the report has that run's log. `tools/symbolize.py` names the source lines in our own libraries, if you still have the build with symbols.
 
 ## Testing
 

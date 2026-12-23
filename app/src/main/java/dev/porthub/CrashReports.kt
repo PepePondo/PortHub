@@ -132,7 +132,10 @@ object CrashReports {
             else -> return null // a normal exit, a user swipe, an update: nothing to report
         }
         val trace = if (exit.reason == ApplicationExitInfo.REASON_ANR || exit.reason == ApplicationExitInfo.REASON_CRASH_NATIVE) {
-            runCatching { exit.traceInputStream?.bufferedReader()?.use { it.readText() } }.getOrNull()?.take(8_000).orEmpty()
+            runCatching { exit.traceInputStream?.use { it.readBytes() } }.getOrNull()?.let { bytes ->
+                if (exit.reason == ApplicationExitInfo.REASON_ANR) String(bytes, Charsets.UTF_8).let { dev.porthub.diagnostics.NativeCrash.mainThread(it) ?: it.take(8_000) }
+                else dev.porthub.diagnostics.NativeCrash.fromTombstone(bytes)?.text()
+            }.orEmpty()
         } else ""
         val pss = if (exit.pss > 0) "Memory (PSS): ${exit.pss / 1024} MB\n" else ""
         return exit.timestamp to header(context) + "PortHub $reason at ${format(exit.timestamp)}.\n" +

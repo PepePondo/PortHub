@@ -37,6 +37,8 @@ data class PortStatus(
     val failedAt: Long? = null,
     /** It hands over its saves ([PortBridge.saves]). */
     val saves: Boolean = false,
+    /** It can say how its last runs ended ([PortBridge.diagnostics]). */
+    val diagnostics: Boolean = false,
 )
 
 /** A file in a port's save folder, by its path there. */
@@ -53,7 +55,7 @@ data class PortSave(val path: String, val size: Long, val modified: Long) {
  * Protocol 1: provider "<package>.porthub", methods "capabilities" ([PROTOCOL], [METHODS]) and "status" ("running",
  * "storage", "ran"). "running" is also listed as a method by ports whose answer to it can be trusted.
  * "configure" replaces the numbers listed in the capabilities' "settings", "safe" has the next start leave them out, and
- * "driver" gives the game a graphics driver. "saves", "exportSaves" and "importSaves" read and replace its saves. Hades' save provider (HadesSaves) is older and has its own methods, with the same checks.
+ * "driver" gives the game a graphics driver. "saves", "exportSaves" and "importSaves" read and replace its saves. "diagnostics" says how its last runs ended. Hades' save provider (HadesSaves) is older and has its own methods, with the same checks.
  */
 class PortBridge(private val context: Context, private val scope: CoroutineScope) {
 
@@ -81,6 +83,7 @@ class PortBridge(private val context: Context, private val scope: CoroutineScope
                     putBoolean("drivers", "driver" in methods)
                     putBoolean("touch", "touch" in methods)
                     putBoolean("saves", "saves" in methods)
+                    putBoolean("diagnostics", "diagnostics" in methods)
                 }
             }.getOrNull()
         }
@@ -89,7 +92,7 @@ class PortBridge(private val context: Context, private val scope: CoroutineScope
         return PortStatus(
             flag(b, "running"), flag(b, "storage"), flag(b, "ran"), b.getStringArray("settings")?.toSet(), b.getBoolean("safe"),
             b.getBoolean("drivers"), b.getBoolean("touch"), b.getString("driver")?.ifEmpty { null }, b.getBoolean("driverFailed"), b.getString("driverUsed")?.ifEmpty { null },
-            b.getLong("failedAt").takeIf { it > 0 }, b.getBoolean("saves"),
+            b.getLong("failedAt").takeIf { it > 0 }, b.getBoolean("saves"), b.getBoolean("diagnostics"),
         )
     }
 
@@ -111,6 +114,31 @@ class PortBridge(private val context: Context, private val scope: CoroutineScope
         val json = ask(pkg, certificate, "touch", set?.let { Bundle().apply { putString("settings", it.toJson()) } })?.getString("settings") ?: return null
         if (json.isEmpty()) return dev.porthub.touch.TouchSettings.standard()
         return try { dev.porthub.touch.TouchSettings.fromJson(json) } catch (e: IllegalArgumentException) { null }
+    }
+
+    /** How [pkg]'s last runs ended. Null: it can't say. What comes back isn't cleaned of private details yet. */
+    suspend fun diagnostics(pkg: String, certificate: ByteArray?): dev.porthub.diagnostics.GameRuns? = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        val b = ask(pkg, certificate, "diagnostics", null) ?: return@withContext null
+        val times = b.getLongArray("exitTimes") ?: LongArray(0)
+        val exits = times.indices.mapNotNull { i ->
+            dev.porthub.diagnostics.GameExit(
+                times[i], b.getIntArray("exitPids")?.getOrNull(i) ?: return@mapNotNull null, b.getIntArray("exitReasons")?.getOrNull(i) ?: return@mapNotNull null,
+                b.getIntArray("exitStatuses")?.getOrNull(i) ?: 0, b.getLongArray("exitMemory")?.getOrNull(i) ?: 0, b.getStringArray("exitNotes")?.getOrNull(i).orEmpty(),
+            )
+        }
+        @Suppress("DEPRECATION")
+        val trace = b.getParcelable<android.os.ParcelFileDescriptor>("trace")?.let { fd ->
+            runCatching { android.os.ParcelFileDescriptor.AutoCloseInputStream(fd).use { it.readBytes() } }.getOrNull()
+        }
+        val of = exits.getOrNull(b.getInt("traceOf", -1))
+        val native = trace?.takeIf { of?.reason == dev.porthub.diagnostics.GameExit.NATIVE }?.let(dev.porthub.diagnostics.NativeCrash::fromTombstone)
+        dev.porthub.diagnostics.GameRuns(
+            b.getStringArray("runs").orEmpty().mapNotNull(dev.porthub.diagnostics.GameRuns::run), exits,
+            b.getString("crash")?.let(dev.porthub.diagnostics.GameRuns::java),
+            native ?: b.getString("crashLog")?.let(dev.porthub.diagnostics.NativeCrash::fromLog),
+            trace?.takeIf { of?.reason == dev.porthub.diagnostics.GameExit.ANR }
+                ?.let { dev.porthub.diagnostics.NativeCrash.mainThread(String(it, Charsets.UTF_8)) }?.let { of!!.pid to it },
+        )
     }
 
     /** Has [pkg] start once without the player's settings and driver, if it's started in the next two minutes. */

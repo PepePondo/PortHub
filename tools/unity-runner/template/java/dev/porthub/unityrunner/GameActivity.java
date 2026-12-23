@@ -261,18 +261,31 @@ public class GameActivity extends Activity {
      * Writes this run's log (the game's, the player's, and a crash report if it crashes) to last-run.log next to the
      * saves folder (Internal storage/PortHub/<game>/last-run.log), so a crash can be looked into without a computer.
      * An app's logcat only shows the app's own lines (with what is still in the buffer from the run before, so a
-     * crash shows up on the next start too); the file is replaced on each start.
+     * crash shows up on the next start too). The log of the run before is kept as previous-run.log, so opening the game
+     * again after a crash doesn't lose it. Neither grows past MOST_LOG: when it's reached, only the end is kept.
      */
+    private static final int MOST_LOG = 4 << 20, KEPT_LOG = 1 << 20;
     private void keepLog(String saves) {
         if (saves == null || saves.isEmpty()) return;
         final File log = new File(new File(saves).getParentFile(), "last-run.log");
+        log.renameTo(new File(log.getParentFile(), "previous-run.log"));
         Thread t = new Thread(() -> {
             try {
                 Process p = new ProcessBuilder("logcat", "-v", "time", "-b", "main", "-b", "system", "-b", "crash")
                     .redirectErrorStream(true).start();
-                try (InputStream in = p.getInputStream(); OutputStream out = new FileOutputStream(log)) {
+                try (InputStream in = p.getInputStream(); java.io.RandomAccessFile out = new java.io.RandomAccessFile(log, "rw")) {
+                    out.setLength(0);
                     byte[] buf = new byte[8192];
-                    for (int n; (n = in.read(buf)) > 0; ) { out.write(buf, 0, n); out.flush(); }
+                    for (int n; (n = in.read(buf)) > 0; ) {
+                        out.write(buf, 0, n);
+                        if (out.length() < MOST_LOG) continue;
+                        byte[] end = new byte[KEPT_LOG];
+                        out.seek(out.length() - end.length);
+                        out.readFully(end);
+                        out.seek(0);
+                        out.write(end);
+                        out.setLength(end.length);
+                    }
                 }
             } catch (Exception ignored) { }
         }, "porthub-log");

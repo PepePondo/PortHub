@@ -40,6 +40,13 @@ public final class Starts {
         boolean use = driver != null && !safe && !driver[0].equals(line(c, DRIVER_FAILED, 0));
         file(c, DRIVER_USED).delete();
         write(c, STARTING, use ? driver[0] : "-");
+        StringBuilder with = new StringBuilder(safe ? "safe mode" : "");
+        if (!safe) for (String s : BridgeProvider.SETTINGS) {
+            int v = BridgeProvider.setting(c, s);
+            if (v > 0) with.append(with.length() == 0 ? "" : ", ").append(s).append('=').append(v);
+        }
+        if (use) with.append(with.length() == 0 ? "" : ", ").append("driver ").append(driver[0], 0, 12);
+        Runs.begin(c, with.toString());
         return use ? new Starts(false, folder(c, driver[0]).getPath(), driver[1]) : new Starts(safe, null, null);
     }
 
