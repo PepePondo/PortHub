@@ -5,8 +5,9 @@
 
 For each game: the oldest GameMaker it can be from (versions after 2.0 often still write 2.0), its data format, whether the code is bytecode (VM, which a runner can play) or
 compiled into the program (YYC, which it can't), and the extensions that come with a native library. With --runner, also the
-functions the game's code names that the runner doesn't have. A missing function is a hint, not a verdict: the game may
-never call it, and one that's there may not behave the same.
+functions the game's code names that the runner doesn't have, and those it only has as a placeholder: a function that does
+nothing and always gives the same answer. Both are hints, not a verdict: the game may never call them, and a function that's
+there may still not behave the same. Only playing the game shows that.
 
 Only reads the files. Standard library only.
 """
@@ -115,6 +116,16 @@ def runner_functions(source):
     return names
 
 
+def placeholders(source):
+    """The names a Butterscotch source tree registers for functions that do nothing."""
+    text = "\n".join(f.read_text(encoding="utf8", errors="replace") for f in pathlib.Path(source).glob("src/**/*.c"))
+    empty = {"builtin_" + n for n in re.findall(r"^STUB_\w+\((\w+)", text, re.M)}
+    # A body that is only a fixed answer: "{ return RValue_makeReal(0.0); }"
+    empty |= set(re.findall(r"^static RValue (builtin_\w+)\([^)]*\)\s*\{\s*return RValue_make(?:Undefined\(\)|(?:Real|Bool|Int32)\([-\w.]+\)"
+                            r"|Array\(GMLArray_create\([^()]*, 0\)\));\s*\}", text, re.M))
+    return {name for name, function in re.findall(r'VM_registerBuiltin\w*\(\s*\w+\s*,\s*"([^"]+)"\s*,\s*(\w+)', text) if function in empty}
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("paths", nargs="+", type=pathlib.Path)
@@ -122,6 +133,7 @@ def main():
     p.add_argument("--json", action="store_true")
     a = p.parse_args()
     known = runner_functions(a.runner) if a.runner else None
+    empty = placeholders(a.runner) if a.runner else set()
     if known is not None and len(known) < 500:
         sys.exit(f"Only {len(known)} functions found in {a.runner}: not a Butterscotch source folder?")
     files = [f for q in a.paths for f in ([q] if q.is_file() else sorted(x for x in q.rglob("*") if x.name.lower() in ("data.win", "game.unx", "game.ios", "game.droid")))]
@@ -135,6 +147,7 @@ def main():
         if known is not None and r["code"] == "bytecode":
             missing, theirs = set(r["functions"]) - known, set(r["extensionFunctions"])
             r["missing"], r["missingFromExtensions"] = sorted(missing - theirs), sorted(missing & theirs)
+            r["placeholders"] = sorted(set(r["functions"]) & empty)
         results.append(r)
         if not a.json:
             print(f"{r['title'] or f.parent.name}: GameMaker {r['version']} or later, format {r['format']}, {r['code']}")
@@ -143,8 +156,10 @@ def main():
             for key, what in (("missing", "GameMaker's functions"), ("missingFromExtensions", "functions of its extensions")):
                 if r.get(key):
                     print(f"  {len(r[key])} of {what} not in the runner: " + ", ".join(r[key]))
+            if r.get("placeholders"):
+                print(f"  {len(r['placeholders'])} do nothing in the runner: " + ", ".join(r["placeholders"]))
             if "missing" in r and not r["missing"] and not r["missingFromExtensions"]:
-                print("  the runner has every function it names")
+                print("  no function it names is missing (it can still behave differently)")
     if a.json:
         print(json.dumps(results, indent=1, ensure_ascii=False))
 

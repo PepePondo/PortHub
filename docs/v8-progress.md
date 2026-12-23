@@ -638,3 +638,6 @@ Both versions were installed side by side on the Retroid with a copy of the same
 - **More games tried on both runners:** Undertale and Downwell play on the GameMaker runner, Void War's and MINDWAVE's demos don't. Salt and Sanctuary's
   Linux version is an FNA game and plays, and Solar 2 (MonoGame) runs in a corner of the screen; both need the launcher's build 17, released the same day.
   Results, issues and the plan: `docs/runner-report.md`.
+- **Screen size and newer GameMaker games (later on 2026-12-23, in our forks, not released):** Solar 2 fills the screen, and Void War's and MINDWAVE's demos play
+  into their tutorials. `tools/gamemaker_check.py --runner` now also lists functions that do nothing. The Mali phone also runs 32-bit apps, so the check on
+  a 64-bit-only device is still open. Details: `docs/runner-report.md`.
