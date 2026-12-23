@@ -218,6 +218,11 @@ internal fun GameSettingsPage(
                 val inPlace by produceState<String?>(null, r.id, here, jobs[actions.setupKey(r)]?.running) {
                     value = if (here) withContext(Dispatchers.IO) { actions.branchInPlace(r, game) } else null
                 }
+                val profile by s.device.profile.collectAsStateWithLifecycle()
+                val players = remember(r, profile) { s.device.runtime(r, r.unity?.runtime.orEmpty()).options.filter { it.blocks.isEmpty() } }
+                val runsAs by produceState<String?>(null, r.id, here, jobs[actions.setupKey(r)]?.running) {
+                    value = if (here) withContext(Dispatchers.IO) { s.installer.knownPackage(r)?.let(s.installer::runsAs) } else null
+                }
                 AdvancedTab(
                     builds = r.unity != null || r.macos != null || r.embed != null, installed = here, cache = cache,
                     jobs = listOfNotNull(jobs[actions.setupKey(r)], jobs[actions.reportKey(r)], cleared),
@@ -228,6 +233,10 @@ internal fun GameSettingsPage(
                         VersionChoice(versions.map { it.label }, now, waiting = inPlace != null && inPlace != chosen) {
                             s.gameSettings.setBranch(r, versions[it].branch); changed += 1
                         }
+                    },
+                    player = players.indexOfFirst { it.id == r.unity?.runtime }.takeIf { it >= 0 && players.size > 1 }?.let { now ->
+                        val bits = r.unity?.player?.abi?.let(dev.porthub.device.RuntimeResolver::bits)
+                        VersionChoice(players.map { it.name }, now, waiting = runsAs != null && runsAs != bits) { s.gameSettings.setRuntime(r, players[it].id) }
                     },
                 )
             }
@@ -438,7 +447,7 @@ internal class VersionChoice(val labels: List<String>, val selected: Int, val wa
 @Composable
 internal fun AdvancedTab(
     builds: Boolean, installed: Boolean, cache: Long, jobs: List<JobState>, onSetUp: (() -> Unit)?, onClear: () -> Unit, onReport: () -> Unit, onSafe: (() -> Unit)? = null,
-    version: VersionChoice? = null,
+    version: VersionChoice? = null, player: VersionChoice? = null,
 ) {
     val busy = jobs.any { it.running }
     var asking by remember { mutableStateOf(false) }
@@ -462,7 +471,14 @@ internal fun AdvancedTab(
         Text("The game on this device is still the other version. Switching downloads what's different. Your saves stay, but a game saved in a newer version may not open in an older one, so finish it first.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
         PanelButton("Switch to ${version.labels[version.selected]}", onSetUp, primary = true)
     }
+    if (player != null && player.waiting && onSetUp != null && !busy) {
+        Text("The game on this device still runs on the other one. Switching builds its app again, and may download the game first. Your saves stay.")
+        PanelButton("Switch to ${player.labels[player.selected]}", onSetUp, primary = true)
+    }
     FlatRows(buildList {
+        if (player != null) add {
+            Picker("Runs on", player.labels, player.selected, player.onPick) { open -> SettingRow("Runs on", player.labels[player.selected], !busy, onClick = open) }
+        }
         if (version != null) add {
             Picker("Game version", version.labels, version.selected, version.onPick) { open ->
                 SettingRow("Game version", version.labels[version.selected], !busy, onClick = open)

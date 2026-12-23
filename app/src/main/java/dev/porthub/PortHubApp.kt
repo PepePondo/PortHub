@@ -107,7 +107,7 @@ class Services(app: Application) {
     /** Every owned game across the signed-in stores. */
     val recipes = RecipeRepository(app)
     val device = dev.porthub.device.DeviceProfiles(app, appScope).also { d ->
-        recipes.runtime = { r -> if (r.unity?.others.isNullOrEmpty()) r else d.runtime(r).recipe }
+        recipes.runtime = { r -> if (r.unity?.others.isNullOrEmpty()) r else d.runtime(r, gameSettings.runtime(r)).recipe }
         // An installed game always keeps its Play button, whatever the rules say.
         recipes.blocked = { r -> d.blocked(r)?.takeUnless { installer.isInstalled(installer.knownPackage(r)) } }
     }

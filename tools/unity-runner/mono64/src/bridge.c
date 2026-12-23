@@ -6,7 +6,6 @@
 #include <string.h>
 #include <stdint.h>
 #include <unistd.h>
-#include <fcntl.h>
 #include <dirent.h>
 #include <dlfcn.h>
 #include <pthread.h>
@@ -53,17 +52,13 @@ EXPORT void il2cpp_add_internal_call(S name, const void* fn)
 EXPORT const void* il2cpp_resolve_icall(S name) { for (ic_t* i = ics[hash(name)]; i; i = i->next) if (!strcmp(i->name, name)) return i->fn; return NULL; }
 
 // ---------------- start-up ----------------
-static char managed[600];
-static void find_managed(void)
-{
-    char pkg[256] = {0}; int fd = open("/proc/self/cmdline", O_RDONLY);
-    if (fd >= 0) { if (read(fd, pkg, sizeof pkg - 1) < 0) pkg[0] = 0; close(fd); }
-    snprintf(managed, sizeof managed, "/storage/emulated/0/Android/data/%s/files/Managed", pkg);
-}
+static char managed[600];   // the APK's Managed folder: the engine unpacks it to storage and says where before it starts the runtime
+extern void mono_unity_set_data_dir(S);
+EXPORT void il2cpp_set_data_dir(S dir) { snprintf(managed, sizeof managed, "%s", dir ? dir : ""); mono_unity_set_data_dir(dir); }
 static void log_mono(S domain, S level, S msg, int fatal, P user) { (void)user; LOG("mono %s %s: %s%s", domain ? domain : "", level, msg, fatal ? " (fatal)" : ""); }
 EXPORT int il2cpp_init(S name)
 {
-    find_managed(); LOG("starting Mono for %s with %s", name ? name : "?", managed);
+    LOG("starting Mono for %s with %s", name ? name : "?", managed);
     Dl_info di; char lib[512] = "", etc[640], cfg[1400];
     if (dladdr((void*)il2cpp_init, &di) && di.dli_fname) { snprintf(lib, sizeof lib, "%s", di.dli_fname); char* s = strrchr(lib, '/'); if (s) *s = 0; }
     snprintf(etc, sizeof etc, "%s/etc", managed);

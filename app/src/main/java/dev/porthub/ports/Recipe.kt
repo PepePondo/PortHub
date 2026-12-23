@@ -525,6 +525,8 @@ data class UnityRuntime(
     val player: UnityPlayerSpec,
     /** Null: the recipe's own. */
     val classLibs: UnityClassLibsSpec? = null,
+    /** Set up and played on a device by us, as [Recipe.verified]. */
+    val verified: Boolean = false,
 )
 
 /**
@@ -578,6 +580,10 @@ data class UnityPlayerSpec(
     val classes: String = "Variations/mono/Release/Classes/classes.jar",
     /** The APK folder the engine libraries go to: armeabi-v7a (Mono players) or arm64-v8a (IL2CPP). */
     val abi: String = "armeabi-v7a",
+    /** Unity's 64-bit player on PortHub's own Mono (tools/unity-runner/mono64): it runs the same C# files as the 32-bit one. */
+    val mono64: Boolean = false,
+    /** Files another player of the same game uses from this package, kept so that switching doesn't download it again. */
+    val alsoKeep: List<String> = emptyList(),
 )
 
 /**

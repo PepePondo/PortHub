@@ -51,6 +51,10 @@ class UnityBuilder(
     private val shaderTool get() = File(context.applicationInfo.nativeLibraryDir, "libshaderxlat.so")
     /** PortHub's IL2CPP loader (tools/unity-runner/il2cpp), the game APK's libil2cpp.so for [UnitySpec.il2cpp] games. */
     private val il2cppLoader get() = File(context.applicationInfo.nativeLibraryDir, "libporthub_il2cpp.so")
+    /** The runtime for [UnityPlayerSpec.mono64] (tools/unity-runner/mono64): the name each library has in the game's app, and in PortHub. */
+    private val mono64Libs get() = mapOf(
+        "libil2cpp.so" to "libporthub_mono64.so", "libmonoboehm-2.0.so" to "libporthub_monoboehm.so", "libmono-native.so" to "libporthub_mononative.so",
+    ).mapValues { File(context.applicationInfo.nativeLibraryDir, it.value) }
     private val fmod = FmodFiles(context)
 
     /** Where the game reads its bundles: Internal storage/PortHub/<folder>/StreamingAssets. */
@@ -82,6 +86,7 @@ class UnityBuilder(
             val spec = requireNotNull(recipe.unity)
             check(tool.exists()) { "This PortHub build doesn't include the Unity tools (arm64 devices only)" }
             if (spec.gles3.isNotEmpty()) check(shaderTool.exists()) { "This PortHub build doesn't include the shader translator" }
+            if (spec.player.mono64) check(mono64Libs.values.all { it.exists() }) { "This PortHub build doesn't include the 64-bit Mono" }
             val player = playerFiles.ensure(spec.player, progress)
             val libs = spec.classLibs?.let { classLibs.ensure(it, progress) }
             val game = findDataDir(download, spec.dataDir) ?: error("${spec.dataDir} not found in the download")
@@ -132,6 +137,11 @@ class UnityBuilder(
                 val libunity = File(work, "libunity.so")
                 run("libunity", File(player, LIBS + "libunity.so").path, libunity.path)
                 engine["libunity.so"] = libunity
+            }
+            if (spec.player.mono64) {
+                engine += mono64Libs
+                // The player unpacks the Managed folder when this changes; without it, on every start.
+                File(assets, "bin/Data/unity_app_guid").writeText(java.util.UUID.randomUUID().toString())
             }
 
             val fresh = if (spec.streaming) copyStreaming(game, streaming, spec, unchanged, progress) else emptyList()

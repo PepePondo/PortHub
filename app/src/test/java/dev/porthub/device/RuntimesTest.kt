@@ -78,6 +78,21 @@ class RuntimesTest {
         for (r in recipes.filter { it.unity?.player?.abi == "arm64-v8a" }) assertEquals(r.id, emptyList<String>(), CompatibilityResolver.check(r, only64, rules).blocks)
     }
 
+    @Test fun `other players PortHub offers are 64-bit, for the same game and from the same download`() {
+        val offering = games.filter { it.unity!!.others.isNotEmpty() }
+        assertEquals(listOf("darkwood-unity"), offering.map { it.id })
+        for (r in offering) for (o in r.unity!!.others) {
+            val own = r.unity.player
+            assertEquals(listOf("arm64-v8a", own.version, own.url, own.sha256), listOf(o.player.abi, o.player.version, o.player.url, o.player.sha256))
+            assertTrue(o.player.mono64 && o.player.libs.all { "/il2cpp/" in it && "/arm64-v8a/" in it } && "/il2cpp/" in o.player.classes)
+            assertEquals("switching keeps both players' files", (own.libs + own.classes + own.alsoKeep).toSet(), (o.player.libs + o.player.classes + o.player.alsoKeep).toSet())
+            assertEquals("64-bit phones get it by themselves", o.id, RuntimeResolver.resolve(r, only64, rules).chosen.id)
+            assertNull("others stay on the tested one", RuntimeResolver.resolve(r, both, rules).chosen.id)
+            assertEquals(o.id, RuntimeResolver.resolve(r, both, rules, wanted = o.id).chosen.id)
+
+        }
+    }
+
     // ---------------------------------------------------------------- choosing
 
     private val brc = games.single { it.id == "bomb-rush-cyberfunk-unity" }

@@ -107,7 +107,7 @@ class DeviceProfiles(private val context: Context, scope: CoroutineScope) {
 
     fun check(recipe: Recipe, release: String? = null) = CompatibilityResolver.check(recipe, profile.value, rules, release)
 
-    fun runtime(recipe: Recipe) = RuntimeResolver.resolve(recipe, profile.value, rules)
+    fun runtime(recipe: Recipe, wanted: String? = null) = RuntimeResolver.resolve(recipe, profile.value, rules, wanted)
 
     /** Why this device certainly can't run [recipe]; null when it can, or when that isn't certain. */
     fun blocked(recipe: Recipe): String? = check(recipe).blocks.takeIf { it.isNotEmpty() }?.joinToString(" ")

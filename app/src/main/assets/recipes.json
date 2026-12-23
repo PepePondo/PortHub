@@ -4654,8 +4654,42 @@
             "Variations/mono/Release/MonoLibs/armeabi-v7a/libmono-native.so",
             "Variations/mono/Release/MonoLibs/armeabi-v7a/libMonoPosixHelper.so"
           ],
-          "patchLibunity": false
+          "patchLibunity": false,
+          "alsoKeep": [
+            "Variations/il2cpp/Release/Libs/arm64-v8a/libmain.so",
+            "Variations/il2cpp/Release/Libs/arm64-v8a/libunity.so",
+            "Variations/il2cpp/Release/Classes/classes.jar"
+          ]
         },
+        "others": [
+          {
+            "id": "arm64",
+            "name": "Unity 2021.3.30f1, 64-bit",
+            "experimental": false,
+            "player": {
+              "version": "2021.3.30f1",
+              "url": "https://download.unity3d.com/download_unity/b4360d7cdac4/MacEditorTargetInstaller/UnitySetup-Android-Support-for-Editor-2021.3.30f1.pkg",
+              "sha256": "57fae6037195e8d245db273bcefcde362a944c434913c6f17d3ecf799b75e7aa",
+              "size": 554211350,
+              "libs": [
+                "Variations/il2cpp/Release/Libs/arm64-v8a/libmain.so",
+                "Variations/il2cpp/Release/Libs/arm64-v8a/libunity.so"
+              ],
+              "patchLibunity": false,
+              "classes": "Variations/il2cpp/Release/Classes/classes.jar",
+              "abi": "arm64-v8a",
+              "mono64": true,
+              "alsoKeep": [
+                "Variations/mono/Release/Libs/armeabi-v7a/libmain.so",
+                "Variations/mono/Release/Libs/armeabi-v7a/libunity.so",
+                "Variations/mono/Release/MonoLibs/armeabi-v7a/libmonobdwgc-2.0.so",
+                "Variations/mono/Release/MonoLibs/armeabi-v7a/libmono-native.so",
+                "Variations/mono/Release/MonoLibs/armeabi-v7a/libMonoPosixHelper.so",
+                "Variations/mono/Release/Classes/classes.jar"
+              ]
+            }
+          }
+        ],
         "dataDir": "Darkwood_Data",
         "packageName": "dev.porthub.darkwood",
         "stubLibs": [

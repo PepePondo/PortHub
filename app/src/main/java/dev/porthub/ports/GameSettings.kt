@@ -88,6 +88,15 @@ class GameSettings(private val store: Store) {
     fun setBranch(recipe: Recipe, branch: String) =
         store.put(mapOf("${recipe.id}|steam branch" to branch.takeIf { it != recipe.steam.versions.first().branch }))
 
+    /** The player's choice among [UnitySpec.others]: a [UnityRuntime.id], or "" for the recipe's own. Null: PortHub picks. */
+    fun runtime(recipe: Recipe): String? = store.get("${recipe.id}|runtime")
+    fun setRuntime(recipe: Recipe, id: String?) {
+        store.put(mapOf("${recipe.id}|runtime" to id.orEmpty()))
+        runtimeChanges.value += 1
+    }
+    /** Goes up with every [setRuntime]: open pages look their recipes up again. */
+    val runtimeChanges = kotlinx.coroutines.flow.MutableStateFlow(0)
+
     fun reset(recipe: Recipe) = store.put(options(recipe).associate { key(recipe, it) to null })
 
     /** Changes [extras] and [flags] to what the player chose. */

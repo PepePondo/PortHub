@@ -2,7 +2,8 @@
 
 A trial for the Unity games that are 32-bit only (issue 23; plan and findings in `docs/backlog.md`). Unity ships Mono for 32-bit Android only, and
 its 64-bit player runs only games compiled with IL2CPP. Here the 64-bit player gets a `libil2cpp.so` that is really Mono, so it runs a game's own C#
-files. Darkwood plays this way on the Retroid. Nothing in PortHub uses it yet.
+files. PortHub offers Darkwood this way (`unity.others` in `recipes.json`, `mono64`): by itself on devices that only run 64-bit apps, and as a choice in the
+game's Advanced settings elsewhere.
 
 | File | What it does |
 |---|---|
@@ -24,13 +25,17 @@ NDK=/path/ndk MONO=/path/mono BDWGC=/path/bdwgc COREFX=/path/corefx WORK=/path/w
 NDK_BIN=/path/ndk/toolchains/llvm/prebuilt/linux-x86_64/bin MONO_LIB=/path/work/libmono64.so ./build-bridge.sh
 ```
 
-The source is under the MIT licence with some BSD parts; the notices must go with the libraries if they're ever shipped.
+PortHub ships the results in `app/src/main/jniLibs/arm64-v8a`, stripped (`llvm-strip`): `libil2cpp.so` as `libporthub_mono64.so`, `libmonoboehm-2.0.so` as
+`libporthub_monoboehm.so` and `libmono-native.so` as `libporthub_mononative.so`. The licences (MIT with some BSD parts) are in
+`app/src/main/assets/mono64-LICENSE.txt`.
 
 ## App
 
 The same app as the 32-bit runner's, with the player from `Variations/il2cpp` (`libmain.so`, `libunity.so`, `classes.jar`) and, in `lib/arm64-v8a`,
-`libil2cpp.so`, `libmonoboehm-2.0.so` and `libmono-native.so`. For the trial the game's `Managed` folder is read from
-`Android/data/<package>/files/Managed`.
+`libil2cpp.so`, `libmonoboehm-2.0.so` and `libmono-native.so`. The engine unpacks the APK's `Managed` folder to `Android/data/<package>/files/il2cpp`
+when `assets/bin/Data/unity_app_guid` changes, and names it with `il2cpp_set_data_dir`: that's where Mono reads the game's C# files.
+
+Not there yet: `libMonoPosixHelper.so`, which Mono needs for `GZipStream` and `DeflateStream`. Darkwood uses neither.
 
 ## Test
 
@@ -43,4 +48,4 @@ against a Unity 2021.3 game's own `mscorlib.dll`, `System.dll` and `System.Core.
 
 `test/ingame.c` runs the same program inside a running game, next to the engine's own signal handling. Compile `Test.cs` as a library with
 `DllImport("il2cpp")` instead of `"helper"`, add `ingame.c` to the sources in `build-bridge.sh`, call `selftest(managed)` at the end of the start-up
-function in `bridge.c`, and put `Test.dll` next to the `Managed` folder. The result is in logcat under `selftest`.
+function in `bridge.c`, and put `Test.dll` next to the unpacked folder (`files/Test.dll`). The result is in logcat under `selftest`.

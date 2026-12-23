@@ -12,7 +12,7 @@ data class RuntimeChoice(val recipe: Recipe, val chosen: RuntimeOption, val opti
 /** Picks what a game runs on, from what this device really has ([DeviceProfile]) and never from its name. */
 object RuntimeResolver {
     /**
-     * The first of these that this device can run: the player's choice [wanted], the recipe's own runtime, then its others in
+     * The first of these that this device can run: the player's choice [wanted] ("" is the recipe's own), the recipe's own runtime, then its others in
      * the order they're listed. One that's still a trial is only used when the player asked for it.
      */
     fun resolve(recipe: Recipe, device: DeviceProfile, rules: CompatibilityRules, wanted: String? = null): RuntimeChoice {
@@ -22,7 +22,7 @@ object RuntimeResolver {
             r to RuntimeOption(r?.id, r?.name ?: engine(recipe) ?: recipe.name, r?.experimental ?: false, CompatibilityResolver.check(with, device, rules).blocks)
         }
         val usable = options.filter { (_, o) -> o.blocks.isEmpty() }
-        val pick = usable.firstOrNull { (r, _) -> wanted != null && r?.id == wanted }
+        val pick = usable.firstOrNull { (r, _) -> wanted != null && r?.id.orEmpty() == wanted }
             ?: usable.firstOrNull { (_, o) -> !o.experimental }
             ?: options.first()
         return RuntimeChoice(ready.getValue(pick.first), pick.second, options.map { it.second })
@@ -30,7 +30,7 @@ object RuntimeResolver {
 
     /** What was found out with the recipe's own runtime doesn't hold for another one. */
     private fun Recipe.with(r: UnityRuntime): Recipe =
-        copy(verified = false, unity = unity!!.copy(player = r.player, classLibs = r.classLibs ?: unity.classLibs, runtime = r.id))
+        copy(verified = r.verified, unity = unity!!.copy(player = r.player, classLibs = r.classLibs ?: unity.classLibs, runtime = r.id))
 
     /** "Unity 2022.3.4f1, 32-bit": the engine PortHub builds [recipe]'s game with. Null for the others. */
     fun engine(recipe: Recipe): String? = recipe.unity?.let { "Unity ${it.player.version}, ${bits(it.player.abi)}" }

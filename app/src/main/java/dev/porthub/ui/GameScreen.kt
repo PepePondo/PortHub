@@ -118,7 +118,8 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
     val game = ownedGame ?: unowned.firstOrNull { it.key == gameKey }
         ?: run { Text("Game not found in your library."); return }
 
-    val offers = remember(game, catalogPorts) { Offers.forGame(game, s.recipes, s.catalog.matchesFor(game.name)) }
+    val runtimeChanges by s.gameSettings.runtimeChanges.collectAsStateWithLifecycle()
+    val offers = remember(game, catalogPorts, runtimeChanges) { Offers.forGame(game, s.recipes, s.catalog.matchesFor(game.name)) }
     val recipes = remember(offers) { offers.recipes + offers.generic.mapNotNull { Actions.genericRecipe(it, game) } }
     // Fully automatic installers lead; the others fold away as alternatives.
     val (primaryRecipes, alternativeRecipes) = remember(recipes) { Offers.primaryAndAlternatives(recipes) }

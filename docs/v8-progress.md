@@ -518,3 +518,11 @@ Both versions were installed side by side on the Retroid with a copy of the same
 - **Sound:** Android measures real sound from the game, about as loud as from the 32-bit version. Nobody has listened to it yet.
 - **Not checked:** sound by ear, long play, fights and nights, outdoors far from the hideout, other games and engine versions, a device that runs only 64-bit apps.
 - **Next:** let PortHub build it, listed as Darkwood's second player.
+
+### 64-bit Darkwood in PortHub (2026-12-23)
+
+- **Built in:** PortHub ships our 64-bit Mono (5 MB) and can build Darkwood with either player from the same Unity download. Devices that only run
+  64-bit apps get the 64-bit one by themselves; others keep the 32-bit one, with a choice under Settings, Advanced, "Runs on".
+- **Checked:** unit tests pass, and the choice shows on the Retroid.
+- **Not finished:** the first real Set up of the 64-bit version on the Retroid was started, but its result hasn't been checked. Until it has, don't
+  release this, and leave the entry without `verified`.
