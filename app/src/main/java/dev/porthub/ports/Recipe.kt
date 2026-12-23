@@ -226,14 +226,24 @@ data class SaveSpec(
     val exclude: List<String> = emptyList(),
     /**
      * Sync may also send the device's saves to Steam. Only for games whose port writes the PC version's own saves, and
-     * doesn't sync with Steam by itself at the same time. Files the cloud doesn't have yet are never sent.
+     * doesn't sync with Steam by itself at the same time. Files the cloud doesn't have yet are only sent when [new] names them.
      */
     val upload: Boolean = false,
+    /**
+     * The game's own rule for which files Steam Cloud keeps ("savefiles" in Steam's data about the game), as paths in the save folder.
+     * "*" stands for any part of a name. Such files are also sent when the cloud doesn't have them yet. GOG has rules of its own.
+     */
+    val new: List<String> = emptyList(),
     /** Like [cloud], for GOG's copy, where that can't be told from [cloud]. GOG's folders are written the way Steam writes them (GogCloudSaves). */
     val gog: String? = null,
     /** [upload], for GOG. */
     val gogUpload: Boolean = false,
 ) {
+    private val newPaths by lazy { new.map { p -> Regex(p.split('*').joinToString("[^/]*") { Regex.escape(it) }, RegexOption.IGNORE_CASE) } }
+
+    /** Whether [path], in the save folder, may be new in Steam Cloud. */
+    fun mayBeNew(path: String) = newPaths.any { it.matches(path) }
+
     /** The same for the player's GOG copy. Null: PortHub doesn't know which of GOG's files belong here. */
     fun forGog(): SaveSpec? = (gog ?: cloud.takeIf { it.startsWith('%') })?.let { copy(cloud = it, upload = gogUpload) }
 }

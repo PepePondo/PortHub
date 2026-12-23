@@ -64,8 +64,8 @@ class SaveSync(
     private val deliver: suspend (List<String>) -> Unit = {},
     /** Throws when the port's saves aren't what [root] was copied from any more: the player may have played while being asked. */
     private val unchanged: suspend () -> Unit = {},
-    /** The save folder holds only saves, and the cloud says what new files are called: files it doesn't have yet are sent too. */
-    private val sendNew: Boolean = false,
+    /** Which files in the save folder are sent although the cloud doesn't have them yet, if it has a name for them. Null: none. */
+    private val sendNew: ((String) -> Boolean)? = null,
 ) {
     private val name = "${cloud.store} Cloud"
 
@@ -114,7 +114,8 @@ class SaveSync(
             SaveStatus(kind, s.syncedAt, extra, cloudSeen = remote != null, canUpload = spec.upload, store = cloud.store)
         if (s.pending != null) return status(SaveStatus.Kind.CUT_OFF)
         if (s.base.isEmpty() && remote.isNullOrEmpty()) {
-            val some = !shared && root.walkTopDown().any { it.isFile && !excluded(it.relativeTo(root).invariantSeparatorsPath) }
+            // Where it's known which files are saves, the game's settings alone don't count.
+            val some = !shared && if (sendNew != null) onlyHere(emptySet()).isNotEmpty() else root.walkTopDown().any { it.isFile && !excluded(it.relativeTo(root).invariantSeparatorsPath) }
             return status(if (some) SaveStatus.Kind.LOCAL_ONLY else SaveStatus.Kind.NOT_SYNCED)
         }
         // New slots the cloud has no file for: a sync leaves them alone, so "Synced" alone would hide them.
@@ -123,7 +124,7 @@ class SaveSync(
         val extra = if (s.base.isEmpty()) 0 else saveFiles().keys.map { it.lowercase() }
             .count { it !in known && it.substringAfterLast('/').substringAfterLast('.', "") in types }
         if (!remote.isNullOrEmpty()) {
-            val new = if (sendNew) saves(onlyHere(remote.keys)) else emptyList()
+            val new = if (sendNew != null) saves(onlyHere(remote.keys)) else emptyList()
             val plan = SavePlan.of(local(remote.keys), remote, s.base, new)
             return status(when {
                 plan.ask -> SaveStatus.Kind.CONFLICT
@@ -133,8 +134,8 @@ class SaveSync(
             }, if (plan.from == Side.DEVICE && new.isNotEmpty()) 0 else extra)
         }
         val here = local(emptySet()).associate { it.path.lowercase() to it.sha }
-        val changed = s.base.any { (path, sha) -> here[path.lowercase()] != sha } || (sendNew && onlyHere(emptySet()).isNotEmpty())
-        return status(if (changed) SaveStatus.Kind.CHANGED else SaveStatus.Kind.SYNCED, if (sendNew) 0 else extra)
+        val changed = s.base.any { (path, sha) -> here[path.lowercase()] != sha } || (sendNew != null && onlyHere(emptySet()).isNotEmpty())
+        return status(if (changed) SaveStatus.Kind.CHANGED else SaveStatus.Kind.SYNCED, if (sendNew != null) 0 else extra)
     }
 
     // ---------------------------------------------------------------- cloud -> device
@@ -340,12 +341,12 @@ class SaveSync(
     private fun onlyHere(cloud: Set<String>): List<String> {
         val known = (cloud + read().base.keys).map { it.lowercase() }.toSet()
         return root.walkTopDown().filter { it.isFile && it.length() > 0 }.map { it.relativeTo(root).invariantSeparatorsPath }
-            .filter { !excluded(it) && !it.endsWith(".porthub-part") && it.lowercase() !in known }.toList()
+            .filter { !excluded(it) && !it.endsWith(".porthub-part") && it.lowercase() !in known && sendNew?.invoke(it) == true }.toList()
     }
 
     /** [onlyHere], with what each will be in the cloud. */
     private suspend fun newFiles(listed: List<CloudFile>): Map<String, CloudFile> {
-        if (!sendNew) return emptyMap()
+        if (sendNew == null) return emptyMap()
         return onlyHere(listed.mapNotNull { place(it.path) }.toSet()).mapNotNull { path -> cloud.newFile(spec.cloud + path)?.let { path to it } }.toMap()
     }
 

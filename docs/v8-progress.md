@@ -735,11 +735,13 @@ Both versions were installed side by side on the Retroid with a copy of the same
 
 ### MONOMOON and Godot 4.6 (2026-12-24)
 
-- Made with Godot 4.6.0 (GL Compatibility), not encrypted. PortHub runs it with 4.6.3, as `monomoon-godot`: 1-Click, Unverified until a save has been seen.
+- Made with Godot 4.6.0 (GL Compatibility), not encrypted. PortHub runs it with 4.6.3, as `monomoon-godot`: 1-Click. Verified since the maintainer played and saved on the Thor; its log shows the save written and loaded again.
 - **It closes without Steam.** The user decided that PortHub may answer with the real state of the player's own account: see "Games that need Steam" in `tools/godot-runner/README.md`.
 - **Tested on the Retroid Pocket 5:** Set up, "Steam confirmed the game", menu, intro and the first area at 60 fps, 2.2 GB of memory, sound playing, both sticks and triggers, touch in menus, pausing. Started from the
   home screen it uses the saved answer; without one it says to press Play in PortHub. Buckshot Roulette (4.1.1) rebuilt with the same changes: menu at 60 fps, no errors.
-- **Not tested:** the first save (it comes after a puzzle; settings are saved in the same folder), Steam Cloud saves (downloading is on; uploading gets switched on once saves have proven right on a device), a "no" from Steam, signed out, the 30 days running out on a device (unit tests only), longer play.
+- **Steam Cloud saves go both ways since 2026-12-24.** Steam's own rule for the game is `SavedGames/save*.cfg`, so settings, logs and the game's `.bak` copies aren't sent. The account's cloud was empty, and until then PortHub only
+  replaced files Steam already had: a recipe can now name the files that may be new there (`"new"` in its saves, taken from Steam's data about the game).
+- **Not tested:** a real upload of a new file to Steam (unit tests only; the first is the maintainer's), a "no" from Steam, signed out, the 30 days running out on a device (unit tests only), longer play.
 - **There's another port,** [monomoon-android-unofficial](https://github.com/clankerlicious/monomoon-android-unofficial) (GPL-3.0, source, 4 stars, 0.8.1, tested with 1.0.33). It replaces the game's Steam script with one that's
   always off, so it doesn't check who has the game. Not listed. Its notes showed the wrong trigger values, now fixed for every Godot game. It also has touch controls and a second-screen trackpad.
 - Godot 4.6 marks the window as full screen with `--fullscreen` but never hides Android's bars, so the game was drawn at 2x instead of 3x. `GameActivity` hides them.
@@ -766,4 +768,11 @@ Both versions were installed side by side on the Retroid with a copy of the same
   a maintainer's edits, deletion, and made-up private details, which reach neither the database, the log nor an issue. The service and `ReportCleaner` are tested with the same examples.
 - `tools/community_reports.py --fetch` brings waiting "how it runs" reports to the maintainer's computer; tried with a local database.
 - **Not tested:** anything online. The trial has to show whether signing in to GitHub stays under Cloudflare's 10 ms of processor time, and that no key is in the APK.
-- **Next:** step 2, sending from PortHub, switched off in normal builds.
+- **Step 2 done (2026-12-24):** PortHub can send, but **normal builds can't**: the address comes from the Gradle property `porthub.reportsUrl`, and without it there's no Send button and nothing that could send.
+  - "Send it to PortHub" opens a page that says who gets the report, what they see and how long it stays, asks what a problem is about, and shows every field that is sent. The button there is the consent, for that report only.
+  - Logs and settings aren't sent. A setup error goes along only with a report about setting up, a crash's first lines only with one about a crash.
+  - A sent report says so only after the server's answer. Without one PortHub tries again while it's open, for seven days. "See what is sent" and "Delete it from the server" stay under About & diagnostics for as long as the server has it.
+  - **Checked** with PortHub's own sender against the real service on a PC: every kind, the same report twice, the largest size, an outdated consent text, deleting. On the Retroid: a report about MONOMOON sent and deleted again;
+    one while the service was switched off, then taken back; one without a connection, which arrived by itself 47 seconds after it was back. The normal APK has no address in it.
+  - The service grouped crashes in a game's own library wrongly after PortHub's cleaning (it read the path only up to its first space); fixed, with a test.
+- **Next:** step 3, the trial online. What the maintainer sets up first is in [tools/gateway/README.md](../tools/gateway/README.md#setting-up-the-trial).

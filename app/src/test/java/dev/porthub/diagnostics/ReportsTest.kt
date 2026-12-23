@@ -34,14 +34,31 @@ class ReportsTest {
     @Test fun nothingIsSentWithoutAYes() {
         val r = queue.keep("Darkwood", "text")
         assertNull(send()); assertEquals(0, sent.size)
-        queue.approve(r.id, true); queue.approve(r.id, false)
+        queue.approve(r.id, true, "{}"); queue.approve(r.id, false)
         assertNull(send()); assertEquals(0, sent.size)
-        queue.approve(r.id, true); assertNull(send()); assertNull(send())
+        queue.approve(r.id, true, "{}"); assertNull(send()); assertNull(send())
         assertEquals(listOf(r.id), sent); assertTrue(queue.all().single().sent); assertEquals("text", queue.all().single().text)
     }
 
+    @Test fun aReportOnTheServerStaysLongEnoughToDeleteItThere() {
+        val r = queue.keep("a", "t"); queue.approve(r.id, true, "{1}"); assertTrue(queue[r.id]!!.waits)
+        assertNull(send()); assertTrue(queue[r.id]!!.maybeThere)
+        queue.approve(r.id, true, "{2}"); assertEquals("what was sent stays as it was", "{1}", queue[r.id]!!.payload)
+        clock += 30 * 86_400_000L; repeat(ReportQueue.MAX + 5) { queue.keep("r$it", "t"); clock++ }
+        assertTrue(queue[r.id]!!.sent); assertEquals(ReportQueue.MAX + 1, queue.all().size)
+        queue.gone(r.id); assertNull(queue[r.id])
+    }
+
+    @Test fun aTryWithoutAnAnswerMayHaveArrived() {
+        val r = queue.keep("a", "t"); queue.approve(r.id, true, "{}"); answer = ReportSender.Answer.Later(); send()
+        queue.stop(r.id); queue[r.id]!!.let { assertTrue(it.maybeThere); assertFalse(it.waits) }
+        clock += 3_600_000; assertNull(send()); assertEquals(1, sent.size)
+    }
+
+    @Test fun noReportGoesWithoutItsPayload() { val r = queue.keep("a", "t"); queue.approve(r.id, true); assertNull(send()); assertEquals(0, sent.size) }
+
     @Test fun aFailureWaitsLongerEachTime() {
-        val r = queue.keep("a", "t"); queue.approve(r.id, true)
+        val r = queue.keep("a", "t"); queue.approve(r.id, true, "{}")
         answer = ReportSender.Answer.Later()
         assertEquals(clock + 60_000, send()); send(); assertEquals(1, sent.size)
         clock += 60_000; assertEquals(clock + 120_000, send())
@@ -52,7 +69,7 @@ class ReportsTest {
     }
 
     @Test fun aRefusedOneStopsAndAThrownErrorIsTriedAgain() {
-        val r = queue.keep("a", "t"); queue.approve(r.id, true)
+        val r = queue.keep("a", "t"); queue.approve(r.id, true, "{}")
         assertEquals(clock + 60_000, runBlocking { queue.send { throw java.io.IOException("offline") } })
         clock += 60_000; answer = ReportSender.Answer.Refused("too large")
         assertNull(send()); assertEquals("too large", queue.all().single().problem); assertFalse(queue.all().single().approved)
@@ -60,7 +77,7 @@ class ReportsTest {
 
     @Test fun deletingWhileSendingSticks() {
         val a = queue.keep("a", "t"); clock++; val b = queue.keep("b", "t")
-        queue.approve(a.id, true); queue.approve(b.id, true)
+        queue.approve(a.id, true, "{}"); queue.approve(b.id, true, "{}")
         runBlocking { queue.send { sent += it.id; queue.delete(a.id); queue.delete(b.id); ReportSender.Answer.Taken } }
         assertEquals(1, sent.size); assertEquals(0, queue.all().size)
     }

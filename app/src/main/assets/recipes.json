@@ -2455,7 +2455,7 @@
     },
     {
       "id": "monomoon-godot",
-      "verified": false,
+      "verified": true,
       "name": "MONOMOON (PortHub Godot runner)",
       "game": "MONOMOON",
       "steamAppIds": [
@@ -2556,10 +2556,12 @@
           }
         ]
       },
-      "notes": "Runs your own Steam copy on Godot's Android player. The game only starts once Steam confirms that you have it: PortHub asks when you press Play, and the answer holds for 30 days offline. No Steam achievements. Needs a controller, or a mouse and keyboard. Saves are in PortHub/MONOMOON/Saves; Steam Cloud saves can be brought in. arm64.",
+      "notes": "Runs your own Steam copy on Godot's Android player. The game only starts once Steam confirms that you have it: PortHub asks when you press Play, and the answer holds for 30 days offline. No Steam achievements. Needs a controller, or a mouse and keyboard. Saves are in PortHub/MONOMOON/Saves, and sync with Steam Cloud when you ask. arm64.",
       "saves": {
         "cloud": "%WinAppDataRoaming%MONOMOON/",
         "target": "PortHub/MONOMOON/Saves",
+        "upload": true,
+        "new": ["SavedGames/save*.cfg"],
         "exclude": [
           "logs/",
           "shader_cache/",

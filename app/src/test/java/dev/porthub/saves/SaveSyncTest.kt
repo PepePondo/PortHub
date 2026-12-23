@@ -35,6 +35,7 @@ class SaveSyncTest {
         override suspend fun download(file: CloudFile, dest: File) {
             dest.writeBytes(files.getValue(file.path).first.let { if (corrupt) ByteArray(it.size) else it })
         }
+        override suspend fun newFile(path: String) = CloudFile(path, path, 0, 0, ByteArray(0))
         override suspend fun upload(files: Map<CloudFile, File>, onProgress: (String) -> Unit) {
             uploads++
             files.entries.take(takeOnly).forEach { (c, f) -> this.files[c.path] = f.readBytes() to 2000L }
@@ -66,6 +67,29 @@ class SaveSyncTest {
         assertFalse(File(root, "logs").exists())
         assertEquals(0, asked)
         assertNull(sync()!!.from)
+    }
+
+    /** As for a Steam game whose recipe names the files that may be new. */
+    private fun withNew() = SaveSpec("%Root%", "x", listOf("logs/"), upload = true, new = listOf("SavedGames/save*.cfg")).let { spec ->
+        SaveSync(cloud, spec, root, backups, state, File(tmp.root, "staging"), sendNew = spec::mayBeNew)
+    }
+
+    @Test fun anEmptyCloudGetsTheSavesTheRecipeNamesAndNothingElse() = runBlocking {
+        device("Prefs/settings.cfg", "s"); assertEquals("settings alone are no saves", SaveStatus.Kind.NOT_SYNCED, withNew().look(emptyList()).kind)
+        device("SavedGames/save_1.cfg", "one"); device("SavedGames/save_1.cfg.bak", "old"); assertEquals(SaveStatus.Kind.LOCAL_ONLY, withNew().look(emptyList()).kind); device("licenses/a.txt", "l"); device("SavedGames/sub/save_9.cfg", "no")
+        assertEquals(Side.DEVICE, withNew().sync(null, { asked++; null }, {}, {})!!.from)
+        assertEquals(listOf("%Root%SavedGames/save_1.cfg"), cloud.files.keys.toList())
+        assertNull(withNew().sync(null, { asked++; null }, {}, {})!!.from)
+        device("SavedGames/save_2.cfg", "two")
+        assertEquals(SaveStatus.Kind.CHANGED, withNew().look(cloud.list()).kind)
+        assertEquals(Side.DEVICE, withNew().sync(null, { asked++; null }, {}, {})!!.from)
+        assertEquals("two", cloud.text("SavedGames/save_2.cfg")); assertEquals(0, asked)
+    }
+
+    @Test fun aCloudWithSavesIsNotReplacedByNewOnesUnasked() = runBlocking {
+        cloud.put("SavedGames/save_1.cfg", "pc"); device("SavedGames/save_1.cfg", "here"); device("SavedGames/save_2.cfg", "two")
+        assertNull(withNew().sync(null, { asked++; null }, {}, {}))
+        assertEquals(1, asked); assertEquals(1, cloud.files.size); assertEquals("pc", cloud.text("SavedGames/save_1.cfg"))
     }
 
     @Test fun differentCopiesThatWereNeverSyncedAsk() {

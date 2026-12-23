@@ -83,7 +83,7 @@ class GogCloudSavesTest {
     private val spec = SaveSpec("%WinAppDataLocalLow%Dev/Game/Slots/", "x", listOf("logs/"), true)
     private val sync by lazy {
         SaveSync(cloud, spec, root, File(tmp.root, "backups"), File(tmp.root, "state.json"), File(tmp.root, "staging"),
-            place = { SteamCloudSaves.localPath(it, spec) }, sendNew = true)
+            place = { SteamCloudSaves.localPath(it, spec) }, sendNew = { true })
     }
     private fun list() = runBlocking { cloud.list() }
 

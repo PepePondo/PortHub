@@ -70,8 +70,20 @@ class GameRuns(
             }
         }
         val run = crashed?.let(runs::get) ?: return lines.joinToString("\n")
-        val details = javaOf(run)?.trim() ?: nativeOf(run)?.text() ?: hungOf(run)
+        val details = details(run)
         return (lines + listOfNotNull(details?.let { "\nThe start at ${time(run.started)}:\n$it" })).joinToString("\n")
+    }
+
+    private fun details(run: GameRun) = javaOf(run)?.trim() ?: nativeOf(run)?.text() ?: hungOf(run)
+
+    /** The newest bad end, for sending. */
+    fun trouble(): Trouble? {
+        val run = crashed?.let(runs::get) ?: return null
+        val details = details(run)
+        val hung = javaOf(run) == null && nativeOf(run) == null && hungOf(run) != null
+        val why = exitOf(run)?.why
+        if (details == null) return why?.let { Trouble(it) }
+        return Trouble.of(details).let { if (hung) Trouble(why, details) else it }
     }
 
     companion object {

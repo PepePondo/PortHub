@@ -1,6 +1,6 @@
 # Report gateway
 
-The service behind "send" for reports: [docs/report-gateway.md](../../docs/report-gateway.md) says what it does and why. **It isn't online anywhere**, and PortHub has no code that sends to it yet.
+The service behind "send" for reports: [docs/report-gateway.md](../../docs/report-gateway.md) says what it does and why. **It isn't online anywhere.** PortHub can send to it, but only in a build made with an address (below).
 
 | File | What it does |
 |---|---|
@@ -19,11 +19,40 @@ npm test
 
 The tests run the real service with a local database and a pretend GitHub (`test/helpers.js`). They reach nothing online.
 
+To try PortHub's side, `node test/serve.js` runs the same service at `http://127.0.0.1:8787` with an empty database, and takes a few commands (`off`, `on`, `tick`, `show`). Build PortHub for it, and let the device reach this computer:
+
+```
+gradlew assembleRelease -Pporthub.reportsUrl=http://127.0.0.1:8787
+adb reverse tcp:8787 tcp:8787
+```
+
+With `GATEWAY=http://127.0.0.1:8787` set, PortHub's unit tests (`SentReportTest`) also send every kind of report to it.
+
 ## What it needs online (later)
 
 - A Cloudflare account, and a GitHub App with only **Issues: read and write**, installed on one repository. The trial and the real copy each get their own environment in `wrangler.jsonc`, database, app and repository.
 - Two secrets, set by the owner with `npx wrangler secret put <name> --env <environment>`: `GITHUB_KEY` (the app's private key file as GitHub gives it) and `SENDER_KEY` (any long random text). They never go into this repository.
 - The variables `GITHUB_REPO` (`owner/name`), `GITHUB_APP` (the app's id) and `GITHUB_INSTALLATION`.
+
+### Setting up the trial
+
+For the owner, about once. The first three are done in a browser:
+
+1. **Cloudflare:** make a free account and confirm the email address. Open *Workers & Pages* once and choose a name for the `workers.dev` address when it asks.
+2. **GitHub, a repository:** make a new **private** one for the trial, for example `porthub-reports-trial`, with issues on.
+3. **GitHub, an app:** *Settings > Developer settings > GitHub Apps > New GitHub App*. Any name and homepage; take the tick off *Webhook: Active*; *Repository permissions > Issues: Read and write*, nothing else
+   (GitHub adds *Metadata: Read-only* itself); *Only on this account*. Then *Generate a private key*, which downloads a `.pem` file, and *Install App* on **only** the trial repository.
+   Note the App ID and the installation's number, which ends the address of the page after installing. Neither is secret. The `.pem` file is.
+4. **On the computer with this repository**, in `tools/gateway`: `npx wrangler login`, and allow it in the browser.
+
+Next come the trial's environment in `wrangler.jsonc`, its database and the first upload. Then the owner sets the two secrets, without them passing through a chat or the repository:
+
+```
+Get-Content -Raw <the .pem file> | npx wrangler secret put GITHUB_KEY --env trial
+npx wrangler secret put SENDER_KEY --env trial
+```
+
+### The switch
 
 A new database starts **switched off**. The switch is one row, and works at once:
 

@@ -82,7 +82,7 @@ internal fun PlayReportContent(name: String, before: PlayReport?, onDone: (PlayR
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun <T> Chips(all: List<T>, label: (T) -> String, on: (T) -> Boolean, press: (T) -> Unit) = FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+internal fun <T> Chips(all: List<T>, label: (T) -> String, on: (T) -> Boolean, press: (T) -> Unit) = FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     for (item in all) FilterChip(
         on(item), { press(item) }, { Text(label(item)) }, Modifier.focusRing(),
         colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primary, selectedLabelColor = MaterialTheme.colorScheme.onPrimary),

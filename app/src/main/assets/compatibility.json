@@ -45,6 +45,16 @@
  ],
  "tested": [
   {
+   "recipe": "monomoon-godot",
+   "model": "Retroid Pocket 5",
+   "date": "2026-12-24"
+  },
+  {
+   "recipe": "monomoon-godot",
+   "model": "AYN Thor",
+   "date": "2026-12-24"
+  },
+  {
    "recipe": "darkwood-unity",
    "model": "Retroid Pocket 5",
    "date": "2026-12-15"

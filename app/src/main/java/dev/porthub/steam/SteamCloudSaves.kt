@@ -32,6 +32,8 @@ class SteamCloudSaves(private val steam: SteamManager) {
     fun of(appId: Int): dev.porthub.saves.CloudTransport = object : dev.porthub.saves.CloudTransport {
         override suspend fun list() = list(appId)
         override suspend fun download(file: CloudFile, dest: File) = download(appId, file, dest)
+        // Steam names a file by its place on a PC. SaveSync only asks for those the recipe took from the game's own rule.
+        override suspend fun newFile(path: String) = CloudFile(path, path, 0, 0, ByteArray(0))
         override suspend fun upload(files: Map<CloudFile, File>, onProgress: (String) -> Unit) = upload(appId, files, onProgress)
     }
 

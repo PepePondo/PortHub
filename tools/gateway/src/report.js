@@ -66,7 +66,7 @@ export function frames(stack) {
   return (stack ?? '').split('\n').map((l) => {
     const java = /^\s*at\s+([\w.$<>/]+)\(/.exec(l)
     if (java) return java[1]
-    const native = /^\s*#\d+\s+pc\s+[0-9a-f]+\s+(\S+)(?:\s+\(([^)+]+))?/i.exec(l)
+    const native = /^\s*#\d+\s+pc\s+[0-9a-f]+\s+(.+?)(?:\s+\(offset [^)]*\))?(?:\s+\(([^)+]+).*)?$/i.exec(l)
     return native ? `${native[1].split('/').pop()} ${native[2] ?? ''}`.trim() : null
   }).filter(Boolean).slice(0, 5)
 }

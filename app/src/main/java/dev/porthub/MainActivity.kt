@@ -233,6 +233,7 @@ class MainActivity : ComponentActivity() {
                             if (reviewing) { actions.reportDraft.first { it != null }; actions.reportDraft.first { it == null } }
                         }
                         launch { CrashReports.settled(this@MainActivity) }
+                        services.reportSending?.start(services.appScope)
                         services.steam.resume()
                         launch { services.gog.refreshLibrary() }
                         launch { services.epic.refreshLibrary() }

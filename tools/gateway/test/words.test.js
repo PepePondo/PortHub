@@ -43,7 +43,9 @@ test('the same problem from different devices is one, others are not', async () 
 })
 
 test('reads the places a crash names', () => {
-  assert.deepEqual(frames('x: y\n\tat a.b.C$d.<init>(Unknown Source:12)\n  #00 pc 000000000001a2b4  /system/lib64/libc.so (abort+164)\n #01 pc 0012 [app dev.porthub]/lib/arm64/liba.so'), ['a.b.C$d.<init>', 'libc.so abort', '[app'])
+  assert.deepEqual(frames('x: y\n\tat a.b.C$d.<init>(Unknown Source:12)\n  #00 pc 000000000001a2b4  /system/lib64/libc.so (abort+164)\n #01 pc 0012 [app dev.porthub]/lib/arm64/liba.so'), ['a.b.C$d.<init>', 'libc.so abort', 'liba.so'])
+  // As PortHub's cleaner leaves a game's own library, and one that's still inside its APK.
+  assert.deepEqual(frames('#00 pc 0012  [app dev.game]/lib/arm64/libgame.so (Player::Draw()+16) (BuildId: abc123)\n#01 pc 0034  [app dev.game]/base.apk (offset 0x1000) (step+4)'), ['libgame.so Player::Draw(', 'base.apk step'])
 })
 
 test('text in an issue stays text', () => {

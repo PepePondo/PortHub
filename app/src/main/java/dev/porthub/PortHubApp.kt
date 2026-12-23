@@ -237,6 +237,8 @@ class Services(app: Application) {
     val unityClassLibs = dev.porthub.ports.UnityClassLibs(app, http)
     val bridge = dev.porthub.ports.PortBridge(app, appScope)
     val reports = dev.porthub.diagnostics.ReportQueue(java.io.File(app.filesDir, "reports"))
+    /** Null in every normal build: then PortHub has nowhere to send a report, and offers no sending. */
+    val reportSending = BuildConfig.REPORTS_URL.ifEmpty { null }?.let { dev.porthub.diagnostics.ReportSending(reports, dev.porthub.diagnostics.Gateway(it, http)) }
     val ownPlayReports = dev.porthub.diagnostics.OwnPlayReports(java.io.File(app.filesDir, "play-reports.json"))
     private val community by lazy {
         runCatching { dev.porthub.ports.PortJson.decodeFromString(dev.porthub.diagnostics.CommunityReports.serializer(), app.assets.open("community.json").use { it.readBytes().decodeToString() }) }

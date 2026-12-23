@@ -1,7 +1,7 @@
 # Report gateway: plan
 
-A small service that takes reports players chose to send, so they don't need a GitHub account. This covers FGE-028, FGE-029 and the rest of FGE-031. **Step 1 is done (2026-12-24):** the service is in
-`tools/gateway` and runs only on the maintainer's computer. No account, app, key or repository has been made. Prices and limits were read from Cloudflare's and GitHub's own pages on 2026-12-24.
+A small service that takes reports players chose to send, so they don't need a GitHub account. This covers FGE-028, FGE-029 and the rest of FGE-031. **Steps 1 and 2 are done (2026-12-24):** the service is in
+`tools/gateway` and runs only on the maintainer's computer, and PortHub can send to it, switched off in normal builds. No account, app, key or repository has been made. Prices and limits were read from Cloudflare's and GitHub's own pages on 2026-12-24.
 
 ## Proposal
 
@@ -15,7 +15,7 @@ PortHub --HTTPS--> Worker: checks, cleans, stores --> D1 database
 - **Host:** a Cloudflare Worker with its D1 database, on the free plan, at a free `workers.dev` address.
 - **GitHub:** a GitHub App of our own with one permission (Issues, read and write), installed on one repository.
 - **Private first:** issues go to a private repository. A maintainer decides what becomes a public issue. The V8.1 plan writes to public issues; starting private means spam or a missed private detail never becomes public by itself.
-- **PortHub's part:** the queue, preview and retries exist (`ReportQueue`). Missing are the sender, a Send button and its own consent.
+- **PortHub's part:** the queue and retries (`ReportQueue`), the sender (`Gateway`), and a page with its own consent and everything that is sent (`SendContent`).
 
 ### Why this host
 
@@ -77,8 +77,8 @@ Later PortHub can fetch that file from this repository, so new answers don't wai
 | Step | Result | Needs from the user |
 |---|---|---|
 | 1. Service on this PC (done) | Worker, database and a pretend GitHub, with the tests below. Nothing online | - |
-| 2. PortHub's side | Sender, consent and Send button, switched off in normal builds | - |
-| 3. Trial online | A test copy with its own private repository. Reports sent from the Retroid and Thor | Cloudflare account, two private repositories, two GitHub Apps; puts the keys in themself |
+| 2. PortHub's side (done) | Sender, consent and Send button, switched off in normal builds | - |
+| 3. Trial online | A test copy with its own private repository. Reports sent from the Retroid and Thor | Cloudflare account, one private repository and one GitHub App (the real copy gets its own later); puts the keys in themself |
 | 4. Turn on | The real copy, a privacy text in the README and app, then a PortHub release | OK after seeing the trial's results |
 
 Test and real copies have separate keys, databases and repositories. The keys never go into the repository, PortHub or a chat.

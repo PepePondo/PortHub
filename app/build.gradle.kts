@@ -25,6 +25,8 @@ android {
         versionCode = 46
         testInstrumentationRunner = "dev.porthub.BridgeCheck"
         versionName = "0.4.2"
+        // Where reports go that players choose to send (docs/report-gateway.md). Empty, as in every normal build: PortHub offers no sending.
+        buildConfigField("String", "REPORTS_URL", "\"${project.findProperty("porthub.reportsUrl") ?: ""}\"")
         // x86_64 is only for the emulator; -Pporthub.deviceOnly=true leaves it out (a smaller APK for phones).
         ndk {
             abiFilters += if (project.findProperty("porthub.deviceOnly") == "true") listOf("arm64-v8a")

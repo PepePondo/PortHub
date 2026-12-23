@@ -181,7 +181,12 @@ class Actions(private val ctx: Context) {
             place = if (hades) HadesSaves::slot else { path -> dev.porthub.steam.SteamCloudSaves.localPath(path, mapped ?: spec) },
             deliver = { names -> if (copy != null) copy.deliver(names) else if (hades) hadesSaves().install(hadesCopy, names) },
             unchanged = { if (copy != null) copy.unchanged() else if (hades) requireSameHades() },
-            sendNew = gog && mapped?.upload == true && !recipe.savesAmongGame,
+            sendNew = when {
+                hades || mapped?.upload != true -> null
+                gog -> if (recipe.savesAmongGame) null else ({ _: String -> true })
+                mapped.new.isEmpty() -> null
+                else -> mapped::mayBeNew
+            },
         )
     }
 
@@ -932,6 +937,13 @@ class Actions(private val ctx: Context) {
     private fun part(id: String, title: String, text: String?, required: Boolean = false) =
         dev.porthub.diagnostics.ReportPart(id, title, dev.porthub.diagnostics.ReportCleaner.clean(text.orEmpty()), required)
 
+    /** What sending needs to know about this device. */
+    private fun facts(port: String, release: String): dev.porthub.diagnostics.SendFacts {
+        val device = s.device.profile.value
+        return dev.porthub.diagnostics.SendFacts(port, release, BuildConfig.VERSION_NAME, device.model, dev.porthub.device.CompatibilityResolver.androidName(device.sdk),
+            device.soc, device.gpu, abi = if (android.os.Process.is64Bit()) android.os.Build.SUPPORTED_64_BIT_ABIS.first() else android.os.Build.SUPPORTED_32_BIT_ABIS.first())
+    }
+
     /** A report about PortHub itself. [crash]: why it closed, when that's what the report is about. */
     fun reviewAppReport(crash: String? = null) {
         s.appScope.launch(kotlinx.coroutines.Dispatchers.IO) {
@@ -941,7 +953,7 @@ class Actions(private val ctx: Context) {
                 part("crash", "Crash", why, required = true),
                 part("device", "Device", s.device.report()),
                 part("log", "PortHub's log", if (crash == null) dev.porthub.diagnostics.Log.tail(400, 60_000) else before),
-            ))
+            ), facts = facts("porthub", "PortHub ${BuildConfig.VERSION_NAME}").copy(crash = why?.let(dev.porthub.diagnostics.CrashText::trouble)))
         }
     }
 
@@ -985,10 +997,19 @@ class Actions(private val ctx: Context) {
                 part("state", "Settings and state", state.joinToString("\n")),
                 part("log", "PortHub's log for this game", dev.porthub.diagnostics.Log.tail { e -> e.work?.substringAfter(':') in setOf(recipe.id, game.key) }),
                 part("game", if (before) "The game's log from the run that crashed" else "The game's last log", log?.let { dev.porthub.ports.logTail(it) }),
-            ))
+            ), facts = facts(recipe.id, playRelease(recipe) ?: "not installed").let { f ->
+                val failed = record?.takeIf { it.error != null && it.status != dev.porthub.setup.SetupStatus.DONE }
+                f.copy(
+                    driver = driverName(status), engine = dev.porthub.device.RuntimeResolver.engine(recipe), step = failed?.step?.name, setup = failed?.error, crash = runs?.trouble(),
+                    abi = if (pkg != null && s.installer.runsAs(pkg) == "32-bit") android.os.Build.SUPPORTED_32_BIT_ABIS.firstOrNull() ?: f.abi else f.abi,
+                )
+            })
             ""
         }
     }
+
+    private fun driverName(status: dev.porthub.ports.PortStatus?) =
+        status?.takeIf { it.drivers }?.let { st -> st.driver?.let { s.drivers.find(it)?.name ?: "Another driver" } ?: "Android's own" }
 
     /** The version of [recipe]'s port that's installed. A game PortHub built goes by PortHub's own. Null: not installed. */
     fun playRelease(recipe: Recipe): String? {
@@ -1001,7 +1022,7 @@ class Actions(private val ctx: Context) {
     fun reviewPlay(
         game: LibraryGame, recipe: Recipe, result: dev.porthub.diagnostics.PlayResult, smooth: dev.porthub.diagnostics.Smoothness?, problems: List<dev.porthub.diagnostics.PlayProblem>,
     ) = launchJob(reportKey(recipe), "Making a report") {
-        val driver = portStatus(recipe)?.takeIf { it.drivers }?.let { st -> st.driver?.let { s.drivers.find(it)?.name ?: "Another driver" } ?: "Android's own" }
+        val driver = driverName(portStatus(recipe))
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             val device = s.device.profile.value
             val report = dev.porthub.diagnostics.PlayReport(
@@ -1014,7 +1035,7 @@ class Actions(private val ctx: Context) {
             _reportDraft.value = dev.porthub.diagnostics.ReportDraft(game.name, listOf(
                 dev.porthub.diagnostics.ReportPart("play", "What you said, and the device", report.text(), required = true),
                 dev.porthub.diagnostics.ReportPart("settings", "The game's settings in PortHub", settings),
-            ), play = true)
+            ), play = true, facts = facts(recipe.id, report.release).copy(driver = driver, play = report))
             ""
         }
     }
