@@ -852,6 +852,24 @@ static int Shims(ModuleDefinition mod)
         b.ExceptionHandlers.Add(new ExceptionHandler(ExceptionHandlerType.Catch)
         { TryStart = tryStart, TryEnd = catchStart, HandlerStart = catchStart, HandlerEnd = end, CatchType = mod.ImportReference(rtle) });
         redirect["System.Reflection.Assembly::GetTypes"] = m;
+        // The same code then asks about each type. Newer Mono throws for one that can't be loaded, like the coroutine
+        // of a class with a MovieTexture field (Enter the Gungeon); older Mono answers.
+        if (FindCall("System.Type", "IsAssignableFrom") is { } assignable)
+        {
+            // static bool SafeIsAssignableFrom(Type a, Type b) { try { return a.IsAssignableFrom(b); } catch (TypeLoadException) { return false; } }
+            var s = new MethodDefinition("SafeIsAssignableFrom", MethodAttributes.Public | MethodAttributes.Static | MethodAttributes.HideBySig, mod.TypeSystem.Boolean);
+            s.Parameters.Add(new ParameterDefinition(assignable.DeclaringType)); s.Parameters.Add(new ParameterDefinition(assignable.DeclaringType));
+            host.Methods.Add(s);
+            s.Body.InitLocals = true; var ok = new VariableDefinition(mod.TypeSystem.Boolean); s.Body.Variables.Add(ok);
+            var sl = s.Body.GetILProcessor();
+            var last = sl.Create(OpCodes.Ldloc, ok); var first = sl.Create(OpCodes.Ldarg_0); var caught = sl.Create(OpCodes.Pop);
+            sl.Append(first); sl.Emit(OpCodes.Ldarg_1); sl.Emit(OpCodes.Callvirt, assignable); sl.Emit(OpCodes.Stloc, ok); sl.Emit(OpCodes.Leave, last);
+            sl.Append(caught); sl.Emit(OpCodes.Leave, last);
+            sl.Append(last); sl.Emit(OpCodes.Ret);
+            s.Body.ExceptionHandlers.Add(new ExceptionHandler(ExceptionHandlerType.Catch)
+            { TryStart = first, TryEnd = caught, HandlerStart = caught, HandlerEnd = last, CatchType = mod.ImportReference(Corlib("System", "TypeLoadException")) });
+            redirect["System.Type::IsAssignableFrom"] = s;
+        }
     }
     if (getRes != null)
     {
@@ -1035,7 +1053,7 @@ static int Shims(ModuleDefinition mod)
                 if (i.Operand is MethodReference r && setResShims.TryGetValue(r.FullName, out var to)) { i.Operand = to; n++; }
     foreach (var t in mod.GetTypes()) if (t != host) foreach (var mm in t.Methods.Where(x => x.HasBody))
         foreach (var i in mm.Body.Instructions)
-            if (i.Operand is MethodReference r && redirect.TryGetValue(r.DeclaringType.FullName + "::" + r.Name, out var to) && r.Parameters.Count == 0)
+            if (i.Operand is MethodReference r && redirect.TryGetValue(r.DeclaringType.FullName + "::" + r.Name, out var to) && to.Parameters.Count == r.Parameters.Count + (r.HasThis ? 1 : 0))
             { i.OpCode = OpCodes.Call; i.Operand = to; n++; }
             else if (vsyncShim != null && i.Operand is MethodReference v && v.DeclaringType.FullName == "UnityEngine.QualitySettings" && v.Name == "set_vSyncCount")
             { i.Operand = vsyncShim; n++; }

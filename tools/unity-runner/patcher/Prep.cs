@@ -490,6 +490,7 @@ static class Prep
         (0x557400, 0x54000101, NOP64, "Vulkan renderer"),
         (0x88EDE4, 0xB940C3E1, 0x528001A1, "accept Linux build target"),
         (0x88FA34, 0xB940C3E1, 0x528001A1, "accept Linux build target"),
+        (0x871C44, 0x97F65FA5, 0x52800020, "skip async upload fence wait"),
         (0x3588F4, 0xB9019A68, NOP64, "gamepad L1 not a keyboard key"),
         (0x35888C, 0xB9019E69, NOP64, "gamepad R1 not a keyboard key"),
         (0x358900, 0xB901A268, NOP64, "gamepad L2 not a keyboard key"),
