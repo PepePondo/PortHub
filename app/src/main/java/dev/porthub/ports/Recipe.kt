@@ -83,6 +83,8 @@ data class Recipe(
     val settings: SettingsSpec? = null,
     /** Where the port's mod loader keeps its mods, for ports PortHub doesn't build itself. */
     val mods: ModsSpec? = null,
+    /** Config files PortHub can't find by itself, and settings in them for the Settings page. */
+    val config: ConfigSpec? = null,
     /** Android audio libraries for the optional Steam Hades runner. */
     val hadesAudio: LibsSpec? = null,
     /** Names the game across stores; null: its first Steam app id stands for it. Never proof of owning a store's copy. */
@@ -706,7 +708,7 @@ data class MacosSpec(
 data class GodotSpec(
     /** Package of the game's app; one per game. */
     val packageName: String,
-    /** The Godot version the game was made with, e.g. "4.1.1". PortHub needs a template for it (tools/godot-runner/template). */
+    /** The version of Godot's player that runs the game: the one it was made with, or another patch release of it (4.4.x). PortHub needs a template for it (tools/godot-runner/template). */
     val version: String,
     /** Godot's engine for Android, of the same version. */
     val engine: LibsSpec,

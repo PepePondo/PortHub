@@ -43,8 +43,9 @@ class GodotBuilder(
         val pack = checkNotNull(pack(recipe)) { "The game files aren't all in ${recipe.data.target} yet. Set up again to finish moving them." }
         val found = checkNotNull(GodotPack.read(pack)) { "${pack.name} isn't a Godot game, so PortHub can't run it" }
         check(!found.encrypted) { "This version of ${recipe.game} is encrypted, so PortHub can't run it" }
-        check(found.version == spec.version) {
-            "This version of ${recipe.game} was made with Godot ${found.version}, and PortHub can only run the one made with ${spec.version}. A PortHub update may add it."
+        // Godot opens packs of any patch release of its own version (4.4.x).
+        check(found.version.substringBeforeLast('.') == spec.version.substringBeforeLast('.')) {
+            "This version of ${recipe.game} was made with Godot ${found.version}, and PortHub runs it with ${spec.version}. A PortHub update may add it."
         }
         val libs = engines.ensure(spec.engine, progress)
         val saves = savesDir(spec).apply { mkdirs() }

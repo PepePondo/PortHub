@@ -73,6 +73,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.porthub.JobState
 import dev.porthub.PortHubApp
+import dev.porthub.ports.ConfigFile
+import dev.porthub.ports.ConfigFiles
 import dev.porthub.ports.GameSettings
 import dev.porthub.ports.Mod
 import dev.porthub.ports.ModFolder
@@ -130,10 +132,22 @@ internal fun GameSettingsPage(
     var modsChanged by remember { mutableIntStateOf(0) }
     // Null: no mod loader PortHub can reach, or it hasn't made its folder yet.
     val mods by produceState<List<Mod>?>(null, r.id, here, modsChanged) { value = withContext(Dispatchers.IO) { modFolder?.takeIf { here && (it.exists() || modInstaller != null) }?.list() } }
+    var configsChanged by remember { mutableIntStateOf(0) }
+    var configError by remember(r) { mutableStateOf<String?>(null) }
+    val configs by produceState(emptyList<ConfigFile>(), r.id, here, configsChanged) { value = if (here) withContext(Dispatchers.IO) { actions.configs(game, r) } else emptyList() }
+    // Settings the recipe names in the game's own files, where the file has them.
+    val fileOptions = remember(configs) { r.config?.options.orEmpty().mapNotNull { o -> actions.configOf(o, configs)?.let { o to it } } }
+    val changes = rememberCoroutineScope()
+    fun changeConfig(what: ConfigFiles.() -> Unit) {
+        changes.launch {
+            configError = withContext(Dispatchers.IO) { runCatching { actions.configFiles.what() }.exceptionOrNull()?.let { it.message ?: "That didn't work" } }
+            configsChanged += 1
+        }
+    }
     val tabs = SettingsTab.entries.filter {
         when (it) {
-            SettingsTab.GRAPHICS -> ownDriver || laterDriver || options.any { o -> o.tab == OptionTab.GRAPHICS }
-            SettingsTab.CONTROLS -> r.touch || r.needsController || options.any { o -> o.tab == OptionTab.CONTROLS }
+            SettingsTab.GRAPHICS -> ownDriver || laterDriver || options.any { o -> o.tab == OptionTab.GRAPHICS } || configs.isNotEmpty()
+            SettingsTab.CONTROLS -> r.touch || r.needsController || options.any { o -> o.tab == OptionTab.CONTROLS } || fileOptions.any { (o, _) -> o.tab == OptionTab.CONTROLS }
             SettingsTab.MODS -> mods != null
             SettingsTab.SAVES -> here && (game.store == dev.porthub.store.Store.STEAM || game.store == dev.porthub.store.Store.GOG)
             SettingsTab.ADVANCED -> true
@@ -148,7 +162,7 @@ internal fun GameSettingsPage(
 
     SettingsFrame(r.name, recipes.map { it.name }, { recipeId = recipes[it].id }, tabs, tab, { wanted = it }, entry,
         onReset = { s.gameSettings.reset(r); changed += 1; if (ownDriver) { s.drivers.setForGame(r, null); driversChanged += 1 } }
-            .takeIf { tab == SettingsTab.GRAPHICS || tab == SettingsTab.CONTROLS && options.any { o -> o.tab == OptionTab.CONTROLS } },
+            .takeIf { tab == SettingsTab.GRAPHICS && (ownDriver || options.any { o -> o.tab == OptionTab.GRAPHICS }) || tab == SettingsTab.CONTROLS && options.any { o -> o.tab == OptionTab.CONTROLS } },
     ) {
         when (tab) {
             SettingsTab.GRAPHICS, SettingsTab.CONTROLS -> {
@@ -157,13 +171,20 @@ internal fun GameSettingsPage(
                 )
                 if (tab == SettingsTab.GRAPHICS && laterDriver) FlatRow("Graphics driver", later = "Android's own. Choosing another isn't ready for this game yet.")
                 if (tab == SettingsTab.CONTROLS && (r.touch || r.needsController)) TouchSetting(r, here, status, onSetUp = { onSetUp(r); onDone() })
-                OptionsTab(
+                if (old || options.isNotEmpty()) OptionsTab(
                     options.filter { (it.tab == OptionTab.GRAPHICS) == (tab == SettingsTab.GRAPHICS) }, values,
                     waiting = remember(r, changed) { s.gameSettings.waiting(r, GameSettings.LAUNCH) },
                     homeApp = remember(r, changed) { actions.hasHomeApp(r) && s.gameSettings.waiting(r, GameSettings.HOME) },
                     onHomeApp = { actions.addToHomeScreen(game, r); onDone() },
                     old = old && tab == SettingsTab.GRAPHICS, onSetUp = { onSetUp(r); onDone() },
                 ) { o, v -> s.gameSettings.set(r, o, v); changed += 1 }
+                ConfigOptions(fileOptions.filter { (o, _) -> (o.tab == OptionTab.GRAPHICS) == (tab == SettingsTab.GRAPHICS) }, configError) { file, choice -> changeConfig { set(file, choice) } }
+                if (tab == SettingsTab.GRAPHICS && configs.isNotEmpty()) {
+                    var editing by remember(r) { mutableStateOf(false) }
+                    if (editing) ConfigDialog(configs, { actions.configFiles.changed(it) }, configError, onSet = { f, o, v -> changeConfig { set(f, mapOf(o.path to v)) } },
+                        onRestore = { f -> changeConfig { restore(f) } }) { editing = false }
+                    SettingRow("Config files", configs.singleOrNull()?.file?.name ?: "${configs.size} files, like ${configs.first().file.name}") { editing = true }
+                }
             }
             SettingsTab.MODS -> {
                 val scope = rememberCoroutineScope()
@@ -400,32 +421,36 @@ internal fun ModsTab(
 @Composable
 internal fun ModOptions(mod: Mod, edited: Boolean, onSet: (ModOption, String) -> Unit, onRestore: () -> Unit, onDone: () -> Unit) {
     Text(mod.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-    for (o in mod.options) key(o.path) {
-        if (o.kind == ModOption.Kind.SWITCH) Row(
-            Modifier.fillMaxWidth().focusRing(PanelItemShape).clip(PanelItemShape).background(PanelColors.item)
-                .toggleable(o.value == "true", role = Role.Switch) { onSet(o, it.toString()) }.heightIn(min = 48.dp).padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(o.name, Modifier.weight(1f))
-            Switch(o.value == "true", onCheckedChange = null)
-        } else {
-            var text by remember(o.value) { mutableStateOf(o.value) }
-            val fits = o.parse(text) != null
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    text, { text = it }, Modifier.weight(1f), singleLine = true, isError = !fits, label = { Text(o.name) },
-                    supportingText = if (fits) null else ({ Text(if (o.kind == ModOption.Kind.WHOLE) "Needs a whole number" else "Needs a number") }),
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = if (o.kind == ModOption.Kind.TEXT) KeyboardType.Text else KeyboardType.Decimal, imeAction = ImeAction.Done,
-                    ),
-                    keyboardActions = KeyboardActions { if (fits && text != o.value) onSet(o, text) },
-                )
-                if (text != o.value) PanelButton("Save", { onSet(o, text) }, Modifier.width(96.dp), primary = true, enabled = fits)
-            }
-        }
-    }
+    for (o in mod.options) key(o.path) { OptionEditor(o) { onSet(o, it) } }
     if (edited) PanelButton("Put the original options back", onRestore)
     PanelButton("Done", onDone)
+}
+
+/** A switch for true and false, and a field with a Save button for the rest. */
+@Composable
+internal fun OptionEditor(o: ModOption, name: String = o.name, onSet: (String) -> Unit) {
+    if (o.kind == ModOption.Kind.SWITCH) Row(
+        Modifier.fillMaxWidth().focusRing(PanelItemShape).clip(PanelItemShape).background(PanelColors.item)
+            .toggleable(o.value.equals("true", ignoreCase = true), role = Role.Switch) { onSet(it.toString()) }.heightIn(min = 48.dp).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(name, Modifier.weight(1f))
+        Switch(o.value.equals("true", ignoreCase = true), onCheckedChange = null)
+    } else {
+        var text by remember(o.value) { mutableStateOf(o.value) }
+        val fits = o.parse(text) != null
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedTextField(
+                text, { text = it }, Modifier.weight(1f), singleLine = true, isError = !fits, label = { Text(name) },
+                supportingText = if (fits) null else ({ Text(if (o.kind == ModOption.Kind.WHOLE) "Needs a whole number" else "Needs a number") }),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = if (o.kind == ModOption.Kind.TEXT) KeyboardType.Text else KeyboardType.Decimal, imeAction = ImeAction.Done,
+                ),
+                keyboardActions = KeyboardActions { if (fits && text != o.value) onSet(text); defaultKeyboardAction(ImeAction.Done) },
+            )
+            if (text != o.value) PanelButton("Save", { onSet(text) }, Modifier.width(96.dp), primary = true, enabled = fits)
+        }
+    }
 }
 
 /** [can]: PortHub reaches this port's saves. [upload]: sending them to the store has been tested with it. What isn't so yet is greyed out. */

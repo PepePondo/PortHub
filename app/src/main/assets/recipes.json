@@ -2398,6 +2398,32 @@
         "version": 1,
         "options": [
           {
+            "id": "resolution",
+            "tab": "graphics",
+            "name": "Resolution",
+            "default": "game",
+            "choices": [
+              {
+                "value": "game",
+                "label": "Game default"
+              },
+              {
+                "value": "720",
+                "label": "720p (faster)",
+                "runner": {
+                  "height": 720
+                }
+              },
+              {
+                "value": "900",
+                "label": "900p",
+                "runner": {
+                  "height": 900
+                }
+              }
+            ]
+          },
+          {
             "id": "fps",
             "tab": "graphics",
             "name": "Frame rate limit",
@@ -2426,6 +2452,232 @@
         ]
       },
       "notes": "Runs the PC version you own on Godot's Android player. PortHub downloads the game (about 450 MB, 800 MB on the device) and Godot's player (18 MB), and builds a small app that plays it. The game can't reach Steam, so there's no multiplayer, leaderboard or achievements."
+    },
+    {
+      "id": "vital-shell-godot",
+      "verified": false,
+      "name": "Vital Shell (PortHub Godot runner)",
+      "game": "Vital Shell",
+      "steamAppIds": [
+        3741860
+      ],
+      "steam": {
+        "os": "windows",
+        "branches": [
+          "public"
+        ],
+        "files": [
+          "VitalShell.pck"
+        ]
+      },
+      "apk": {
+        "packageName": "dev.porthub.vitalshell"
+      },
+      "data": {
+        "mode": "shared",
+        "target": "PortHub/Vital Shell/Game",
+        "move": true,
+        "besideDownload": true,
+        "include": [
+          "VitalShell.pck"
+        ],
+        "requiredFiles": [
+          "VitalShell.pck"
+        ]
+      },
+      "godot": {
+        "packageName": "dev.porthub.vitalshell",
+        "version": "4.4.1",
+        "engine": {
+          "url": "https://repo1.maven.org/maven2/org/godotengine/godot/4.4.1.stable/godot-4.4.1.stable.aar",
+          "files": {
+            "jni/arm64-v8a/libgodot_android.so": "d3bd3a6eaacf21d8a76a824231a62f9bf2b7736d51023a9ddd3ab1dea005a7d6",
+            "jni/arm64-v8a/libc++_shared.so": "f8ccc2038a0774cde288d8e58390236ad2605aad6515dfa0d146647cf40ddbb0"
+          }
+        },
+        "pack": "VitalShell.pck",
+        "saves": "PortHub/Vital Shell/Saves"
+      },
+      "settings": {
+        "version": 1,
+        "options": [
+          {
+            "id": "resolution",
+            "tab": "graphics",
+            "name": "Resolution",
+            "default": "game",
+            "choices": [
+              {
+                "value": "game",
+                "label": "Game default"
+              },
+              {
+                "value": "720",
+                "label": "720p (faster)",
+                "runner": {
+                  "height": 720
+                }
+              },
+              {
+                "value": "900",
+                "label": "900p",
+                "runner": {
+                  "height": 900
+                }
+              }
+            ]
+          },
+          {
+            "id": "fps",
+            "tab": "graphics",
+            "name": "Frame rate limit",
+            "default": "game",
+            "choices": [
+              {
+                "value": "game",
+                "label": "Game default"
+              },
+              {
+                "value": "30",
+                "label": "30 FPS (saves battery)",
+                "runner": {
+                  "fps": 30
+                }
+              },
+              {
+                "value": "60",
+                "label": "60 FPS",
+                "runner": {
+                  "fps": 60
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "notes": "Runs your own Steam copy on Godot's Android player. No Steam achievements or leaderboards. Saves are in PortHub/Vital Shell/Saves; Steam Cloud saves can be brought in. arm64.",
+      "saves": {
+        "cloud": "%WinAppDataRoaming%Vital Shell/",
+        "target": "PortHub/Vital Shell/Saves",
+        "exclude": [
+          "logs/",
+          "shader_cache/",
+          "vulkan/"
+        ]
+      }
+    },
+    {
+      "id": "overlooting-godot",
+      "verified": false,
+      "name": "Overlooting (PortHub Godot runner)",
+      "game": "Overlooting",
+      "steamAppIds": [
+        3410180
+      ],
+      "steam": {
+        "os": "windows",
+        "branches": [
+          "public"
+        ],
+        "files": [
+          "Overlooting.exe"
+        ]
+      },
+      "apk": {
+        "packageName": "dev.porthub.overlooting"
+      },
+      "data": {
+        "mode": "shared",
+        "target": "PortHub/Overlooting/Game",
+        "move": true,
+        "besideDownload": true,
+        "include": [
+          "Overlooting.exe"
+        ],
+        "requiredFiles": [
+          "Overlooting.exe"
+        ]
+      },
+      "godot": {
+        "packageName": "dev.porthub.overlooting",
+        "version": "4.4.1",
+        "engine": {
+          "url": "https://repo1.maven.org/maven2/org/godotengine/godot/4.4.1.stable/godot-4.4.1.stable.aar",
+          "files": {
+            "jni/arm64-v8a/libgodot_android.so": "d3bd3a6eaacf21d8a76a824231a62f9bf2b7736d51023a9ddd3ab1dea005a7d6",
+            "jni/arm64-v8a/libc++_shared.so": "f8ccc2038a0774cde288d8e58390236ad2605aad6515dfa0d146647cf40ddbb0"
+          }
+        },
+        "pack": "Overlooting.exe",
+        "saves": "PortHub/Overlooting/Saves"
+      },
+      "settings": {
+        "version": 1,
+        "options": [
+          {
+            "id": "resolution",
+            "tab": "graphics",
+            "name": "Resolution",
+            "default": "game",
+            "choices": [
+              {
+                "value": "game",
+                "label": "Game default"
+              },
+              {
+                "value": "720",
+                "label": "720p (faster)",
+                "runner": {
+                  "height": 720
+                }
+              },
+              {
+                "value": "900",
+                "label": "900p",
+                "runner": {
+                  "height": 900
+                }
+              }
+            ]
+          },
+          {
+            "id": "fps",
+            "tab": "graphics",
+            "name": "Frame rate limit",
+            "default": "game",
+            "choices": [
+              {
+                "value": "game",
+                "label": "Game default"
+              },
+              {
+                "value": "30",
+                "label": "30 FPS (saves battery)",
+                "runner": {
+                  "fps": 30
+                }
+              },
+              {
+                "value": "60",
+                "label": "60 FPS",
+                "runner": {
+                  "fps": 60
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "notes": "Runs your own Steam copy on Godot's Android player. No Steam achievements or leaderboards. Saves are in PortHub/Overlooting/Saves; Steam Cloud saves can be brought in. arm64.",
+      "saves": {
+        "cloud": "%WinAppDataRoaming%Godot/app_userdata/Overlooting/",
+        "target": "PortHub/Overlooting/Saves",
+        "exclude": [
+          "logs/",
+          "shader_cache/",
+          "vulkan/"
+        ]
+      }
     },
     {
       "id": "callofrecomp",
@@ -4285,6 +4537,11 @@
         "gamePath": "PortHub/Cobalt Core/Cobalt Core.zip"
       },
       "experimental": true,
+      "config": {
+        "files": [
+          "PortHub/Cobalt Core/Saves/Settings.json"
+        ]
+      },
       "notes": "Runs on PortHub's build of Rotating Art Launcher, on its .NET. Allow All files access when asked. The first launch downloads the FMOD sound engine (about 2 MB). Saves are in PortHub/Cobalt Core/Saves; Steam Cloud saves can be brought in. No Steam achievements or leaderboards. Installs alongside the original app. arm64."
     },
     {
@@ -4484,6 +4741,11 @@
         "root": "PortHub/Hades II/Game",
         "exe": "Hades II.app/Contents/MacOS/Hades II",
         "home": "PortHub/Hades II/Home"
+      },
+      "config": {
+        "files": [
+          "PortHub/Hades II/Home/Library/Application Support/Supergiant Games/Hades II/GlobalSettingsmacOS.sjson"
+        ]
       },
       "notes": "Runs the game's own Mac (Apple silicon) version: PortHub downloads about 5.6 GB of it (the 720p assets) and builds a small app that runs it with PortHub's macOS runner, which stands in for macOS's libraries and draws with Vulkan. Needs a Vulkan 1.1 GPU and about 6 GB free. Saves aren't kept between runs yet."
     },

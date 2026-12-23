@@ -683,3 +683,26 @@ Both versions were installed side by side on the Retroid with a copy of the same
 - **A game update to another Godot version** is refused with a message that says so, and so is an encrypted pack.
 - **Shared with the macOS runner now:** making the app from its template, the storage question, the setup steps. Hades II itself wasn't built again after that.
 - **Not checked:** a whole match, a match's own save, sound by ear, long runs, other devices. The game has no Steam Cloud saves. PortHub can't back up its saves from the settings page yet.
+
+### Config files in a game's settings (2026-12-23)
+
+- **Config files** on the Graphics tab: PortHub finds the .ini, .cfg and .conf files in a port's game and saves folders and lists what they hold, by section or by search. Only the
+  value changes; comments, order and encoding stay. The original file is kept in PortHub's own storage and can be put back. Recipes name other files (`config.files`; Cobalt Core, Hades II).
+- **Choices on the tab itself**, like a resolution, come from `config.options` in the recipe, and only once seen working on a device. None yet.
+- **Vice City (reVC)** showed why: at any resolution but the screen's own, it quits while starting. So it has no Resolution row, only its file.
+- **Checked on the Retroid** with Vice City: search, an edit, saving, the original put back. **Not checked:** other games' files. Oblivion's port writes its resolution itself at each start,
+  Deus Ex has a settings screen of its own, and binary settings (Slime Rancher, Bomb Rush Cyberfunk) can't be shown.
+- **PortHub can't reach** files a port keeps in its own private folder.
+
+### Two more Godot games (2026-12-23)
+
+- **Godot 4.4.1** has a template too. A game made with another patch release of the same version (4.4.x) runs on it.
+- **Vital Shell** (made with 4.4.2) and **Overlooting** (4.4.0): Set up downloads, builds and installs both on the Retroid. Steam Cloud saves can be brought in; uploading is off. **Neither has been started yet:**
+  they wait for file access. Marked Unverified until then.
+- All three Godot games have Resolution (720p, 900p) and frame rate settings. The resolution choices haven't been tried on Godot games yet.
+
+### HoloCure (looked into, 2026-12-23)
+
+- The Steam version (0.7) is a GameMaker game compiled to Windows machine code (YYC). Its data.win has no code in it, so Butterscotch can't run it. There's no Mac or Linux version to start from.
+- Left: the Windows program through Wine and an x86 translator (shelved: native only), rebuilding 33,000 compiled functions by hand (not realistic), or the developer making an Android build.
+- One comment on a mod page says builds up to 0.5 weren't compiled this way. Those were on itch.io before the Steam release; not confirmed, and not something PortHub can download.

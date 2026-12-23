@@ -1,9 +1,10 @@
 // PortHub's template APK for Godot games: Godot's own Java side and PortHub's helpers. PortHub ships it in its assets
-// (godot/godot-4.1.1.apk); on the device GodotBuilder adds Godot's engine library, the package name, title and icon, and signs it.
+// (godot/godot-<version>.apk); on the device GodotBuilder adds Godot's engine library, the package name, title and icon, and signs it.
 plugins { id("com.android.application") }
 
-/** The Java side has to match the engine library, so each Godot version needs a template of its own. */
-val godot = "4.1.1"
+/** The Java side has to match the engine library, so each Godot version needs a template of its own. Also in app/build.gradle.kts. */
+val versions = listOf("4.1.1", "4.4.1")
+fun flavor(version: String) = "g" + version.replace(".", "")
 
 android {
     namespace = "dev.porthub.godotrunner"
@@ -15,8 +16,9 @@ android {
         // Up to 28 so READ_EXTERNAL_STORAGE still reads the game's files in PortHub's folder.
         targetSdk = 28
         versionCode = 1
-        versionName = godot
     }
+    flavorDimensions += "engine"
+    for (v in versions) productFlavors.create(flavor(v)) { dimension = "engine"; versionName = v }
     sourceSets["main"].apply {
         manifest.srcFile("AndroidManifest.xml")
         java.srcDirs("java", "../../bridge/java", "../../bridge/touch")
@@ -41,7 +43,7 @@ android {
 }
 
 dependencies {
-    implementation("org.godotengine:godot:$godot.stable")
+    for (v in versions) add("${flavor(v)}Implementation", "org.godotengine:godot:$v.stable")
     // Godot's activity is built on it, but its library doesn't pass it on.
     implementation("androidx.fragment:fragment:1.3.6")
 }

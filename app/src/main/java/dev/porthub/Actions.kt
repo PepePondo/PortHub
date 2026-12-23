@@ -841,6 +841,24 @@ class Actions(private val ctx: Context) {
         return dir?.let { dev.porthub.ports.ModFolder(it) }
     }
 
+    val configFiles = dev.porthub.ports.ConfigFiles(java.io.File(ctx.filesDir, "config-originals"))
+
+    private fun roots() = s.placer.cards() + s.placer.sharedRoot()
+
+    /** The game's own config files that PortHub can reach, on any storage. */
+    fun configs(game: LibraryGame, recipe: Recipe): List<dev.porthub.ports.ConfigFile> {
+        if (!s.placer.hasAllFilesAccess()) return emptyList()
+        val target = recipe.data.target?.takeIf { recipe.data.mode in listOf("shared", "stage") && !it.startsWith("Android/") }
+        val folders = roots().mapNotNull { root -> target?.let { java.io.File(root, it) } } +
+            listOfNotNull(s.placer.savesDir(recipe), recipe.unity?.let { s.unityBuilder.savesDir(folderName(game)) }, recipe.godot?.let { s.godotBuilder.savesDir(it) })
+        val named = recipe.config?.let { c -> c.files + c.options.map { it.file } }.orEmpty().flatMap { f -> roots().map { java.io.File(it, f) } }
+        return configFiles.find(folders.filter { it.isDirectory }, named)
+    }
+
+    /** [option]'s file among [found]. */
+    fun configOf(option: dev.porthub.ports.ConfigOption, found: List<dev.porthub.ports.ConfigFile>): dev.porthub.ports.ConfigFile? =
+        found.filter { f -> f.has(option) && roots().any { java.io.File(it, option.file) == f.file } }.maxByOrNull { it.file.lastModified() }
+
     fun modsKey(recipe: Recipe) = "mods:${recipe.id}"
 
     /** Puts mods into the game's files, for games without a mod loader; null for the others. */

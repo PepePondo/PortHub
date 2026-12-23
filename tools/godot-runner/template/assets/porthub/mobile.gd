@@ -5,8 +5,8 @@ extends Node
 ## shine all around use two pictures instead of six. A light gets its shadows back when the camera comes near. It starts with four, and takes
 ## one fewer each time the graphics chip stays too slow for a second and a half.
 ##
-## See-through things: Godot's mobile renderer ignores GeometryInstance3D.transparency and would draw what a game hides that way. With that
-## renderer, a thing that's more than half see-through isn't drawn, and otherwise it's solid. The game's own settings stay as they are.
+## See-through things: Godot's mobile renderer ignores GeometryInstance3D.transparency and would draw what a game hides that way. In games
+## made for the other renderer, a thing that's more than half see-through isn't drawn, and otherwise it's solid. The game's own settings stay as they are.
 
 const CHECKED_PER_FRAME := 200
 const CHECK_EVERY := 0.5
@@ -31,7 +31,8 @@ func _ready() -> void:
 	if fps > 0:
 		Engine.max_fps = fps
 	RenderingServer.viewport_set_measure_render_time(get_tree().root.get_viewport_rid(), true)
-	_hide = ProjectSettings.get_setting_with_override("rendering/renderer/rendering_method") != "forward_plus"
+	const RENDERER := "rendering/renderer/rendering_method"
+	_hide = ProjectSettings.get_setting(RENDERER) == "forward_plus" and ProjectSettings.get_setting_with_override(RENDERER) != "forward_plus"
 	get_tree().node_added.connect(_added)
 	_find(get_tree().root)
 

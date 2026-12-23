@@ -19,6 +19,8 @@
             android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density" />
         <!-- For Google Play's expansion files, which PortHub's games don't have. -->
         <service android:name="org.godotengine.godot.GodotDownloaderService" tools:node="remove" />
+        <!-- For opening files in other apps, which no game here does. -->
+        <provider android:name="androidx.core.content.FileProvider" android:authorities="dev.porthub.godot.template.fileprovider" tools:node="remove" />
         <!-- Answers PortHub only (BridgeProvider checks the caller), in its own process so the game isn't loaded for it. -->
         <provider android:name="dev.porthub.bridge.BridgeProvider" android:authorities="dev.porthub.godot.template.porthub"
             android:exported="true" android:process=":bridge" />

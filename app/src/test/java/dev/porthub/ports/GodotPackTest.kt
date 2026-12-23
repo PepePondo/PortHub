@@ -29,9 +29,9 @@ class GodotPackTest {
     }
 
     @Test fun `PortHub has a template for every Godot game's version`() {
-        val gradle = File("build.gradle.kts").readText()
+        val lists = listOf("build.gradle.kts", "../tools/godot-runner/template/build.gradle.kts").map { File(it).readText() }
         val godot = RecipeRepository.parse(File("src/main/assets/recipes.json").readText()).mapNotNull { it.godot }
         assertTrue(godot.isNotEmpty())
-        for (g in godot) assertTrue(g.version, "\"godot/godot-${g.version}.apk\"" in gradle && "/${g.version}.stable/" in g.engine.url)
+        for (g in godot) assertTrue(g.version, lists.all { "\"${g.version}\"" in it } && "/${g.version}.stable/" in g.engine.url)
     }
 }

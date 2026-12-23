@@ -108,10 +108,13 @@ val macosTemplateAsset = tasks.register<TemplateAsset>("macosTemplateAsset") {
     assetPath.set("macos/macos-template.apk")
 }
 /** The Godot runner's template (tools/godot-runner/template) as godot/godot-<version>.apk. */
-val godotTemplateAsset = tasks.register<TemplateAsset>("godotTemplateAsset") {
-    dependsOn(":godot-template:assembleRelease")
-    apkDir.set(project(":godot-template").layout.buildDirectory.dir("outputs/apk/release"))
-    assetPath.set("godot/godot-4.1.1.apk")
+val godotTemplateAssets = listOf("4.1.1", "4.4.1").map { version ->
+    val flavor = "g" + version.replace(".", "")
+    tasks.register<TemplateAsset>("godotTemplateAsset$flavor") {
+        dependsOn(":godot-template:assemble${flavor.replaceFirstChar { it.uppercase() }}Release")
+        apkDir.set(project(":godot-template").layout.buildDirectory.dir("outputs/apk/$flavor/release"))
+        assetPath.set("godot/godot-$version.apk")
+    }
 }
 /** Sends DepotDownloader's file writes through dev.porthub.steam.SlowCard, which says why. */
 abstract class PacedWrites : AsmClassVisitorFactory<InstrumentationParameters.None> {
@@ -181,7 +184,7 @@ androidComponents {
     onVariants { it.instrumentation.transformClassesWith(BufferedManifest::class.java, InstrumentationScope.ALL) {} }
     onVariants { it.instrumentation.transformClassesWith(PacedWrites::class.java, InstrumentationScope.ALL) {} }
     onVariants { variant ->
-        variant.sources.assets?.addGeneratedSourceDirectory(godotTemplateAsset, TemplateAsset::outDir)
+        godotTemplateAssets.forEach { variant.sources.assets?.addGeneratedSourceDirectory(it, TemplateAsset::outDir) }
         variant.sources.assets?.addGeneratedSourceDirectory(macosTemplateAsset, TemplateAsset::outDir)
         variant.sources.assets?.addGeneratedSourceDirectory(unityTemplateAsset, TemplateAsset::outDir)
         variant.sources.assets?.addGeneratedSourceDirectory(homeTemplateAsset, TemplateAsset::outDir)
