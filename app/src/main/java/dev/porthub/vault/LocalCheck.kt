@@ -5,6 +5,7 @@ import dev.porthub.builds.BuildInspection
 import dev.porthub.builds.BuildInspector
 import dev.porthub.builds.BuildPaths
 import dev.porthub.builds.BuildRequest
+import dev.porthub.builds.DotNetFile
 import dev.porthub.builds.GameMakerFile
 import dev.porthub.builds.WrongBuildException
 import dev.porthub.ports.Catalog
@@ -80,11 +81,17 @@ object LocalCheck {
                 throw WrongBuildException("This isn't $game: its files say it's $title. Choose the folder $game is installed in.")
             }
         }
-        val found = inspect(below, recipe.unity?.dataDir) { f, n -> read(inPicked(f), 0, n) }.copy(gameMaker = maker)
+        val found = inspect(below, recipe.unity?.dataDir) { f, n -> read(inPicked(f), 0, n) }.copy(
+            gameMaker = maker,
+            framework = if (!recipe.dotNetRunner) null else files.filter { '/' !in it.path }.associateBy { it.path }.let { top ->
+                DotNetFile.framework(top.keys.toList()) { name -> DotNetFile.read { at, size -> read(inPicked(top.getValue(name)), at, size) } }
+            },
+        )
         try {
             BuildCheck.requirePlatform(found, request, game)
             recipe.unity?.let { BuildCheck.requireUnity(found, it.player.version, it.il2cpp != null, game) }
             if (recipe.gameMakerRunner) BuildCheck.requireBytecode(found, game)
+            BuildCheck.requirePortable(found, game)
         } catch (e: WrongBuildException) {
             throw WrongBuildException(e.message!!.replace("Your download was kept.", "Your files weren't changed."))
         }

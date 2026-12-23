@@ -111,6 +111,17 @@ class LocalCheckTest {
         assertEquals("in", find(maker, files("in/data.win")).root)
     }
 
+    @Test fun `a NET runner refuses a game only Windows can run`() {
+        val runner = port.copy(dotNetRunner = true, data = port.data.copy(include = listOf("**"), requiredFiles = listOf("Game.exe")))
+        fun part(framework: String) = { f: SourceFile, at: Long, n: Int ->
+            val b = dev.porthub.builds.DotNetFileTest.assembly(listOf(framework))
+            if (at >= b.size) ByteArray(0) else b.copyOfRange(at.toInt(), minOf(b.size, at.toInt() + n)).also { assertEquals("in/Game.exe", f.path) }
+        }
+        assertEquals(dev.porthub.builds.GameFramework.FNA, find(runner, files("in/Game.exe"), part("FNA")).found.framework)
+        val xna = assertThrows(WrongBuildException::class.java) { find(runner, files("in/Game.exe"), part("Microsoft.Xna.Framework")) }
+        assertTrue(xna.message, "XNA" in xna.message!! && "Your files weren't changed" in xna.message!!)
+    }
+
     @Test fun `refuses the build for another system, and leaves out nothing about the player's files`() {
         val head = { f: SourceFile, _: Long, _: Int -> if (f.path == "game/run.exe") windowsProgram() else linuxProgram() }
         assertEquals(setOf(Platform.WINDOWS), find(port, files("game/game.dat", "game/run.exe"), head).found.platforms)

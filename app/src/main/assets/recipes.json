@@ -49,6 +49,7 @@
       "steamAppIds": [
         504230
       ],
+      "dotNetRunner": true,
       "steam": {
         "os": "windows",
         "branches": [
@@ -69,8 +70,7 @@
           "**"
         ],
         "requiredFiles": [
-          "Celeste.exe",
-          "FNA.dll"
+          "Celeste.exe"
         ]
       },
       "embed": {
@@ -3802,6 +3802,7 @@
       "steamAppIds": [
         504230
       ],
+      "dotNetRunner": true,
       "steam": {
         "os": "linux",
         "branches": [
@@ -4158,6 +4159,7 @@
         "assetPattern": "^rotating-art-launcher-porthub\\.apk$",
         "packageName": "com.app.ralaunch.porthub"
       },
+      "dotNetRunner": true,
       "steam": {
         "os": "windows",
         "branches": [
@@ -4171,8 +4173,7 @@
           "**"
         ],
         "requiredFiles": [
-          "AxiomVerge.exe",
-          "FNA.dll"
+          "AxiomVerge.exe"
         ],
         "zipAs": "Axiom Verge.zip"
       },
@@ -4201,6 +4202,7 @@
         "assetPattern": "^rotating-art-launcher-porthub\\.apk$",
         "packageName": "com.app.ralaunch.porthub"
       },
+      "dotNetRunner": true,
       "steam": {
         "os": "windows",
         "branches": [

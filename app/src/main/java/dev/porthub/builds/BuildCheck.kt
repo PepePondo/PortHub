@@ -118,6 +118,15 @@ object BuildCheck {
         )
     }
 
+    /** Throws when a .NET game is made with a framework that only Windows has, which a .NET runner can't play. */
+    fun requirePortable(found: BuildInspection, game: String) {
+        val framework = found.framework ?: return
+        if (!framework.portable) throw WrongBuildException(
+            "This copy of $game is made with ${framework.label}, which only works on Windows. The setup needs a version made with FNA or " +
+                "MonoGame for OpenGL. Your download was kept.",
+        )
+    }
+
     /**
      * The one of [variants] that [record]'s download is. Throws when none fits, or when several do: guessing between them
      * would apply patches made for another build. [found] and [locate] read the files themselves.

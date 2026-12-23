@@ -887,7 +887,7 @@ private fun RecipeCard(
     SectionCard("Setup steps", trailing = {
         if (!gone && recipe.unavailable == null) {
             if (busy) TextButton(onClick = { actions.cancel(game, recipe) }, modifier = Modifier.focusRing(RoundedCornerShape(24.dp))) { Text("Cancel") }
-            else OutlinedButton(onClick = onSetUp, enabled = setUpEnabled, modifier = Modifier.focusRing(RoundedCornerShape(24.dp))) { Text(if (installed) "Set up again" else "Run all") }
+            else OutlinedButton(onClick = onSetUp, enabled = setUpEnabled, modifier = Modifier.focusRing(RoundedCornerShape(24.dp))) { Text(if (s.isInstalled(recipe)) "Set up again" else "Run all") }
         }
     }) {
             if (gone) Text("This port was taken down and can't be installed.", color = MaterialTheme.colorScheme.error)

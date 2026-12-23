@@ -611,3 +611,23 @@ Both versions were installed side by side on the Retroid with a copy of the same
   that runs inside a shared runner now counts as installed only when its own files are there.
 - VA-11 HALL-A: one-tap Set up, title screen and menu by touch, on porthub-4. Its optional CRT filter still doesn't compile.
 - **Not checked:** the daily challenges themselves, sound by ear, and VA-11 HALL-A past its menu.
+
+### FNA and MonoGame: which games a runner can play (2026-12-23)
+
+- **Four kinds.** Games made with FNA, or with MonoGame for OpenGL, can run on a .NET runner on Android. Microsoft's XNA and MonoGame for DirectX only
+  work on Windows. A game's own programs say which they use, and PortHub now reads that (`DotNetFile`), including newer .NET games that start from a
+  small program next to a library. A game packed into one program file (Cobalt Core) doesn't show it, so nothing is refused for that.
+- **Checked before anything is set up,** for downloads and for the player's own files (`dotNetRunner` in a recipe: both Celeste ports, Axiom Verge and
+  Cobalt Core). Celeste's normal Windows version is an XNA game, for instance; only its beta branches aren't.
+- **`tools/dotnet_check.py`** does the same on a PC and lists the native libraries a game calls, which have to exist for Android too.
+- **The owned games on the PC:** Axiom Verge is FNA; Solar 2 and Stardew Valley (with SMAPI) are MonoGame for OpenGL; Barotrauma, Romestead and Salt and
+  Sanctuary are MonoGame for DirectX; Terraria and Underrail are XNA. The app's reader and the PC tool agree. Another system's version of a game can
+  be made with another framework.
+- **Fixed in our Rotating Art fork, not released yet:** the launcher unpacks a game the first time and kept starting that copy, also after PortHub had set
+  up an update. It now compares the contents and adds the game afresh; saves are kept elsewhere. Celeste is left alone, because its copy holds the
+  player's mods. Only its unit test has run.
+- **Saves and input:** both FNA recipes already use the shared places: saves in `PortHub/<game>/Saves`, with Steam Cloud for each, and the launcher's
+  own touch controls and gamepad.
+- **Seen on the Retroid:** a made-up Axiom Verge with an XNA program was refused in a few seconds with that reason.
+  The real one from Steam passed the check, and one-tap Set up went through to the launcher's legal notice.
+- **Not checked:** playing Axiom Verge and Cobalt Core, and the fork's fix on a device: the launcher's legal notice and file access are the player's to accept.

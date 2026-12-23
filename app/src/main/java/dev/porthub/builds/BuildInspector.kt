@@ -17,6 +17,8 @@ data class BuildInspection(
     val il2cpp: Boolean? = null,
     /** Set for GameMaker games. */
     val gameMaker: GameMakerBuild? = null,
+    /** Set for .NET games whose framework was looked for and found. */
+    val framework: GameFramework? = null,
 )
 
 /** Reads a build's own files to tell what it is, whatever the store called it. Only headers are read, and only so many files. */

@@ -1325,9 +1325,11 @@ class Actions(private val ctx: Context) {
     private fun inspect(game: LibraryGame, recipe: Recipe, record: BuildRecord) {
         val unity = recipe.unity
         val found = BuildInspector.inspect(s.files.dir(game), unity?.dataDir)
+            .let { if (recipe.dotNetRunner) it.copy(framework = dev.porthub.builds.DotNetFile.framework(s.files.dir(game))) else it }
         BuildCheck.requirePlatform(found, record.request, game.name)
         if (unity != null) BuildCheck.requireUnity(found, unity.player.version, unity.il2cpp != null, game.name)
         if (recipe.gameMakerRunner) BuildCheck.requireBytecode(found, game.name)
+        BuildCheck.requirePortable(found, game.name)
         if (recipe.builds.isNotEmpty()) {
             val variant = BuildCheck.match(recipe.builds, record, found, { locate(game, recipe, record, it) }, game.name)
             dev.porthub.diagnostics.Log.i("PortHub", "${recipe.id}: build ${variant.id}")

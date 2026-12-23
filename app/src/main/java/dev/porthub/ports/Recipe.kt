@@ -75,6 +75,8 @@ data class Recipe(
     val macos: MacosSpec? = null,
     /** The port is a GameMaker runner: it plays bytecode, so a game compiled into its own program (YYC) is refused. */
     val gameMakerRunner: Boolean = false,
+    /** The port runs the game's own .NET programs, so one made with a framework only Windows has (XNA, or MonoGame for DirectX) is refused. */
+    val dotNetRunner: Boolean = false,
     /** What the game's Settings page can change about the port. */
     val settings: SettingsSpec? = null,
     /** Where the port's mod loader keeps its mods, for ports PortHub doesn't build itself. */
