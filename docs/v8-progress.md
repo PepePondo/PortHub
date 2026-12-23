@@ -641,3 +641,19 @@ Both versions were installed side by side on the Retroid with a copy of the same
 - **Screen size and newer GameMaker games (later on 2026-12-23, released as launcher build 18 and porthub-5):** Solar 2 fills the screen, and Void War's and MINDWAVE's demos play
   into their tutorials. `tools/gamemaker_check.py --runner` now also lists functions that do nothing. The Mali phone also runs 32-bit apps, so the check on
   a 64-bit-only device is still open. Details: `docs/runner-report.md`.
+
+### Linux ARM and native templates: what's worth building (2026-12-23)
+
+- **Linux ARM: no runner of our own.** A Linux ARM64 program doesn't run on Android as it is: it needs Linux's C library, a screen server and graphics drivers around it.
+  [Pocket Foundry](https://github.com/JulioFerrero/pocket-foundry) (GPL-3.0, also on F-Droid) does exactly that for Factorio's official ARM64 build and lists
+  233 phones that play. PortHub already lists it. Steam's app data on the PC (2026-12-12) has 2277 games and demos: 582 have a Linux version, none of them
+  marked as ARM, so there's nothing else to run with it yet. If more ARM builds appear, its runtime is the one to start from.
+- **Android builds on Steam:** a few games have an Android entry there. Factorio's and Blasphemous's have no public files, and Blasphemous's says it's for the Steam Frame headset.
+- **Native template: Godot.** A Godot game is a pack that Godot's own player opens. That player is open source (MIT) and published for Android
+  for most versions, as `org.godotengine:godot` on Maven Central (44 to 98 MB). It has to match the version the game was made with.
+- **`tools/godot_check.py`** reads that version, whether the pack or its scripts are encrypted (then it's left alone), and which add-ons need native code.
+- **The owned games on the PC:** 18 Godot games. Two are encrypted. Eight have native add-ons, mostly GodotSteam. The other eight are Ball Fall, Brotato, Buckshot
+  Roulette, Luck be a Landlord, Lumencraft, Road to Vostok, Unnamed Space Idle and Vital Shell; most of these come with a Steam library too, so their scripts may expect Steam functions the plain player lacks.
+- **First try: Buckshot Roulette** (Godot 4.1.1). The port PortHub lists has the whole game inside, so it needs replacing anyway. Ball Fall has an official Android version and is left out.
+  Twelve of its scripts call Steam (73 names), so it needs a stand-in that says Steam is offline. Nothing has been run yet.
+- **HTML5 and RPG Maker:** CrossCode (NW.js), Rakuen (RPG Maker XP) and two Electron games are owned. mkxp-z (GPL-2.0) is the project to look at for RPG Maker XP to VX Ace.
