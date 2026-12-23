@@ -22,7 +22,9 @@ interface CloudTransport {
     val store: String get() = "Steam"
     suspend fun list(): List<CloudFile>
     suspend fun download(file: CloudFile, dest: File)
-    /** Replaces files that are already in the cloud, by their cloud path. Returning says nothing about success: list them again. */
+    /** What a file that the cloud doesn't have yet would be there, by its place on a PC ([CloudFile.path]). Null: that can't be told. */
+    suspend fun newFile(path: String): CloudFile? = null
+    /** Replaces files in the cloud by their cloud path, or adds those from [newFile]. Returning says nothing about success: list them again. */
     suspend fun upload(files: Map<CloudFile, File>, onProgress: (String) -> Unit)
 }
 
@@ -62,6 +64,8 @@ class SaveSync(
     private val deliver: suspend (List<String>) -> Unit = {},
     /** Throws when the port's saves aren't what [root] was copied from any more: the player may have played while being asked. */
     private val unchanged: suspend () -> Unit = {},
+    /** The save folder holds only saves, and the cloud says what new files are called: files it doesn't have yet are sent too. */
+    private val sendNew: Boolean = false,
 ) {
     private val name = "${cloud.store} Cloud"
 
@@ -77,8 +81,11 @@ class SaveSync(
         safe()
         undoPending()
         progress("Comparing saves")
-        val remote = remote()
-        val plan = SavePlan.of(local(remote.keys), remote, read().base)
+        val base = read().base
+        val listed = cloud.list()
+        val new = newFiles(listed)
+        val remote = remote(listed, orNone = base.isEmpty() && new.isNotEmpty() && want != Side.CLOUD)
+        val plan = SavePlan.of(local(remote.keys), remote, base, saves(new.keys))
         if (plan.nothingToDo) {
             record(remote)
             return@withContext Result(null, 0, null, plan.goneFromCloud.size)
@@ -92,7 +99,7 @@ class SaveSync(
         unchanged()
         try {
             staging.deleteRecursively(); staging.mkdirs()
-            if (from == Side.CLOUD) download(plan, remote, progress) else upload(plan, remote, progress)
+            if (from == Side.CLOUD) download(plan, remote, progress) else upload(plan, remote, new, progress)
         } finally { staging.deleteRecursively() }
     }
 
@@ -116,17 +123,18 @@ class SaveSync(
         val extra = if (s.base.isEmpty()) 0 else saveFiles().keys.map { it.lowercase() }
             .count { it !in known && it.substringAfterLast('/').substringAfterLast('.', "") in types }
         if (!remote.isNullOrEmpty()) {
-            val plan = SavePlan.of(local(remote.keys), remote, s.base)
+            val new = if (sendNew) saves(onlyHere(remote.keys)) else emptyList()
+            val plan = SavePlan.of(local(remote.keys), remote, s.base, new)
             return status(when {
                 plan.ask -> SaveStatus.Kind.CONFLICT
                 plan.from == Side.CLOUD -> SaveStatus.Kind.CLOUD_NEWER
                 plan.from == Side.DEVICE -> SaveStatus.Kind.CHANGED
                 else -> SaveStatus.Kind.SYNCED
-            }, extra)
+            }, if (plan.from == Side.DEVICE && new.isNotEmpty()) 0 else extra)
         }
         val here = local(emptySet()).associate { it.path.lowercase() to it.sha }
-        val changed = s.base.any { (path, sha) -> here[path.lowercase()] != sha }
-        return status(if (changed) SaveStatus.Kind.CHANGED else SaveStatus.Kind.SYNCED, extra)
+        val changed = s.base.any { (path, sha) -> here[path.lowercase()] != sha } || (sendNew && onlyHere(emptySet()).isNotEmpty())
+        return status(if (changed) SaveStatus.Kind.CHANGED else SaveStatus.Kind.SYNCED, if (sendNew) 0 else extra)
     }
 
     // ---------------------------------------------------------------- cloud -> device
@@ -273,33 +281,34 @@ class SaveSync(
 
     // ---------------------------------------------------------------- device -> cloud
 
-    private suspend fun upload(plan: SavePlan, remote: Map<String, CloudFile>, progress: (String) -> Unit): Result {
+    private suspend fun upload(plan: SavePlan, remote: Map<String, CloudFile>, new: Map<String, CloudFile>, progress: (String) -> Unit): Result {
         val byPath = remote.entries.associate { it.key.lowercase() to it }
         val sending = LinkedHashMap<CloudFile, File>()
         for (save in plan.upload) {
             val copy = resolve(File(staging, "device"), save.path)
             copyChecked(resolve(root, save.path), copy)
             if (sha1(copy) != save.sha) throw IOException("${save.path} changed while syncing. Quit the game and sync again.")
-            sending[byPath.getValue(save.path.lowercase()).value] = copy
+            sending[byPath[save.path.lowercase()]?.value ?: new.getValue(save.path)] = copy
         }
         val replaced = remote.filterValues { it in sending }
         val old = fetch(replaced, File(staging, "cloud"), progress)
         requireUnchanged(remote, plan)
-        val backup = backupDir(name)
-        for ((path, file) in old) copyChecked(file, resolve(backup, path))
+        val backup = if (old.isEmpty()) null else backupDir(name)
+        if (backup != null) for ((path, file) in old) copyChecked(file, resolve(backup, path))
+        val kept = backup?.let { " The cloud's old copy is in ${it.name}." } ?: ""
 
         val failure = runCatching { cloud.upload(sending, progress) }.exceptionOrNull()
         // Whatever the upload said, what's in the cloud now is what counts.
         progress("Checking $name")
         return withContext(NonCancellable) {
             val after = runCatching { remote() }.getOrElse {
-                throw IOException("Couldn't check whether $name took your saves. Sync again to find out. The cloud's old copy is in ${backup.name}.", it)
+                throw IOException("Couldn't check whether $name took your saves. Sync again to find out.$kept", it)
             }
             val arrived = sending.filter { (file, copy) -> after.values.any { it.path == file.path && it.hex == sha1(copy) } }
             record(after, finished = arrived.size == sending.size)
             if (arrived.size < sending.size) throw IOException(
                 "$name took ${arrived.size} of ${sending.size} files" + (failure?.message?.let { " ($it)" } ?: "") +
-                    ". Sync again to finish before playing on another device. The cloud's old copy is in ${backup.name}.", failure,
+                    ". Sync again to finish before playing on another device.$kept", failure,
             )
             Result(Side.DEVICE, arrived.size, backup, plan.goneFromCloud.size)
         }
@@ -308,24 +317,40 @@ class SaveSync(
     // ---------------------------------------------------------------- both
 
     /** The cloud's files that belong in the save folder, by their path in it. */
-    private suspend fun remote(): Map<String, CloudFile> {
+    private suspend fun remote(orNone: Boolean = false) = remote(cloud.list(), orNone)
+
+    private fun remote(listed: List<CloudFile>, orNone: Boolean): Map<String, CloudFile> {
         val out = LinkedHashMap<String, CloudFile>()
         val seen = HashSet<String>()
-        for (f in cloud.list()) {
+        for (f in listed) {
             val path = place(f.path) ?: continue
             if (!seen.add(path.lowercase())) throw IOException("$name has two files for $path")
             if (f.size !in 0..MAX_FILE) throw IOException("$path is too large to sync")
             out[path] = f
         }
-        if (out.isEmpty()) throw IOException("No $name saves for this game on your account")
+        if (out.isEmpty() && !orNone) throw IOException("No $name saves for this game on your account")
         if (out.values.sumOf { it.size.toLong() } > MAX_TOTAL) throw IOException("This game's cloud saves are too large to sync")
         return out
     }
 
     /** The device's copies of [paths], and of files synced before. Anything else in the folder isn't PortHub's to judge. */
-    private fun local(paths: Set<String>): List<LocalSave> {
-        val known = (paths + read().base.keys).associateBy { it.lowercase() }.values
-        return known.mapNotNull { path -> resolve(root, path).takeIf { it.isFile }?.let { LocalSave(path, it.length(), it.lastModified(), sha1(it)) } }
+    private fun local(paths: Set<String>): List<LocalSave> = saves((paths + read().base.keys).associateBy { it.lowercase() }.values)
+
+    /** Saves that aren't among [cloud], the paths there, and never were. An empty file is no save yet. */
+    private fun onlyHere(cloud: Set<String>): List<String> {
+        val known = (cloud + read().base.keys).map { it.lowercase() }.toSet()
+        return root.walkTopDown().filter { it.isFile && it.length() > 0 }.map { it.relativeTo(root).invariantSeparatorsPath }
+            .filter { !excluded(it) && !it.endsWith(".porthub-part") && it.lowercase() !in known }.toList()
+    }
+
+    /** [onlyHere], with what each will be in the cloud. */
+    private suspend fun newFiles(listed: List<CloudFile>): Map<String, CloudFile> {
+        if (!sendNew) return emptyMap()
+        return onlyHere(listed.mapNotNull { place(it.path) }.toSet()).mapNotNull { path -> cloud.newFile(spec.cloud + path)?.let { path to it } }.toMap()
+    }
+
+    private fun saves(paths: Collection<String>): List<LocalSave> {
+        return paths.mapNotNull { path -> resolve(root, path).takeIf { it.isFile }?.let { LocalSave(path, it.length(), it.lastModified(), sha1(it)) } }
     }
 
     private suspend fun fetch(files: Map<String, CloudFile>, dir: File, progress: (String) -> Unit): Map<String, File> {
@@ -347,8 +372,8 @@ class SaveSync(
     /** Stops when either side changed since the comparison: the plan was made for other saves. */
     private suspend fun requireUnchanged(before: Map<String, CloudFile>, plan: SavePlan) {
         fun Map<String, CloudFile>.key() = entries.map { it.key to it.value.hex }.toSet()
-        if (remote().key() != before.key()) throw IOException("$name changed while syncing. Nothing was changed; sync again.")
-        val here = local(before.keys).associate { it.path.lowercase() to it.sha }
+        if (remote(orNone = before.isEmpty()).key() != before.key()) throw IOException("$name changed while syncing. Nothing was changed; sync again.")
+        val here = saves(plan.upload.map { it.path }).associate { it.path.lowercase() to it.sha }
         for (save in plan.upload) if (here[save.path.lowercase()] != save.sha) {
             throw IOException("The saves on this device changed while syncing. Quit the game and sync again.")
         }

@@ -83,7 +83,7 @@ class GogCloudSavesTest {
     private val spec = SaveSpec("%WinAppDataLocalLow%Dev/Game/Slots/", "x", listOf("logs/"), true)
     private val sync by lazy {
         SaveSync(cloud, spec, root, File(tmp.root, "backups"), File(tmp.root, "state.json"), File(tmp.root, "staging"),
-            place = { SteamCloudSaves.localPath(it, spec) })
+            place = { SteamCloudSaves.localPath(it, spec) }, sendNew = true)
     }
     private fun list() = runBlocking { cloud.list() }
 
@@ -104,6 +104,39 @@ class GogCloudSavesTest {
         assertEquals(SaveStatus.Kind.SYNCED, sync.look(list()).kind)
         assertEquals("s", text("saves/settings.ini"))
         assertTrue(asked.none { it.startsWith("DELETE") })
+    }
+
+    private fun device(path: String, text: String) = File(root, path).apply { parentFile?.mkdirs(); writeText(text) }
+    private fun sync(want: Side? = null, answer: Side? = null) = runBlocking { sync.sync(want, { answer }, {}, {}) }
+
+    @Test fun theFirstUploadFillsAnEmptyCloud() {
+        device("one/a.dat", "1"); device("b.dat", "2"); device("logs/x.txt", "log"); device("empty.dat", "")
+        assertEquals(SaveStatus.Kind.LOCAL_ONLY, sync.look(list()).kind)
+        assertThrows(IOException::class.java) { sync(Side.CLOUD) }
+        val r = sync(Side.DEVICE)!!
+        assertEquals(Side.DEVICE, r.from); assertEquals(2, r.files); assertNull("nothing was replaced", r.backup)
+        assertEquals(setOf("saves/Slots/one/a.dat", "saves/Slots/b.dat"), stored.keys)
+        assertEquals("1", text("saves/Slots/one/a.dat"))
+        assertEquals(SaveStatus.Kind.SYNCED, sync.look(list()).kind); assertEquals(SaveStatus.Kind.SYNCED, sync.look(null).kind)
+        assertNull(sync()!!.from)
+    }
+
+    @Test fun aNewSlotGoesAlongLater() {
+        device("a.dat", "1"); sync()
+        device("a.dat", "2"); device("two/new.dat", "n")
+        assertEquals(SaveStatus.Kind.CHANGED, sync.look(list()).kind); assertEquals(SaveStatus.Kind.CHANGED, sync.look(null).kind)
+        assertEquals(2, sync()!!.files); assertEquals("n", text("saves/Slots/two/new.dat"))
+        device("three/new.dat", "m"); assertEquals(SaveStatus.Kind.CHANGED, sync.look(list()).kind)
+        put("saves/Slots/a.dat", "pc")
+        assertEquals("the cloud's change comes first", Side.CLOUD, sync()!!.from)
+        assertEquals("pc", File(root, "a.dat").readText()); assertEquals("m", File(root, "three/new.dat").readText())
+        assertEquals(Side.DEVICE, sync()!!.from); assertEquals("pc", text("saves/Slots/a.dat"))
+    }
+
+    @Test fun aCloudThatWasEmptiedIsNotFilledUnasked() {
+        device("a.dat", "1"); sync(); stored.clear()
+        assertThrows(IOException::class.java) { sync() }
+        assertEquals(0, stored.size)
     }
 
     @Test fun anotherProgramsPackingOfTheSameSaveIsNoChange() {
@@ -152,6 +185,11 @@ class GogCloudSavesTest {
         )
         assertEquals(emptyList<Place>(), of("""{"enabled":false,"locations":[{"name":"saves","location":"<?DOCUMENTS?>/x"}]}"""))
         assertEquals(emptyList<Place>(), GogCloudSaves.places(Json.parseToJsonElement("{}").jsonObject))
+    }
+
+    @Test fun namesInTheCloudAreThePlacesTurnedRound() {
+        assertEquals("saves/a/b", GogCloudSaves.name("%WinAppDataLocalLow%dev/game/a/b", places))
+        assertNull(GogCloudSaves.name("%WinAppDataLocalLow%Dev/Other", places)); assertNull(GogCloudSaves.name("%WinAppDataLocalLow%Dev/Game/../x", places))
     }
 
     @Test fun timesWithAndWithoutAZone() {

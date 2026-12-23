@@ -69,6 +69,9 @@ class GogCloudSaves(
             dest.parentFile?.mkdirs()
             dest.writeBytes(bytes)
         }
+        override suspend fun newFile(path: String) = withContext(Dispatchers.IO) {
+            name(path, access(product, false).places)?.let { CloudFile(path, it, 0, 0, ByteArray(0)) }
+        }
         override suspend fun upload(files: Map<CloudFile, File>, onProgress: (String) -> Unit) = withContext(Dispatchers.IO) {
             files.entries.forEachIndexed { i, (cloud, file) ->
                 currentCoroutineContext().ensureActive()
@@ -132,6 +135,7 @@ class GogCloudSaves(
         }
 
     private suspend fun send(product: String, name: String, file: File) {
+        if (file.length() > MOST_EACH) throw IOException("${file.name} is too large for GOG Cloud")
         val bytes = file.readBytes()
         // Packed, it can look like the mark for a deleted file.
         if (bytes.isEmpty()) throw IOException("${file.name} is empty, so it wasn't sent")
@@ -204,6 +208,10 @@ class GogCloudSaves(
             val rest = name.substring(p.name.length + 1)
             return if (rest.split('/').any { it.isEmpty() || it == "." || it == ".." }) null else p.path + rest
         }
+
+        /** The other way round: what a file at [path] on a PC is called in the cloud, or null if it's in none of [places]. */
+        fun name(path: String, places: List<Place>): String? = places.firstOrNull { path.startsWith(it.path, ignoreCase = true) && path.length > it.path.length }
+            ?.let { "${it.name}/${path.substring(it.path.length)}" }?.takeIf { place(it, places) != null }
 
         /** In seconds. GOG leaves out the zone now and then, and means UTC. */
         fun time(text: String): Long? = runCatching { OffsetDateTime.parse(text).toEpochSecond() }

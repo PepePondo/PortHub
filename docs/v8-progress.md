@@ -434,6 +434,8 @@ point, because newer phones only run 64-bit apps.
 - **Comparing:** GOG lists the MD5 of the gzipped file, which differs between programs for the same save. PortHub looks into each file once and
   remembers its content by that MD5. So opening a game's page may download its cloud saves once; they aren't put in the save folder.
 - **Sending is off for every game** (`saves.gogUpload`) until one has been tested with a save the player agrees to use.
+- **New files can be sent to GOG**, unlike to Steam: their names there follow from the save folder. So a first upload into an empty cloud works, and a
+  new save slot goes along with the next upload. A cloud that had saves and is empty now is not filled again unasked.
 - **The cloud is named after its store** in every text. The last sync is kept per store, account, game and port, so a Steam and a GOG copy of one
   game never count as each other's.
 - **Tests:** `GogCloudSavesTest` against a stand-in for GOG's server (download, send, dates, another program's gzip, damage, a refused token);

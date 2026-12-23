@@ -181,6 +181,7 @@ class Actions(private val ctx: Context) {
             place = if (hades) HadesSaves::slot else { path -> dev.porthub.steam.SteamCloudSaves.localPath(path, mapped ?: spec) },
             deliver = { names -> if (copy != null) copy.deliver(names) else if (hades) hadesSaves().install(hadesCopy, names) },
             unchanged = { if (copy != null) copy.unchanged() else if (hades) requireSameHades() },
+            sendNew = gog && mapped?.upload == true && !recipe.savesAmongGame,
         )
     }
 
