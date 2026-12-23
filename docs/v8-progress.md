@@ -10,7 +10,7 @@ where V8.1 is shorter; where they differ, V8.1 counts.
 |---|---|---|
 | 1. Gate 0, baseline | Finish the import audit (LF0) as part of a wider one: what exists, what's partial, what's missing. The blank GOG sign-in and the Android 10 crash (issue 5) were fixed in V7 Phase 1 (42533c5), so they aren't investigated again. | V8.1 sections 22 and 24, addendum LF0 |
 | 2. Gate 1, foundations | Guest mode and a setup guide that can be skipped. Game identity and its migration. Provider contracts, device capabilities, runtime choice. Forge Vault. Lasting jobs. ARM32 regression tests. Local logs and crash recovery (FGE-025, 026). Release signing key and update safety. | Sections 03 to 08, 10, 11, 26; addendum LF1 to LF3; signing and channels from V7 Phase 9 |
-| 3. Gate 2, first adapters | Wrap the existing runners. Bomb Rush Cyberfunk as a small pilot. Runner bridge and manual cloud saves. Storage list and rollback. Report screen, native crash details and queue (FGE-027, 030, 032, 033). Added 2026-12-23: GOG cloud saves, then Epic's (`docs/backlog.md`). | Sections 12 to 14, 20, 27; addendum LF4 and LF5 |
+| 3. Gate 2, first adapters | Wrap the existing runners. Bomb Rush Cyberfunk as a small pilot. Runner bridge and manual cloud saves. Storage list and rollback. Report screen, native crash details and queue (FGE-027, 030, 032, 033). Added 2026-12-23: GOG cloud saves (`docs/backlog.md`). Epic's are put off until later (2026-12-23). | Sections 12 to 14, 20, 27; addendum LF4 and LF5 |
 | 4. Gate 3, expansion | A first trial of 64-bit Unity games (`docs/backlog.md`, issue 23). GameMaker, FNA, Linux ARM and native templates. Touch and mods as shared services. Community reports and Discover. The report gateway (FGE-028, 029, 031, then 034). Supporter Preview. Added 2026-12-23, to be decided: PortHub's own cloud saves for supporters (`docs/backlog.md`). | Sections 15 to 17, 28, 29; rest of V7 Phase 9 |
 | 5. Port checks | The rest of V7 Phase 8: Set up and play tests per recipe, and moving Semi-auto and Manual games up. Also addendum LF6. | V7 appendices B and C, `recipe-migration.md` |
 | 6. Legal review | Last, but licences are still checked before anything new ships. | Its own plan |
@@ -447,3 +447,21 @@ point, because newer phones only run 64-bit apps.
   contents and date, and all six matched the copy on the PC.
 - **Still to check before a release:** that GOG Galaxy on a PC takes the uploaded save and Darkwood loads it.
 - **Not seen for real:** a conflict, replacing a file that's already in GOG's cloud, the other five mapped games, being signed out of GOG.
+
+### Hades through the new provider (2026-12-23)
+
+- **Set up on the Retroid** from nothing, with the Hades II test install removed for room: the space warning came first and was right (7.9 GB needed,
+  7.0 free) and the setup carried on from the same button afterwards. Download of 4 GB, build and install in about eight minutes; then the game
+  prepared its files and ran its menu at 60 fps.
+- **Saves:** Download from Steam put the maintainer's save in the fresh install, and the game lists it in slot 1 (33 escape attempts). It wasn't
+  played, and nothing was sent.
+- **Still not seen for Hades:** the check that stops a sync when the game was played meanwhile (unit tests only).
+
+Gate 2 is done, but for Epic's cloud saves, which are put off until later.
+
+## Gate 3: expansion
+
+### 64-bit Unity games: before the trial (2026-12-23)
+
+The engine files of both 2021.3.30 players were compared on the PC: the 64-bit one calls the same engine functions, so games can probably keep their
+own. Details and what's left to find out are in `docs/backlog.md`. Next is building Mono for arm64.

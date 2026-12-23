@@ -10,7 +10,7 @@ on conflict, backups, and nothing deleted. Syncing with a store stays free, as S
 - **Mapped:** Enter the Gungeon, Darkwood, TUNIC, Ori DE, Bomb Rush Cyberfunk, Stardew Valley. **Not mapped:** VA-11 Hall-A (which of its files the
   port reads isn't checked), Hollow Knight and RimWorld (PortHub doesn't reach those ports' saves). **No cloud on GOG:** Slime Rancher.
 
-**2. Epic: possible, after GOG.** The way is known from Legendary (GPL-3.0).
+**2. Epic: possible, put off until later** (decided 2026-12-23)**.** The way is known from Legendary (GPL-3.0).
 - `datastorage-public-service-liveegs.live.use1a.on.epicgames.com/api/v1/access/egstore/savesync/<account>/<app>/`, with the sign-in PortHub has.
 - Saves aren't plain files there: each upload is a manifest with chunks, like a game download. PortHub reads those (`EpicManifest.kt`) but
   would have to write them too. A game's folder is in its catalog entry (`CloudSaveFolder`, `CloudIncludeList`).
@@ -88,8 +88,14 @@ or shipped, and setup stays on the device.
   `unity-2022.3-mbe` have Android scripts; the option was read in 2021.3 only). Never built by us; Unity ships no such build, so expect faults.
 - The 2021.3 player names 229 il2cpp functions. 105 have a Mono function of the same name in the 32-bit player; 124 need writing. Same names
   don't prove the same behaviour.
-- Unknown until tried: whether the engine's own C# files must come from the il2cpp set, how structs are passed to engine functions, garbage
-  collection between the two, and speed.
+- **Looked at 2026-12-23, Unity 2021.3.30 (Darkwood's), from files already on the PC:**
+  - The engine's own C# files are the same in both players but for five, and those declare the same engine functions (names and parameter counts;
+    3224 of 3224 in `UnityEngine.CoreModule`). So the files a game brings, or the 32-bit player's, look usable under the 64-bit player.
+  - This player names 229 il2cpp functions; 137 have a Mono function of the same name and 92 don't. (Counted earlier as 105 and 124.) Many of the 92
+    are small lookups, or for profilers and debuggers, which a game doesn't need.
+  - `build.pl` for arm64 wants a Linux machine, autoconf and Unity's own copy of NDK r19c. Its settings can be used with another NDK. The
+    garbage collector is a separate repository (`Unity-Technologies/bdwgc`, commit f0abb33). Runtime licence: MIT, some parts BSD.
+- Unknown until tried: how structs are passed to engine functions, garbage collection between the two, and speed.
 - Every native library of a game needs a 64-bit version too: stand-ins, and `libmono-native`.
 
 **Fallback: Unity's IL2CPP on a PC**, per game. Needs a Unity editor and a PC, and the result holds the game's code, so it can't be shared.
