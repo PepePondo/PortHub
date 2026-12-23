@@ -1,4 +1,4 @@
-# Writes forward.S: every il2cpp_* function the engine looks up (api-<version>.txt) that bridge.c doesn't define is a
+# Writes forward.S: every il2cpp_* function the engine looks up (api.txt) that bridge.c doesn't define is a
 # jump to the Mono function that does the same. gen.py <api list> <names Mono exports> <bridge.c> <out>
 import re, sys
 api, mono = (open(p).read().split() for p in sys.argv[1:3])

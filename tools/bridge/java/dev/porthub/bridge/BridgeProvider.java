@@ -122,10 +122,27 @@ public final class BridgeProvider extends ContentProvider {
 
     /** Android lists an app's own processes to it. The game's has the app's plain name; this one ends in ":bridge". */
     private static boolean running(Context c) {
-        List<ActivityManager.RunningAppProcessInfo> all =
-            ((ActivityManager) c.getSystemService(Context.ACTIVITY_SERVICE)).getRunningAppProcesses();
-        if (all != null) for (ActivityManager.RunningAppProcessInfo p : all) if (c.getPackageName().equals(p.processName)) return true;
+        ActivityManager am = (ActivityManager) c.getSystemService(Context.ACTIVITY_SERVICE);
+        List<ActivityManager.RunningAppProcessInfo> all = am.getRunningAppProcesses();
+        if (all != null) for (ActivityManager.RunningAppProcessInfo p : all) if (c.getPackageName().equals(p.processName)) return open(p.importance, activities(am));
         return false;
+    }
+
+    /** Some devices (Qualcomm's) start an empty process for apps that are used often. A game that's open has an activity, or its process isn't cached. */
+    static boolean open(int importance, int activities) {
+        return importance < ActivityManager.RunningAppProcessInfo.IMPORTANCE_CACHED || activities != 0;
+    }
+
+    /** How many activities the app has open; -1 when Android doesn't say. */
+    private static int activities(ActivityManager am) {
+        if (Build.VERSION.SDK_INT < 23) return -1;
+        try {
+            int n = 0;
+            for (ActivityManager.AppTask t : am.getAppTasks()) n += t.getTaskInfo().numActivities;
+            return n;
+        } catch (RuntimeException e) {
+            return -1;
+        }
     }
 
     /** A setting as last kept, or 0. */

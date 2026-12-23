@@ -80,7 +80,7 @@ class RuntimesTest {
 
     @Test fun `other players PortHub offers are 64-bit, for the same game and from the same download`() {
         val offering = games.filter { it.unity!!.others.isNotEmpty() }
-        assertEquals(listOf("darkwood-unity"), offering.map { it.id })
+        assertEquals(setOf("bomb-rush-cyberfunk-unity", "darkwood-unity", "slime-rancher-unity"), offering.map { it.id }.toSet())
         for (r in offering) for (o in r.unity!!.others) {
             val own = r.unity.player
             assertEquals(listOf("arm64-v8a", own.version, own.url, own.sha256), listOf(o.player.abi, o.player.version, o.player.url, o.player.sha256))

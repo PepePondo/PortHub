@@ -277,7 +277,7 @@ route, the new copying and finishing messages, and Samsung.
   takes the first this device can run: the player's choice, the recipe's own, then the others in order. One marked `experimental` is only
   used when asked for. Each option says why it can't run here. The app's name and saves stay the same, and what was tested with the
   recipe's own player isn't claimed for another.
-- **No recipe lists another player yet**, so no game runs on anything new, and there's no setting to pick one. The first will be the 64-bit
+- **No recipe listed another player at that point**, so no game ran on anything new, and there was no setting to pick one. The first is the 64-bit
   Bomb Rush Cyberfunk trial (Gate 2), which also has to bring that setting and rebuild the app when the choice changes.
 - **No mixed apps** (`ports/NativeLibs.kt`): every native library is checked for its CPU type while a Unity game's app is built, and a wrong one
   stops the build.
@@ -526,5 +526,22 @@ Both versions were installed side by side on the Retroid with a copy of the same
 - **Checked:** unit tests pass, and the choice shows on the Retroid.
 - **Set up on the Retroid:** switching to 64-bit downloaded the game, built and installed the app. It starts as arm64, reaches the menu at 60 fps and
   lists the save that was there.
-- **Not checked with this build:** loading that save and playing, switching back to 32-bit, a device that only runs 64-bit apps. The entry isn't
-  marked `verified` yet.
+- **Both ways:** the save loads and plays in the 64-bit build at 60 fps. Switched back to 32-bit, the same save opens there too, and its file didn't
+  change. The entry is marked `verified`.
+- **Not checked with this build:** a device that only runs 64-bit apps, sound by ear, long play.
+
+### 64-bit Bomb Rush Cyberfunk and Slime Rancher (2026-12-23)
+
+- **Bomb Rush Cyberfunk** (Unity 2021.3.20) needed nothing new. Set up on the Retroid, then a new game: menus, pad, story scenes and the first room
+  work, at about 30 to 36 fps with another setup running. It hasn't been measured on its own or next to the 32-bit version.
+- **Slime Rancher** is the first game on another engine version (Unity 2019.4.29). The same Mono runs it, with the class libraries of Unity 2021.3.20
+  in place of its own, because our Mono needs its matching `mscorlib`. The bridge got the two calls that only 2019.4 makes, and looks up the two
+  private fields that the newer class libraries renamed. A save loads and plays at 60 fps, walking included (worst frame 33 ms). It takes 2.4 GB of
+  memory, which stayed the same over 45 seconds; the 32-bit version's wasn't measured.
+- **`libMonoPosixHelper.so`** is built and shipped (`GZipStream`, `DeflateStream`). The test program has a check for it, and all its checks pass.
+- **Space:** Slime Rancher's first try stopped with "No space left on device" with 3 GB free, because a build kept three copies of the game at once.
+  It now deletes the converted copy before signing, and says how much it needs before it starts writing.
+- **A game that looked open but wasn't:** Qualcomm devices start an empty process for apps that are used often. PortHub took that for an open game and
+  refused to set it up or sync its saves. The bridge now also looks for a window. Games set up earlier get this when they're set up again.
+- **Once:** while storage was full, Bomb Rush Cyberfunk logged "Archive file was modified while it was opened" for its sounds. It didn't come back
+  with space free.

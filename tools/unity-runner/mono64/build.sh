@@ -32,4 +32,6 @@ done
 cp mono/mini/.libs/libmonoboehm-2.0.so "$WORK/libmono64.debug.so"
 "$STRIP" -o "$WORK/libmono64.so" "$WORK/libmono64.debug.so"
 "$STRIP" -o "$WORK/libmono-native.so" mono/native/.libs/libmono-native.so
+make -C support V=0 libMonoPosixHelper.la
+"$STRIP" -o "$WORK/libMonoPosixHelper.so" support/.libs/libMonoPosixHelper.so
 ls -la "$WORK"/*.so

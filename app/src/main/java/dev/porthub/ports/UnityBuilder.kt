@@ -54,6 +54,7 @@ class UnityBuilder(
     /** The runtime for [UnityPlayerSpec.mono64] (tools/unity-runner/mono64): the name each library has in the game's app, and in PortHub. */
     private val mono64Libs get() = mapOf(
         "libil2cpp.so" to "libporthub_mono64.so", "libmonoboehm-2.0.so" to "libporthub_monoboehm.so", "libmono-native.so" to "libporthub_mononative.so",
+        "libMonoPosixHelper.so" to "libporthub_monoposix.so",
     ).mapValues { File(context.applicationInfo.nativeLibraryDir, it.value) }
     private val fmod = FmodFiles(context)
 
@@ -462,7 +463,12 @@ class UnityBuilder(
      * player code as classes2.dex, the engine libraries and the game's data. Data and the resource table are
      * stored uncompressed and 4-byte aligned, as the player maps them straight from the APK.
      */
+    /**
+     * Puts the app together in [out], then deletes [assets]: signing needs as much room again, and three copies of a game
+     * don't fit on many devices.
+     */
     private suspend fun assemble(out: File, recipe: Recipe, spec: UnitySpec, assets: File, dex: File, icon: ByteArray?, properties: String, libs: Map<String, File>) {
+        roomToBuild(assets.walkTopDown().filter { it.isFile }.sumOf { it.length() }, out.parentFile!!.usableSpace)?.let { throw java.io.IOException(it) }
         val counter = CountingStream(BufferedOutputStream(out.outputStream(), 1 shl 16))
         ZipOutputStream(counter).use { zip ->
             fun put(name: String, bytes: ByteArray, store: Boolean) {
@@ -516,6 +522,7 @@ class UnityBuilder(
                 zip.closeEntry()
             }
         }
+        assets.deleteRecursively()
     }
 
     /** Makes [e] a stored entry whose data starts on a 4-byte boundary (padding goes in the extra field). */
@@ -674,6 +681,13 @@ class UnityBuilder(
         const val TEMPLATE_TITLE = "PortHub game title placeholder"
 
         /** Minutes since 1970: each build of a game app gets a higher versionCode than the last. */
+        /** Why an app with [bytes] of game data can't be put together with [free] bytes left; null when it can. */
+        internal fun roomToBuild(bytes: Long, free: Long): String? {
+            val need = bytes + dev.porthub.work.Space.MARGIN
+            return if (free >= need) null else "It needs ${dev.porthub.work.Space.size(need)} of internal storage, and " +
+                "${dev.porthub.work.Space.size(free)} is free. Free up some space and continue. What's downloaded is kept."
+        }
+
         private fun buildVersionCode(): Int = (System.currentTimeMillis() / 60_000).toInt()
     }
 

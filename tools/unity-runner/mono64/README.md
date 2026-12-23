@@ -9,7 +9,7 @@ game's Advanced settings elsewhere.
 |---|---|
 | `build.sh` | Builds Unity's Mono and its helper library for arm64 |
 | `src/bridge.c` | The functions the engine asks for that Mono has in another form, and start-up |
-| `gen.py`, `api-2021.3.txt` | The rest are the same function under another name: `gen.py` writes those jumps from the list the engine looks up |
+| `gen.py`, `api.txt` | The rest are the same function under another name: `gen.py` writes those jumps from the list of what the engines look up (Unity 2019.4 and 2021.3) |
 | `build-bridge.sh` | Builds `libil2cpp.so` from both |
 
 ## Build
@@ -26,16 +26,17 @@ NDK_BIN=/path/ndk/toolchains/llvm/prebuilt/linux-x86_64/bin MONO_LIB=/path/work/
 ```
 
 PortHub ships the results in `app/src/main/jniLibs/arm64-v8a`, stripped (`llvm-strip`): `libil2cpp.so` as `libporthub_mono64.so`, `libmonoboehm-2.0.so` as
-`libporthub_monoboehm.so` and `libmono-native.so` as `libporthub_mononative.so`. The licences (MIT with some BSD parts) are in
+`libporthub_monoboehm.so` `libmono-native.so` as `libporthub_mononative.so` and `libMonoPosixHelper.so` as
+`libporthub_monoposix.so`. The licences (MIT with some BSD parts) are in
 `app/src/main/assets/mono64-LICENSE.txt`.
 
 ## App
 
 The same app as the 32-bit runner's, with the player from `Variations/il2cpp` (`libmain.so`, `libunity.so`, `classes.jar`) and, in `lib/arm64-v8a`,
-`libil2cpp.so`, `libmonoboehm-2.0.so` and `libmono-native.so`. The engine unpacks the APK's `Managed` folder to `Android/data/<package>/files/il2cpp`
+`libil2cpp.so`, `libmonoboehm-2.0.so` and `libmono-native.so` and `libMonoPosixHelper.so`. The engine unpacks the APK's `Managed` folder to `Android/data/<package>/files/il2cpp`
 when `assets/bin/Data/unity_app_guid` changes, and names it with `il2cpp_set_data_dir`: that's where Mono reads the game's C# files.
 
-Not there yet: `libMonoPosixHelper.so`, which Mono needs for `GZipStream` and `DeflateStream`. Darkwood uses neither.
+`libMonoPosixHelper.so` is what Mono needs for `GZipStream` and `DeflateStream`.
 
 ## Test
 
@@ -43,7 +44,7 @@ Not there yet: `libMonoPosixHelper.so`, which Mono needs for `GZipStream` and `D
 against a Unity 2021.3 game's own `mscorlib.dll`, `System.dll` and `System.Core.dll`, and `host.c` and `helper.c` with the NDK, then from `adb shell`:
 
 ```sh
-./host libmono64.so <folder with the three dlls> Test.exe libhelper.so
+./host libmono64.so <folder with the three dlls> Test.exe libhelper.so libMonoPosixHelper.so
 ```
 
 `test/ingame.c` runs the same program inside a running game, next to the engine's own signal handling. Compile `Test.cs` as a library with

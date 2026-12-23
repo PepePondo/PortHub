@@ -1,4 +1,4 @@
-PortHub's 64-bit Mono (libporthub_mono64.so, libporthub_monoboehm.so, libporthub_mononative.so; tools/unity-runner/mono64)
+PortHub's 64-bit Mono (libporthub_mono64.so, libporthub_monoboehm.so, libporthub_mononative.so, libporthub_monoposix.so; tools/unity-runner/mono64)
 
 ==============================================================================
 Mono, https://github.com/Unity-Technologies/mono

@@ -7,6 +7,7 @@
 #include <stdint.h>
 #include <unistd.h>
 #include <dirent.h>
+#include <sys/mman.h>
 #include <dlfcn.h>
 #include <pthread.h>
 #include <android/log.h>
@@ -70,6 +71,9 @@ EXPORT int il2cpp_init(S name)
     mono_config_parse_memory(cfg);
     P d = mono_jit_init_version("Unity Root Domain", "v4.0.30319");
     if (!d) { LOG("mono_jit_init_version failed"); return 0; }
+    // System.Configuration throws when the app has no config file name; the file itself needn't exist.
+    extern void mono_domain_set_config(P, S, S);
+    char config[640]; snprintf(config, sizeof config, "%s/app.config", managed); mono_domain_set_config(d, managed, config);
     up = 1; for (int h = 0; h < 4096; h++) for (ic_t* i = ics[h]; i; i = i->next) mono_add_internal_call(i->name, i->fn);
     // The engine expects every assembly to be there already.
     DIR* dir = opendir(managed); struct dirent* e; int n = 0, bad = 0;
@@ -187,6 +191,27 @@ EXPORT void il2cpp_native_stack_trace(P e, P* a, int* n, char** u, char** i) { (
 EXPORT P il2cpp_gc_alloc_fixed(size_t n) { return mono_gc_alloc_fixed(n, NULL, 3, NULL, "engine"); }
 EXPORT void il2cpp_gc_foreach_heap(P f, P u) { mono_unity_gc_heap_foreach(f, u); }
 EXPORT void il2cpp_gchandle_foreach_get_target(P f, P u) { mono_unity_gc_handles_foreach_get_target(f, u); }
+
+// Unity 2019.4 reads AttributeUsageAttribute's m_allowMultiple and m_inherited. Newer class libraries call them
+// _allowMultiple and _inherited.
+extern P mono_class_get_field_from_name(P, S);
+EXPORT P il2cpp_class_get_field_from_name(P klass, S name)
+{ P f = mono_class_get_field_from_name(klass, name); return f || !name || name[0] != 'm' || name[1] != '_' ? f : mono_class_get_field_from_name(klass, name + 1); }
+
+// Unity 2019.4 asks for the search for unused objects in two calls. All threads stand still in between, maybe inside
+// malloc, so its lists get their memory straight from the kernel.
+extern P mono_unity_liveness_allocate_struct(P, unsigned, P, P, P); extern void mono_unity_liveness_finalize(P), mono_unity_liveness_free_struct(P);
+extern void mono_unity_stop_gc_world(void), mono_unity_start_gc_world(void);
+static P live_blocks(P p, size_t n, P u)
+{
+    (void)u; if (p && !n) { munmap(p, 8 * 1024); return NULL; }     // k_block_size in Mono's unity-liveness.c
+    P r = mmap(NULL, n, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0); return r == MAP_FAILED ? NULL : r;
+}
+static void (*live_started)(void);
+EXPORT P il2cpp_unity_liveness_calculation_begin(P filter, int max, P cb, P user, void (*started)(void), void (*stopped)(void))
+{ P s = mono_unity_liveness_allocate_struct(filter, (unsigned)max, cb, user, (P)live_blocks); live_started = started; if (stopped) stopped(); mono_unity_stop_gc_world(); return s; }
+EXPORT void il2cpp_unity_liveness_calculation_end(P s)
+{ mono_unity_liveness_finalize(s); mono_unity_start_gc_world(); if (live_started) live_started(); mono_unity_liveness_free_struct(s); }
 
 // ---------------- not needed to play: debugger, profiler, settings of the other runtime ----------------
 #define NONE(n) EXPORT uint64_t il2cpp_##n(void) { return 0; }
