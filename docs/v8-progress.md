@@ -758,3 +758,7 @@ Both versions were installed side by side on the Retroid with a copy of the same
 - **Checked on the Retroid:** the questions, the report, the answer on the game's page, the two groups, search by another name ("nuclear" finds Fallout). After closing the keyboard in Discover's search with Back, L1 did nothing in a test over adb; not looked into. `community.json` is empty, so the lines about other players were only checked in tests.
 - **Open:** how reports reach us. That's the report gateway, which needs the user's OK for hosting. Then also: reporting a bad report, and new lists without a new PortHub version. The plan's "research" group (games looked
   into, without a port) isn't in the app; those notes are in `docs/`.
+
+### Report gateway (planned, 2026-12-24)
+
+- The plan is in [report-gateway.md](report-gateway.md): a free Cloudflare Worker and database, a GitHub App for one private repository. Nothing is built or set up; it waits for the user's decisions.
