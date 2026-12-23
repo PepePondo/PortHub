@@ -104,7 +104,7 @@ private fun Navigation(active: String, busy: Int, focus: FocusRequester, navigat
     val compact = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 540
     Column(modifier.verticalScroll(rememberScrollState()).padding(if (compact) 6.dp else 12.dp)) {
         Row(Modifier.height(if (compact) 38.dp else 58.dp).align(Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.SportsEsports, null, Modifier.size(32.dp), tint = colors.primary)
+            androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(dev.porthub.R.drawable.porthub_mark), null, Modifier.width(40.dp))
             Spacer(Modifier.width(8.dp))
             Wordmark(94)
         }

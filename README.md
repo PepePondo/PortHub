@@ -1,3 +1,5 @@
+<img src="docs/brand/porthub-icon.svg" alt="" width="96">
+
 # PortHub
 
 PortHub is an Android app that finds ports for the games you own and sets them up for you. Sign in to Steam, GOG or
