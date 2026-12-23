@@ -9,10 +9,11 @@ pack in `PortHub/<game>/Game` (on the SD card if the download was there), and bu
 - **`override.cfg`**, which PortHub writes next to the pack, is read by Godot over the game's own settings.
   - `_custom_features="s3tc,bptc"` makes it take the PC's textures. Godot unpacks them if the graphics chip can't use them, which costs memory.
   - `steam.gd` is a stand-in for GodotSteam that always answers that Steam isn't there. It has the names Buckshot Roulette uses; other games will need more.
+  - `boot.gd` runs first and puts the stand-in ahead of the game's own autoloads, because some use Steam while they're being made.
   - `mobile.gd` keeps shadows to the few lights nearest to the camera, with fewer on slower graphics chips. It also hides what a game hides with
     `transparency`, which the mobile renderer ignores.
 - **Which files Godot may open:** only those below the folders its activity names, so `GameActivity` names the game's folder and `PortHub/<game>/Saves` (`user://`).
-- **Touch:** a finger points for 80 ms before it presses, because desktop games expect the pointer to be there already. Back is Escape.
+- **Touch:** the first finger is the mouse. It points for 80 ms before it presses, because desktop games expect the pointer to be there already. Back is Escape.
 
 ## Adding a game
 

@@ -2455,7 +2455,7 @@
     },
     {
       "id": "vital-shell-godot",
-      "verified": false,
+      "verified": true,
       "name": "Vital Shell (PortHub Godot runner)",
       "game": "Vital Shell",
       "steamAppIds": [
@@ -2568,7 +2568,7 @@
     },
     {
       "id": "overlooting-godot",
-      "verified": false,
+      "verified": true,
       "name": "Overlooting (PortHub Godot runner)",
       "game": "Overlooting",
       "steamAppIds": [

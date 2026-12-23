@@ -72,11 +72,19 @@ public class GameActivity extends FullScreenGodotApp {
         Point screen = new Point();
         getWindowManager().getDefaultDisplay().getRealSize(screen);
         int shorter = Math.min(screen.x, screen.y);
+        if (height > 0 && height < shorter) resize((float) height / shorter, Math.round((float) height / shorter * Math.max(screen.x, screen.y)), height);
+    }
+
+    /** Android stretches it to the screen. Godot's own 3D scaling fails on its mobile renderer in 4.1. */
+    private void resize(float to, int width, int height) {
         SurfaceView view = surface(getWindow().getDecorView());
-        if (height <= 0 || height >= shorter || view == null) return;
-        scale = (float) height / shorter;
-        // Android stretches it to the screen. Godot's own 3D scaling fails on its mobile renderer in 4.1.
-        view.getHolder().setFixedSize(Math.round(Math.max(screen.x, screen.y) * scale), height);
+        if (view == null) {
+            // From 4.4 on, Godot adds it later.
+            if (!isFinishing()) handler.postDelayed(() -> resize(to, width, height), 20);
+            return;
+        }
+        scale = to;
+        view.getHolder().setFixedSize(width, height);
     }
 
     @Override
@@ -110,24 +118,49 @@ public class GameActivity extends FullScreenGodotApp {
     /** Touches that wait for the first one to press, or null. */
     private List<MotionEvent> waiting;
 
+    /** The finger that is the mouse, or -1. */
+    private int finger = -1;
+
     /**
+     * The first finger is the mouse, because that's what desktop games are made for. As touches, a press would also be lost when pointing at
+     * something opens a popup: Godot closes that first, and drops the mouse button it had made of the touch.
+     *
      * Desktop games look at what's under the pointer in one frame and act on a click in the next, so a finger has to point before it presses.
-     * Without this, the first tap only moves the pointer there. Touches are also brought to the size Godot draws in.
+     * Without this, the first tap only moves the pointer there. Positions are also brought to the size Godot draws in.
      */
     @Override
     public boolean dispatchTouchEvent(MotionEvent event) {
-        MotionEvent mine = scaled(event);
-        if (event.getActionMasked() == MotionEvent.ACTION_DOWN && waiting == null) {
+        int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) finger = event.getPointerId(0);
+        int index = finger < 0 ? -1 : event.findPointerIndex(finger);
+        if (index < 0) return true;
+        if (action == MotionEvent.ACTION_POINTER_DOWN) return true;
+        if (action == MotionEvent.ACTION_POINTER_UP) {
+            if (event.getActionIndex() != index) return true;
+            action = MotionEvent.ACTION_UP;
+        }
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) finger = -1;
+        if (action == MotionEvent.ACTION_DOWN && waiting == null) {
             waiting = new ArrayList<>();
-            MotionEvent pointing = MotionEvent.obtain(event.getDownTime(), event.getEventTime(), MotionEvent.ACTION_HOVER_MOVE, mine.getX(), mine.getY(), 0);
-            pointing.setSource(InputDevice.SOURCE_MOUSE);
+            MotionEvent pointing = mouse(event, MotionEvent.ACTION_HOVER_MOVE, index);
             super.dispatchGenericMotionEvent(pointing);
             pointing.recycle();
             handler.postDelayed(this::press, POINT_MS);
         }
-        if (waiting == null) return super.dispatchTouchEvent(mine);
-        waiting.add(MotionEvent.obtain(mine));
-        return true;
+        MotionEvent mine = mouse(event, action, index);
+        if (waiting != null) {
+            waiting.add(mine);
+            return true;
+        }
+        boolean handled = super.dispatchTouchEvent(mine);
+        mine.recycle();
+        return handled;
+    }
+
+    private MotionEvent mouse(MotionEvent event, int action, int index) {
+        MotionEvent made = MotionEvent.obtain(event.getDownTime(), event.getEventTime(), action, event.getX(index) * scale, event.getY(index) * scale, 0);
+        made.setSource(InputDevice.SOURCE_MOUSE);
+        return made;
     }
 
     private void press() {
@@ -167,6 +200,7 @@ public class GameActivity extends FullScreenGodotApp {
 
     @Override
     public List<String> getCommandLine() {
-        return new ArrayList<>(Arrays.asList("--main-pack", pack.getPath(), "--use_immersive"));
+        // Hiding Android's bars is --use_immersive up to Godot 4.3 and --fullscreen from 4.4.
+        return new ArrayList<>(Arrays.asList("--main-pack", pack.getPath(), "--use_immersive", "--fullscreen", "--script", "res://porthub/boot.gd"));
     }
 }

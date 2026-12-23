@@ -20,6 +20,8 @@ public abstract class StorageActivity extends Activity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         if (granted()) start();
+        // Android's dialog from an earlier start is still below when the app was stopped with it open. A new one would stay black.
+        else if (!isTaskRoot()) startOver();
         else requestPermissions(STORAGE, REQUEST_STORAGE);
     }
 
@@ -27,7 +29,7 @@ public abstract class StorageActivity extends Activity {
         if (code != REQUEST_STORAGE) return;
         if (granted()) {
             // Start over in a new process: this one's view of shared storage changes after the grant.
-            startActivity(new Intent(getIntent()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
+            startOver();
             android.os.Process.killProcess(android.os.Process.myPid());
         } else {
             TextView t = new TextView(this);
@@ -36,6 +38,10 @@ public abstract class StorageActivity extends Activity {
             t.setText(NEEDED);
             setContentView(t);
         }
+    }
+
+    private void startOver() {
+        startActivity(new Intent(getIntent()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
     }
 
     private boolean granted() {

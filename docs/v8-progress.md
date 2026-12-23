@@ -697,12 +697,21 @@ Both versions were installed side by side on the Retroid with a copy of the same
 ### Two more Godot games (2026-12-23)
 
 - **Godot 4.4.1** has a template too. A game made with another patch release of the same version (4.4.x) runs on it.
-- **Vital Shell** (made with 4.4.2) and **Overlooting** (4.4.0): Set up downloads, builds and installs both on the Retroid. Steam Cloud saves can be brought in; uploading is off. **Neither has been started yet:**
-  they wait for file access. Marked Unverified until then.
-- All three Godot games have Resolution (720p, 900p) and frame rate settings. The resolution choices haven't been tried on Godot games yet.
+- **Vital Shell** (made with 4.4.2) and **Overlooting** (4.4.0) are 1-Click and play on the Retroid at 60 fps. Vital Shell: pad, two waves of the first level. Overlooting: touch, three fights, loot,
+  equipping by dragging, Continue after a restart, Quit. Steam Cloud saves are found; bringing them in hasn't been tried, and uploading is off. Sound hasn't been listened to.
+- What the two games needed, now in the player for every Godot game:
+  - The Steam stand-in is made before the game's own autoloads (`boot.gd`). Vital Shell crashed without it.
+  - The `logs` folder that Godot only makes on a PC. Godot Mod Loader crashes without it.
+  - The first finger is a mouse, not a touch. In Overlooting the first tap on an enemy only closed the popup that pointing had opened.
+  - Hiding Android's bars, and the resolution setting, which Godot 4.4 needs done differently.
+- **Resolution:** 720p checked in Vital Shell and Buckshot Roulette (from the size of the picture Android gets). 900p uses the same code and wasn't tried.
+- **Storage question:** when a game was closed while Android asked for file access, its next start stayed black. `StorageActivity` now starts over; the Unity games share it. Checked on the Retroid: the question shows again. If Android kept it from the closed game, the game opens on the next Play.
+- Buckshot Roulette was checked again with these changes: menu to table by touch.
 
 ### HoloCure (looked into, 2026-12-23)
 
 - The Steam version (0.7) is a GameMaker game compiled to Windows machine code (YYC). Its data.win has no code in it, so Butterscotch can't run it. There's no Mac or Linux version to start from.
-- Left: the Windows program through Wine and an x86 translator (shelved: native only), rebuilding 33,000 compiled functions by hand (not realistic), or the developer making an Android build.
+- **Box64 or FEX:** possible in principle. `tools/hades-runner` already runs a Windows game's x64 code through Box64 without Wine. HoloCure uses 343 Windows functions from 21 DLLs, and draws with Direct3D 11, which Hades
+  doesn't: that needs DXVK on top (1.10.3 is the last for Vulkan 1.1, which the Retroid's own driver has). FEX fits best with an ARM64EC Wine, which PortHub doesn't have. Speed is unknown. Not started: the user decides.
+- Otherwise left: the Windows program in full Wine (shelved: native only), rebuilding 33,000 compiled functions by hand (not realistic), or the developer making an Android build.
 - One comment on a mod page says builds up to 0.5 weren't compiled this way. Those were on itch.io before the Steam release; not confirmed, and not something PortHub can download.
