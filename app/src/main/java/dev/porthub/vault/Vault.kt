@@ -37,22 +37,37 @@ class SourceGoneException(name: String) : IOException(
 class Listing(val files: List<SourceFile>, private val opener: (String) -> InputStream, private val source: Closeable? = null) : Closeable {
     fun open(path: String): InputStream = opener(path)
 
+    /** The file [read] had last, and how far it got: these streams only go forwards, so one is kept for a read further on. */
+    private var last: Triple<String, InputStream, Long>? = null
+
     /** Up to [size] bytes of [file], after the first [from]. */
-    fun read(file: SourceFile, from: Long, size: Int): ByteArray = open(file.path).use { input ->
-        val rest = ByteArray(1 shl 16)
-        var skip = from
-        while (skip > 0) {
-            val n = input.read(rest, 0, minOf(skip, rest.size.toLong()).toInt())
-            if (n < 0) return@use ByteArray(0)
-            skip -= n
+    fun read(file: SourceFile, from: Long, size: Int): ByteArray {
+        val kept = last?.takeIf { it.first == file.path && it.third <= from }
+        if (kept == null) forget()
+        last = null
+        val input = kept?.second ?: open(file.path)
+        var at = kept?.third ?: 0
+        try {
+            val rest = ByteArray(1 shl 16)
+            while (at < from) {
+                val n = input.read(rest, 0, minOf(from - at, rest.size.toLong()).toInt())
+                if (n < 0) { input.close(); return ByteArray(0) }
+                at += n
+            }
+            val bytes = ByteArray(size)
+            var n = 0
+            while (n < size) { val got = input.read(bytes, n, size - n); if (got < 0) break; n += got }
+            last = Triple(file.path, input, at + n)
+            return bytes.copyOf(n)
+        } catch (e: Throwable) {
+            input.close()
+            throw e
         }
-        val bytes = ByteArray(size)
-        var n = 0
-        while (n < size) { val got = input.read(bytes, n, size - n); if (got < 0) break; n += got }
-        bytes.copyOf(n)
     }
 
-    override fun close() { source?.close() }
+    private fun forget() { last?.second?.close(); last = null }
+
+    override fun close() { forget(); source?.close() }
 }
 
 /**

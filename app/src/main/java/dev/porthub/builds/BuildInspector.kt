@@ -15,6 +15,8 @@ data class BuildInspection(
     val unity: String? = null,
     /** True for IL2CPP, false for Mono, null when it isn't a Unity game or neither was found. */
     val il2cpp: Boolean? = null,
+    /** Set for GameMaker games. */
+    val gameMaker: GameMakerBuild? = null,
 )
 
 /** Reads a build's own files to tell what it is, whatever the store called it. Only headers are read, and only so many files. */
@@ -27,8 +29,9 @@ object BuildInspector {
             .onEnter { !it.name.startsWith(".") }
             .filter { it.isFile && it.extension.lowercase() in PROGRAMS }.take(MAX_FILES)
             .mapNotNullTo(mutableSetOf()) { executable(it)?.platform }
-        val data = unityDataDir?.let { findDir(root, it) } ?: return BuildInspection(platforms)
-        return BuildInspection(platforms, unityVersion(data), isIl2cpp(data))
+        val maker = File(root, GameMakerFile.NAME).takeIf { it.isFile }?.let(GameMakerFile::read)
+        val data = unityDataDir?.let { findDir(root, it) } ?: return BuildInspection(platforms, gameMaker = maker)
+        return BuildInspection(platforms, unityVersion(data), isIl2cpp(data), maker)
     }
 
     /** The folder [name] in [root] or up to three levels below it. */

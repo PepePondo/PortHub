@@ -110,6 +110,14 @@ object BuildCheck {
         )
     }
 
+    /** Throws when a GameMaker game's code is compiled for the system it came from, which a GameMaker runner can't play. */
+    fun requireBytecode(found: BuildInspection, game: String) {
+        if (found.gameMaker?.compiled == true) throw WrongBuildException(
+            "This copy of $game is compiled for the system it was made for (GameMaker calls it YYC), and the runner this setup uses can't " +
+                "play that kind. The game was probably updated. Your download was kept.",
+        )
+    }
+
     /**
      * The one of [variants] that [record]'s download is. Throws when none fits, or when several do: guessing between them
      * would apply patches made for another build. [found] and [locate] read the files themselves.

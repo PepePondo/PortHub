@@ -583,3 +583,20 @@ Both versions were installed side by side on the Retroid with a copy of the same
 - **Plays on the Retroid.** The save from the 32-bit version loads, a run starts, fights, pause, going back to the Breach and dialogue work with the pad.
   59.7 fps in a fight (one frame of 826 over 34 ms), 0.88 GB of memory. The save written there loads on the next start. Marked `verified`.
 - **Not checked:** sound by ear (Android measures quiet sound), later floors and bosses, touch, long play, a device that only runs 64-bit apps.
+
+### GameMaker: which games a runner can play (2026-12-23)
+- **Two kinds.** A GameMaker game is either bytecode in its `data.win` (VM), which our Butterscotch build can play, or compiled into its own program
+  (YYC), which no runner can. PortHub now reads which it is, from the parts listed in the file (`GameMakerFile`), along with its name and format.
+- **Checked before anything is set up.** Recipes for the runner say so (`gameMakerRunner`). A copy that's compiled is refused with the reason, whether
+  it was downloaded or picked by the player. So if a game switches to a compiled build in an update, its setup says that instead of a black screen.
+- **`tools/gamemaker_check.py`** does the same on a PC and lists the functions a game names that the runner doesn't have. It also names the native
+  libraries of the game's extensions. The version it shows is the oldest it can be: GameMakers after 2.0 often still write 2.0.
+- **Of the 19 owned games on the PC, 6 are bytecode and 13 compiled,** the same split as found by hand on 2026-12-10. The app's reader and the PC tool agree
+  on all 19. The runner has every function Void War's demo names. MINDWAVE's demo names 77 of GameMaker's own that it lacks.
+- **Fixed: Boneraiser Minions couldn't be set up.** Its update of 2026-12-22 moved to a newer GameMaker, which names sound files after their group
+  (`AG_Music.dat`), and the recipe still asked for `audiogroup1.dat`. The runner reads the new names already.
+- **Picked folders and zips** are read forwards in one go now. Each small read used to start from the beginning of the file.
+- **Licence:** Butterscotch is AGPL-3.0. It stays an app of its own, built from our public fork, so PortHub's code isn't part of it.
+- **Seen on the Retroid:** a copy altered to look compiled was refused in a few seconds; one-tap Set up of the updated Boneraiser Minions from Steam
+  finished, with its new sound files in place.
+- **Not checked:** playing the updated Boneraiser Minions (the runner needs file access allowed first), and VA-11 HALL-A with this version of PortHub.

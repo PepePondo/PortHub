@@ -73,6 +73,8 @@ data class Recipe(
     val embed: EmbedSpec? = null,
     /** Set for macOS games run by PortHub's macOS runner (tools/macos-runner): PortHub builds the game's app on the device. */
     val macos: MacosSpec? = null,
+    /** The port is a GameMaker runner: it plays bytecode, so a game compiled into its own program (YYC) is refused. */
+    val gameMakerRunner: Boolean = false,
     /** What the game's Settings page can change about the port. */
     val settings: SettingsSpec? = null,
     /** Where the port's mod loader keeps its mods, for ports PortHub doesn't build itself. */

@@ -3,6 +3,7 @@ package dev.porthub.vault
 import dev.porthub.builds.BuildRequest
 import dev.porthub.builds.Platform
 import dev.porthub.builds.StoreProductRef
+import dev.porthub.builds.GameMakerFileTest
 import dev.porthub.builds.WrongBuildException
 import dev.porthub.ports.ApkSource
 import dev.porthub.ports.DataPlacer
@@ -90,13 +91,22 @@ class LocalCheckTest {
         fun dataWin(title: String) = ByteBuffer.allocate(400).order(ByteOrder.LITTLE_ENDIAN).apply {
             title.toByteArray().forEachIndexed { i, b -> put(304 + i, b) }
             "FORM....GEN8".toByteArray().forEachIndexed { i, b -> put(i, b) }
-            putInt(116, 304); putInt(300, title.length)
+            put(17, 17); putInt(116, 304); putInt(300, title.length)
         }.array()
         fun read(title: String) = { _: SourceFile, at: Long, n: Int -> dataWin(title).copyOfRange(at.toInt(), at.toInt() + n) }
         val maker = port.copy(data = port.data.copy(include = listOf("*.win"), requiredFiles = listOf("data.win")))
         assertEquals("in", find(maker, files("in/data.win"), read("Some Game")).root)
         val e = assertThrows(WrongBuildException::class.java) { find(maker, files("in/data.win"), read("Downwell")) }
         assertTrue(e.message, "its files say it's Downwell" in e.message!!)
+        // A runner's recipe also refuses a game whose code isn't in its data.
+        fun part(code: Boolean?) = { f: SourceFile, at: Long, n: Int ->
+            val b = GameMakerFileTest.data("Some Game", code)
+            if (at >= b.size) ByteArray(0) else b.copyOfRange(at.toInt(), minOf(b.size, at.toInt() + n)).also { assertEquals("in/data.win", f.path) }
+        }
+        val runner = maker.copy(gameMakerRunner = true)
+        assertEquals(false, find(runner, files("in/data.win"), part(true)).found.gameMaker!!.compiled)
+        val yyc = assertThrows(WrongBuildException::class.java) { find(runner, files("in/data.win"), part(false)) }
+        assertTrue(yyc.message, "YYC" in yyc.message!! && "Your files weren't changed" in yyc.message!!)
         // One without a title can't tell.
         assertEquals("in", find(maker, files("in/data.win")).root)
     }

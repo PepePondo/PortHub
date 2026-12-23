@@ -5,13 +5,12 @@ import dev.porthub.builds.BuildInspection
 import dev.porthub.builds.BuildInspector
 import dev.porthub.builds.BuildPaths
 import dev.porthub.builds.BuildRequest
+import dev.porthub.builds.GameMakerFile
 import dev.porthub.builds.WrongBuildException
 import dev.porthub.ports.Catalog
 import dev.porthub.ports.DataPlacer
 import dev.porthub.ports.Recipe
 import java.io.IOException
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 
 /** A file in a folder the player picked. [path] is relative to that folder. [size] is -1 when Android doesn't know it. */
 data class SourceFile(val path: String, val size: Long, val modified: Long)
@@ -73,16 +72,19 @@ object LocalCheck {
         }
         val names = files.mapTo(HashSet()) { it.path.lowercase() }
         // Every GameMaker game has a data.win, so that name alone says nothing.
-        files.firstOrNull { it.path.equals(GAMEMAKER, ignoreCase = true) }?.let { f ->
-            val title = gameMakerTitle { at, size -> read(inPicked(f), at, size) }
+        val maker = files.firstOrNull { it.path.equals(GameMakerFile.NAME, ignoreCase = true) }?.let { f ->
+            GameMakerFile.read { at, size -> read(inPicked(f), at, size) }
+        }
+        maker?.title.let { title ->
             if (title != null && (listOfNotNull(game, recipe.game) + recipe.aliases).none { Catalog.sameGame(it, title) }) {
                 throw WrongBuildException("This isn't $game: its files say it's $title. Choose the folder $game is installed in.")
             }
         }
-        val found = inspect(below, recipe.unity?.dataDir) { f, n -> read(inPicked(f), 0, n) }
+        val found = inspect(below, recipe.unity?.dataDir) { f, n -> read(inPicked(f), 0, n) }.copy(gameMaker = maker)
         try {
             BuildCheck.requirePlatform(found, request, game)
             recipe.unity?.let { BuildCheck.requireUnity(found, it.player.version, it.il2cpp != null, game) }
+            if (recipe.gameMakerRunner) BuildCheck.requireBytecode(found, game)
         } catch (e: WrongBuildException) {
             throw WrongBuildException(e.message!!.replace("Your download was kept.", "Your files weren't changed."))
         }
@@ -147,20 +149,6 @@ object LocalCheck {
         return roots.map { f -> f to required.count { holds(f, it) } }.filter { it.second * 2 > required.size }
             .sortedWith(compareByDescending<Pair<String, Int>> { it.second }.thenBy { depth(it.first) }).firstOrNull()?.first
     }
-
-    /** The name a GameMaker game's data.win gives itself; null when it isn't one, or it has none. */
-    private fun gameMakerTitle(read: (Long, Int) -> ByteArray): String? = runCatching {
-        val start = read(0, 128)
-        if (String(start, 0, 4, Charsets.US_ASCII) != "FORM" || String(start, 8, 4, Charsets.US_ASCII) != "GEN8") return@runCatching null
-        // Where the title's letters are; their count is right before them.
-        val at = int(start, TITLE_AT).toLong() and 0xFFFFFFFFL
-        val size = int(read(at - 4, 4), 0)
-        if (size !in 1..200) null else String(read(at, size), Charsets.UTF_8).ifBlank { null }
-    }.getOrNull()
-
-    private fun int(bytes: ByteArray, at: Int) = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).getInt(at)
-    private const val GAMEMAKER = "data.win"
-    private const val TITLE_AT = 116
 
     /** What [BuildInspector.inspect] tells of a download, from only the starts of the files. */
     private fun inspect(files: List<SourceFile>, dataDir: String?, head: (SourceFile, Int) -> ByteArray): BuildInspection {
