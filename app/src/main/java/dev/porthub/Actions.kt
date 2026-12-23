@@ -729,8 +729,40 @@ class Actions(private val ctx: Context) {
     /** After the default driver changed, or one was removed. */
     suspend fun sendDrivers() = driverGames().forEach { sendDriver(it) }
 
-    /** Starts the port; [game], when known, is remembered as played for the library's Continue row and sorting. */
+    private val askingSteam = java.util.concurrent.atomic.AtomicBoolean()
+
+    /**
+     * Asks Steam whether the signed-in account has [app] and tells [recipe]'s app. When Steam can't be reached, the app goes by the last
+     * answer, for a while. Signed out counts as no.
+     */
+    private suspend fun passOnSteam(recipe: Recipe, app: Int) {
+        val owned = if (!s.steam.online && !s.steam.hasSavedLogin) false
+        else kotlinx.coroutines.withTimeoutOrNull(STEAM_ANSWER_MS) { runCatching { app in s.steam.confirmedOwned(listOf(app)) }.getOrNull() }
+        if (owned != null) s.bridge.steam(requireNotNull(recipe.bridgePackage), s.unityBuilder.signingCertificate(), app, owned)
+        dev.porthub.diagnostics.Log.i("Actions", "${recipe.id}: Steam " + when (owned) { true -> "confirmed the game"; false -> "didn't confirm the game"; null -> "didn't answer" })
+    }
+
+    /**
+     * Starts the port; [game], when known, is remembered as played for the library's Continue row and sorting. A game that needs Steam
+     * starts a moment later, once Steam has answered.
+     */
     fun launchPort(recipe: Recipe, game: LibraryGame? = null, safe: Boolean = false): Boolean {
+        val app = recipe.steamCheck ?: return openPort(recipe, game, safe)
+        if (s.installer.knownPackage(recipe) == null) return false
+        if (!askingSteam.compareAndSet(false, true)) return true
+        s.appScope.launch(kotlinx.coroutines.Dispatchers.Main) {
+            try {
+                android.widget.Toast.makeText(ctx, "Asking Steam about ${recipe.game ?: recipe.name}", android.widget.Toast.LENGTH_SHORT).show()
+                passOnSteam(recipe, app)
+                openPort(recipe, game, safe)
+            } finally {
+                askingSteam.set(false)
+            }
+        }
+        return true
+    }
+
+    private fun openPort(recipe: Recipe, game: LibraryGame?, safe: Boolean): Boolean {
         val pkg = s.installer.knownPackage(recipe) ?: return false
         // A companion is what reads the game files, and only its own first screen asks for access to them.
         val waiting = companions(recipe).mapNotNull(s.installer::knownPackage)
@@ -2111,6 +2143,7 @@ class Actions(private val ctx: Context) {
     }
 
     companion object {
+        private const val STEAM_ANSWER_MS = 25_000L
         private const val NOT_MAPPED = "PortHub doesn't know this game's GOG saves yet."
         private const val SAVES_MOVED_ON = "The saves on this device changed meanwhile. Nothing was changed; try again."
 

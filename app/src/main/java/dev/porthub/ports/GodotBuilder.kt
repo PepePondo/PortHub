@@ -49,7 +49,12 @@ class GodotBuilder(
         }
         val libs = engines.ensure(spec.engine, progress)
         val saves = savesDir(spec).apply { mkdirs() }
-        File(pack.parentFile, "override.cfg").writeText(OVERRIDE)
+        // From 4.6 on, Godot only starts with a pack inside the app. There the app gets the few files Godot starts with, and mount.gd opens the pack.
+        val (major, minor) = spec.version.split('.').map { it.toInt() }
+        val mount = major > 4 || major == 4 && minor >= 6
+        val inside = if (!mount) emptyMap() else GodotPack.files(pack, STARTS_WITH) + ("override.cfg" to MOUNT_OVERRIDE.toByteArray())
+        if (mount) check("project.binary" in inside) { "${pack.name} has no project settings, so PortHub can't run it" }
+        else File(pack.parentFile, "override.cfg").writeText(OVERRIDE)
         progress(null, "Getting the game's icon")
         val icon = recipe.steamAppIds.firstOrNull()?.let { icons.forSteamApp(it) }
         progress(null, "Building the game's app")
@@ -57,9 +62,9 @@ class GodotBuilder(
         val unsigned = File(work, "${recipe.id}-unsigned.apk")
         val signed = File(work, "${recipe.id}.apk")
         try {
-            val props = "pack=${pack.path}\nsaves=${saves.path}\nsettings=height,fps\n" + PortBridge.saveProperty(recipe, placer.savesDir(recipe)) + hostProperties()
+            val props = "pack=${pack.path}\nsaves=${saves.path}\nsettings=height,fps\n" + (if (mount) "mount=on\n" else "") + recipe.steamCheck?.let { "steamApp=$it\n" }.orEmpty() + PortBridge.saveProperty(recipe, placer.savesDir(recipe)) + hostProperties()
             RunnerApk("godot/godot-${spec.version}.apk", TEMPLATE_PACKAGE, TEMPLATE_TITLE)
-                .build(context, unity, unsigned, spec.packageName, recipe.game ?: recipe.name, icon, props, libs)
+                .build(context, unity, unsigned, spec.packageName, recipe.game ?: recipe.name, icon, props, libs, inside)
             progress(null, "Signing the game's app")
             unity.sign(unsigned, signed)
             signed
@@ -85,5 +90,12 @@ class GodotBuilder(
          */
         const val OVERRIDE = "_custom_features=\"s3tc,bptc\"\n\n[autoload]\n\n" +
             "Steam=\"*res://porthub/steam.gd\"\nPortHubMobile=\"*res://porthub/mobile.gd\"\n"
+
+        /** The same inside the app, for a pack that mount.gd opens. Of the ones put in front of the game's autoloads, the last is the first. */
+        const val MOUNT_OVERRIDE = "_custom_features=\"s3tc,bptc\"\n\n[autoload]\n\nPortHubMobile=\"*res://porthub/mobile.gd\"\n\n" +
+            "[autoload_prepend]\n\nSteam=\"*res://porthub/steam.gd\"\nPortHubMount=\"*res://porthub/mount.gd\"\n"
+
+        /** What Godot reads before the first script runs: the game's settings, its classes, and the names behind its uid:// paths. */
+        val STARTS_WITH = setOf("project.binary", ".godot/global_script_class_cache.cfg", ".godot/uid_cache.bin")
     }
 }

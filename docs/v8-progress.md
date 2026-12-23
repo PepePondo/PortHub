@@ -733,7 +733,14 @@ Both versions were installed side by side on the Retroid with a copy of the same
   one's options. "Turn all mods off" remembers which were on, and safe mode uses it. Checked on the Retroid with Slay the Spire 2 and a test mod, except safe mode.
 - **Not done:** mod loaders for Unity games (CrewBoom for Bomb Rush Cyberfunk) and Hades I mods, which is on hold.
 
-### MONOMOON (asked for 2026-12-23)
+### MONOMOON and Godot 4.6 (2026-12-24)
 
-- To port after the current plan, if it's made with Godot. Windows only on Steam (3285880, 350 MB). A fan wiki says Godot; the developer's site and the store page don't say.
-  To confirm from the game's files, which also tell the Godot version and whether they're encrypted.
+- Made with Godot 4.6.0 (GL Compatibility), not encrypted. PortHub runs it with 4.6.3, as `monomoon-godot`: 1-Click, Unverified until a save has been seen.
+- **It closes without Steam.** The user decided that PortHub may answer with the real state of the player's own account: see "Games that need Steam" in `tools/godot-runner/README.md`.
+- **Tested on the Retroid Pocket 5:** Set up, "Steam confirmed the game", menu, intro and the first area at 60 fps, 2.2 GB of memory, sound playing, both sticks and triggers, touch in menus, pausing. Started from the
+  home screen it uses the saved answer; without one it says to press Play in PortHub. Buckshot Roulette (4.1.1) rebuilt with the same changes: menu at 60 fps, no errors.
+- **Not tested:** the first save (it comes after a puzzle; settings are saved in the same folder), bringing in Steam Cloud saves, a "no" from Steam, signed out, the 30 days running out on a device (unit tests only), longer play.
+- **There's another port,** [monomoon-android-unofficial](https://github.com/clankerlicious/monomoon-android-unofficial) (GPL-3.0, source, 4 stars, 0.8.1, tested with 1.0.33). It replaces the game's Steam script with one that's
+  always off, so it doesn't check who has the game. Not listed. Its notes showed the wrong trigger values, now fixed for every Godot game. It also has touch controls and a second-screen trackpad.
+- Godot 4.6 marks the window as full screen with `--fullscreen` but never hides Android's bars, so the game was drawn at 2x instead of 3x. `GameActivity` hides them.
+- **Open:** touch controls for playing (`VirtualPad`), Vital Shell and Overlooting not rebuilt with the last changes. The same Steam answer could settle Solar 2, which runs as the demo.

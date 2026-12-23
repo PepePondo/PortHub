@@ -1,12 +1,21 @@
 extends Node
 ## What desktop games need on a phone, besides the frame rate limit PortHub sets and telling it that the game got going.
 ##
+## Controllers: Godot takes an Xbox controller's triggers on Android for half of a longer way, so a released one reads -1 and a half pressed
+## one 0. Games that only look at how far it is from 0 then see it held down. The entries here are Godot's own, with the triggers as they are.
+##
 ## Shadows: every light with shadows draws the scene again, up to six times. Only the few nearest to the camera keep theirs, and lamps that
 ## shine all around use two pictures instead of six. A light gets its shadows back when the camera comes near. It starts with four, and takes
 ## one fewer each time the graphics chip stays too slow for a second and a half.
 ##
 ## See-through things: Godot's mobile renderer ignores GeometryInstance3D.transparency and would draw what a game hides that way. In games
 ## made for the other renderer, a thing that's more than half see-through isn't drawn, and otherwise it's solid. The game's own settings stay as they are.
+
+const XBOX := ["35623965373264386238353433656138", "050000005e040000e0020000ffff3f80", "33356661323266333733373865656366", "050000005e040000e00200000ffe3f00",
+	"050000005e040000e0020000ffff3f00", "58626f7820576972656c65737320436f", "050000005e040000e00200000ffe3f80", "36616131643361333337396261666433",
+	"050000005e040000fd020000ffff3f00", "050000005e04000091020000ff073f80", "34356136633366613530316338376136", "050000005e04000091020000ff073f00"]
+const XBOX_BUTTONS := ",Xbox Controller,a:b0,b:b1,back:b4,misc1:b15,dpdown:b12,dpleft:b13,dpright:b14,dpup:b11,guide:b5,leftshoulder:b9,leftstick:b7," \
+	+ "lefttrigger:a4,leftx:a0,lefty:a1,rightshoulder:b10,rightstick:b8,righttrigger:a5,rightx:a2,righty:a3,start:b6,x:b2,y:b3,platform:Android,"
 
 const CHECKED_PER_FRAME := 200
 const CHECK_EVERY := 0.5
@@ -27,6 +36,9 @@ var _slow := 0  # checks in a row
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	process_priority = 1000  # after the game's own changes
+	for id in XBOX:
+		Input.remove_joy_mapping(id)  # the first entry counts
+		Input.add_joy_mapping(id + XBOX_BUTTONS, true)
 	var fps := OS.get_environment("PORTHUB_FPS").to_int()
 	if fps > 0:
 		Engine.max_fps = fps

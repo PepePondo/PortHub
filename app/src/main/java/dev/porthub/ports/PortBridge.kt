@@ -55,7 +55,8 @@ data class PortSave(val path: String, val size: Long, val modified: Long) {
  * Protocol 1: provider "<package>.porthub", methods "capabilities" ([PROTOCOL], [METHODS]) and "status" ("running",
  * "storage", "ran"). "running" is also listed as a method by ports whose answer to it can be trusted.
  * "configure" replaces the numbers listed in the capabilities' "settings", "safe" has the next start leave them out, and
- * "driver" gives the game a graphics driver. "saves", "exportSaves" and "importSaves" read and replace its saves. "diagnostics" says how its last runs ended. Hades' save provider (HadesSaves) is older and has its own methods, with the same checks.
+ * "driver" gives the game a graphics driver. "saves", "exportSaves" and "importSaves" read and replace its saves. "diagnostics" says how its last runs ended.
+ * "steam" passes on whether Steam says the player has the game. Hades' save provider (HadesSaves) is older and has its own methods, with the same checks.
  */
 class PortBridge(private val context: Context, private val scope: CoroutineScope) {
 
@@ -140,6 +141,10 @@ class PortBridge(private val context: Context, private val scope: CoroutineScope
                 ?.let { dev.porthub.diagnostics.NativeCrash.mainThread(String(it, Charsets.UTF_8)) }?.let { of!!.pid to it },
         )
     }
+
+    /** Tells [pkg], a game that closes without Steam, whether Steam says the player's account has [app]. It keeps a yes for 30 days. */
+    suspend fun steam(pkg: String, certificate: ByteArray?, app: Int, owned: Boolean): Boolean =
+        ask(pkg, certificate, "steam", Bundle().apply { putInt("app", app); putBoolean("owned", owned) })?.getBoolean("kept") == true
 
     /** Has [pkg] start once without the player's settings and driver, if it's started in the next two minutes. */
     suspend fun startSafe(pkg: String, certificate: ByteArray?): Boolean = ask(pkg, certificate, "safe", null)?.getBoolean("safe") == true

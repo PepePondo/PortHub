@@ -119,6 +119,7 @@ Only the ones with a Retroid date have been set up on a device. They keep the Un
 | `bioshock-classic-steam` | BLOCKED | Not available |  | Blocked |
 | `broforce-android` | BLOCKED | Not available |  | Blocked |
 | `buckshot-roulette-godot` | PortHub's Godot runner | 1-Click | Retroid Pocket 5, 2026-12-23 | Replaces `buckshot-roulette-mobile`, which had the game inside |
+| `monomoon-godot` | PortHub's Godot runner | 1-Click | Retroid Pocket 5, 2026-12-24 | New; saving not seen yet |
 | `vital-shell-godot` | PortHub's Godot runner | 1-Click | Retroid Pocket 5, 2026-12-23 | New |
 | `overlooting-godot` | PortHub's Godot runner | 1-Click | Retroid Pocket 5, 2026-12-23 | New |
 | `callofrecomp` | MANUAL | Manual (files made on a computer) |  | Not started |

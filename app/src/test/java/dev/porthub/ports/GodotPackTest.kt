@@ -28,6 +28,21 @@ class GodotPackTest {
         assertNull(read(ByteArray(5000) + lies))
     }
 
+    @Test fun `files are read from both kinds of pack`() {
+        fun entry(name: String, from: Long, size: Long, flags: Int = 0) = ByteBuffer.allocate(4 + 24 + 36).order(ByteOrder.LITTLE_ENDIAN)
+            .putInt(24).put(name.toByteArray().copyOf(24)).putLong(from).putLong(size).put(ByteArray(16)).putInt(flags).array()
+        val list = ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putInt(3).array() +
+            entry("res://project.binary", 0, 5) + entry(".godot/uid_cache.bin", 5, 3) + entry("secret", 0, 2, flags = 1)
+        val data = "HELLOuid".toByteArray()
+        fun header(format: Int, base: Long, table: Long) = ByteBuffer.allocate(96).order(ByteOrder.LITTLE_ENDIAN)
+            .put("GDPC".toByteArray()).putInt(format).putInt(4).putInt(6).putInt(0).putInt(2).putLong(base).putLong(table).array()
+        for (bytes in listOf(header(3, 96, 96L + data.size) + data + list, header(2, 96L + list.size, 0) + list + data)) {
+            val f = File.createTempFile("pack", null).apply { writeBytes(bytes) }
+            val found = GodotPack.files(f, setOf("project.binary", ".godot/uid_cache.bin", "secret", "missing")).also { f.delete() }
+            assertEquals(mapOf("project.binary" to "HELLO", ".godot/uid_cache.bin" to "uid"), found.mapValues { String(it.value) })
+        }
+    }
+
     @Test fun `PortHub has a template for every Godot game's version`() {
         val lists = listOf("build.gradle.kts", "../tools/godot-runner/template/build.gradle.kts").map { File(it).readText() }
         val godot = RecipeRepository.parse(File("src/main/assets/recipes.json").readText()).mapNotNull { it.godot }

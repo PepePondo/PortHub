@@ -113,6 +113,9 @@ data class Recipe(
     /** The game's app, when PortHub builds it: those answer over the bridge ([PortBridge]). */
     val bridgePackage: String? get() = unity?.packageName ?: macos?.packageName ?: godot?.packageName
 
+    /** The game's number on Steam, when it only runs once Steam has confirmed that the player has it ([GodotSpec.needsSteam]). */
+    val steamCheck: Int? get() = steamAppIds.firstOrNull()?.takeIf { godot?.needsSteam == true }
+
     /** PortHub can reach the port's saves. Hades hands them over itself (HadesSaves), so it has no [saves] folder. */
     val syncsSaves: Boolean get() = saves != null || hadesAudio != null
     /** The save folder also holds the game itself, such as "PortHub/Risk of Rain 2". */
@@ -714,4 +717,6 @@ data class GodotSpec(
     val pack: String,
     /** The game's user:// folder (its saves and settings), relative to shared storage. */
     val saves: String,
+    /** The game closes unless Steam is running. PortHub asks Steam whether the player has it before each start ([PortBridge.steam]). */
+    val needsSteam: Boolean = false,
 )

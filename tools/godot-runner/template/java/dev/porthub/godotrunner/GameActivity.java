@@ -1,6 +1,7 @@
 package dev.porthub.godotrunner;
 
 import android.content.Context;
+import android.content.ContextWrapper;
 import android.graphics.Matrix;
 import android.graphics.Point;
 import android.os.Build;
@@ -15,9 +16,12 @@ import android.view.MotionEvent;
 import android.view.SurfaceView;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import dev.porthub.bridge.BridgeProvider;
 import dev.porthub.bridge.Starts;
+import dev.porthub.bridge.SteamAnswer;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -57,13 +61,33 @@ public class GameActivity extends FullScreenGodotApp {
     @Override
     public File getCacheDir() { return getApplicationContext().getFilesDir(); }
 
+    /** From 4.6 on, Godot asks the app for the folders above, not its activity. This stands in for the app, for Godot only. */
+    private void giveFolders(Context app) {
+        Context folders = new ContextWrapper(app) {
+            @Override public Context getApplicationContext() { return this; }
+            @Override public File getFilesDir() { return GameActivity.this.getFilesDir(); }
+            @Override public File getExternalFilesDir(String type) { return GameActivity.this.getExternalFilesDir(type); }
+            @Override public File getCacheDir() { return GameActivity.this.getCacheDir(); }
+        };
+        try {
+            // Makes the one Godot object there is. Older versions make theirs from the activity and don't have this.
+            org.godotengine.godot.Godot.class.getMethod("getInstance", Context.class).invoke(null, folders);
+        } catch (NoSuchMethodException ignored) {
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     @Override
     public void onCreate(Bundle state) {
         Context app = getApplicationContext();
+        giveFolders(app);
         Starts start = Starts.begin(app);
         int height = start.safe ? 0 : BridgeProvider.setting(app, "height"), fps = start.safe ? 0 : BridgeProvider.setting(app, "fps");
         try {
             Os.setenv("PORTHUB_FPS", Integer.toString(fps), true);
+            Os.setenv("PORTHUB_PACK", pack.getPath(), true);
+            Os.setenv("PORTHUB_STEAM", Integer.toString(SteamAnswer.confirmed(app)), true);
             Os.setenv("PORTHUB_STARTING", Starts.startingFile(app), true);
         } catch (ErrnoException ignored) { }
         super.onCreate(state);
@@ -85,6 +109,22 @@ public class GameActivity extends FullScreenGodotApp {
         }
         scale = to;
         view.getHolder().setFixedSize(width, height);
+    }
+
+    /** Godot 4.6 takes --fullscreen as done and never hides Android's bars, not even when the game asks for it. */
+    @Override
+    public void onWindowFocusChanged(boolean focus) {
+        super.onWindowFocusChanged(focus);
+        if (!focus) return;
+        if (Build.VERSION.SDK_INT >= 30) {
+            getWindow().setDecorFitsSystemWindows(false);
+            WindowInsetsController bars = getWindow().getInsetsController();
+            if (bars == null) return;
+            bars.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            bars.hide(WindowInsets.Type.systemBars());
+        } else getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN
+            | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+            | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
     }
 
     @Override
@@ -201,6 +241,10 @@ public class GameActivity extends FullScreenGodotApp {
     @Override
     public List<String> getCommandLine() {
         // Hiding Android's bars is --use_immersive up to Godot 4.3 and --fullscreen from 4.4.
-        return new ArrayList<>(Arrays.asList("--main-pack", pack.getPath(), "--use_immersive", "--fullscreen", "--script", "res://porthub/boot.gd"));
+        List<String> line = new ArrayList<>(Arrays.asList("--use_immersive", "--fullscreen"));
+        // From 4.6 on, Godot refuses these two, and mount.gd opens the pack.
+        if (BridgeProvider.property(this, "mount") == null)
+            line.addAll(Arrays.asList("--main-pack", pack.getPath(), "--script", "res://porthub/boot.gd"));
+        return line;
     }
 }

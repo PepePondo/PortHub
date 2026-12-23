@@ -52,6 +52,7 @@ public final class BridgeProvider extends ContentProvider {
             if ("on".equals(property("drivers"))) methods.add("driver");
             if ("on".equals(property("touch"))) methods.add("touch");
             if (canReachSaves(getContext())) methods.add("saves");
+            if (SteamAnswer.needed(getContext()) != 0) methods.add("steam");
             out.putStringArray("methods", methods.toArray(new String[0]));
             // The ones this game was patched for.
             String known = property("settings");
@@ -75,6 +76,9 @@ public final class BridgeProvider extends ContentProvider {
             // The next start, if it comes soon, leaves out the settings and the driver.
             Starts.write(getContext(), Starts.SAFE, "1");
             out.putBoolean("safe", true);
+        } else if ("steam".equals(method)) {
+            SteamAnswer.keep(getContext(), extras == null ? 0 : extras.getInt("app"), extras != null && extras.getBoolean("owned"));
+            out.putBoolean("kept", true);
         } else if ("driver".equals(method) && "on".equals(property("drivers"))) {
             out.putString("driver", keepDriver(getContext(), extras));
         } else if ("touch".equals(method) && "on".equals(property("touch"))) {

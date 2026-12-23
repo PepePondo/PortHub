@@ -3,7 +3,7 @@
 plugins { id("com.android.application") }
 
 /** The Java side has to match the engine library, so each Godot version needs a template of its own. Also in app/build.gradle.kts. */
-val versions = listOf("4.1.1", "4.4.1")
+val versions = listOf("4.1.1", "4.4.1", "4.6.3")
 fun flavor(version: String) = "g" + version.replace(".", "")
 
 android {

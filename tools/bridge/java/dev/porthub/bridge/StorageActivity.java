@@ -25,6 +25,12 @@ public abstract class StorageActivity extends Activity {
         else requestPermissions(STORAGE, REQUEST_STORAGE);
     }
 
+    /** Only says [why] the game can't start. */
+    protected final void onCreate(Bundle state, String why) {
+        super.onCreate(state);
+        say(why);
+    }
+
     @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
         if (code != REQUEST_STORAGE) return;
         if (granted()) {
@@ -32,12 +38,16 @@ public abstract class StorageActivity extends Activity {
             startOver();
             android.os.Process.killProcess(android.os.Process.myPid());
         } else {
-            TextView t = new TextView(this);
-            t.setPadding(48, 48, 48, 48);
-            t.setTextSize(18);
-            t.setText(NEEDED);
-            setContentView(t);
+            say(NEEDED);
         }
+    }
+
+    private void say(String what) {
+        TextView t = new TextView(this);
+        t.setPadding(48, 48, 48, 48);
+        t.setTextSize(18);
+        t.setText(what);
+        setContentView(t);
     }
 
     private void startOver() {

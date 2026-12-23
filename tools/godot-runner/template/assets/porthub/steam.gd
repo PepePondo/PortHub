@@ -1,11 +1,19 @@
 extends Node
 ## Stands in for GodotSteam, for games made with a Godot that has Steam built in. It has the same names, and always answers that
-## Steam isn't there: nobody is signed in, nothing is unlocked, sent or found. It never says a game is owned.
+## Steam isn't there: nobody is signed in, nothing is unlocked, sent or found.
+##
+## Games that close without Steam are the exception, and only when Steam itself has confirmed to PortHub, for the account the player signed in
+## with, that they have this game (SteamAnswer in tools/bridge). Then Steam is there, for this game only. There's still no name, achievement or
+## anything online.
 
 # Games use these with and without the enum's name.
 enum LeaderboardDataRequest { LEADERBOARD_DATA_REQUEST_GLOBAL, LEADERBOARD_DATA_REQUEST_GLOBAL_AROUND_USER, LEADERBOARD_DATA_REQUEST_FRIENDS, LEADERBOARD_DATA_REQUEST_USERS }
 enum LeaderboardSortMethod { LEADERBOARD_SORT_METHOD_NONE, LEADERBOARD_SORT_METHOD_ASCENDING, LEADERBOARD_SORT_METHOD_DESCENDING }
 enum LeaderboardDisplayType { LEADERBOARD_DISPLAY_TYPE_NONE, LEADERBOARD_DISPLAY_TYPE_NUMERIC, LEADERBOARD_DISPLAY_TYPE_TIME_SECONDS, LEADERBOARD_DISPLAY_TYPE_TIME_MILLISECONDS }
+enum FloatingGamepadTextInputMode { FLOATING_GAMEPAD_TEXT_INPUT_MODE_SINGLE_LINE, FLOATING_GAMEPAD_TEXT_INPUT_MODE_MULTIPLE_LINES, FLOATING_GAMEPAD_TEXT_INPUT_MODE_EMAIL, FLOATING_GAMEPAD_TEXT_INPUT_MODE_NUMERIC }
+
+const RESULT_OK := 1
+const STEAM_API_INIT_RESULT_OK := 0
 
 const AVATAR_SMALL := 1
 const AVATAR_MEDIUM := 2
@@ -61,24 +69,69 @@ signal overlay_toggled
 signal p2p_session_connect_fail
 signal p2p_session_request
 signal persona_state_change
+signal user_stats_received
+signal user_stats_stored
+
+var current_steam_id := 0
+
+## The game Steam confirmed, or 0.
+var _app := OS.get_environment("PORTHUB_STEAM").to_int()
 
 func steamInit(_a = null, _b = null) -> Dictionary:
+	if _app > 0:
+		return {"status":1,"verbal":"Steamworks active."}
 	return {"status":2,"verbal":"Steam isn't available on this device."}
 
 func steamInitEx(_a = null, _b = null) -> Dictionary:
+	if _app > 0:
+		return {"status":STEAM_API_INIT_RESULT_OK,"verbal":"Steamworks active."}
 	return steamInit()
+
+func get_steam_init_result() -> Dictionary:
+	return steamInitEx()
+
+## Without Steam running, Steam's own library says yes here, and the game closes. It also does for another game than the one confirmed.
+func restartAppIfNecessary(app = null) -> bool:
+	return _app == 0 or int(app) != _app
+
+func isSubscribed() -> bool:
+	return _app > 0
+
+func isSubscribedApp(app = null) -> bool:
+	return _app > 0 and int(app) == _app
+
+func getCurrentGameLanguage() -> String:
+	return ""
+
+func getAvailableGameLanguages() -> String:
+	return ""
+
+func showFloatingGamepadTextInput(_a = null, _b = null, _c = null, _d = null, _e = null) -> bool:
+	return false
+
+func dismissFloatingGamepadTextInput() -> bool:
+	return false
+
+func requestUserStats(_a = null) -> void:
+	pass
+
+func setStatInt(_a = null, _b = null) -> bool:
+	return false
+
+func indicateAchievementProgress(_a = null, _b = null, _c = null) -> bool:
+	return false
 
 func run_callbacks() -> void:
 	pass
 
 func isSteamRunning() -> bool:
-	return false
+	return _app > 0
 
 func isSteamRunningOnSteamDeck() -> bool:
 	return false
 
 func loggedOn() -> bool:
-	return false
+	return _app > 0
 
 func getSteamID() -> int:
 	return 0

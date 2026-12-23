@@ -15,8 +15,11 @@ class RunnerApk(
     private val templatePackage: String,
     private val templateTitle: String,
 ) {
-    /** Writes the unsigned app to [out]. [properties]: its porthub.properties. [icon]: null keeps the template's. */
-    fun build(context: Context, unity: UnityBuilder, out: File, packageName: String, title: String, icon: ByteArray?, properties: String, libs: List<File>) {
+    /** Writes the unsigned app to [out]. [properties]: its porthub.properties. [icon]: null keeps the template's. [assets]: more of them, by path. */
+    fun build(
+        context: Context, unity: UnityBuilder, out: File, packageName: String, title: String, icon: ByteArray?, properties: String, libs: List<File>,
+        assets: Map<String, ByteArray> = emptyMap(),
+    ) {
         val counter = UnityBuilder.CountingStream(BufferedOutputStream(out.outputStream(), 1 shl 16))
         ZipOutputStream(counter).use { zip ->
             fun put(name: String, bytes: ByteArray, store: Boolean) {
@@ -50,6 +53,7 @@ class RunnerApk(
                 }
             }
             put("assets/porthub.properties", properties.toByteArray(Charsets.UTF_8), store = false)
+            for ((name, bytes) in assets) put("assets/$name", bytes, store = false)
             for (f in libs) {
                 zip.putNextEntry(ZipEntry("lib/arm64-v8a/${f.name}"))
                 f.inputStream().use { it.copyTo(zip, 1 shl 16) }
