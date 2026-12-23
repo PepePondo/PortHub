@@ -27,7 +27,14 @@ import java.util.zip.ZipInputStream
  * [SaveSpec], files under its `cloud` prefix go straight into the port's save folder. Files that would be replaced
  * are first copied to a dated backup folder next to it.
  */
-class SteamCloudSaves(private val steam: SteamManager) : dev.porthub.saves.CloudTransport {
+class SteamCloudSaves(private val steam: SteamManager) {
+    /** One game's, for SaveSync. */
+    fun of(appId: Int): dev.porthub.saves.CloudTransport = object : dev.porthub.saves.CloudTransport {
+        override suspend fun list() = list(appId)
+        override suspend fun download(file: CloudFile, dest: File) = download(appId, file, dest)
+        override suspend fun upload(files: Map<CloudFile, File>, onProgress: (String) -> Unit) = upload(appId, files, onProgress)
+    }
+
     /** [path]: with its root token, for placing it; [name]: as Steam stores it, for downloading it. */
     data class CloudFile(val path: String, val name: String, val size: Int, val timestamp: Long, val sha: ByteArray,
         /** Which systems Steam sends the file to, as Steam's own bit mask. */ val platforms: Int = -1)
@@ -38,7 +45,7 @@ class SteamCloudSaves(private val steam: SteamManager) : dev.porthub.saves.Cloud
     private val cloud: SteamCloud by lazy { steam.client.getHandler(SteamCloud::class.java)!! }
 
     /** Every file the game keeps in the user's Steam Cloud. */
-    override suspend fun list(appId: Int): List<CloudFile> {
+    suspend fun list(appId: Int): List<CloudFile> {
         steam.awaitOnline()
         val changes = cloud.getAppFileListChange(appId).await()
         val prefixes = changes.pathPrefixes
@@ -93,7 +100,7 @@ class SteamCloudSaves(private val steam: SteamManager) : dev.porthub.saves.Cloud
      * Sends [files] as one batch, the way Steam's own client does. Each goes to the exact cloud path it came from. Steam
      * may apply a batch only in part, so the caller checks the list afterwards (SaveSync).
      */
-    override suspend fun upload(appId: Int, files: Map<CloudFile, File>, onProgress: (String) -> Unit) = withContext(Dispatchers.IO) {
+    suspend fun upload(appId: Int, files: Map<CloudFile, File>, onProgress: (String) -> Unit) = withContext(Dispatchers.IO) {
         steam.awaitOnline()
         val batch = cloud.beginAppUploadBatch(
             appId = appId, machineName = android.os.Build.MODEL ?: "Android", filesToUpload = files.keys.map { it.path },
@@ -152,7 +159,7 @@ class SteamCloudSaves(private val steam: SteamManager) : dev.porthub.saves.Cloud
         if (!committed) throw IOException("Steam didn't keep ${file.path}")
     }
 
-    override suspend fun download(appId: Int, file: CloudFile, dest: File) {
+    suspend fun download(appId: Int, file: CloudFile, dest: File) {
         val r = runCatching { cloud.clientFileDownload(appId, file.path, ESteamRealm.SteamGlobal).await() }
             .recoverCatching { if (file.path != file.name) cloud.clientFileDownload(appId, file.name, ESteamRealm.SteamGlobal).await() else throw it }
             .getOrElse { throw IOException("Steam Cloud download of ${file.path}: ${it.message ?: it}", it) }

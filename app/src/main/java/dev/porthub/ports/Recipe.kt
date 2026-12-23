@@ -109,7 +109,8 @@ data class Recipe(
     val syncsSaves: Boolean get() = saves != null || hadesAudio != null
     /** The save folder also holds the game itself, such as "PortHub/Risk of Rain 2". */
     val savesAmongGame: Boolean get() = saves != null && saves.target.count { it == '/' } < 2
-    val canUploadSaves: Boolean get() = saves?.upload == true || hadesAudio != null
+    fun canUploadSaves(store: dev.porthub.store.Store): Boolean =
+        if (store == dev.porthub.store.Store.GOG) saves?.gogUpload == true else saves?.upload == true || hadesAudio != null
 
     /** The game can load a graphics driver other than Android's own. So far only the macOS runner's games. */
     val drivers: Boolean get() = macos != null
@@ -219,7 +220,14 @@ data class SaveSpec(
      * doesn't sync with Steam by itself at the same time. Files the cloud doesn't have yet are never sent.
      */
     val upload: Boolean = false,
-)
+    /** Like [cloud], for GOG's copy, where that can't be told from [cloud]. GOG's folders are written the way Steam writes them (GogCloudSaves). */
+    val gog: String? = null,
+    /** [upload], for GOG. */
+    val gogUpload: Boolean = false,
+) {
+    /** The same for the player's GOG copy. Null: PortHub doesn't know which of GOG's files belong here. */
+    fun forGog(): SaveSpec? = (gog ?: cloud.takeIf { it.startsWith('%') })?.let { copy(cloud = it, upload = gogUpload) }
+}
 
 @Serializable
 data class SteamSpec(

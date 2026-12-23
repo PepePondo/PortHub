@@ -95,6 +95,7 @@ class Services(app: Application) {
     val steamDownloads = SteamDownloads(steam)
     val cloudSaves = dev.porthub.steam.SteamCloudSaves(steam)
     val gog = GogClient(app, http, appScope)
+    val gogSaves = dev.porthub.gog.GogCloudSaves(http, java.io.File(app.filesDir, "gog-saves"), access = gog::cloudAccess)
     val epic = EpicClient(app, http, appScope)
     val files = GameFiles(app)
     val vault = dev.porthub.vault.Vault(app)

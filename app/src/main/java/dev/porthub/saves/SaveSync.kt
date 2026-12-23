@@ -16,12 +16,14 @@ import java.util.Date
 import java.util.Locale
 import kotlin.coroutines.coroutineContext
 
-/** Reads and writes one app's cloud files. */
+/** Reads and writes one game's cloud files. */
 interface CloudTransport {
-    suspend fun list(appId: Int): List<CloudFile>
-    suspend fun download(appId: Int, file: CloudFile, dest: File)
+    /** Whose cloud it is, as the player knows it. */
+    val store: String get() = "Steam"
+    suspend fun list(): List<CloudFile>
+    suspend fun download(file: CloudFile, dest: File)
     /** Replaces files that are already in the cloud, by their cloud path. Returning says nothing about success: list them again. */
-    suspend fun upload(appId: Int, files: Map<CloudFile, File>, onProgress: (String) -> Unit)
+    suspend fun upload(files: Map<CloudFile, File>, onProgress: (String) -> Unit)
 }
 
 /** What was the same on both sides after the last finished sync, and a change that was cut off. */
@@ -36,7 +38,7 @@ data class SyncState(val base: Map<String, String> = emptyMap(), val syncedAt: L
 data class PendingDownload(val backup: String, val replaced: List<String>, val added: List<String>, val incoming: Map<String, String>)
 
 /**
- * Syncs one port's save folder with Steam Cloud when the player asks, never by itself.
+ * Syncs one port's save folder with its store's cloud when the player asks, never by itself.
  *
  * Nothing is replaced on either side without a copy in [backups] first. Nothing is deleted on either side. The last synced
  * state is only recorded for files both sides were seen to have.
@@ -45,7 +47,6 @@ data class PendingDownload(val backup: String, val replaced: List<String>, val a
  */
 class SaveSync(
     private val cloud: CloudTransport,
-    private val appId: Int,
     private val spec: SaveSpec,
     private val root: File,
     private val backups: File,
@@ -62,6 +63,8 @@ class SaveSync(
     /** Throws when the port's saves aren't what [root] was copied from any more: the player may have played while being asked. */
     private val unchanged: suspend () -> Unit = {},
 ) {
+    private val name = "${cloud.store} Cloud"
+
     data class Result(val from: Side?, val files: Int, val backup: File?, val goneFromCloud: Int)
 
     /**
@@ -81,9 +84,9 @@ class SaveSync(
             return@withContext Result(null, 0, null, plan.goneFromCloud.size)
         }
         val from = (if (plan.ask || (want != null && want != plan.from)) choose(plan) else plan.from) ?: return@withContext null
-        if (from == Side.DEVICE && plan.upload.isEmpty()) throw IOException("This device has nothing to send to Steam Cloud")
+        if (from == Side.DEVICE && plan.upload.isEmpty()) throw IOException("This device has nothing to send to $name")
         if (from == Side.DEVICE && !spec.upload) throw IOException(
-            if (plan.ask) UPLOAD_OFF else "This device has newer saves. $UPLOAD_OFF",
+            (if (plan.ask) "" else "This device has newer saves. ") + "Sending saves to ${cloud.store} isn't switched on for this game yet, so nothing was changed.",
         )
         safe()
         unchanged()
@@ -101,7 +104,7 @@ class SaveSync(
         val s = read()
         val remote = listed?.mapNotNull { f -> place(f.path)?.let { it to f } }?.toMap()
         fun status(kind: SaveStatus.Kind, extra: Int = 0) =
-            SaveStatus(kind, s.syncedAt, extra, cloudSeen = remote != null, canUpload = spec.upload)
+            SaveStatus(kind, s.syncedAt, extra, cloudSeen = remote != null, canUpload = spec.upload, store = cloud.store)
         if (s.pending != null) return status(SaveStatus.Kind.CUT_OFF)
         if (s.base.isEmpty() && remote.isNullOrEmpty()) {
             val some = !shared && root.walkTopDown().any { it.isFile && !excluded(it.relativeTo(root).invariantSeparatorsPath) }
@@ -282,20 +285,20 @@ class SaveSync(
         val replaced = remote.filterValues { it in sending }
         val old = fetch(replaced, File(staging, "cloud"), progress)
         requireUnchanged(remote, plan)
-        val backup = backupDir("Steam Cloud")
+        val backup = backupDir(name)
         for ((path, file) in old) copyChecked(file, resolve(backup, path))
 
-        val failure = runCatching { cloud.upload(appId, sending, progress) }.exceptionOrNull()
+        val failure = runCatching { cloud.upload(sending, progress) }.exceptionOrNull()
         // Whatever the upload said, what's in the cloud now is what counts.
-        progress("Checking Steam Cloud")
+        progress("Checking $name")
         return withContext(NonCancellable) {
             val after = runCatching { remote() }.getOrElse {
-                throw IOException("Couldn't check whether Steam Cloud took your saves. Sync again to find out. The cloud's old copy is in ${backup.name}.", it)
+                throw IOException("Couldn't check whether $name took your saves. Sync again to find out. The cloud's old copy is in ${backup.name}.", it)
             }
             val arrived = sending.filter { (file, copy) -> after.values.any { it.path == file.path && it.hex == sha1(copy) } }
             record(after, finished = arrived.size == sending.size)
             if (arrived.size < sending.size) throw IOException(
-                "Steam Cloud took ${arrived.size} of ${sending.size} files" + (failure?.message?.let { " ($it)" } ?: "") +
+                "$name took ${arrived.size} of ${sending.size} files" + (failure?.message?.let { " ($it)" } ?: "") +
                     ". Sync again to finish before playing on another device. The cloud's old copy is in ${backup.name}.", failure,
             )
             Result(Side.DEVICE, arrived.size, backup, plan.goneFromCloud.size)
@@ -308,13 +311,13 @@ class SaveSync(
     private suspend fun remote(): Map<String, CloudFile> {
         val out = LinkedHashMap<String, CloudFile>()
         val seen = HashSet<String>()
-        for (f in cloud.list(appId)) {
+        for (f in cloud.list()) {
             val path = place(f.path) ?: continue
-            if (!seen.add(path.lowercase())) throw IOException("Steam Cloud has two files for $path")
+            if (!seen.add(path.lowercase())) throw IOException("$name has two files for $path")
             if (f.size !in 0..MAX_FILE) throw IOException("$path is too large to sync")
             out[path] = f
         }
-        if (out.isEmpty()) throw IOException("No Steam Cloud saves for this game on your account")
+        if (out.isEmpty()) throw IOException("No $name saves for this game on your account")
         if (out.values.sumOf { it.size.toLong() } > MAX_TOTAL) throw IOException("This game's cloud saves are too large to sync")
         return out
     }
@@ -331,11 +334,11 @@ class SaveSync(
         if (dir.usableSpace < need * 2 + (16L shl 20)) throw IOException("Not enough free space to sync these saves")
         return files.entries.withIndex().associate { (i, e) ->
             coroutineContext.ensureActive()
-            progress("Steam Cloud ${i + 1}/${files.size}: ${e.key.substringAfterLast('/')}")
+            progress("$name ${i + 1}/${files.size}: ${e.key.substringAfterLast('/')}")
             val dest = resolve(dir, e.key)
             dest.parentFile?.mkdirs()
-            if (e.value.size == 0) dest.writeBytes(ByteArray(0)) else cloud.download(appId, e.value, dest)
-            if (dest.length() != e.value.size.toLong() || sha1(dest) != e.value.hex) throw IOException("${e.key} didn't arrive intact from Steam Cloud")
+            if (e.value.size == 0) dest.writeBytes(ByteArray(0)) else cloud.download(e.value, dest)
+            if (dest.length() != e.value.size.toLong() || sha1(dest) != e.value.hex) throw IOException("${e.key} didn't arrive intact from $name")
             dest.setLastModified(e.value.timestamp * 1000)
             e.key to dest
         }
@@ -344,7 +347,7 @@ class SaveSync(
     /** Stops when either side changed since the comparison: the plan was made for other saves. */
     private suspend fun requireUnchanged(before: Map<String, CloudFile>, plan: SavePlan) {
         fun Map<String, CloudFile>.key() = entries.map { it.key to it.value.hex }.toSet()
-        if (remote().key() != before.key()) throw IOException("Steam Cloud changed while syncing. Nothing was changed; sync again.")
+        if (remote().key() != before.key()) throw IOException("$name changed while syncing. Nothing was changed; sync again.")
         val here = local(before.keys).associate { it.path.lowercase() to it.sha }
         for (save in plan.upload) if (here[save.path.lowercase()] != save.sha) {
             throw IOException("The saves on this device changed while syncing. Quit the game and sync again.")
@@ -381,7 +384,6 @@ class SaveSync(
         private const val MAX_ENTRIES = 5000
         private const val MAX_FILE = 256 * 1024 * 1024
         private const val MAX_TOTAL = 1024L * 1024 * 1024
-        private const val UPLOAD_OFF = "Sending saves to Steam isn't switched on for this game yet, so nothing was changed."
 
         fun sha1(file: File): String {
             val md = MessageDigest.getInstance("SHA-1")

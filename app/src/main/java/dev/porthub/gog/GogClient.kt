@@ -111,6 +111,7 @@ class GogClient(context: Context, private val http: OkHttpClient, private val sc
      */
     fun logout() {
         prefs.edit().clear().apply()
+        cloudTokens.clear()
         cacheFile.delete()
         _library.value = emptyList()
         _signedIn.value = false
@@ -138,6 +139,43 @@ class GogClient(context: Context, private val http: OkHttpClient, private val sc
             .apply { j.str("user_id")?.let { putString(KEY_USER, it) } }
             .putLong(KEY_EXPIRES, System.currentTimeMillis() + (expiresIn - 120) * 1000)
             .apply()
+    }
+
+    // -------------------------------------------------------------- cloud saves
+
+    private class CloudGame(val clientId: String, val secret: String, val places: List<GogCloudSaves.Place>)
+    private val cloudGames = java.util.concurrent.ConcurrentHashMap<String, CloudGame>()
+    /** Kept in memory only: product and player -> a token for that game's saves, and when it runs out. */
+    private val cloudTokens = java.util.concurrent.ConcurrentHashMap<String, Pair<String, Long>>()
+
+    /** The way to a game's cloud saves: GOG gives a token for each game, for the ids in the game's own build list. [again]: the last one was refused. */
+    suspend fun cloudAccess(product: String, again: Boolean): GogCloudSaves.Access = withContext(Dispatchers.IO) {
+        val user = userId?.takeIf { signedIn.value } ?: throw IOException("Sign in to GOG first")
+        val game = cloudGames[product] ?: run {
+            val builds = getJson("$CONTENT/products/$product/os/windows/builds?&generation=2", auth = false).jsonObject["items"]?.jsonArray.orEmpty()
+            val link = builds.firstOrNull()?.jsonObject?.str("link") ?: throw NoCloudSaves("GOG has no cloud saves for this game.")
+            val build = getZlibJson(link).jsonObject
+            val id = build.str("clientId"); val secret = build.str("clientSecret")
+            if (id == null || secret == null) throw NoCloudSaves("GOG has no cloud saves for this game.")
+            val places = GogCloudSaves.places(getJson("https://remote-config.gog.com/components/galaxy_client/clients/$id?component_version=2.0.45", auth = false).jsonObject)
+            if (places.isEmpty()) throw NoCloudSaves("GOG has no cloud saves for this game.")
+            CloudGame(id, secret, places).also { cloudGames[product] = it }
+        }
+        val key = "$product $user"
+        val token = cloudTokens[key]?.takeIf { !again && System.currentTimeMillis() < it.second }?.first ?: run {
+            // This also makes sure the sign-in itself still works, and that its newest refresh token is the one used.
+            accessToken()
+            val j = tokenLock.withLock {
+                val refresh = prefs.getSecret(secrets, KEY_REFRESH) ?: throw IOException("Sign in to GOG first")
+                // Without a new session, so that the player's own sign-in stays as it is.
+                getJson("$AUTH/token?client_id=${game.clientId}&client_secret=${game.secret}&grant_type=refresh_token" +
+                    "&refresh_token=${Uri.encode(refresh)}&without_new_session=1", auth = false).jsonObject
+            }
+            val t = j.str("access_token") ?: throw IOException("GOG gave no access to this game's saves")
+            cloudTokens[key] = t to System.currentTimeMillis() + ((j["expires_in"]?.jsonPrimitive?.longOrNull ?: 3600) - 120) * 1000
+            t
+        }
+        GogCloudSaves.Access(user, game.clientId, token, game.places)
     }
 
     // ------------------------------------------------------------------ library
@@ -474,7 +512,7 @@ class GogClient(context: Context, private val http: OkHttpClient, private val sc
         private const val AUTH = "https://auth.gog.com"
         private const val CONTENT = "https://content-system.gog.com"
         private const val CDN = "https://gog-cdn-fastly.gog.com"
-        private const val USER_AGENT = "PortHub/0.1 (Android)"
+        internal const val USER_AGENT = "PortHub/0.1 (Android)"
         private const val PARALLEL = 8
         private const val KEY_ACCESS = "access_token"
         private const val KEY_REFRESH = "refresh_token"

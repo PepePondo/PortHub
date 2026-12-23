@@ -127,7 +127,7 @@ class Actions(private val ctx: Context) {
     }
 
     /** Both copies of a game's saves changed: the player picks one, or null to leave both. */
-    class SaveChoice(val plan: dev.porthub.saves.SavePlan, val canUpload: Boolean, val result: CompletableDeferred<dev.porthub.saves.Side?>)
+    class SaveChoice(val plan: dev.porthub.saves.SavePlan, val canUpload: Boolean, val store: String, val result: CompletableDeferred<dev.porthub.saves.Side?>)
 
     private val _saveChoice = MutableStateFlow<SaveChoice?>(null)
     val saveChoice: StateFlow<SaveChoice?> = _saveChoice
@@ -143,21 +143,42 @@ class Actions(private val ctx: Context) {
     private fun saveBackups(game: LibraryGame, recipe: Recipe) =
         java.io.File(android.os.Environment.getExternalStorageDirectory(), "PortHub/${gameFolder(game)}/Save backups/${recipe.id}")
 
-    /** Scoped to the Steam account, the game, the port and its app: none of them may pass for another's last sync. */
+    /** Who's signed in at [game]'s store right now, if its saves can be synced. */
+    private fun cloudAccount(game: LibraryGame): String? = when (game.store) {
+        Store.STEAM -> s.steam.steamId64()?.toString()
+        Store.GOG -> s.gog.userId?.takeIf { s.gog.signedIn.value }
+        else -> null
+    }
+
+    /** A store's cloud that has nothing for this port. Its saves can still be exported, imported and restored. */
+    private class NoCloud(override val store: String, private val why: String) : dev.porthub.saves.CloudTransport {
+        override suspend fun list() = throw dev.porthub.gog.NoCloudSaves(why)
+        override suspend fun download(file: dev.porthub.steam.SteamCloudSaves.CloudFile, dest: java.io.File) = throw dev.porthub.gog.NoCloudSaves(why)
+        override suspend fun upload(files: Map<dev.porthub.steam.SteamCloudSaves.CloudFile, java.io.File>, onProgress: (String) -> Unit) = throw dev.porthub.gog.NoCloudSaves(why)
+    }
+
+    /** Scoped to the store's account, the game, the port and its app: none of them may pass for another's last sync. */
     private fun saveSync(
-        game: LibraryGame, recipe: Recipe, account: Long = s.steam.steamId64() ?: throw java.io.IOException("Sign in to Steam first"),
+        game: LibraryGame, recipe: Recipe, account: String = cloudAccount(game) ?: throw java.io.IOException("Sign in to ${game.store.label} first"),
         copy: SaveCopy? = null,
     ): dev.porthub.saves.SaveSync {
-        val appId = requireNotNull(game.steamAppId)
+        val gog = game.store == Store.GOG
         val hades = recipe.hadesAudio != null
-        val scope = "$account-$appId-${recipe.id}-${s.installer.knownPackage(recipe)}".replace(Regex("[^A-Za-z0-9._-]"), "_")
+        val spec = if (hades) dev.porthub.ports.SaveSpec("", "", upload = true) else requireNotNull(recipe.saves)
+        val mapped = if (gog) spec.forGog() else spec
+        val scope = "${if (gog) "gog-" else ""}$account-${game.id}-${recipe.id}-${s.installer.knownPackage(recipe)}".replace(Regex("[^A-Za-z0-9._-]"), "_")
         return dev.porthub.saves.SaveSync(
-            s.cloudSaves, appId, if (hades) dev.porthub.ports.SaveSpec("", "", upload = true) else requireNotNull(recipe.saves),
+            when {
+                mapped == null -> NoCloud(game.store.label, NOT_MAPPED)
+                gog -> s.gogSaves.of(game.id)
+                else -> s.cloudSaves.of(requireNotNull(game.steamAppId))
+            },
+            mapped ?: spec,
             root = copy?.dir ?: if (hades) hadesCopy else requireNotNull(s.placer.savesDir(recipe)),
             backups = saveBackups(game, recipe),
             state = java.io.File(ctx.filesDir, "save-sync/$scope.json"),
             staging = java.io.File(ctx.cacheDir, "save-sync/$scope"),
-            place = if (hades) HadesSaves::slot else { path -> dev.porthub.steam.SteamCloudSaves.localPath(path, recipe.saves) },
+            place = if (hades) HadesSaves::slot else { path -> dev.porthub.steam.SteamCloudSaves.localPath(path, mapped ?: spec) },
             deliver = { names -> if (copy != null) copy.deliver(names) else if (hades) hadesSaves().install(hadesCopy, names) },
             unchanged = { if (copy != null) copy.unchanged() else if (hades) requireSameHades() },
         )
@@ -227,7 +248,7 @@ class Actions(private val ctx: Context) {
         s.jobs.isRunning(setupKey(recipe)) -> SaveGate.SETTING_UP
         else -> {
             val running = portStatus(recipe)?.running
-            val writing = recipe.saves != null && s.steam.steamId64() != null &&
+            val writing = recipe.saves != null && cloudAccount(game) != null &&
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { saveSync(game, recipe).justWritten() }.getOrDefault(false) }
             when {
                 running == true -> SaveGate.OPEN
@@ -249,58 +270,71 @@ class Actions(private val ctx: Context) {
         })
     }
 
-    /** Compares the port's saves with Steam Cloud and brings the older side up to date. Only ever started by the player. */
+    /** Compares the port's saves with its store's cloud and brings the older side up to date. Only ever started by the player. */
     fun syncSaves(game: LibraryGame, recipe: Recipe, want: dev.porthub.saves.Side? = null) {
         launchJob(cloudKey(game), "Syncing saves") { key ->
-            cloudLists.remove(game.steamAppId)
-            s.steam.awaitOnline()
+            cloudLists.remove(game.key)
+            if (game.store == Store.STEAM) s.steam.awaitOnline()
             val r = freshSaveSync(game, recipe).sync(
                 want = want,
                 choose = { plan ->
                     val answer = CompletableDeferred<dev.porthub.saves.Side?>()
-                    _saveChoice.value = SaveChoice(plan, recipe.canUploadSaves, answer)
+                    _saveChoice.value = SaveChoice(plan, recipe.canUploadSaves(game.store), game.store.label, answer)
                     try { answer.await() } finally { _saveChoice.value = null }
                 },
                 safe = { requireSavesFree(game, recipe) },
                 progress = { m -> s.jobs.update(key) { it.copy(message = m) } },
             ) ?: return@launchJob "Cancelled. Nothing was changed."
             when (r.from) {
-                null -> "Saves on this device match Steam Cloud"
-                dev.porthub.saves.Side.CLOUD -> "Copied ${r.files} save file(s) from Steam Cloud"
-                dev.porthub.saves.Side.DEVICE -> "Sent ${r.files} save file(s) to Steam Cloud"
+                null -> "Saves on this device match ${game.store.label} Cloud"
+                dev.porthub.saves.Side.CLOUD -> "Copied ${r.files} save file(s) from ${game.store.label} Cloud"
+                dev.porthub.saves.Side.DEVICE -> "Sent ${r.files} save file(s) to ${game.store.label} Cloud"
             } + (r.backup?.let { ". What they replaced is kept under \"${it.name}\"" } ?: "") +
-                (if (r.goneFromCloud > 0) ". ${r.goneFromCloud} file(s) on this device are no longer in Steam Cloud; they were left alone" else "")
+                (if (r.goneFromCloud > 0) ". ${r.goneFromCloud} file(s) on this device are no longer in ${game.store.label} Cloud; they were left alone" else "")
         }
     }
 
     private val savePrefs = ctx.getSharedPreferences("save_status", Context.MODE_PRIVATE)
 
     /** The signed-in Steam account. While Steam isn't connected yet, or offline, the one that was signed in last. */
-    private fun statusAccount(): Long? {
+    private fun statusAccount(game: LibraryGame): String? = if (game.store == Store.STEAM) lastSteamAccount()?.toString() else cloudAccount(game)
+
+    private fun lastSteamAccount(): Long? {
         s.steam.steamId64()?.let { if (savePrefs.getLong("account", 0) != it) savePrefs.edit().putLong("account", it).apply(); return it }
         return savePrefs.getLong("account", 0).takeIf { it != 0L && s.steam.hasSavedLogin }
     }
 
-    private class CloudList(val account: Long, val at: Long, val files: List<dev.porthub.steam.SteamCloudSaves.CloudFile>)
-    private val cloudLists = java.util.concurrent.ConcurrentHashMap<Int, CloudList>()
+    /** [none]: why the store has no saves to sync with. */
+    private class CloudList(val account: String, val at: Long, val files: List<dev.porthub.steam.SteamCloudSaves.CloudFile>?, val none: String? = null)
+    private val cloudLists = java.util.concurrent.ConcurrentHashMap<String, CloudList>()
     private val saveStatuses = java.util.concurrent.ConcurrentHashMap<String, dev.porthub.saves.SaveStatus>()
 
     /** What [saveStatus] last said about [game], to show at once. */
     fun knownSaveStatus(game: LibraryGame): dev.porthub.saves.SaveStatus? = saveStatuses[game.key]
 
     /**
-     * Asks Steam which saves [game] has in the cloud, for [saveStatus]. Copies nothing, in either direction. False when that's
+     * Asks the store which saves [game] has in the cloud, for [saveStatus]. Changes nothing on either side. False when that's
      * known already or can't be asked now.
      */
     suspend fun lookAtCloud(game: LibraryGame): Boolean {
-        val appId = game.steamAppId ?: return false
-        val account = s.steam.steamId64()
-        if (account == null || !s.steam.online || s.jobs.isRunning(cloudKey(game))) return false
-        cloudLists[appId]?.let { if (it.account == account && System.currentTimeMillis() - it.at < 120_000) return false }
-        val files = try { s.cloudSaves.list(appId) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { return false }
+        val account = cloudAccount(game)
+        if (account == null || (game.store == Store.STEAM && !s.steam.online) || s.jobs.isRunning(cloudKey(game))) return false
+        cloudLists[game.key]?.let { if (it.account == account && System.currentTimeMillis() - it.at < 120_000) return false }
+        val cloud = if (game.store == Store.GOG) s.gogSaves.of(game.id) else s.cloudSaves.of(game.steamAppId ?: return false)
+        var none: String? = null
+        val files = try { cloud.list() } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: dev.porthub.gog.NoCloudSaves) { none = e.message; null }
+            catch (e: Exception) {
+                // GOG has no connection to watch, so it isn't asked again right away.
+                if (game.store == Store.GOG) {
+                    dev.porthub.diagnostics.Log.w("Actions", "GOG Cloud list failed", e)
+                    cloudLists[game.key] = CloudList(account, System.currentTimeMillis(), null)
+                }
+                return false
+            }
         // A sync that began meanwhile may have changed what was just listed.
         if (s.jobs.isRunning(cloudKey(game))) return false
-        cloudLists[appId] = CloudList(account, System.currentTimeMillis(), files)
+        cloudLists[game.key] = CloudList(account, System.currentTimeMillis(), files, none)
         return true
     }
 
@@ -309,26 +343,29 @@ class Actions(private val ctx: Context) {
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { findSaveStatus(game, recipes).also { saveStatuses[game.key] = it } }
 
     private fun findSaveStatus(game: LibraryGame, recipes: List<Recipe>): dev.porthub.saves.SaveStatus {
-        fun of(kind: dev.porthub.saves.SaveStatus.Kind, reason: String = "") = dev.porthub.saves.SaveStatus(kind, reason = reason)
+        fun of(kind: dev.porthub.saves.SaveStatus.Kind, reason: String = "") = dev.porthub.saves.SaveStatus(kind, reason = reason, store = game.store.label)
         val here = recipes.filter { s.installer.isInstalled(s.installer.knownPackage(it)) }
         val recipe = here.firstOrNull { it.id == s.shelf.port(game.key) } ?: here.firstOrNull()
         return when {
-            game.steamAppId == null -> of(dev.porthub.saves.SaveStatus.Kind.UNSUPPORTED, "Only games from Steam can sync with Steam Cloud. The saves stay on this device.")
+            game.steamAppId == null && game.store != Store.GOG ->
+                of(dev.porthub.saves.SaveStatus.Kind.UNSUPPORTED, "Only games from Steam and GOG can sync. The saves stay on this device.")
             (if (recipe == null) recipes.none { it.syncsSaves } else !recipe.syncsSaves) ->
                 of(dev.porthub.saves.SaveStatus.Kind.UNSUPPORTED, "PortHub can't reach this port's saves yet. They stay on this device.")
             recipe == null -> of(dev.porthub.saves.SaveStatus.Kind.NOT_SET_UP)
             !s.placer.hasAllFilesAccess() -> of(dev.porthub.saves.SaveStatus.Kind.NO_ACCESS)
             else -> {
-                val account = statusAccount() ?: return of(dev.porthub.saves.SaveStatus.Kind.SIGNED_OUT)
+                val account = statusAccount(game) ?: return of(dev.porthub.saves.SaveStatus.Kind.SIGNED_OUT)
                 try {
                     val sync = saveSync(game, recipe, account)
                     if (recipe.hadesAudio != null) sync.read().syncedAt.let {
                         dev.porthub.saves.SaveStatus(if (it > 0) dev.porthub.saves.SaveStatus.Kind.UNSEEN else dev.porthub.saves.SaveStatus.Kind.NOT_SYNCED, it)
-                    } else sync.look(
-                        cloudLists[game.steamAppId]?.takeIf { it.account == account }?.files,
+                    } else {
+                        val list = cloudLists[game.key]?.takeIf { it.account == account }
                         // Such as "PortHub/Risk of Rain 2", where the game's own files are too.
-                        shared = recipe.savesAmongGame,
-                    )
+                        val status = sync.look(list?.files, shared = recipe.savesAmongGame)
+                        val none = list?.none ?: NOT_MAPPED.takeIf { game.store == Store.GOG && recipe.saves?.forGog() == null }
+                        if (none == null) status else status.copy(reason = "$none You can still export and import them.")
+                    }
                 } catch (e: java.io.IOException) {
                     of(dev.porthub.saves.SaveStatus.Kind.UNSUPPORTED, e.message ?: "The saves can't be read.")
                 }
@@ -349,7 +386,7 @@ class Actions(private val ctx: Context) {
         launchJob(cloudKey(game), "Importing saves") {
             val uri = pickFile() ?: return@launchJob "Import cancelled"
             val answer = ask(
-                "Import these saves?", "Saves with the same name on this device are replaced, and backed up first. Steam Cloud stays as it is.",
+                "Import these saves?", "Saves with the same name on this device are replaced, and backed up first. ${game.store.label} Cloud stays as it is.",
                 "Import"
             )
             if (!answer) return@launchJob "Import cancelled"
@@ -2045,6 +2082,7 @@ class Actions(private val ctx: Context) {
     }
 
     companion object {
+        private const val NOT_MAPPED = "PortHub doesn't know this game's GOG saves yet."
         private const val SAVES_MOVED_ON = "The saves on this device changed meanwhile. Nothing was changed; try again."
 
         const val CANCELLED = "Cancelled"

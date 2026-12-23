@@ -459,7 +459,7 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
             if (saveStatus != null && game.store != dev.porthub.store.Store.BACKUP) add {
                 val syncing = jobs[actions.cloudKey(game)]?.running == true
                 IconRow(
-                    saveStatus.icon, "Steam Cloud", if (syncing) "Syncing" else saveStatus.line(), tint = saveStatus.color(),
+                    saveStatus.icon, game.cloudName, if (syncing) "Syncing" else saveStatus.line(), tint = saveStatus.color(),
                     later = saveStatus.line().takeIf { saveStatus.kind == dev.porthub.saves.SaveStatus.Kind.UNSUPPORTED },
                 ) { cloud = true }
             }
@@ -710,7 +710,7 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 4.dp),
                 )
                 if (page in GamePage.tabs) {
-                    if (game.steamAppId != null && !game.isUnowned) CloudSavesButton(game, recipes, saveStatus)
+                    if ((game.store == dev.porthub.store.Store.STEAM || game.store == dev.porthub.store.Store.GOG) && !game.isUnowned) CloudSavesButton(game, recipes, saveStatus)
                     if (withSettings.isNotEmpty()) SettingsCog(false) { page = GamePage.SETTINGS }
                     if (!game.isUnowned) IconButton(onClick = { manage = true }, modifier = Modifier.focusRing(CircleShape)) { Icon(Icons.Filled.MoreVert, "Manage game") }
                 }

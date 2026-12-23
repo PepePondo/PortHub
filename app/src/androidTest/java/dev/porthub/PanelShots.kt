@@ -59,7 +59,7 @@ object PanelShots {
         if (panel.startsWith("v4-")) return V4Shot(panel.removePrefix("v4-"))
         if (panel.startsWith("settings")) return Settings(SettingsTab.valueOf(panel.substringAfter('-').uppercase()))
         Column(horizontalAlignment = Alignment.End) {
-            SyncLabel(false, synced) {}
+            SyncLabel("Steam Cloud", false, synced) {}
             PanelBody {
                 when (panel) {
                     "drivers" -> LibraryContent(drivers, "a".repeat(64), { it.gpu != null }, true, listOf("Hades II"), null, null, {}, {}, {}, {})
@@ -67,12 +67,12 @@ object PanelShots {
                     "failed" -> PortHubApp.services.let { s ->
                         FailedStart(s.recipes.all.first { it.id == "hades2-macos" }, dev.porthub.store.LibraryGame(dev.porthub.store.Store.STEAM, "1145350", "Hades II"), "a", true) {}
                     }
-                    "conflict" -> ConflictContent(plan, true) {}
-                    "conflictoff" -> ConflictContent(plan, false) {}
-                    "backups" -> BackupsContent("SilksongAndroid", listOf(File("2026-12-16 01-37-16 device")), true, {}, {})
-                    "open" -> SyncContent("SilksongAndroid", synced, true, true, null, { GateLine(Actions.SaveGate.OPEN, false) {} }, {}, {}, {}, {})
-                    "unknown" -> SyncContent("SilksongAndroid", synced, true, true, null, { GateLine(Actions.SaveGate.UNKNOWN, false) {} }, {}, {}, {}, {})
-                    else -> SyncContent("SilksongAndroid", synced, true, false, null, {}, {}, {}, {}, {})
+                    "conflict" -> ConflictContent(plan, true, "Steam") {}
+                    "conflictoff" -> ConflictContent(plan, false, "GOG") {}
+                    "backups" -> BackupsContent("SilksongAndroid", "Steam Cloud", listOf(File("2026-12-16 01-37-16 device")), true, {}, {})
+                    "open" -> SyncContent("Steam", "SilksongAndroid", synced, true, true, null, { GateLine(Actions.SaveGate.OPEN, false) {} }, {}, {}, {}, {})
+                    "unknown" -> SyncContent("Steam", "SilksongAndroid", synced, true, true, null, { GateLine(Actions.SaveGate.UNKNOWN, false) {} }, {}, {}, {}, {})
+                    else -> SyncContent("Steam", "SilksongAndroid", synced, true, false, null, {}, {}, {}, {}, {})
                 }
             }
         }
@@ -93,7 +93,7 @@ object PanelShots {
                         dev.porthub.ports.Mod(n, n, "1.2", "", on, listOf(dev.porthub.ports.ModOption(listOf("ShowHealth"), "true", dev.porthub.ports.ModOption.Kind.SWITCH)))
                     }, emptySet(), null, { _, _ -> }, { _, _, _ -> }, {},
                 )
-                SettingsTab.SAVES -> SavesTab(true, false, null, {}, {}, {})
+                SettingsTab.SAVES -> SavesTab(dev.porthub.store.Store.STEAM, true, false, null, {}, {}, {})
                 SettingsTab.ADVANCED -> AdvancedTab(true, true, 61_000_000, emptyList(), {}, {}, {}, onSafe = {})
                 SettingsTab.GRAPHICS -> {
                     DriverSettingContent(driverChoices(drivers, null), drivers[0].id, "The game crashed while starting with ${drivers[0].name}, so it uses Android's own driver now.", true, {}, {}, {})

@@ -103,7 +103,7 @@ Without these, PortHub can't set the port up at all.
 
 ### Saves
 
-PortHub can sync Steam Cloud saves with the port's save folder when the player asks, but only if the port keeps saves in shared storage
+PortHub can sync Steam and GOG cloud saves with the port's save folder when the player asks, but only if the port keeps saves in shared storage
 in the PC layout (say `Internal storage/PortHub/<Game>/Saves`). Saves in the app's private folder can't be reached.
 
 ### What PortHub can't do
@@ -222,7 +222,7 @@ embed build.
   port expects (OpenXcom).
 - **Home apps:** runner-based games (Gravity Circuit, Axiom Verge, Cobalt Core) get their own app icon, since some
   handheld launchers ignore pinned shortcuts.
-- **Steam Cloud saves:** copied into the port's save folder when you press Sync now, where the port keeps saves in shared
+- **Steam and GOG cloud saves:** copied into the port's save folder when you press Sync now, where the port keeps saves in shared
   storage (see [Recipes](#recipes)). PortHub asks if both copies changed, and backs up what it replaces.
 - **Smarter downloads:** an existing Steam download is checked locally instead of fetched again.
 
@@ -273,6 +273,7 @@ from a console release only; their page points to the Consoles tab.
 | `experimental`, `unavailable` | A warning badge; or why it can't be set up (shown instead of the steps, with a link). |
 | `backup` | Console ports: `system`, `n64Ids`, `sha1`, `titleIds`, `fileName`. |
 | `saves.upload` | Sync may also send the device's saves to Steam. Off by default. On for Enter the Gungeon, where a save sent from Android was loaded on a PC, and for Megabonk and Hades (Hades has no `saves`: it hands its files over itself), where the uploaded files reached a PC intact. |
+| `saves.gog`, `saves.gogUpload` | The same as `cloud` and `upload` for the GOG copy. GOG's folders are written the way Steam writes them (`GogCloudSaves.kt`), so `gog` is only needed when `cloud` has no root token. GOG uploads are off for every game until one has been tested. |
 | `saves.cloud`, `saves.target` | Steam Cloud files under `cloud` (with its root token, e.g. `%GameInstall%Save/`) go to `Internal storage/<target>`, the port's save folder. Without it, cloud saves are mirrored to `Internal storage/PortHub/<game>/Steam Cloud/<token>/...`. |
 
 **Steam Cloud saves** (`saves/SaveSync.kt`, `SteamCloudSaves.kt`). Sync only runs when the player presses Sync now. A mapping is only possible when the port keeps saves

@@ -424,3 +424,20 @@ point, because newer phones only run 64-bit apps.
 - **Not seen on a device:** Android 10 and 11, the macOS runner, a 64-bit game, a game closed for memory, a log reaching 4 MB.
 - **Games built earlier** need building again for this. Until then their reports are as before.
 - **Not built:** a card on the game's page after a crash in the middle of play. Only a failed start shows one.
+
+### Step 6: GOG cloud saves (2026-12-23)
+
+- **What it does:** a GOG game's page, its saves panel and its Saves settings now work as they do for Steam, with GOG Cloud. The same engine
+  (`SaveSync`): only when the player asks, a comparison with the last sync, a choice on conflict, backups, nothing deleted in the cloud.
+- **How** (`gog/GogCloudSaves.kt`, known from heroic-gogdl): the player's GOG sign-in is exchanged for a token for that game, kept in memory only. GOG's
+  own settings for the game say where a PC keeps its saves, and that is matched with the recipe's folder.
+- **Comparing:** GOG lists the MD5 of the gzipped file, which differs between programs for the same save. PortHub looks into each file once and
+  remembers its content by that MD5. So opening a game's page may download its cloud saves once; they aren't put in the save folder.
+- **Sending is off for every game** (`saves.gogUpload`) until one has been tested with a save the player agrees to use.
+- **The cloud is named after its store** in every text. The last sync is kept per store, account, game and port, so a Steam and a GOG copy of one
+  game never count as each other's.
+- **Tests:** `GogCloudSavesTest` against a stand-in for GOG's server (download, send, dates, another program's gzip, damage, a refused token);
+  the full suite passes.
+- **On the Retroid, with the maintainer's GOG account:** GOG gave a token for Darkwood and for Enter the Gungeon and listed no files for either. Sync now
+  and Download say so and changed nothing on the device. The GOG sign-in still works afterwards. Steam's panel is as before (Slime Rancher).
+- **Not seen for real:** a file from GOG's cloud, a conflict, or an upload. The other four mapped games. Being signed out of GOG.

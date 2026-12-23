@@ -4538,7 +4538,7 @@
       },
       "saves": {
         "cloud": "",
-        "target": "PortHub/Bomb Rush Cyberfunk/Saves/SaveData"
+        "target": "PortHub/Bomb Rush Cyberfunk/Saves/SaveData", "gog": "%WinAppDataLocalLow%Team Reptile/Bomb Rush Cyberfunk/SaveData/"
       },
       "unity": {
         "player": {
@@ -4705,7 +4705,7 @@
       },
       "saves": {
         "cloud": "",
-        "target": "PortHub/Ori and the Blind Forest Definitive Edition/Saves/Ori and the Blind Forest DE"
+        "target": "PortHub/Ori and the Blind Forest Definitive Edition/Saves/Ori and the Blind Forest DE", "gog": "%WinAppDataLocal%Ori and the Blind Forest DE/"
       },
       "unity": {
         "player": {

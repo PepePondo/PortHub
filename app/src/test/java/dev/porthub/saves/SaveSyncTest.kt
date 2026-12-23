@@ -28,14 +28,14 @@ class SaveSyncTest {
         private var lists = 0
         fun put(path: String, text: String, time: Long = 1000) { files["%Root%$path"] = text.toByteArray() to time }
         fun text(path: String) = files["%Root%$path"]?.first?.decodeToString()
-        override suspend fun list(appId: Int): List<CloudFile> {
+        override suspend fun list(): List<CloudFile> {
             beforeList(++lists)
             return files.map { (p, f) -> CloudFile(p, p, f.first.size, f.second, MessageDigest.getInstance("SHA-1").digest(f.first)) }
         }
-        override suspend fun download(appId: Int, file: CloudFile, dest: File) {
+        override suspend fun download(file: CloudFile, dest: File) {
             dest.writeBytes(files.getValue(file.path).first.let { if (corrupt) ByteArray(it.size) else it })
         }
-        override suspend fun upload(appId: Int, files: Map<CloudFile, File>, onProgress: (String) -> Unit) {
+        override suspend fun upload(files: Map<CloudFile, File>, onProgress: (String) -> Unit) {
             uploads++
             files.entries.take(takeOnly).forEach { (c, f) -> this.files[c.path] = f.readBytes() to 2000L }
             if (takeOnly < files.size) throw IOException("connection lost")
@@ -51,7 +51,7 @@ class SaveSyncTest {
     @Before fun folders() { root = tmp.newFolder("saves"); backups = File(tmp.root, "backups"); state = File(tmp.root, "state/a.json") }
 
     private fun engine(upload: Boolean = true) =
-        SaveSync(cloud, 1, SaveSpec("%Root%", "x", listOf("logs/"), upload), root, backups, state, File(tmp.root, "staging"))
+        SaveSync(cloud, SaveSpec("%Root%", "x", listOf("logs/"), upload), root, backups, state, File(tmp.root, "staging"))
 
     private fun sync(answer: Side? = null, upload: Boolean = true, want: Side? = null, safe: () -> Unit = {}) =
         runBlocking { engine(upload).sync(want, { asked++; answer }, { safe() }, {}) }
@@ -222,7 +222,7 @@ class SaveSyncTest {
         root.deleteRecursively(); root.mkdirs()
         game.forEach { (name, text) -> device(name, text) }
         SaveSync(
-            cloud, 1, SaveSpec("", "", upload = true), root, backups, state, File(tmp.root, "staging"),
+            cloud, SaveSpec("", "", upload = true), root, backups, state, File(tmp.root, "staging"),
             place = { it.substringAfterLast('/').takeIf { n -> n.endsWith(".sav") } },
             deliver = { names -> if (gameOpen) throw IOException("Quit the game"); names.forEach { game[it] = File(root, it).readText() } },
         ).sync(null, { asked++; answer }, {}, {})
@@ -242,7 +242,7 @@ class SaveSyncTest {
     @Test fun playingWhileTheQuestionIsOpenStopsTheSync() {
         cloud.put("Hades/1.sav", "pc"); game["1.sav"] = "here"; device("1.sav", "here")
         for (answer in Side.entries) assertThrows(IOException::class.java) { runBlocking {
-            SaveSync(cloud, 1, SaveSpec("", "", upload = true), root, backups, state, File(tmp.root, "staging"), place = { it.substringAfterLast('/') },
+            SaveSync(cloud, SaveSpec("", "", upload = true), root, backups, state, File(tmp.root, "staging"), place = { it.substringAfterLast('/') },
                 deliver = { game["1.sav"] = "lost" }, unchanged = { if (game["1.sav"] != "here") throw IOException("changed") },
             ).sync(null, { game["1.sav"] = "played"; answer }, {}, {})
         } }

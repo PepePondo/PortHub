@@ -135,7 +135,7 @@ internal fun GameSettingsPage(
             SettingsTab.GRAPHICS -> ownDriver || laterDriver || options.any { o -> o.tab == OptionTab.GRAPHICS }
             SettingsTab.CONTROLS -> r.touch || r.needsController || options.any { o -> o.tab == OptionTab.CONTROLS }
             SettingsTab.MODS -> mods != null
-            SettingsTab.SAVES -> here && game.steamAppId != null
+            SettingsTab.SAVES -> here && (game.store == dev.porthub.store.Store.STEAM || game.store == dev.porthub.store.Store.GOG)
             SettingsTab.ADVANCED -> true
         }
     }
@@ -206,7 +206,7 @@ internal fun GameSettingsPage(
                 }
             }
             SettingsTab.SAVES -> SavesTab(
-                can = r.syncsSaves, upload = r.canUploadSaves, status = rememberSaveStatus(game, remember(r) { listOf(r) }, cloud = here),
+                store = game.store, can = r.syncsSaves, upload = r.canUploadSaves(game.store), status = rememberSaveStatus(game, remember(r) { listOf(r) }, cloud = here),
                 onSync = { saves = SavesPage.MAIN }, onBackups = { saves = SavesPage.BACKUPS }, onLocal = { saves = SavesPage.LOCAL },
             )
             SettingsTab.ADVANCED -> {
@@ -419,13 +419,13 @@ internal fun ModOptions(mod: Mod, edited: Boolean, onSet: (ModOption, String) ->
     PanelButton("Done", onDone)
 }
 
-/** [can]: PortHub reaches this port's saves. [upload]: sending them to Steam has been tested with it. What isn't so yet is greyed out. */
+/** [can]: PortHub reaches this port's saves. [upload]: sending them to the store has been tested with it. What isn't so yet is greyed out. */
 @Composable
-internal fun SavesTab(can: Boolean, upload: Boolean, status: dev.porthub.saves.SaveStatus?, onSync: () -> Unit, onBackups: () -> Unit, onLocal: () -> Unit) {
+internal fun SavesTab(store: dev.porthub.store.Store, can: Boolean, upload: Boolean, status: dev.porthub.saves.SaveStatus?, onSync: () -> Unit, onBackups: () -> Unit, onLocal: () -> Unit) {
     val later = "PortHub can't reach this port's saves yet."
     FlatRows(buildList {
-        add { FlatRow("Steam Cloud", status?.line() ?: "Compare and sync. Manual only", later = later.takeIf { !can }, onClick = onSync) }
-        if (!upload) add { FlatRow("Upload to Steam Cloud", later = "Not ready for this game yet. Downloading works.".takeIf { can } ?: "Not ready for this game yet.") }
+        add { FlatRow("${store.label} Cloud", status?.line() ?: "Compare and sync. Manual only", later = later.takeIf { !can }, onClick = onSync) }
+        if (!upload) add { FlatRow("Upload to ${store.label} Cloud", later = "Not ready for this game yet. Downloading works.".takeIf { can } ?: "Not ready for this game yet.") }
         add { FlatRow("Backup history", "What a sync replaced", later = later.takeIf { !can }, onClick = onBackups) }
         add { FlatRow("Import and export", "Saves on this device only", later = later.takeIf { !can }, onClick = onLocal) }
     })

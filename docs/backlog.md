@@ -5,18 +5,11 @@
 Both use the engine that Steam's sync has now (`SaveSync`, `CloudTransport`): only when the player asks, a comparison with the last sync, a choice
 on conflict, backups, and nothing deleted. Syncing with a store stays free, as Steam's is.
 
-**1. GOG: possible, first.** The way is known from heroic-gogdl (GPL-3.0, like PortHub).
-- Files are at `cloudstorage.gog.com/v1/<user>/<game's client id>/<location>/<path>`, sent gzipped with the MD5 of the gzipped bytes, and their
-  time in `X-Object-Meta-LocalLastModified`. `remote-config.gog.com` says where each game keeps its saves.
-- The player's GOG sign-in is exchanged for a token for that game, using the client id and secret in the game's own build list. No new sign-in.
-- Checked in GOG's public lists on 2026-12-23. **Cloud saves:** Enter the Gungeon, Darkwood, TUNIC, Ori DE, Bomb Rush Cyberfunk, Stardew Valley, Hollow
-  Knight, RimWorld. **None:** Slime Rancher. (Celeste, Hades, Cobalt Core and others weren't found on GOG by name; not looked into further.)
-- The first four and Stardew Valley use the folder that their recipe already maps for Steam, or its parent or child. TUNIC's and Bomb Rush
-  Cyberfunk's locations are one folder deeper than some of their Steam paths.
-- To build: `gog/GogCloudSaves.kt`; a cloud per store instead of a Steam app id in `SaveSync`, `SavePlan` (MD5 of the gzipped file, not SHA-1),
-  `SaveStatus` and the panel's words; the last sync kept per store and account. The files' gzip has to come out the same everywhere, or
-  their hashes differ without a change, so compare what was downloaded instead when in doubt.
-- Download first. Uploading needs a real test with a save the player agrees to use, checked on a PC with GOG Galaxy.
+**1. GOG: built 2026-12-23, downloads only** (`gog/GogCloudSaves.kt`; `docs/v8-progress.md`, Gate 2, step 6).
+- **Still needed:** a real file to download, and an upload test with a save the player agrees to use, checked on a PC with GOG Galaxy. Then
+  `saves.gogUpload` for that game. The maintainer's GOG cloud held nothing for Darkwood or Enter the Gungeon.
+- **Mapped:** Enter the Gungeon, Darkwood, TUNIC, Ori DE, Bomb Rush Cyberfunk, Stardew Valley. **Not mapped:** VA-11 Hall-A (which of its files the
+  port reads isn't checked), Hollow Knight and RimWorld (PortHub doesn't reach those ports' saves). **No cloud on GOG:** Slime Rancher.
 
 **2. Epic: possible, after GOG.** The way is known from Legendary (GPL-3.0).
 - `datastorage-public-service-liveegs.live.use1a.on.epicgames.com/api/v1/access/egstore/savesync/<account>/<app>/`, with the sign-in PortHub has.

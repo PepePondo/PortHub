@@ -22,16 +22,16 @@ class SaveStatusTest {
     private var clock = 1000L
     private fun listed() = files.map { (p, t) -> CloudFile("%Root%$p", p, t.length, 5, MessageDigest.getInstance("SHA-1").digest(t.toByteArray())) }
     private val cloud = object : CloudTransport {
-        override suspend fun list(appId: Int) = listed()
-        override suspend fun download(appId: Int, file: CloudFile, dest: File) = dest.writeText(files.getValue(file.name))
-        override suspend fun upload(appId: Int, files: Map<CloudFile, File>, onProgress: (String) -> Unit) {
+        override suspend fun list() = listed()
+        override suspend fun download(file: CloudFile, dest: File) = dest.writeText(files.getValue(file.name))
+        override suspend fun upload(files: Map<CloudFile, File>, onProgress: (String) -> Unit) {
             files.entries.take(take).forEach { (c, f) -> this@SaveStatusTest.files[c.name] = f.readText() }
         }
     }
     private val root by lazy { File(tmp.root, "saves").apply { mkdirs() } }
     private val state by lazy { File(tmp.root, "state.json") }
     private val engine by lazy {
-        SaveSync(cloud, 1, SaveSpec("%Root%", "x", listOf("logs/"), true), root, File(tmp.root, "backups"), state, File(tmp.root, "staging"), now = { clock })
+        SaveSync(cloud, SaveSpec("%Root%", "x", listOf("logs/"), true), root, File(tmp.root, "backups"), state, File(tmp.root, "staging"), now = { clock })
     }
     private fun sync() = runBlocking { engine.sync(null, { null }, {}, {}) }
     private fun device(path: String, text: String) = File(root, path).apply { parentFile?.mkdirs(); writeText(text) }
