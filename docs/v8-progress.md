@@ -341,3 +341,22 @@ point, because newer phones only run 64-bit apps.
 - **Also fixed:** the free space in the menu was read once and stayed the same while gigabytes were written.
 
 **Hades II on the Retroid (2026-12-23):** with file access allowed, the app from the new provider reaches its main menu at 60 fps. Not played further.
+
+### UI-003: where a game's saves stand (2026-12-23)
+
+- **Shown without opening anything:** on every installed store game in the library (icon and words), at the top of its page, and in the page's
+  Steam Cloud row with the time of the last sync. Also in the saves panel and in Settings, Saves (`saves/SaveStatus.kt`, `Actions.saveStatus`).
+- **What it can say:** synced; only here; not synced; changes not synced; newer in the cloud; save conflict; sync cut off; can't sync, and why;
+  signed out of Steam; no file access. Save slots that Steam has no file for are counted ("1 save file is only on this device").
+- **What it's based on:** the saves' own hashes against the last finished sync. The library knows only this device's side. Opening a game's page also
+  asks Steam for its list of files (read only, at most every two minutes), which is how a newer cloud save or a conflict shows. The library
+  then remembers that until PortHub closes or a sync starts.
+- **Last synced** is the last sync that finished. An upload that only partly arrived counted as one before.
+- **Conflicts** keep their chooser; the panel's main button now says "Choose which save to keep".
+- **Still manual.** UI-003 also asks for automatic sync. The plan rules that out ("no scheduled, launch, exit, resume or automatic background
+  uploads"), and the user chose to stick with the plan.
+- **Limits:** Hades keeps its saves to itself, so its changes only show during a sync. When a port's save folder also holds the game's files
+  (Risk of Rain 2), "only here" can't be told from "not synced" before the first sync.
+- **Seen on the Retroid:** synced (Megabonk), only here (Darkwood), not synced (Cobalt Core), changes not synced and conflict (Enter the Gungeon),
+  conflict (Slime Rancher), can't sync (Celeste and others). The chooser was cancelled; no save changed. Tests: `SaveStatusTest`.
+  Not seen on a device: newer in the cloud, cut off, signed out, a phone held upright.

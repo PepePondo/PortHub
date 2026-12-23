@@ -44,6 +44,18 @@ import dev.porthub.Actions
 import dev.porthub.Actions.SaveGate
 import dev.porthub.JobState
 import dev.porthub.PortHubApp
+import dev.porthub.saves.SaveStatus
+import androidx.compose.material.icons.outlined.CloudDone
+import androidx.compose.material.icons.outlined.CloudDownload
+import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.CloudQueue
+import androidx.compose.material.icons.outlined.CloudUpload
+import androidx.compose.material.icons.outlined.Smartphone
+import androidx.compose.material.icons.outlined.SyncProblem
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import dev.porthub.ports.Recipe
 import dev.porthub.saves.SavePlan
 import dev.porthub.saves.Side
@@ -55,20 +67,69 @@ import kotlinx.coroutines.withContext
 
 private val pill = RoundedCornerShape(24.dp)
 
-/** Cloud, at the top of a Steam game's page. Opens the saves panel; nothing syncs until the player asks there. */
+/** Cloud, at the top of a Steam game's page, with where its saves stand. Opens the saves panel; nothing syncs until the player asks there. */
 @Composable
-internal fun CloudSavesButton(game: LibraryGame, recipes: List<Recipe>) {
+internal fun CloudSavesButton(game: LibraryGame, recipes: List<Recipe>, status: SaveStatus?) {
     val s = PortHubApp.services
     var open by remember { mutableStateOf(false) }
     val jobs by s.jobs.state.collectAsStateWithLifecycle()
-    SyncLabel(busy = jobs[s.actions.cloudKey(game)]?.running == true) { open = true }
+    SyncLabel(busy = jobs[s.actions.cloudKey(game)]?.running == true, status) { open = true }
     if (open) CloudSavesPanel(game, recipes) { open = false }
 }
 
+/** On narrow screens the words are left to the page below. */
 @Composable
-internal fun SyncLabel(busy: Boolean, onClick: () -> Unit) = TextButton(onClick, Modifier.focusRing(pill)) {
-    Icon(Icons.Outlined.Cloud, "Steam Cloud", Modifier.size(22.dp), tint = if (busy) MaterialTheme.colorScheme.primary else Color.White)
-    if (busy) Text("Syncing", Modifier.padding(start = 8.dp), fontWeight = FontWeight.Bold)
+internal fun SyncLabel(busy: Boolean, status: SaveStatus?, onClick: () -> Unit) = TextButton(onClick, Modifier.focusRing(pill)) {
+    val color = if (busy) MaterialTheme.colorScheme.primary else status?.color() ?: Color.White
+    Icon(if (busy || status == null) Icons.Outlined.Cloud else status.icon, "Steam Cloud" + (status?.let { ": ${it.label}" } ?: ""), Modifier.size(22.dp), tint = color)
+    val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600
+    val text = if (busy) "Syncing" else status?.label?.takeIf { wide }
+    if (text != null) Text(text, Modifier.padding(start = 8.dp), color = color, fontWeight = FontWeight.Bold, maxLines = 1)
+}
+
+internal val SaveStatus.icon get() = when (kind) {
+    SaveStatus.Kind.SYNCED, SaveStatus.Kind.UNSEEN -> Icons.Outlined.CloudDone
+    SaveStatus.Kind.LOCAL_ONLY -> Icons.Outlined.Smartphone
+    SaveStatus.Kind.CHANGED -> Icons.Outlined.CloudUpload
+    SaveStatus.Kind.CLOUD_NEWER -> Icons.Outlined.CloudDownload
+    SaveStatus.Kind.CONFLICT, SaveStatus.Kind.CUT_OFF -> Icons.Outlined.SyncProblem
+    SaveStatus.Kind.UNSUPPORTED, SaveStatus.Kind.SIGNED_OUT, SaveStatus.Kind.NO_ACCESS -> Icons.Outlined.CloudOff
+    SaveStatus.Kind.NOT_SYNCED, SaveStatus.Kind.NOT_SET_UP -> Icons.Outlined.CloudQueue
+}
+
+@Composable
+internal fun SaveStatus.color(): Color = when {
+    kind == SaveStatus.Kind.SYNCED -> PanelColors.good
+    kind.urgent -> MaterialTheme.colorScheme.tertiary
+    else -> PanelColors.subtle
+}
+
+/** "Synced yesterday, 10:21 PM. No changes ..." */
+@Composable
+internal fun SaveStatus.line(): String = label + ". " + detail + if (at > 0) " Last synced: ${whenText(at)}." else ""
+
+/**
+ * Where [game]'s saves stand, kept up to date while it's on screen. [cloud]: also ask Steam what's in the cloud; that only
+ * reads its list of files.
+ */
+@Composable
+internal fun rememberSaveStatus(game: LibraryGame, recipes: List<Recipe>, cloud: Boolean, again: Any? = null): SaveStatus? {
+    val s = PortHubApp.services
+    val actions = s.actions
+    var resumed by remember { mutableIntStateOf(0) }
+    LifecycleResumeEffect(Unit) { resumed++; onPauseOrDispose {} }
+    val running by remember(game.key) { s.jobs.state.map { it[actions.cloudKey(game)]?.running == true }.distinctUntilChanged() }
+        .collectAsStateWithLifecycle(false)
+    val steam by s.steam.state.collectAsStateWithLifecycle()
+    val status by produceState(actions.knownSaveStatus(game), game.key, recipes, resumed, running, steam, again) {
+        if (running) return@produceState
+        value = actions.saveStatus(game, recipes)
+        if (cloud && game.steamAppId != null) while (true) {
+            if (actions.lookAtCloud(game)) value = actions.saveStatus(game, recipes)
+            delay(5000)
+        }
+    }
+    return status
 }
 
 /** "Yesterday, 10:21 PM" */
@@ -76,20 +137,6 @@ internal fun SyncLabel(busy: Boolean, onClick: () -> Unit) = TextButton(onClick,
 private fun whenText(ms: Long): String = DateUtils.getRelativeDateTimeString(
     LocalContext.current, ms, DateUtils.DAY_IN_MILLIS, 2 * DateUtils.DAY_IN_MILLIS, 0,
 ).toString()
-
-/** When [recipe]'s saves were last synced (see [Actions.lastSynced]). Waits a little for Steam's sign-in after PortHub starts. */
-@Composable
-private fun lastSynced(game: LibraryGame, recipe: Recipe, busy: Boolean): Long? {
-    val actions = PortHubApp.services.actions
-    val at by produceState<Long?>(null, game.key, recipe.id, busy) {
-        for (i in 1..15) {
-            value = withContext(Dispatchers.IO) { actions.lastSynced(game, recipe) }
-            if (value != null) break
-            delay(2000)
-        }
-    }
-    return at
-}
 
 internal enum class SavesPage { MAIN, BACKUPS, LOCAL }
 
@@ -148,7 +195,7 @@ internal fun CloudSavesPanel(game: LibraryGame, recipes: List<Recipe>, start: Sa
                 PanelButton("Back", { page = SavesPage.MAIN })
             }
             else -> SyncContent(
-                port = r.name, synced = lastSynced(game, r, job?.running == true), canUpload = r.canUploadSaves, busy = busy, job = job,
+                port = r.name, status = rememberSaveStatus(game, remember(r) { listOf(r) }, cloud = true), canUpload = r.canUploadSaves, busy = busy, job = job,
                 gate = { if (!working) GateLine(gate, saidClosed) { saidClosed = true } },
                 onSync = { actions.syncSaves(game, r, it) }, onBackups = { page = SavesPage.BACKUPS }, onLocal = { page = SavesPage.LOCAL }, onClose = onClose,
             )
@@ -192,14 +239,21 @@ private fun PanelStatus(job: JobState?) {
 
 @Composable
 internal fun SyncContent(
-    port: String, synced: Long?, canUpload: Boolean, busy: Boolean, job: JobState?,
+    port: String, status: SaveStatus?, canUpload: Boolean, busy: Boolean, job: JobState?,
     gate: @Composable () -> Unit, onSync: (Side?) -> Unit, onBackups: () -> Unit, onLocal: () -> Unit, onClose: () -> Unit,
 ) {
     PanelTitle("Steam Cloud", "$port / Steam account")
-    Text(when (synced) { null -> "Last synced: not known until Steam is signed in"; 0L -> "Not synced yet"; else -> "Last synced: ${whenText(synced)}" })
+    if (status != null) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Icon(status.icon, null, Modifier.size(22.dp), tint = status.color())
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(status.label, fontWeight = FontWeight.Bold, color = status.color())
+            Text(status.detail, style = MaterialTheme.typography.bodyMedium)
+            Text(if (status.at > 0) "Last successful sync: ${whenText(status.at)}" else "No sync has finished yet", style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle)
+        }
+    }
     PanelStatus(job)
     gate()
-    PanelButton("Sync now  (compare both copies)", { onSync(null) }, primary = true, enabled = !busy)
+    PanelButton(if (status?.kind == SaveStatus.Kind.CONFLICT) "Choose which save to keep" else "Sync now  (compare both copies)", { onSync(null) }, primary = true, enabled = !busy)
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         PanelButton("Download from Steam", { onSync(Side.CLOUD) }, Modifier.weight(1f), enabled = !busy)
         PanelButton("Upload to Steam", { onSync(Side.DEVICE) }, Modifier.weight(1f), enabled = !busy && canUpload)

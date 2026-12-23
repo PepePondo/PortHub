@@ -846,9 +846,23 @@ private fun InstalledMark(modifier: Modifier = Modifier) {
     )
 }
 
+/** Where an installed game's saves stand. Null for others, and until it's known. */
+@Composable
+private fun savesOf(r: Shown): dev.porthub.saves.SaveStatus? =
+    if (!r.installed || r.game.isUnowned || r.game.store == Store.BACKUP) null
+    else rememberSaveStatus(r.game, remember(r.row) { (r.row.installable + r.row.selfBuilt) }, cloud = false)
+
+/** Installed, next to how its saves stand. */
+@Composable
+private fun Marks(saves: dev.porthub.saves.SaveStatus?, modifier: Modifier = Modifier) = Row(modifier, Arrangement.spacedBy(4.dp)) {
+    if (saves != null) Icon(saves.icon, saves.label, Modifier.size(20.dp).background(Color(0xCC000000), CircleShape).padding(3.dp), tint = saves.color())
+    InstalledMark()
+}
+
 @Composable
 private fun GridCard(r: Shown, id: String, modifier: Modifier, open: (String, String) -> Unit, showPlayed: Boolean = false) {
     val focused = LibraryFilters.focused.value == id
+    val saves = savesOf(r)
     Card(
         onClick = { open(id, r.game.key) },
         modifier = modifier.gameFocus(id).focusRing(RoundedCornerShape(12.dp), scale = 1.03f).greyedOut(r.game.isUnowned),
@@ -856,16 +870,16 @@ private fun GridCard(r: Shown, id: String, modifier: Modifier, open: (String, St
         Box {
             Cover(r.game, Modifier.fillMaxWidth().aspectRatio(460f / 215f))
             StoreBadge(r.game.store, Modifier.padding(4.dp), r.game.badge)
-            if (r.installed) InstalledMark(Modifier.align(Alignment.TopEnd).padding(4.dp))
+            if (r.installed) Marks(saves, Modifier.align(Alignment.TopEnd).padding(4.dp))
             ModsBadge(r, Modifier.align(Alignment.BottomStart).padding(4.dp))
             JobStrip(r, Modifier.align(Alignment.BottomCenter))
         }
         Column(Modifier.padding(horizontal = 8.dp, vertical = 5.dp)) {
             CardTitle(r.game.name, focused, MaterialTheme.typography.titleSmall)
             Text(
-                (if (showPlayed && r.played > 0) playedAgo(r.played) else infoLine(r)).ifEmpty { " " },
+                (if (showPlayed && r.played > 0) playedAgo(r.played) else saves?.label ?: infoLine(r)).ifEmpty { " " },
                 style = MaterialTheme.typography.labelMedium,
-                color = if (showPlayed) MaterialTheme.colorScheme.onSurfaceVariant else levelColor(r),
+                color = if (showPlayed) MaterialTheme.colorScheme.onSurfaceVariant else saves?.color() ?: levelColor(r),
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
@@ -875,6 +889,7 @@ private fun GridCard(r: Shown, id: String, modifier: Modifier, open: (String, St
 @Composable
 private fun ListCard(r: Shown, id: String, open: (String, String) -> Unit) {
     val focused = LibraryFilters.focused.value == id
+    val saves = savesOf(r)
     Card(
         onClick = { open(id, r.game.key) },
         modifier = Modifier.fillMaxWidth().gameFocus(id).focusRing(RoundedCornerShape(12.dp)).greyedOut(r.game.isUnowned),
@@ -882,7 +897,7 @@ private fun ListCard(r: Shown, id: String, open: (String, String) -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box {
                 Cover(r.game, Modifier.width(150.dp).aspectRatio(460f / 215f))
-                if (r.installed) InstalledMark(Modifier.align(Alignment.TopEnd).padding(3.dp))
+                if (r.installed) Marks(saves, Modifier.align(Alignment.TopEnd).padding(3.dp))
                 JobStrip(r, Modifier.align(Alignment.BottomCenter))
             }
             Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -891,6 +906,7 @@ private fun ListCard(r: Shown, id: String, open: (String, String) -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     StoreBadge(r.game.store, label = r.game.badge)
                     ModsBadge(r)
+                    if (saves != null) Text(saves.label, style = MaterialTheme.typography.labelMedium, color = saves.color(), maxLines = 1)
                     if (r.played > 0) Text(playedAgo(r.played), style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                 }
@@ -912,6 +928,7 @@ private fun CompactCard(r: Shown, id: String, open: (String, String) -> Unit) {
         Box(Modifier.size(8.dp).background(levelDot(r), CircleShape))
         CardTitle(r.game.name, focused, MaterialTheme.typography.bodyLarge, Modifier.weight(1f))
         gameJob(r)?.let { JobInline(it) }
+        savesOf(r)?.let { Icon(it.icon, it.label, Modifier.size(16.dp), tint = it.color()) }
         if (r.installed) Icon(Icons.Default.CheckCircle, "Installed", tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(16.dp))
         StoreBadge(r.game.store, label = r.game.badge, small = true)
     }
@@ -992,6 +1009,7 @@ private fun levelDot(r: Shown) = when (r.row.level) {
 @Composable
 private fun CoverCard(r: Shown, id: String, open: (String, String) -> Unit) {
     val focused = LibraryFilters.focused.value == id
+    val saves = savesOf(r)
     Column(
         Modifier.gameFocus(id).focusRing(RoundedCornerShape(10.dp), scale = 1.04f)
             .clip(RoundedCornerShape(10.dp)).clickable { open(id, r.game.key) }.greyedOut(r.game.isUnowned),
@@ -999,12 +1017,12 @@ private fun CoverCard(r: Shown, id: String, open: (String, String) -> Unit) {
         Box {
             PortraitCover(r.game, Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)))
             StoreBadge(r.game.store, Modifier.padding(4.dp), r.game.badge, small = true)
-            if (r.installed) InstalledMark(Modifier.align(Alignment.TopEnd).padding(4.dp))
+            if (r.installed) Marks(saves, Modifier.align(Alignment.TopEnd).padding(4.dp))
             ModsBadge(r, Modifier.align(Alignment.BottomStart).padding(4.dp))
             JobStrip(r, Modifier.align(Alignment.BottomCenter), compact = true)
         }
         CardTitle(r.game.name, focused, MaterialTheme.typography.labelLarge, Modifier.padding(top = 4.dp, start = 2.dp, end = 2.dp))
-        Text(r.row.level?.label ?: " ", style = MaterialTheme.typography.labelMedium, color = levelColor(r), maxLines = 1,
+        Text(saves?.label ?: r.row.level?.label ?: " ", style = MaterialTheme.typography.labelMedium, color = saves?.color() ?: levelColor(r), maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 2.dp))
     }
 }
@@ -1092,7 +1110,7 @@ private fun Carousel(shown: List<Shown>, state: LazyListState, summary: String, 
                         maxLines = 2, overflow = TextOverflow.Ellipsis, color = Color.White)
                     Text(infoLine(current).ifEmpty { "No port yet" }, style = MaterialTheme.typography.bodyMedium, color = levelColor(current))
                     Text(
-                        listOfNotNull("Installed".takeIf { current.installed }, current.played.takeIf { it > 0 }?.let { playedAgo(it) }, summary)
+                        listOfNotNull("Installed".takeIf { current.installed }, savesOf(current)?.label, current.played.takeIf { it > 0 }?.let { playedAgo(it) }, summary)
                             .joinToString(" · "),
                         style = MaterialTheme.typography.bodySmall, color = Color(0xFFB6C2CF), maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
@@ -1114,7 +1132,7 @@ private fun Carousel(shown: List<Shown>, state: LazyListState, summary: String, 
                         Box(Modifier.fillMaxSize()) {
                             Cover(r.game, Modifier.fillMaxSize())
                             StoreBadge(r.game.store, Modifier.padding(4.dp), r.game.badge, small = true)
-                            if (r.installed) InstalledMark(Modifier.align(Alignment.TopEnd).padding(4.dp))
+                            if (r.installed) Marks(savesOf(r), Modifier.align(Alignment.TopEnd).padding(4.dp))
                             ModsBadge(r, Modifier.align(Alignment.BottomStart).padding(4.dp))
                             JobStrip(r, Modifier.align(Alignment.BottomCenter))
                         }

@@ -144,9 +144,10 @@ class Actions(private val ctx: Context) {
         java.io.File(android.os.Environment.getExternalStorageDirectory(), "PortHub/${gameFolder(game)}/Save backups/${recipe.id}")
 
     /** Scoped to the Steam account, the game, the port and its app: none of them may pass for another's last sync. */
-    private fun saveSync(game: LibraryGame, recipe: Recipe): dev.porthub.saves.SaveSync {
+    private fun saveSync(
+        game: LibraryGame, recipe: Recipe, account: Long = s.steam.steamId64() ?: throw java.io.IOException("Sign in to Steam first"),
+    ): dev.porthub.saves.SaveSync {
         val appId = requireNotNull(game.steamAppId)
-        val account = s.steam.steamId64() ?: throw java.io.IOException("Sign in to Steam first")
         val hades = recipe.hadesAudio != null
         val scope = "$account-$appId-${recipe.id}-${s.installer.knownPackage(recipe)}".replace(Regex("[^A-Za-z0-9._-]"), "_")
         return dev.porthub.saves.SaveSync(
@@ -211,6 +212,7 @@ class Actions(private val ctx: Context) {
     /** Compares the port's saves with Steam Cloud and brings the older side up to date. Only ever started by the player. */
     fun syncSaves(game: LibraryGame, recipe: Recipe, want: dev.porthub.saves.Side? = null) {
         launchJob(cloudKey(game), "Syncing saves") { key ->
+            cloudLists.remove(game.steamAppId)
             s.steam.awaitOnline()
             val r = freshSaveSync(game, recipe).sync(
                 want = want,
@@ -231,9 +233,68 @@ class Actions(private val ctx: Context) {
         }
     }
 
-    /** When the port's saves last matched Steam Cloud: 0 if never, null while signed out of Steam. */
-    fun lastSynced(game: LibraryGame, recipe: Recipe): Long? =
-        if (s.steam.steamId64() == null) null else runCatching { saveSync(game, recipe).read().syncedAt }.getOrNull()
+    private val savePrefs = ctx.getSharedPreferences("save_status", Context.MODE_PRIVATE)
+
+    /** The signed-in Steam account. While Steam isn't connected yet, or offline, the one that was signed in last. */
+    private fun statusAccount(): Long? {
+        s.steam.steamId64()?.let { if (savePrefs.getLong("account", 0) != it) savePrefs.edit().putLong("account", it).apply(); return it }
+        return savePrefs.getLong("account", 0).takeIf { it != 0L && s.steam.hasSavedLogin }
+    }
+
+    private class CloudList(val account: Long, val at: Long, val files: List<dev.porthub.steam.SteamCloudSaves.CloudFile>)
+    private val cloudLists = java.util.concurrent.ConcurrentHashMap<Int, CloudList>()
+    private val saveStatuses = java.util.concurrent.ConcurrentHashMap<String, dev.porthub.saves.SaveStatus>()
+
+    /** What [saveStatus] last said about [game], to show at once. */
+    fun knownSaveStatus(game: LibraryGame): dev.porthub.saves.SaveStatus? = saveStatuses[game.key]
+
+    /**
+     * Asks Steam which saves [game] has in the cloud, for [saveStatus]. Copies nothing, in either direction. False when that's
+     * known already or can't be asked now.
+     */
+    suspend fun lookAtCloud(game: LibraryGame): Boolean {
+        val appId = game.steamAppId ?: return false
+        val account = s.steam.steamId64()
+        if (account == null || !s.steam.online || s.jobs.isRunning(cloudKey(game))) return false
+        cloudLists[appId]?.let { if (it.account == account && System.currentTimeMillis() - it.at < 120_000) return false }
+        val files = try { s.cloudSaves.list(appId) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { return false }
+        // A sync that began meanwhile may have changed what was just listed.
+        if (s.jobs.isRunning(cloudKey(game))) return false
+        cloudLists[appId] = CloudList(account, System.currentTimeMillis(), files)
+        return true
+    }
+
+    /** How the saves of the port in use stand (of [recipes], the one the player chose, or the first installed). Changes nothing. */
+    suspend fun saveStatus(game: LibraryGame, recipes: List<Recipe>): dev.porthub.saves.SaveStatus =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { findSaveStatus(game, recipes).also { saveStatuses[game.key] = it } }
+
+    private fun findSaveStatus(game: LibraryGame, recipes: List<Recipe>): dev.porthub.saves.SaveStatus {
+        fun of(kind: dev.porthub.saves.SaveStatus.Kind, reason: String = "") = dev.porthub.saves.SaveStatus(kind, reason = reason)
+        val here = recipes.filter { s.installer.isInstalled(s.installer.knownPackage(it)) }
+        val recipe = here.firstOrNull { it.id == s.shelf.port(game.key) } ?: here.firstOrNull()
+        return when {
+            game.steamAppId == null -> of(dev.porthub.saves.SaveStatus.Kind.UNSUPPORTED, "Only games from Steam can sync with Steam Cloud. The saves stay on this device.")
+            (if (recipe == null) recipes.none { it.syncsSaves } else !recipe.syncsSaves) ->
+                of(dev.porthub.saves.SaveStatus.Kind.UNSUPPORTED, "PortHub can't reach this port's saves yet. They stay on this device.")
+            recipe == null -> of(dev.porthub.saves.SaveStatus.Kind.NOT_SET_UP)
+            !s.placer.hasAllFilesAccess() -> of(dev.porthub.saves.SaveStatus.Kind.NO_ACCESS)
+            else -> {
+                val account = statusAccount() ?: return of(dev.porthub.saves.SaveStatus.Kind.SIGNED_OUT)
+                try {
+                    val sync = saveSync(game, recipe, account)
+                    if (recipe.hadesAudio != null) sync.read().syncedAt.let {
+                        dev.porthub.saves.SaveStatus(if (it > 0) dev.porthub.saves.SaveStatus.Kind.UNSEEN else dev.porthub.saves.SaveStatus.Kind.NOT_SYNCED, it)
+                    } else sync.look(
+                        cloudLists[game.steamAppId]?.takeIf { it.account == account }?.files,
+                        // Such as "PortHub/Risk of Rain 2", where the game's own files are too.
+                        shared = recipe.saves!!.target.count { it == '/' } < 2,
+                    )
+                } catch (e: java.io.IOException) {
+                    of(dev.porthub.saves.SaveStatus.Kind.UNSUPPORTED, e.message ?: "The saves can't be read.")
+                }
+            }
+        }
+    }
 
     fun exportSaves(game: LibraryGame, recipe: Recipe) {
         val stamp = java.text.SimpleDateFormat("yyyy-MM-dd HH-mm-ss", java.util.Locale.US).format(java.util.Date())

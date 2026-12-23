@@ -161,6 +161,8 @@ class SteamManager(context: Context, private val scope: CoroutineScope) {
     @Volatile private var wantOnline = false
     @Volatile private var loggedOn = false
 
+    val online: Boolean get() = client.isConnected && loggedOn
+
     /**
      * Waits until the client is connected and logged on (it drops and reconnects on its own now and then).
      * Jobs started while disconnected fail at once with AsyncJobFailedException.

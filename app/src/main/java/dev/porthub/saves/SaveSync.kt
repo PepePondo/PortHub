@@ -90,6 +90,39 @@ class SaveSync(
         } finally { staging.deleteRecursively() }
     }
 
+    /**
+     * How the saves stand now. Only reads. [listed]: the cloud's files, when they were just asked for. [shared]: the folder
+     * holds more than saves, so files in it don't mean there are any.
+     */
+    fun look(listed: List<CloudFile>?, shared: Boolean = false): SaveStatus {
+        val s = read()
+        val remote = listed?.mapNotNull { f -> place(f.path)?.let { it to f } }?.toMap()
+        fun status(kind: SaveStatus.Kind, extra: Int = 0) =
+            SaveStatus(kind, s.syncedAt, extra, cloudSeen = remote != null, canUpload = spec.upload)
+        if (s.pending != null) return status(SaveStatus.Kind.CUT_OFF)
+        if (s.base.isEmpty() && remote.isNullOrEmpty()) {
+            val some = !shared && root.walkTopDown().any { it.isFile && !excluded(it.relativeTo(root).invariantSeparatorsPath) }
+            return status(if (some) SaveStatus.Kind.LOCAL_ONLY else SaveStatus.Kind.NOT_SYNCED)
+        }
+        // New slots the cloud has no file for: a sync leaves them alone, so "Synced" alone would hide them.
+        val known = (s.base.keys + remote?.keys.orEmpty()).map { it.lowercase() }.toSet()
+        val types = known.map { it.substringAfterLast('/').substringAfterLast('.', "") }.toSet()
+        val extra = if (s.base.isEmpty()) 0 else saveFiles().keys.map { it.lowercase() }
+            .count { it !in known && it.substringAfterLast('/').substringAfterLast('.', "") in types }
+        if (!remote.isNullOrEmpty()) {
+            val plan = SavePlan.of(local(remote.keys), remote, s.base)
+            return status(when {
+                plan.ask -> SaveStatus.Kind.CONFLICT
+                plan.from == Side.CLOUD -> SaveStatus.Kind.CLOUD_NEWER
+                plan.from == Side.DEVICE -> SaveStatus.Kind.CHANGED
+                else -> SaveStatus.Kind.SYNCED
+            }, extra)
+        }
+        val here = local(emptySet()).associate { it.path.lowercase() to it.sha }
+        val changed = s.base.any { (path, sha) -> here[path.lowercase()] != sha }
+        return status(if (changed) SaveStatus.Kind.CHANGED else SaveStatus.Kind.SYNCED, extra)
+    }
+
     // ---------------------------------------------------------------- cloud -> device
 
     private suspend fun download(plan: SavePlan, remote: Map<String, CloudFile>, progress: (String) -> Unit): Result {
@@ -257,7 +290,7 @@ class SaveSync(
                 throw IOException("Couldn't check whether Steam Cloud took your saves. Sync again to find out. The cloud's old copy is in ${backup.name}.", it)
             }
             val arrived = sending.filter { (file, copy) -> after.values.any { it.path == file.path && it.hex == sha1(copy) } }
-            record(after)
+            record(after, finished = arrived.size == sending.size)
             if (arrived.size < sending.size) throw IOException(
                 "Steam Cloud took ${arrived.size} of ${sending.size} files" + (failure?.message?.let { " ($it)" } ?: "") +
                     ". Sync again to finish before playing on another device. The cloud's old copy is in ${backup.name}.", failure,
@@ -315,13 +348,13 @@ class SaveSync(
         }
     }
 
-    /** Remembers the files that are the same on both sides now. Others keep what was remembered, so a later sync sees the difference. */
-    private fun record(remote: Map<String, CloudFile>) {
+    /** Remembers the files that are the same on both sides now, and the time if the sync [finished]. Others keep what was remembered, so a later sync sees the difference. */
+    private fun record(remote: Map<String, CloudFile>, finished: Boolean = true) {
         val here = local(remote.keys).associate { it.path.lowercase() to it.sha }
         val same = remote.filter { (path, f) -> here[path.lowercase()] == f.hex }.entries.associate { it.key to it.value.hex }
         val old = read()
         val others = old.base.filterKeys { k -> same.keys.none { it.equals(k, ignoreCase = true) } }
-        write(old.copy(base = others + same, syncedAt = now()))
+        write(old.copy(base = others + same, syncedAt = if (finished) now() else old.syncedAt))
     }
 
     private fun backupDir(side: String): File {

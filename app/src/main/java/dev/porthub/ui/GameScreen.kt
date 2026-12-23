@@ -449,14 +449,18 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
         if (view == null && !saving) saves?.let { it.error ?: it.message }?.takeIf { it.isNotBlank() }?.let { StatusLine(it, if (saves.error == null) PanelColors.subtle else error) }
     }
 
+    val saveStatus = if (game.isUnowned || port == null) null else rememberSaveStatus(game, recipes, cloud = selected != null, again = chosen to tick)
     var cloud by remember { mutableStateOf(false) }
     if (cloud) CloudSavesPanel(game, recipes) { cloud = false }
     val overview: @Composable () -> Unit = {
         RowCard(buildList<@Composable () -> Unit> {
             port?.let { p -> add { CompatibilityRow(p) } }
-            if (game.steamAppId != null && !game.isUnowned) add {
-                val can = recipes.any { it.syncsSaves }
-                IconRow(Icons.Outlined.Cloud, "Steam Cloud", if (saving) "Syncing" else "Manual sync available", later = if (can) null else "PortHub can't reach this port's saves yet") { cloud = true }
+            if (saveStatus != null && game.store != dev.porthub.store.Store.BACKUP) add {
+                val syncing = jobs[actions.cloudKey(game)]?.running == true
+                IconRow(
+                    saveStatus.icon, "Steam Cloud", if (syncing) "Syncing" else saveStatus.line(), tint = saveStatus.color(),
+                    later = saveStatus.line().takeIf { saveStatus.kind == dev.porthub.saves.SaveStatus.Kind.UNSUPPORTED },
+                ) { cloud = true }
             }
             port?.let { p -> add {
                 val level = SetupLevel.of(p, if (game.store == dev.porthub.store.Store.BACKUP) s.backups.inputFor(p) else null)
@@ -705,7 +709,7 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 4.dp),
                 )
                 if (page in GamePage.tabs) {
-                    if (game.steamAppId != null && !game.isUnowned) CloudSavesButton(game, recipes)
+                    if (game.steamAppId != null && !game.isUnowned) CloudSavesButton(game, recipes, saveStatus)
                     if (withSettings.isNotEmpty()) SettingsCog(false) { page = GamePage.SETTINGS }
                     if (!game.isUnowned) IconButton(onClick = { manage = true }, modifier = Modifier.focusRing(CircleShape)) { Icon(Icons.Filled.MoreVert, "Manage game") }
                 }
