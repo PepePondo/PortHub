@@ -625,9 +625,12 @@ Both versions were installed side by side on the Retroid with a copy of the same
   be made with another framework.
 - **Fixed in our Rotating Art fork, not released yet:** the launcher unpacks a game the first time and kept starting that copy, also after PortHub had set
   up an update. It now compares the contents and adds the game afresh; saves are kept elsewhere. Celeste is left alone, because its copy holds the
-  player's mods. Only its unit test has run.
+  player's mods. Tried on the Retroid in a separate test copy of the launcher: an unchanged game starts as before, and one with a changed file is
+  added again and the old copy removed. A copy that's already out of date when the launcher is updated stays so until the game's next update.
 - **Saves and input:** both FNA recipes already use the shared places: saves in `PortHub/<game>/Saves`, with Steam Cloud for each, and the launcher's
   own touch controls and gamepad.
 - **Seen on the Retroid:** a made-up Axiom Verge with an XNA program was refused in a few seconds with that reason.
   The real one from Steam passed the check, and one-tap Set up went through to the launcher's legal notice.
-- **Not checked:** playing Axiom Verge and Cobalt Core, and the fork's fix on a device: the launcher's legal notice and file access are the player's to accept.
+- **Played on the Retroid with the pad, with the released launcher:** Axiom Verge from a new game into the first room, its save still listed after a
+  restart; Cobalt Core 1.2.9 through its opening into the first fight, with the game's sound engine loaded. Both at 60 fps, with no errors of the games' in
+  the log. Nobody has listened to the sound, and there were no longer runs.
