@@ -498,3 +498,23 @@ own. Details and what's left to find out are in `docs/backlog.md`.
 - **Not checked:** sound by ear (the engine opens its output), saving and loading, longer play, controls beyond a few buttons, errors in the game's code
   (Mono's signal handling next to the engine's), speed in heavy scenes, other games and engine versions, a device that runs only 64-bit apps.
 - **Left out on purpose for now:** stack frames for the debugger, memory snapshots, `Monitor` waits from the engine, `libMonoPosixHelper`.
+
+### 64-bit Unity games, step 3: Darkwood next to the 32-bit version (2026-12-23)
+
+Both versions were installed side by side on the Retroid with a copy of the same save, and walked the same path in the hideout.
+
+| | 32-bit | 64-bit |
+|---|---|---|
+| Loading a save (two each) | 43 s, 45 s | 21 s, 22 s |
+| Frame rate, standing and walking | 60 fps | 60 fps |
+| Frames over 34 ms while walking | 2 of 944 | 0 of 948 |
+| Memory in the hideout (PSS) | about 960 MB | about 1210 MB |
+
+- **Saves:** the 64-bit version loads a save from the 32-bit one, saves a new game itself and loads it again after being stopped. The 32-bit version
+  loads that save too.
+- **Errors in the game's code:** the test program, with new checks, passes inside the running game: 8000 null references caught on four threads, bad
+  casts, wrong array positions, very deep recursion, stack traces. So Mono's signal handling and the engine's get along.
+- **Controls:** stick, A, Start, touch in the menus, using a lamp and the oven. Leaving to the home screen and coming back works.
+- **Sound:** Android measures real sound from the game, about as loud as from the 32-bit version. Nobody has listened to it yet.
+- **Not checked:** sound by ear, long play, fights and nights, outdoors far from the hideout, other games and engine versions, a device that runs only 64-bit apps.
+- **Next:** let PortHub build it, listed as Darkwood's second player.

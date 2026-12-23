@@ -40,3 +40,7 @@ against a Unity 2021.3 game's own `mscorlib.dll`, `System.dll` and `System.Core.
 ```sh
 ./host libmono64.so <folder with the three dlls> Test.exe libhelper.so
 ```
+
+`test/ingame.c` runs the same program inside a running game, next to the engine's own signal handling. Compile `Test.cs` as a library with
+`DllImport("il2cpp")` instead of `"helper"`, add `ingame.c` to the sources in `build-bridge.sh`, call `selftest(managed)` at the end of the start-up
+function in `bridge.c`, and put `Test.dll` next to the `Managed` folder. The result is in logcat under `selftest`.

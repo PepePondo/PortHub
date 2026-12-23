@@ -23,6 +23,9 @@ public class T {
     Ok("string",Str("Übel")=="Übel!"); try{Throws();Ok("native exception",false);}catch(InvalidOperationException e){Ok("native exception",e.Message=="from native",e.Message);}
     Ok("P/Invoke",getpid()>0); int sum=0; Ok("callback",CallBack((a,b)=>{sum+=a+(int)b;return a;},10)==45&&sum==65,sum);
     string nr="no"; try{ Node n=null; n.next=null; }catch(NullReferenceException){nr="caught";} Ok("null reference",nr=="caught");
+    int nn=0; var et=Enumerable.Range(0,4).Select(q0=>new Thread(()=>{ for(int k=0;k<2000;k++){ try{ Node n=null; n.d[0]=1; }catch(NullReferenceException){Interlocked.Increment(ref nn);} try{ var q9=new int[2]; q9[k+5]=1; }catch(Exception){} } })).ToList(); et.ForEach(x=>x.Start()); et.ForEach(x=>x.Join()); Ok("8000 null references on 4 threads",nn==8000,nn);
+    string cast="no"; try{ object o="x"; var z=(Node)o; }catch(InvalidCastException){cast="caught";} Ok("bad cast",cast=="caught"); string ix="no"; try{ var z=new int[2]; z[sum]=1; }catch(IndexOutOfRangeException){ix="caught";} Ok("index out of range",ix=="caught");
+    string deep="no"; try{ Deep(0); }catch(StackOverflowException){deep="caught";}catch(InsufficientExecutionStackException){deep="refused";} Ok("deep recursion",deep!="no",deep); string st=""; try{ Node n=null; n.next=null; }catch(Exception e){st=e.StackTrace;} Ok("stack trace",st.Contains("T.Main"));
     string so="no"; try{ int z=0; Print(""+1/z);}catch(DivideByZeroException){so="caught";} Ok("divide by zero",so=="caught");
     Ok("LINQ, iterators",Co(10).Where(x=>x%2==0).Select(x=>x+1L).Sum()==125); Ok("reflection",(int)typeof(T).GetMethod("Add",(System.Reflection.BindingFlags)40).Invoke(null,new object[]{3,4})==7);
     Ok("generic virtual",Shape(v)==2); int c=0; var ts=Enumerable.Range(0,8).Select(i=>new Thread(()=>{ for(int k=0;k<20000;k++){ Interlocked.Increment(ref c); var o=new Node(); } })).ToList(); ts.ForEach(t=>t.Start()); ts.ForEach(t=>t.Join()); Ok("8 threads allocating",c==160000,c);
@@ -34,6 +37,7 @@ public class T {
     Bench("allocation",()=>{ Node h=null; for(int i=0;i<3000000;i++){ var n=new Node(); if(i%100==0){n.next=h;h=n;} if(i%300000==0)h=null;} return 0;});
     Bench("engine calls",()=>{ int s=0; for(int i=0;i<20000000;i++) s=Add(s,1); return s;});
     Print(bad==0?"ALL OK":bad+" FAILED"); return bad; }
+  static int Deep(int n){ System.Runtime.CompilerServices.RuntimeHelpers.EnsureSufficientExecutionStack(); return Deep(n+1)+1; }
   static V3 Plus(V3 a,V3 b){return new V3(a.x+b.x,a.y+b.y,a.z+b.z);} static V3 Mul(V3 a,float f){return new V3(a.x*f,a.y*f,a.z*f);}
   static void Bench(string n,Func<double> f){ long best=long.MaxValue; for(int i=0;i<3;i++){ var w=Stopwatch.StartNew(); f(); best=Math.Min(best,w.ElapsedMilliseconds);} Print("time "+n+": "+best+" ms"); }
 }
