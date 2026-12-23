@@ -516,7 +516,9 @@ class UnityBuilder(
             }
             put("classes2.dex", dex.readBytes(), store = false)
             // Read by the template's GameActivity (where the saves folder is).
-            put("assets/porthub.properties", (properties.trimEnd('\n') + "\n" + PortBridge.saveProperty(recipe, placer.savesDir(recipe)) + hostProperties()).toByteArray(Charsets.UTF_8), store = false)
+            put("assets/porthub.properties", (properties.trimEnd('\n') + "\n" + PortBridge.saveProperty(recipe, placer.savesDir(recipe)) + hostProperties() +
+                (if (recipe.touch) "touch=on\n" else "")).toByteArray(Charsets.UTF_8), store = false)
+            if (recipe.touch) put("lib/${spec.player.abi}/$TOUCH_LIB", context.assets.open("unity/pad/${spec.player.abi}/$TOUCH_LIB").use { it.readBytes() }, store = false)
             for ((name, f) in libs) {
                 val bytes = f.readBytes()
                 NativeLibs.check(name, bytes, spec.player.abi)
@@ -687,6 +689,9 @@ class UnityBuilder(
         /** Names the bundle converter in .porthub-converted; raise it when the conversion changes, so bundles are converted again. */
         private const val CONVERTER = "gles3 1"
         private const val KEY_ALIAS = "porthub-game-signing"
+        /** Gives a game the touch controls as a controller (tools/bridge/pad). */
+        private const val TOUCH_LIB = "libporthub_pad.so"
+
         /** The template APK's placeholder package name and title (tools/unity-runner/template). */
         const val TEMPLATE_PACKAGE = "dev.porthub.unity.template"
         const val TEMPLATE_TITLE = "PortHub game title placeholder"

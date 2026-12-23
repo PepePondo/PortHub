@@ -72,7 +72,6 @@ internal fun TouchSetting(recipe: Recipe, installed: Boolean, status: Result<Por
     val ready = status?.getOrNull()?.touch == true
     LaunchedEffect(recipe.id, ready) { if (ready) kept = Result.success(s.actions.touch(recipe)) }
     when {
-        !recipe.touch -> FlatRow("Touch controls", later = "Not ready for this game yet. Use a controller.")
         !installed -> Text("Set the game up first. Its touch controls can be changed here after that.", color = PanelColors.subtle)
         status == null || ready && kept == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
         !ready -> {

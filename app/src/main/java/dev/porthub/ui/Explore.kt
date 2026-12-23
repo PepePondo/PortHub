@@ -45,7 +45,7 @@ private enum class Shelf(val label: String) {
 
 /** Ports known to work with a controller, or with touch. Most ports don't say, and aren't listed under either. */
 private fun dev.porthub.ports.Recipe.padReady() = unity != null || macos != null || hadesAudio != null
-private fun dev.porthub.ports.Recipe.touchReady() = touch || unity != null && !needsController
+private fun dev.porthub.ports.Recipe.touchReady() = touch || ownTouch
 
 @Composable
 internal fun DiscoverScreen(games: List<Shown>, rail: Boolean, menu: () -> Unit, open: (String) -> Unit) {

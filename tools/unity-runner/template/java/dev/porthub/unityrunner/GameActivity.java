@@ -25,6 +25,8 @@ import com.unity3d.player.UnityPlayer;
 
 import dev.porthub.bridge.BridgeProvider;
 import dev.porthub.bridge.Starts;
+import dev.porthub.touch.TouchOverlay;
+import dev.porthub.touch.VirtualPad;
 
 /**
  * PortHub's activity for a game run on Unity's Android player. It hosts Unity's UnityPlayer view and passes it the
@@ -49,10 +51,17 @@ public class GameActivity extends Activity {
     /** Unity 2023's player (UnityPlayerForActivityOrService), or null; [view] is its frame layout. */
     private Object player23;
     private android.view.View view;
+    /** "touch=on": PortHub's touch controls. The game gets them as a controller; null without them. */
+    private TouchOverlay touch;
+    private VirtualPad pad;
+    /** The controls' menu is open: the game gets no input. */
+    private boolean suspended;
 
     @Override protected void onCreate(Bundle state) {
         requestWindowFeature(Window.FEATURE_NO_TITLE);
         super.onCreate(state);
+        // Desktop games don't ask for this, and a cutscene may outlast Android's screen timeout.
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if (granted()) startPlayer();
         else requestPermissions(STORAGE, REQUEST_STORAGE);
     }
@@ -107,6 +116,7 @@ public class GameActivity extends Activity {
         }
         seedPlayerPrefs(property("prefs"));
         if ("on".equals(property("fmod"))) loadFmod();
+        if ("on".equals(property("touch"))) startTouch();
         player23 = newPlayer2023();
         if (player23 != null) {
             modern = true;
@@ -121,6 +131,16 @@ public class GameActivity extends Activity {
         }
         setContentView(view);
         view.requestFocus();
+    }
+
+    private void startTouch() {
+        touch = new TouchOverlay(this, BridgeProvider.property(this, "host"), new TouchOverlay.Backend() {
+            @Override public void pad(int buttons, float[] axes) { pad.pad(buttons, axes); }
+            @Override public void touch(float x, float y, boolean down) { if (!suspended || !down) pad.touch(x, y, down); }
+            @Override public void suspend(boolean on) { suspended = on; pad.use(touch.on()); }
+            @Override public void exit() { Starts.ok(GameActivity.this); finishAndRemoveTask(); }
+        });
+        pad = new VirtualPad(this, touch.on());
     }
 
     /** Unity 2023's player, built with a lifecycle listener that sends the app to the background when Unity unloads. */
@@ -307,6 +327,7 @@ public class GameActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if (touch != null) { touch.destroy(); pad.destroy(); }
         if (player23 != null) call23("destroy", new Class<?>[0]);
         else if (player != null) { if (modern) player.destroy(); else player.quit(); }
         super.onDestroy();
@@ -320,6 +341,7 @@ public class GameActivity extends Activity {
 
     @Override protected void onPause() {
         super.onPause(); resumed = false;
+        if (touch != null) touch.pause();
         getWindow().getDecorView().removeCallbacks(ran);
         getWindow().getDecorView().removeCallbacks(started);
         if (player != null || player23 != null) Starts.ok(this);
@@ -327,6 +349,7 @@ public class GameActivity extends Activity {
     }
     @Override protected void onResume() {
         super.onResume(); resumed = true;
+        if (touch != null) { touch.resume(); pad.use(touch.on()); }
         if (player != null || player23 != null) {
             getWindow().getDecorView().postDelayed(ran, RAN_AFTER_MS);
             getWindow().getDecorView().postDelayed(started, STARTED_AFTER_MS);
@@ -357,6 +380,7 @@ public class GameActivity extends Activity {
 
     @Override public void onWindowFocusChanged(boolean focus) {
         super.onWindowFocusChanged(focus);
+        if (focus && touch != null) touch.show();
         if (player23 != null) call23("windowFocusChanged", new Class<?>[] { boolean.class }, focus);
         else if (player != null) player.windowFocusChanged(focus);
     }
@@ -370,6 +394,8 @@ public class GameActivity extends Activity {
     private Boolean noPadFallback;
 
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
+        // Letting go still counts, so nothing stays pressed; the volume keys are Android's.
+        if (suspended && e.getAction() != KeyEvent.ACTION_UP && e.getKeyCode() != KeyEvent.KEYCODE_VOLUME_UP && e.getKeyCode() != KeyEvent.KEYCODE_VOLUME_DOWN) return true;
         if ((e.getFlags() & KeyEvent.FLAG_FALLBACK) != 0 && (e.getSource() & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD) {
             if (noPadFallback == null) noPadFallback = "off".equals(property("padFallback"));
             if (noPadFallback) return true;
@@ -388,6 +414,7 @@ public class GameActivity extends Activity {
     private Boolean hatDpad;
     private int hatX, hatY;
     @Override public boolean dispatchGenericMotionEvent(MotionEvent e) {
+        if (suspended) return true;
         if (hatDpad == null) hatDpad = "on".equals(property("hatDpad"));
         if (hatDpad && (e.getSource() & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK && e.getAction() == MotionEvent.ACTION_MOVE) {
             int x = Math.round(e.getAxisValue(MotionEvent.AXIS_HAT_X)), y = Math.round(e.getAxisValue(MotionEvent.AXIS_HAT_Y));

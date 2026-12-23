@@ -692,7 +692,7 @@ class Actions(private val ctx: Context) {
 
     /**
      * Starts the game once as if the player had changed nothing: PortHub's settings at their defaults and Android's own
-     * graphics driver. The settings stay as they are, and so do the game's files and saves. Says in an exception why it can't.
+     * graphics driver, and mods off. The settings stay as they are, and so do the game's files and saves. Says in an exception why it can't.
      */
     suspend fun startSafe(recipe: Recipe, game: LibraryGame) {
         val pkg = recipe.bridgePackage
@@ -701,6 +701,8 @@ class Actions(private val ctx: Context) {
             check(status?.running != true) { "The game is open. Quit it first." }
             check(canStartSafe(recipe, status) && s.bridge.startSafe(pkg, s.unityBuilder.signingCertificate())) { "The game's app didn't answer. Set it up again to use safe mode." }
         }
+        // Mods a loader reads stay off until the player turns them back on, in the game's Settings: PortHub can't tell when this start is over.
+        if (modInstaller(recipe) == null) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { mods(game, recipe)?.allOff() }
         check(launchPort(recipe, game, safe = true)) { "The game couldn't be started." }
     }
 

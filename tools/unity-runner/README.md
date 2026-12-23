@@ -41,6 +41,7 @@ The 2022 player's libraries are copied in unpatched (the recipe's `player.libs`,
 Prebuilt pieces PortHub ships, all PortHub's own code:
 - `app/src/main/jniLibs/arm64-v8a/libunityprep.so`: built by the manual workflow `.github/workflows/unityprep-android.yml` (NativeAOT, linux-bionic-arm64).
 - `app/src/main/jniLibs/arm64-v8a/libshaderxlat.so`: built by the same workflow with the NDK, from `shaderxlat/` and Unity's HLSLcc (MIT, pinned commit).
+- `app/src/main/assets/unity/pad/<abi>/libporthub_pad.so`: built by `tools/bridge/pad/build.sh`; lets the touch controls appear as a controller (`tools/bridge/touch`, `VirtualPad.java`).
 - `app/src/main/assets/unity/PortHub.AndroidInput.dll`: built by `androidinput/build-dll-stubs.sh` against `androidinput/stubs/` and .NET Framework 4.x reference assemblies.
 - `app/src/main/assets/unity/mods/porthub_touch/PortHub.StacklandsTouch.dll`: built by `mods/stacklands-touch/build-dll-stubs.sh` against `mods/stacklands-touch/stubs/` and .NET Framework 4.x reference assemblies. `build-dll.sh` builds it against the game's own files, to check that both builds reference the same members.
 - `app/src/main/assets/unity/PortHub.AkPlayer.dll`: built by `akplayer/build-dll-stubs.sh` against `akplayer/stubs/` and .NET Framework 2.0/3.5 reference assemblies, so no game or Unity files are needed.

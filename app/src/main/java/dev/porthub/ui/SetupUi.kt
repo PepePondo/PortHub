@@ -74,6 +74,9 @@ internal fun rememberPortCheck(game: LibraryGame, recipe: Recipe?, installed: Bo
 @Composable
 internal fun FailedStart(recipe: Recipe, game: LibraryGame, driver: String?, safe: Boolean, onDismiss: () -> Unit) {
     val s = PortHubApp.services
+    val mods by produceState(false, recipe.id) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { s.actions.modInstaller(recipe) == null && s.actions.mods(game, recipe)?.list().orEmpty().any { it.on } }
+    }
     val back by produceState(false, recipe.id) { value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { s.actions.previous(game, recipe)?.let { it.installed && it.fits != false } == true } }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -82,6 +85,7 @@ internal fun FailedStart(recipe: Recipe, game: LibraryGame, driver: String?, saf
                 (if (driver != null) "The game crashed while starting with ${s.drivers.find(driver)?.name ?: "another graphics driver"}. It uses Android's own driver from now on."
                 else "The game crashed before it got going.") +
                     (if (safe) " Safe mode starts it once with the default settings. Your game files and saves stay as they are." else "") +
+                    (if (safe && mods) " It also turns your mods off; the game's settings turn them back on." else "") +
                     (if (back) " If it worked before its last update, the Storage tab can put the previous version back." else ""),
                 style = MaterialTheme.typography.bodySmall,
             )

@@ -715,3 +715,25 @@ Both versions were installed side by side on the Retroid with a copy of the same
   doesn't: that needs DXVK on top (1.10.3 is the last for Vulkan 1.1, which the Retroid's own driver has). FEX fits best with an ARM64EC Wine, which PortHub doesn't have. Speed is unknown. Not started: the user decides.
 - Otherwise left: the Windows program in full Wine (shelved: native only), rebuilding 33,000 compiled functions by hand (not realistic), or the developer making an Android build.
 - One comment on a mod page says builds up to 0.5 weren't compiled this way. Those were on itch.io before the Steam release; not confirmed, and not something PortHub can download.
+
+### Shared touch controls and mods (2026-12-23)
+
+- **Unity games have PortHub's touch controls** (the ones Hades II's runner had): layouts, editor, quick menu, and the settings in the Controls tab. A game set up before this needs
+  Set up again. Stacklands keeps its own touch buttons.
+- **How they reach the game:** `VirtualPad.java` sends the events an Xbox controller would. With no controller connected it adds one to the game process's own copy of Android's device list,
+  where Unity looks controllers up. Android 9 and later block that list from reflection; `tools/bridge/pad` opens the two classes, in that process only. No game was patched for it.
+- **Checked on the Mali phone (Android 13), which has no controller:** Bomb Rush Cyberfunk: stick, A and B in the menus. Enter the Gungeon: intro, character choice, walking, the tutorial's
+  first room, pause menu, Exit. The game gets no input while the quick menu is open. A simulated controller connected during play hid the controls; they came back after it was gone.
+- Taps beside the controls landed 94 pixels off on a phone with a cutout; fixed in the shared overlay. Bomb Rush Cyberfunk's menus only follow a tap and need A to press, also with the controls off.
+- Unity games keep the screen on now, as Hades II does. It went off during a cutscene.
+- **Not checked:** R2 and L2 having an effect, two fingers at once, TUNIC, Megabonk, Risk of Rain 2, Darkwood, Slime Rancher, 32-bit players, and Android versions other than 13.
+- **Other runners:** Godot can use `VirtualPad` next to its "first finger is the mouse" rule. Hades I's runner reads events in C and needs a small native function, as Hades II's has.
+  Butterscotch and Rotating Art Launcher have touch controls of their own. Ports by others can't be given any from outside.
+- **Mods:** a mod that lacks another one, or is there twice, says so. "Add a mod (ZIP)" is there for every game with a mods folder, not only Fields of Mistria, and a newer copy keeps the old
+  one's options. "Turn all mods off" remembers which were on, and safe mode uses it. Checked on the Retroid with Slay the Spire 2 and a test mod, except safe mode.
+- **Not done:** mod loaders for Unity games (CrewBoom for Bomb Rush Cyberfunk) and Hades I mods, which is on hold.
+
+### MONOMOON (asked for 2026-12-23)
+
+- To port after the current plan, if it's made with Godot. Windows only on Steam (3285880, 350 MB). A fan wiki says Godot; the developer's site and the store page don't say.
+  To confirm from the game's files, which also tell the Godot version and whether they're encrypted.

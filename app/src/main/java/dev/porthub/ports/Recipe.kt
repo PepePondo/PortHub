@@ -123,14 +123,12 @@ data class Recipe(
     /** The game can load a graphics driver other than Android's own. So far only the macOS runner's games. */
     val drivers: Boolean get() = macos != null
 
-    /** PortHub's touch controls work in this game. Each runner needs its own way to get them to the game; so far only the macOS runner has. */
-    val touch: Boolean get() = macos != null
+    /** PortHub's touch controls work in this game: the macOS and Unity runners have them. Stacklands is played by touch, with its own buttons as a mod. */
+    val touch: Boolean get() = macos != null || unity != null && !ownTouch
+    val ownTouch: Boolean get() = unity?.mods.orEmpty().any { "touch" in it }
 
-    /** PortHub built the game, but has no touch controls for it. Stacklands' own come as a mod. */
     /** Whether the game's Settings page lists its mods: what the "Mod support" badge stands for. */
     val supportsMods: Boolean get() = mods != null || unity?.mods.orEmpty().isNotEmpty()
-
-    val needsController: Boolean get() = unity != null && unity.mods.none { "touch" in it }
 
     /**
      * PortHub sets the game up all the way: the port finds the copied files by itself (PortHub's own

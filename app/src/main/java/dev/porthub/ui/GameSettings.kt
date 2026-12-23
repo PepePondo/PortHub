@@ -147,7 +147,7 @@ internal fun GameSettingsPage(
     val tabs = SettingsTab.entries.filter {
         when (it) {
             SettingsTab.GRAPHICS -> ownDriver || laterDriver || options.any { o -> o.tab == OptionTab.GRAPHICS } || configs.isNotEmpty()
-            SettingsTab.CONTROLS -> r.touch || r.needsController || options.any { o -> o.tab == OptionTab.CONTROLS } || fileOptions.any { (o, _) -> o.tab == OptionTab.CONTROLS }
+            SettingsTab.CONTROLS -> r.touch || options.any { o -> o.tab == OptionTab.CONTROLS } || fileOptions.any { (o, _) -> o.tab == OptionTab.CONTROLS }
             SettingsTab.MODS -> mods != null
             SettingsTab.SAVES -> here && (game.store == dev.porthub.store.Store.STEAM || game.store == dev.porthub.store.Store.GOG)
             SettingsTab.ADVANCED -> true
@@ -170,7 +170,7 @@ internal fun GameSettingsPage(
                     r, here, status, driversChanged, onSetUp = { onSetUp(r); onDone() }, onChanged = { driversChanged += 1 },
                 )
                 if (tab == SettingsTab.GRAPHICS && laterDriver) FlatRow("Graphics driver", later = "Android's own. Choosing another isn't ready for this game yet.")
-                if (tab == SettingsTab.CONTROLS && (r.touch || r.needsController)) TouchSetting(r, here, status, onSetUp = { onSetUp(r); onDone() })
+                if (tab == SettingsTab.CONTROLS && r.touch) TouchSetting(r, here, status, onSetUp = { onSetUp(r); onDone() })
                 if (old || options.isNotEmpty()) OptionsTab(
                     options.filter { (it.tab == OptionTab.GRAPHICS) == (tab == SettingsTab.GRAPHICS) }, values,
                     waiting = remember(r, changed) { s.gameSettings.waiting(r, GameSettings.LAUNCH) },
@@ -199,23 +199,23 @@ internal fun GameSettingsPage(
                 val edited by produceState(emptySet<String>(), mods) { value = withContext(Dispatchers.IO) { mods.orEmpty().filter { modFolder?.changed(it.id) == true }.map { it.id }.toSet() } }
                 ModsTab(mods.orEmpty(), edited, error, onSwitch = { m, on -> change { set(m.id, on) } },
                     onOption = { m, o, v -> change { setOption(m.id, o, v) } }, onRestore = { m -> change { restore(m.id) } }, loader = modInstaller == null)
-                if (modInstaller != null) {
-                    val ctx = androidx.compose.ui.platform.LocalContext.current
+                val ctx = androidx.compose.ui.platform.LocalContext.current
+                val picker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+                    if (uri != null) change {
+                        val name = ctx.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                            ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }.orEmpty().substringBeforeLast('.')
+                        ctx.contentResolver.openInputStream(uri)!!.use { add(it, name) }
+                    }
+                }
+                val canTurnBackOn by produceState(false, mods) { value = withContext(Dispatchers.IO) { modFolder?.canTurnBackOn() == true } }
+                @Composable fun buttons(busy: Boolean) {
+                    PanelButton("Add a mod (ZIP)", { picker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) }, enabled = !busy)
+                    if (canTurnBackOn) PanelButton("Turn the mods back on", { change { backOn() } }, enabled = !busy)
+                    else if (mods.orEmpty().any { it.on }) PanelButton("Turn all mods off", { change { allOff() } }, enabled = !busy)
+                }
+                if (modInstaller == null) buttons(false) else {
                     val job = jobs[actions.modsKey(r)]
                     val waiting by produceState(false, mods, job?.running) { value = withContext(Dispatchers.IO) { modInstaller.waiting() } }
-                    val picker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
-                        if (uri != null) scope.launch {
-                            error = withContext(Dispatchers.IO) {
-                                runCatching {
-                                    val name = ctx.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
-                                        ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }.orEmpty().substringBeforeLast('.')
-                                    val dir = java.io.File(s.placer.sharedRoot(), r.mods!!.dir)
-                                    ctx.contentResolver.openInputStream(uri)!!.use { dev.porthub.ports.MistriaMods.add(it, name, dir) }
-                                }.exceptionOrNull()?.let { it.message ?: "That file can't be read" }
-                            }
-                            modsChanged += 1
-                        }
-                    }
                     val busy = job?.running == true
                     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                     (job?.error ?: job?.message?.takeIf { busy || !waiting })?.takeIf { it.isNotEmpty() }?.let {
@@ -223,7 +223,7 @@ internal fun GameSettingsPage(
                     }
                     if (waiting && !busy) Text("The game doesn't have these changes yet. Close it, then tap Apply mods.", color = MaterialTheme.colorScheme.primary)
                     PanelButton("Apply mods", { actions.applyMods(r) }, primary = waiting, enabled = waiting && !busy)
-                    PanelButton("Add a mod (ZIP)", { picker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) }, enabled = !busy)
+                    buttons(busy)
                 }
             }
             SettingsTab.SAVES -> SavesTab(
@@ -399,6 +399,7 @@ internal fun ModsTab(
                             listOf(if (m.on) "Enabled" else "Disabled", m.version, m.author).filter { it.isNotEmpty() }.joinToString(" · "),
                             style = MaterialTheme.typography.bodySmall, color = if (m.on) MaterialTheme.colorScheme.primary else PanelColors.subtle,
                         )
+                        m.problem?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
                     }
                     Switch(m.on, onCheckedChange = null)
                 }
