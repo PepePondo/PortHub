@@ -4633,7 +4633,7 @@
       },
       "saves": {
         "cloud": "%WinAppDataLocalLow%Acid Wizard Studio/Darkwood/",
-        "target": "PortHub/Darkwood/Saves",
+        "target": "PortHub/Darkwood/Saves", "gogUpload": true,
         "exclude": [
           "Unity/",
           "Player.log",

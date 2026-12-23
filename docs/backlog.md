@@ -5,9 +5,8 @@
 Both use the engine that Steam's sync has now (`SaveSync`, `CloudTransport`): only when the player asks, a comparison with the last sync, a choice
 on conflict, backups, and nothing deleted. Syncing with a store stays free, as Steam's is.
 
-**1. GOG: built 2026-12-23, downloads only** (`gog/GogCloudSaves.kt`; `docs/v8-progress.md`, Gate 2, step 6).
-- **Still needed:** a real file to download, and an upload test with a save the player agrees to use, checked on a PC with GOG Galaxy. Then
-  `saves.gogUpload` for that game. The maintainer's GOG cloud held nothing for Darkwood or Enter the Gungeon.
+**1. GOG: built 2026-12-23, uploads on for Darkwood only** (`gog/GogCloudSaves.kt`; `docs/v8-progress.md`, Gate 2, step 6).
+- **Still needed:** the save uploaded for Darkwood loaded on a PC through GOG Galaxy. Other games' uploads (`saves.gogUpload`) each need their own test.
 - **Mapped:** Enter the Gungeon, Darkwood, TUNIC, Ori DE, Bomb Rush Cyberfunk, Stardew Valley. **Not mapped:** VA-11 Hall-A (which of its files the
   port reads isn't checked), Hollow Knight and RimWorld (PortHub doesn't reach those ports' saves). **No cloud on GOG:** Slime Rancher.
 

@@ -433,7 +433,7 @@ point, because newer phones only run 64-bit apps.
   own settings for the game say where a PC keeps its saves, and that is matched with the recipe's folder.
 - **Comparing:** GOG lists the MD5 of the gzipped file, which differs between programs for the same save. PortHub looks into each file once and
   remembers its content by that MD5. So opening a game's page may download its cloud saves once; they aren't put in the save folder.
-- **Sending is off for every game** (`saves.gogUpload`) until one has been tested with a save the player agrees to use.
+- **Sending is off by default** (`saves.gogUpload`), and on for Darkwood only, the one game tested.
 - **New files can be sent to GOG**, unlike to Steam: their names there follow from the save folder. So a first upload into an empty cloud works, and a
   new save slot goes along with the next upload. A cloud that had saves and is empty now is not filled again unasked.
 - **The cloud is named after its store** in every text. The last sync is kept per store, account, game and port, so a Steam and a GOG copy of one
@@ -442,4 +442,8 @@ point, because newer phones only run 64-bit apps.
   the full suite passes.
 - **On the Retroid, with the maintainer's GOG account:** GOG gave a token for Darkwood and for Enter the Gungeon and listed no files for either. Sync now
   and Download say so and changed nothing on the device. The GOG sign-in still works afterwards. Steam's panel is as before (Slime Rancher).
-- **Not seen for real:** a file from GOG's cloud, a conflict, or an upload. The other four mapped games. Being signed out of GOG.
+- **A real upload and download, with the maintainer's OK (Darkwood test save, 2026-12-23):** six files (22 MB, about 5 MB packed) went into the empty GOG
+  cloud in 15 seconds and were read back from it with the same contents. One was then taken off the device; Sync now brought it back with its
+  contents and date, and all six matched the copy on the PC.
+- **Still to check before a release:** that GOG Galaxy on a PC takes the uploaded save and Darkwood loads it.
+- **Not seen for real:** a conflict, replacing a file that's already in GOG's cloud, the other five mapped games, being signed out of GOG.
