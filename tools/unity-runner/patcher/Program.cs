@@ -525,6 +525,7 @@ if (mode == "patch")
             }
         }
         cmdFixed += Shims(mod);
+        cmdFixed += LockPlayMaker(mod);
         if ((libs.Contains("steam_api64") || libs.Contains("steam_api"))) cmdFixed += NullSafeFacepunch(mod);
         // InControl's Android controller layouts label the Xbox Start/View buttons "Menu"/"View"; games bind
         // Start/Back (what XInput reports on Windows). Relabel them so Start pauses and View opens Back actions.
@@ -718,6 +719,43 @@ static int ClearedTemporaries(ModuleDefinition mod)
         i.Operand = m;
     }
     return calls.Count;
+}
+
+/// <summary>
+/// PlayMaker loads its actions on Unity's loading thread and on the main thread, through dictionaries both change. The
+/// class libraries of newer Mono notice and throw, and what was loading stays half filled in (Enter the Gungeon's
+/// characters). One set of actions loads at a time now.
+/// </summary>
+static int LockPlayMaker(ModuleDefinition mod)
+{
+    var data = mod.GetType("HutongGames.PlayMaker.ActionData");
+    var load = data?.Methods.FirstOrDefault(m => m.Name == "LoadActions" && !m.IsStatic && m.Parameters.Count == 1 && m.HasBody);
+    var gate = data?.Fields.FirstOrDefault(f => f.Name == "ActionFieldsLookup" && f.IsStatic);
+    if (load == null || gate == null) return 0;
+    var monitor = new TypeReference("System.Threading", "Monitor", mod, mod.TypeSystem.CoreLibrary);
+    MethodReference On(string name) { var r = new MethodReference(name, mod.TypeSystem.Void, monitor); r.Parameters.Add(new ParameterDefinition(mod.TypeSystem.Object)); return r; }
+    // LoadActions(state) { Monitor.Enter(gate); try { return LoadActionsUnlocked(state); } finally { Monitor.Exit(gate); } }
+    var outer = new MethodDefinition(load.Name, load.Attributes, load.ReturnType);
+    outer.Parameters.Add(new ParameterDefinition(load.Parameters[0].Name, ParameterAttributes.None, load.Parameters[0].ParameterType));
+    load.Name = "LoadActionsUnlocked";
+    data!.Methods.Add(outer);
+    var body = outer.Body; body.InitLocals = true;
+    var result = new VariableDefinition(load.ReturnType); body.Variables.Add(result);
+    var il = body.GetILProcessor();
+    var first = il.Create(OpCodes.Ldarg_0); var leave = il.Create(OpCodes.Ldsfld, gate); var last = il.Create(OpCodes.Ldloc, result);
+    il.Emit(OpCodes.Ldsfld, gate); il.Emit(OpCodes.Call, On("Enter"));
+    il.Append(first); il.Emit(OpCodes.Ldarg_1); il.Emit(OpCodes.Call, load); il.Emit(OpCodes.Stloc, result); il.Emit(OpCodes.Leave, last);
+    il.Append(leave); il.Emit(OpCodes.Call, On("Exit")); il.Emit(OpCodes.Endfinally);
+    il.Append(last); il.Emit(OpCodes.Ret);
+    body.ExceptionHandlers.Add(new ExceptionHandler(ExceptionHandlerType.Finally) { TryStart = first, TryEnd = leave, HandlerStart = leave, HandlerEnd = last });
+    int n = 1;
+    foreach (var t in mod.GetTypes()) if (t != data) foreach (var m in t.Methods.Where(x => x.HasBody))
+        foreach (var i in m.Body.Instructions) if (i.Operand == load) { i.Operand = outer; n++; }
+    // Its type lookup is used on both threads too; it's static, so the runtime locks the class.
+    if (mod.GetType("HutongGames.PlayMaker.ReflectionUtils")?.Methods.FirstOrDefault(m => m.Name == "GetGlobalType" && m.IsStatic) is { } find)
+    { find.IsSynchronized = true; n++; }
+    Console.WriteLine($"  PlayMaker: loads one set of actions at a time ({n} changes)");
+    return n;
 }
 
 // Facepunch.Steamworks (the old Client API, e.g. Risk of Rain 2): with steam_api stubbed, Client.Instance is null and the
