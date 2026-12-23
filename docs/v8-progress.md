@@ -623,7 +623,7 @@ Both versions were installed side by side on the Retroid with a copy of the same
 - **The owned games on the PC:** Axiom Verge is FNA; Solar 2 and Stardew Valley (with SMAPI) are MonoGame for OpenGL; Barotrauma, Romestead and Salt and
   Sanctuary are MonoGame for DirectX; Terraria and Underrail are XNA. The app's reader and the PC tool agree. Another system's version of a game can
   be made with another framework.
-- **Fixed in our Rotating Art fork, not released yet:** the launcher unpacks a game the first time and kept starting that copy, also after PortHub had set
+- **Fixed in our Rotating Art fork, released as build 16 (2026-12-23):** the launcher unpacks a game the first time and kept starting that copy, also after PortHub had set
   up an update. It now compares the contents and adds the game afresh; saves are kept elsewhere. Celeste is left alone, because its copy holds the
   player's mods. Tried on the Retroid in a separate test copy of the launcher: an unchanged game starts as before, and one with a changed file is
   added again and the old copy removed. A copy that's already out of date when the launcher is updated stays so until the game's next update.
@@ -634,3 +634,7 @@ Both versions were installed side by side on the Retroid with a copy of the same
 - **Played on the Retroid with the pad, with the released launcher:** Axiom Verge from a new game into the first room, its save still listed after a
   restart; Cobalt Core 1.2.9 through its opening into the first fight, with the game's sound engine loaded. Both at 60 fps, with no errors of the games' in
   the log. Nobody has listened to the sound, and there were no longer runs.
+- **Build 16 on the Retroid:** installed over build 15, Axiom Verge starts and its save is still there.
+- **More games tried on both runners:** Undertale and Downwell play on the GameMaker runner, Void War's and MINDWAVE's demos don't. Salt and Sanctuary's
+  Linux version is an FNA game and plays, and Solar 2 (MonoGame) runs in a corner of the screen; both need launcher fixes that aren't released yet.
+  Results, issues and the plan: `docs/runner-report.md`.
