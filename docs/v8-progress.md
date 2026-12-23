@@ -11,7 +11,7 @@ where V8.1 is shorter; where they differ, V8.1 counts.
 | 1. Gate 0, baseline | Finish the import audit (LF0) as part of a wider one: what exists, what's partial, what's missing. The blank GOG sign-in and the Android 10 crash (issue 5) were fixed in V7 Phase 1 (42533c5), so they aren't investigated again. | V8.1 sections 22 and 24, addendum LF0 |
 | 2. Gate 1, foundations | Guest mode and a setup guide that can be skipped. Game identity and its migration. Provider contracts, device capabilities, runtime choice. Forge Vault. Lasting jobs. ARM32 regression tests. Local logs and crash recovery (FGE-025, 026). Release signing key and update safety. | Sections 03 to 08, 10, 11, 26; addendum LF1 to LF3; signing and channels from V7 Phase 9 |
 | 3. Gate 2, first adapters | Wrap the existing runners. Bomb Rush Cyberfunk as a small pilot. Runner bridge and manual cloud saves. Storage list and rollback. Report screen, native crash details and queue (FGE-027, 030, 032, 033). | Sections 12 to 14, 20, 27; addendum LF4 and LF5 |
-| 4. Gate 3, expansion | GameMaker, FNA, Linux ARM and native templates. Touch and mods as shared services. Community reports and Discover. The report gateway (FGE-028, 029, 031, then 034). Supporter Preview. | Sections 15 to 17, 28, 29; rest of V7 Phase 9 |
+| 4. Gate 3, expansion | A first trial of 64-bit Unity games (`docs/backlog.md`, issue 23). GameMaker, FNA, Linux ARM and native templates. Touch and mods as shared services. Community reports and Discover. The report gateway (FGE-028, 029, 031, then 034). Supporter Preview. | Sections 15 to 17, 28, 29; rest of V7 Phase 9 |
 | 5. Port checks | The rest of V7 Phase 8: Set up and play tests per recipe, and moving Semi-auto and Manual games up. Also addendum LF6. | V7 appendices B and C, `recipe-migration.md` |
 | 6. Legal review | Last, but licences are still checked before anything new ships. | Its own plan |
 
@@ -310,7 +310,9 @@ Gate 1 is done.
 
 Unity's Android package has Mono for `armeabi-v7a` only. That was checked in five packages: 2019.4.29, 2021.3.20, 2021.3.30, 2021.3.45
 and Loddlenaut's. 64-bit exists only as IL2CPP. So the plan's first idea, 64-bit Mono through today's setup, can't be done with Unity's files.
-What's left is turning the game's C# into C++ with Unity's IL2CPP on a PC, which the plan calls research and optional.
+That leaves turning the game's C# into C++ with Unity's IL2CPP on a PC, or giving the 64-bit player a Mono of our own. The second is on the
+docket for all the 32-bit games: see "64-bit versions of the Unity games" in `docs/backlog.md`. Decided 2026-12-23: it has to be solved at some
+point, because newer phones only run 64-bit apps.
 
 ### Step 2: what takes space, and going back to the previous version (2026-12-23)
 
@@ -337,3 +339,5 @@ What's left is turning the game's C# into C++ with Unity's IL2CPP on a PC, which
   fps. Hades II (Mac) was downloaded, put in place, built and installed; its first start waits for the player to allow file access, so the game
   itself wasn't seen running. Hades wasn't set up again: there isn't room next to Hades II.
 - **Also fixed:** the free space in the menu was read once and stayed the same while gigabytes were written.
+
+**Hades II on the Retroid (2026-12-23):** with file access allowed, the app from the new provider reaches its main menu at 60 fps. Not played further.
