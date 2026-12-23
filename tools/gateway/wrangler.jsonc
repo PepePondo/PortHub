@@ -1,0 +1,17 @@
+{
+  // The report gateway (docs/report-gateway.md). Nothing in this file is secret; see README.md for the two keys.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "porthub-reports-local",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-17",
+  "workers_dev": true,
+  "preview_urls": false,
+  "triggers": { "crons": ["*/10 * * * *"] },
+  "d1_databases": [
+    // "local" is never a real database. The trial and the real copy get environments of their own, each with its own database and keys.
+    { "binding": "DB", "database_name": "porthub-reports-local", "database_id": "local", "migrations_dir": "migrations" }
+  ],
+  "vars": { "GITHUB_API": "https://api.github.com", "GITHUB_REPO": "", "GITHUB_APP": "", "GITHUB_INSTALLATION": "" },
+  // Cloudflare's own request log would keep senders' addresses. Only what the service itself writes is logged.
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false }, "traces": { "enabled": false } }
+}

@@ -9,6 +9,15 @@ class ReportCleanerTest {
     private fun same(text: String) = assertEquals(text, ReportCleaner.clean(text))
     private fun cleaned(want: String, text: String) = assertEquals(want, ReportCleaner.clean(text))
 
+    /** The report gateway cleans with rules of its own (tools/gateway/src/clean.js), tested with the same examples. */
+    @Test fun theGatewaysExamplesHold() {
+        val name = "src/test/java/dev/porthub/diagnostics/cleaner-cases.json"
+        val file = java.io.File(name).takeIf { it.isFile } ?: java.io.File("app/$name")
+        val cases = dev.porthub.ports.PortJson.decodeFromString<List<List<String>>>(file.readText())
+        assertTrue(cases.size > 20)
+        for ((text, want) in cases) cleaned(want, text)
+    }
+
     @Test fun accountsAreLeftOut() {
         cleaned("user [Steam id], [email] 76561", "user 76561198000000001, a.b@c.example.com 76561")
         cleaned("[Steam id] and [Steam id]", "[U:1:12345678] and STEAM_0:1:6172839")

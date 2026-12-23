@@ -1,7 +1,7 @@
 # Report gateway: plan
 
-A small service that takes reports players chose to send, so they don't need a GitHub account. This covers FGE-028, FGE-029 and the rest of FGE-031. **Nothing here is built.** No account, app, key or repository has
-been made. Prices and limits were read from Cloudflare's and GitHub's own pages on 2026-12-24.
+A small service that takes reports players chose to send, so they don't need a GitHub account. This covers FGE-028, FGE-029 and the rest of FGE-031. **Step 1 is done (2026-12-24):** the service is in
+`tools/gateway` and runs only on the maintainer's computer. No account, app, key or repository has been made. Prices and limits were read from Cloudflare's and GitHub's own pages on 2026-12-24.
 
 ## Proposal
 
@@ -56,7 +56,7 @@ Only fields with a fixed meaning, 16 KB at most:
 
 ## How it behaves
 
-1. `POST /v1/reports` checks size, form, consent version and that the port is known. It answers accepted, already have it, or refused with a reason. PortHub says "sent" only after that answer.
+1. `POST /v1/reports` checks size, form, consent version and the form of every field; one it doesn't know is refused. Whether the port exists is checked when a report is accepted, so a new port doesn't need a new service. It answers accepted, already have it, or refused with a reason. PortHub says "sent" only after that answer.
 2. **The same report twice** counts once: its id is unique in the database, written together with the count.
 3. **The same problem from many players** becomes one issue: grouped by kind of error, the top lines of the crash, port, engine and CPU type. Versions are listed inside. The issue's counts are updated at most once a day, without comments.
 4. **If GitHub doesn't answer** after making an issue: every issue carries a hidden mark of its group. Before trying again the service lists the app's own issues and looks for that mark. Only one timer run writes at a time.
@@ -76,7 +76,7 @@ Later PortHub can fetch that file from this repository, so new answers don't wai
 
 | Step | Result | Needs from the user |
 |---|---|---|
-| 1. Service on this PC | Worker, database and a pretend GitHub, with all tests below. Nothing online | OK to download Cloudflare's `wrangler` and its packages from npm |
+| 1. Service on this PC (done) | Worker, database and a pretend GitHub, with the tests below. Nothing online | - |
 | 2. PortHub's side | Sender, consent and Send button, switched off in normal builds | - |
 | 3. Trial online | A test copy with its own private repository. Reports sent from the Retroid and Thor | Cloudflare account, two private repositories, two GitHub Apps; puts the keys in themself |
 | 4. Turn on | The real copy, a privacy text in the README and app, then a PortHub release | OK after seeing the trial's results |
@@ -92,14 +92,15 @@ Test and real copies have separate keys, databases and repositories. The keys ne
 
 ### Looking after it
 
-A daily look isn't needed: the timer opens one issue in the private repository when it can't reach GitHub, nears a limit or refuses unusually many reports. Keys are replaced once a year, or at once if one leaks.
+A daily look isn't needed: the timer opens one issue in the private repository when GitHub failed for an hour, or when it nears a limit or refuses unusually many reports. If GitHub stays out of reach, that issue only comes once it's back. Keys are replaced once a year, or at once if one leaks.
 
 ## To decide
 
 1. **Private repository first**, as proposed, or public issues at once as in the V8.1 plan.
 2. **Logs left out** of what's sent, as proposed, or a separate choice to include them.
 3. **30 days** for keeping reports.
-4. Whether step 1 may start, with its npm download.
+
+Step 1 was built with the proposals. Each can still change before the trial.
 
 ## Sources
 

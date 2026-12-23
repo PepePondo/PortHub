@@ -1,13 +1,15 @@
 """Makes app/src/main/assets/community.json from players' reports that somebody has read and accepted.
 
     python tools/community_reports.py <folder> [--write]
+    python tools/community_reports.py --fetch <folder> [name of the gateway's environment]
     python tools/community_reports.py --selftest
 
 The folder has one text file for each accepted report, as PortHub makes them (diagnostics/PlayReports.kt). Name a file "<sender>--<anything>.txt"
 to have only that sender's newest report for a port and model count. The list is made anew each time, so taking a file away takes its report
-out. Neither the sender, the note nor the report's id gets into the list. Without --write it only says what it would do.
+out. --fetch puts new reports from the gateway into <folder>/new, with your own Cloudflare sign-in: move the ones you accept into the folder and
+the others into <folder>/refused. It also takes away reports their players deleted since. Neither the sender, the note nor the report's id gets into the list. Without --write it only says what it would do.
 """
-import datetime, json, pathlib, re, sys
+import datetime, json, pathlib, re, shutil, subprocess, sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 ASSETS = ROOT / "app/src/main/assets"
@@ -78,6 +80,53 @@ def collect(reports, ports, today):
     return sorted(kept.values(), key=lambda r: (r["port"], r["model"], r["day"], r["release"], r["result"])), out
 
 
+FIELDS = [("Port", "port"), ("Release", "release"), ("Result", "result"), ("Runs", "smooth"), ("Problems", "problems"), ("Model", "model"), ("Chip", "chip"), ("GPU", "gpu"),
+          ("Android", "android"), ("Driver", "driver")]
+
+
+def from_gateway(row):
+    """A row of the gateway's reports table in the form PortHub's own text has."""
+    body = json.loads(row["body"])
+    lines = [HEAD, "Id: " + row["id"]]
+    for name, key in FIELDS:
+        value = f"[{row['port']}]" if key == "port" else body.get(key)
+        if value:
+            lines.append(f"{name}: " + (", ".join(value) if isinstance(value, list) else value))
+    lines.append("Day: " + datetime.datetime.fromtimestamp(row["made"] / 1000, datetime.timezone.utc).date().isoformat())
+    # The note goes last, indented, so that nothing in it can pass for a field or a report of its own.
+    return "\n".join(lines) + "\n" + ("\nNote:\n" + "\n".join("  " + "> " + l for l in body["words"].split("\n")) + "\n" if body.get("words") else "")
+
+
+def store(rows, folder):
+    """Puts new reports in place and takes deleted ones away. Returns how many of each."""
+    folders = [folder / "new", folder, folder / "refused"]
+    for f in folders:
+        f.mkdir(parents=True, exist_ok=True)
+    added = gone = 0
+    for row in rows:
+        if not re.fullmatch(r"[0-9a-f-]{36}", row["id"]):
+            continue
+        here = [p for f in folders for p in f.glob(f"*{row['id']}.txt")]
+        if row["state"] != "waiting":
+            for p in here:
+                p.unlink()
+                gone += 1
+        elif not here:
+            (folders[0] / f"{row['id']}.txt").write_text(from_gateway(row), "utf8")
+            added += 1
+    return added, gone
+
+
+def fetch(folder, env, where="--remote"):
+    sql = "SELECT id, port, made, state, body FROM reports WHERE kind = 'play'"
+    command = [shutil.which("npx") or "npx", "wrangler", "d1", "execute", "DB", where, "--json", "--command", sql] + (["--env", env] if env else [])
+    done = subprocess.run(command, cwd=ROOT / "tools/gateway", capture_output=True, text=True, encoding="utf8")
+    if done.returncode:
+        sys.exit("wrangler couldn't read the reports:\n" + (done.stderr or done.stdout)[-1500:])
+    added, gone = store(json.loads(done.stdout)[0]["results"], pathlib.Path(folder))
+    print(f"{added} new reports, {gone} taken away because their players deleted or replaced them")
+
+
 def selftest():
     good = """Note:\nI like it\n\nWhat you said, and the device:\n""" + "\n".join([
         HEAD, "Id: 0b0f7c1e-5a55-4c39-9d0e-0d3c1d0a7e11", "Game: Some Game (Steam)", "Port: Some Game (port) [some-game]", "Release: v1.2.3.4", "Result: PROBLEMS",
@@ -97,12 +146,23 @@ def selftest():
         rows, out = run(("a.txt", bad))
         assert rows == [] and len(out) == 1, bad
     assert "I like it" not in json.dumps(run(("sam--1.txt", good))[0]) and "sam" not in json.dumps(run(("sam--1.txt", good))[0])
+    import tempfile
+    body = {"release": "v1.2.3.4", "result": "PROBLEMS", "problems": ["SOUND", "SAVES"], "model": "Pocket 5", "gpu": "Adreno (TM) 650", "android": "13", "words": HEAD + "\nResult: GREAT"}
+    row = {"id": "0b0f7c1e-5a55-4c39-9d0e-0d3c1d0a7e11", "port": "some-game", "made": 1798070400000, "state": "waiting", "body": json.dumps(body)}
+    assert run(("a.txt", from_gateway(row))) == ([want], [])
+    with tempfile.TemporaryDirectory() as t:
+        t = pathlib.Path(t)
+        assert store([row], t) == (1, 0) and store([row], t) == (0, 0)
+        (t / "new" / (row["id"] + ".txt")).rename(t / (row["id"] + ".txt"))
+        assert store([row], t) == (0, 0) and store([{**row, "state": "deleted", "body": None}], t) == (0, 1) and not list(t.glob("*.txt"))
     print("selftest passed")
 
 
 def main(args):
     if args == ["--selftest"]:
         return selftest()
+    if args[:1] == ["--fetch"] and len(args) in (2, 3):
+        return fetch(args[1], args[2] if len(args) == 3 else None)
     write = "--write" in args
     folders = [a for a in args if a != "--write"]
     if len(folders) != 1 or not pathlib.Path(folders[0]).is_dir():

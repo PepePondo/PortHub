@@ -739,7 +739,7 @@ Both versions were installed side by side on the Retroid with a copy of the same
 - **It closes without Steam.** The user decided that PortHub may answer with the real state of the player's own account: see "Games that need Steam" in `tools/godot-runner/README.md`.
 - **Tested on the Retroid Pocket 5:** Set up, "Steam confirmed the game", menu, intro and the first area at 60 fps, 2.2 GB of memory, sound playing, both sticks and triggers, touch in menus, pausing. Started from the
   home screen it uses the saved answer; without one it says to press Play in PortHub. Buckshot Roulette (4.1.1) rebuilt with the same changes: menu at 60 fps, no errors.
-- **Not tested:** the first save (it comes after a puzzle; settings are saved in the same folder), bringing in Steam Cloud saves, a "no" from Steam, signed out, the 30 days running out on a device (unit tests only), longer play.
+- **Not tested:** the first save (it comes after a puzzle; settings are saved in the same folder), Steam Cloud saves (downloading is on; uploading gets switched on once saves have proven right on a device), a "no" from Steam, signed out, the 30 days running out on a device (unit tests only), longer play.
 - **There's another port,** [monomoon-android-unofficial](https://github.com/clankerlicious/monomoon-android-unofficial) (GPL-3.0, source, 4 stars, 0.8.1, tested with 1.0.33). It replaces the game's Steam script with one that's
   always off, so it doesn't check who has the game. Not listed. Its notes showed the wrong trigger values, now fixed for every Godot game. It also has touch controls and a second-screen trackpad.
 - Godot 4.6 marks the window as full screen with `--fullscreen` but never hides Android's bars, so the game was drawn at 2x instead of 3x. `GameActivity` hides them.
@@ -761,4 +761,9 @@ Both versions were installed side by side on the Retroid with a copy of the same
 
 ### Report gateway (planned, 2026-12-24)
 
-- The plan is in [report-gateway.md](report-gateway.md): a free Cloudflare Worker and database, a GitHub App for one private repository. Nothing is built or set up; it waits for the user's decisions.
+- The plan is in [report-gateway.md](report-gateway.md): a free Cloudflare Worker and database, a GitHub App for one private repository.
+- **Step 1 done:** the service is in `tools/gateway`, with 30 tests against a local database and a pretend GitHub: duplicates, twenty copies at once, floods, lost answers, GitHub's limits, a withdrawn key, two runs at once,
+  a maintainer's edits, deletion, and made-up private details, which reach neither the database, the log nor an issue. The service and `ReportCleaner` are tested with the same examples.
+- `tools/community_reports.py --fetch` brings waiting "how it runs" reports to the maintainer's computer; tried with a local database.
+- **Not tested:** anything online. The trial has to show whether signing in to GitHub stays under Cloudflare's 10 ms of processor time, and that no key is in the APK.
+- **Next:** step 2, sending from PortHub, switched off in normal builds.
