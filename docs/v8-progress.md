@@ -655,5 +655,17 @@ Both versions were installed side by side on the Retroid with a copy of the same
 - **The owned games on the PC:** 18 Godot games. Two are encrypted. Eight have native add-ons, mostly GodotSteam. The other eight are Ball Fall, Brotato, Buckshot
   Roulette, Luck be a Landlord, Lumencraft, Road to Vostok, Unnamed Space Idle and Vital Shell; most of these come with a Steam library too, so their scripts may expect Steam functions the plain player lacks.
 - **First try: Buckshot Roulette** (Godot 4.1.1). The port PortHub lists has the whole game inside, so it needs replacing anyway. Ball Fall has an official Android version and is left out.
-  Twelve of its scripts call Steam (73 names), so it needs a stand-in that says Steam is offline. Nothing has been run yet.
+  Twelve of its scripts call Steam (73 names), so it needs a stand-in that says Steam is offline. See below for how it went.
 - **HTML5 and RPG Maker:** CrossCode (NW.js), Rakuen (RPG Maker XP) and two Electron games are owned. mkxp-z (GPL-2.0) is the project to look at for RPG Maker XP to VX Ace.
+
+### Godot trial: Buckshot Roulette (2026-12-23)
+
+- **It plays.** The user's own PC file, unchanged, on Godot 4.1.1's Android library in a test app (`tools/godot-runner`). On the Retroid with the pad: menu, both rooms, signing the
+  form, picking up the shotgun, a shot, and the Dealer taking his turn. On the Mali phone (Mali-G68): by touch up to the Dealer's table.
+- **Speed on the Retroid:** 57 fps in the first room, 34 to 47 at the table. Shadows were the cost: 17 lamps cast them, 6659 draws a frame. Only the nearest four do now; the first room
+  went from 26 to 58 fps and looks the same. **On the Mali phone** four give 15 to 21 fps; with one, the first room runs at 53. The table wasn't measured with one.
+- **Fixed for any game in the runner:** PC textures, things hidden with `transparency` showing up, taps that only pointed. Steam is a stand-in that says it isn't there,
+  so there's no multiplayer, leaderboard or achievements.
+- **Godot's desktop renderer** also works on the Retroid, at half the speed (31 against 58 fps).
+- **Not checked:** a whole match, saving, sound by ear, long runs, and any other game. The first room takes about 30 seconds to load, the first menu wasn't timed.
+- **Left before PortHub can offer it:** building it on the device from the player's files, the SD card, saves in `PortHub/<game>/Saves`, a fuller Steam stand-in, and shadows per device.

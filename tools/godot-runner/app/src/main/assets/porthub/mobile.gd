@@ -1,0 +1,100 @@
+extends Node
+## Two things that desktop games need on a phone.
+##
+## Shadows: every light with shadows draws the scene again, up to six times. Only the few nearest to the camera keep theirs, and lamps that
+## shine all around use two pictures instead of six. A light gets its shadows back when the camera comes near. `porthub/shadow_lights` in override.cfg says how many; -1 leaves shadows alone.
+##
+## See-through things: Godot's mobile renderer ignores GeometryInstance3D.transparency and would draw what a game hides that way. With that
+## renderer, a thing that's more than half see-through isn't drawn, and otherwise it's solid. The game's own settings stay as they are.
+
+const CHECKED_PER_FRAME := 200
+
+var _known: Array[GeometryInstance3D] = []
+var _used := {}  # those that have been see-through at least once -> hidden now
+var _next := 0
+var _lights := {}  # light -> whether its shadows were switched off here
+var _keep := 4
+var _hide := true
+var _wait := 0.0
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	process_priority = 1000  # after the game's own changes
+	_keep = ProjectSettings.get_setting("porthub/shadow_lights", 4)
+	_hide = ProjectSettings.get_setting_with_override("rendering/renderer/rendering_method") != "forward_plus"
+	get_tree().node_added.connect(_added)
+	_find(get_tree().root)
+
+
+func _find(node: Node) -> void:
+	_added(node)
+	for child in node.get_children(true):
+		_find(child)
+
+
+func _added(node: Node) -> void:
+	if node is Light3D and _keep >= 0:
+		_lights[node] = false
+		if node is OmniLight3D:
+			node.omni_shadow_mode = OmniLight3D.SHADOW_DUAL_PARABOLOID
+		_wait = 0.0
+	if node is GeometryInstance3D and _hide:
+		_known.append(node)
+		if node.transparency > 0.0:
+			_used[node] = false
+			_show(node)
+
+
+func _show(node: GeometryInstance3D) -> void:
+	var hide_it := node.transparency > 0.5
+	if hide_it:
+		RenderingServer.instance_set_visible(node.get_instance(), false)  # each frame: Godot shows it again when its parents change
+	elif _used[node]:
+		RenderingServer.instance_set_visible(node.get_instance(), node.is_visible_in_tree())
+	_used[node] = hide_it
+
+
+func _shadows() -> void:
+	var camera := get_viewport().get_camera_3d()
+	if camera == null:
+		return
+	var wanted := []
+	for light in _lights.keys():
+		if not is_instance_valid(light):
+			_lights.erase(light)
+		elif (light.shadow_enabled or _lights[light]) and light.is_visible_in_tree():
+			# The sun reaches everywhere. Of the others, one whose light nearly reaches the camera counts as near.
+			var reach: float = light.omni_range if light is OmniLight3D else light.spot_range if light is SpotLight3D else INF
+			wanted.append([light.global_position.distance_to(camera.global_position) - reach if reach < INF else -INF, light])
+	wanted.sort_custom(func(a, b): return a[0] < b[0])
+	for i in wanted.size():
+		var light: Light3D = wanted[i][1]
+		light.shadow_enabled = i < _keep
+		_lights[light] = i >= _keep
+
+
+func _process(delta: float) -> void:
+	_wait -= delta
+	if _keep >= 0 and _wait <= 0.0:
+		_wait = 0.5
+		_shadows()
+	for node in _used.keys():
+		if is_instance_valid(node):
+			_show(node)
+		else:
+			_used.erase(node)
+	# The others are looked at in turn, so a big scene costs little.
+	for i in mini(CHECKED_PER_FRAME, _known.size()):
+		_next = _next % _known.size()
+		var node = _known[_next]
+		if not is_instance_valid(node):
+			_known[_next] = _known[-1]
+			_known.pop_back()
+			if _known.is_empty():
+				return
+			continue
+		if node.transparency > 0.0 and not _used.has(node):
+			_used[node] = false
+			_show(node)
+		_next += 1
