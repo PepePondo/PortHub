@@ -464,4 +464,25 @@ Gate 2 is done, but for Epic's cloud saves, which are put off until later.
 ### 64-bit Unity games: before the trial (2026-12-23)
 
 The engine files of both 2021.3.30 players were compared on the PC: the 64-bit one calls the same engine functions, so games can probably keep their
-own. Details and what's left to find out are in `docs/backlog.md`. Next is building Mono for arm64.
+own. Details and what's left to find out are in `docs/backlog.md`.
+
+### 64-bit Unity games, step 1: Mono runs (2026-12-23)
+
+- **Built:** Unity's own Mono (2021.3) for arm64, from its public source, with the NDK we already use. 4.4 MB. Script and versions are in
+  `tools/unity-runner/mono64`; a second build from nothing with that script gave a library that passes the same test.
+- **Tested on the Retroid** from adb's shell (not yet inside an app), with the `mscorlib` Darkwood ships: 15 checks, all passed. They cover engine-style
+  calls with structs by reference and by value and with 18 arguments, exceptions from both sides, callbacks from C, threads, finalizers, reflection and LINQ.
+- **Speed** against Unity's 32-bit Mono, same program, three runs each. Best times:
+
+| | 32-bit | 64-bit |
+|---|---|---|
+| Arithmetic | 339 ms | 183 ms |
+| Vectors (structs) | 708 ms | 618 ms |
+| Virtual calls, lists | 69 ms | 57 ms |
+| Dictionary, strings | 346 ms | 137 ms |
+| Allocation | 1341 ms | 348 ms |
+| Calls into the engine | 590 ms | 250 ms |
+
+- **Still missing:** `libmono-native`, the helper `mscorlib` uses for files and for turning numbers into text. Part of its source is in `mono/corefx`. The
+  test used a small stand-in.
+- **Not known yet:** whether Unity's 64-bit engine starts on this. That's step 2, and the one that decides the trial.
