@@ -118,7 +118,7 @@ Only the ones with a Retroid date have been set up on a device. They keep the Un
 | `bioshock-classic-gog` | ADAPTER | Semi-auto or manual |  | Not started |
 | `bioshock-classic-steam` | BLOCKED | Not available |  | Blocked |
 | `broforce-android` | BLOCKED | Not available |  | Blocked |
-| `buckshot-roulette-mobile` | UPSTREAM | Semi-auto or manual |  | Not started |
+| `buckshot-roulette-godot` | PortHub's Godot runner | 1-Click | Retroid Pocket 5, 2026-12-23 | Replaces `buckshot-roulette-mobile`, which had the game inside |
 | `callofrecomp` | MANUAL | Manual (files made on a computer) |  | Not started |
 | `cs16-client` | ADAPTER | Semi-auto or manual |  | Changed, needs a device test |
 | `tf15-client` | ADAPTER | Semi-auto or manual |  | Changed, needs a device test |
@@ -231,7 +231,7 @@ Read from GitHub and from the APKs' file tables (range requests; none of these A
 Three contain the game itself, so they install without owning it. The maintainer keeps them listed until our own ports, built from the player's Steam files, are ready (2026-12-16). Not set up or tested:
 
 - `oni-mobile` (VitorCdSouza, 1 star): 1,146 MB. Holds `data.unity3d` (649 MB) and every sound bank. Its release notes call it complete.
-- `buckshot-roulette-mobile` (officialmelon, 49 stars): 350 MB. Holds the game's scenes, music and textures; so does its repository.
+- `buckshot-roulette-mobile` (officialmelon, 49 stars): 350 MB. Holds the game's scenes, music and textures; so does its repository. Replaced by our own Godot runner on 2026-12-23.
 - `repo-evr` (Zhes-20, 45 stars, no source): 602 MB. Holds `data.unity3d` (327 MB), sound data and the game's compiled code.
 
 The others:

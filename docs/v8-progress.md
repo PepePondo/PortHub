@@ -669,3 +669,17 @@ Both versions were installed side by side on the Retroid with a copy of the same
 - **Godot's desktop renderer** also works on the Retroid, at half the speed (31 against 58 fps).
 - **Not checked:** a whole match, saving, sound by ear, long runs, and any other game. The first room takes about 30 seconds to load, the first menu wasn't timed.
 - **Left before PortHub can offer it:** building it on the device from the player's files, the SD card, saves in `PortHub/<game>/Saves`, a fuller Steam stand-in, and shadows per device.
+
+### Buckshot Roulette in PortHub (2026-12-23)
+
+- **Set up builds it.** PortHub downloads the player's own game (about 450 MB; only the program, not the soundtrack), fetches Godot's engine from Maven Central (17 MB, checked), and
+  builds the game's app on the device (`GodotBuilder`, `tools/godot-runner/template`, 235 KB in PortHub). Run on the Retroid from start to finish. The recipe that had the whole
+  game inside is gone, and so is its OpenPortsGames entry (`Catalog.UNLISTED`).
+- **SD card:** the game's file stays there if the download was there. Saves are in Internal storage `PortHub/Buckshot Roulette/Saves`; a changed option was still there after a restart.
+- **Played by touch alone:** door, walkway, form, name, two turns. Back opens or leaves menus like Escape. 58 fps in the first room, 55 at the table.
+- **Shadows** start at four lights and drop by one while the graphics chip is too slow. On the Retroid it ends at one, sooner than the first room would need. Not yet run on the Mali phone.
+- **Settings:** a frame rate limit; 30 FPS measured at 30.0. Safe mode is offered; it hasn't been tried.
+- **Build again** now works for games whose files were moved out of the download, Hades II too, without downloading them again. "Rebuild game" in the settings still downloads.
+- **A game update to another Godot version** is refused with a message that says so, and so is an encrypted pack.
+- **Shared with the macOS runner now:** making the app from its template, the storage question, the setup steps. Hades II itself wasn't built again after that.
+- **Not checked:** a whole match, a match's own save, sound by ear, long runs, other devices. The game has no Steam Cloud saves. PortHub can't back up its saves from the settings page yet.

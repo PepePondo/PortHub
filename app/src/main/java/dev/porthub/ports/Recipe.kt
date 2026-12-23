@@ -73,6 +73,8 @@ data class Recipe(
     val embed: EmbedSpec? = null,
     /** Set for macOS games run by PortHub's macOS runner (tools/macos-runner): PortHub builds the game's app on the device. */
     val macos: MacosSpec? = null,
+    /** Set for games run on Godot's own Android player (tools/godot-runner): PortHub builds the game's app on the device. */
+    val godot: GodotSpec? = null,
     /** The port is a GameMaker runner: it plays bytecode, so a game compiled into its own program (YYC) is refused. */
     val gameMakerRunner: Boolean = false,
     /** The port runs the game's own .NET programs, so one made with a framework only Windows has (XNA, or MonoGame for DirectX) is refused. */
@@ -82,7 +84,7 @@ data class Recipe(
     /** Where the port's mod loader keeps its mods, for ports PortHub doesn't build itself. */
     val mods: ModsSpec? = null,
     /** Android audio libraries for the optional Steam Hades runner. */
-    val hadesAudio: FmodSpec? = null,
+    val hadesAudio: LibsSpec? = null,
     /** Names the game across stores; null: its first Steam app id stands for it. Never proof of owning a store's copy. */
     val canonicalGameId: String? = null,
     /**
@@ -107,7 +109,7 @@ data class Recipe(
     val needsGameFiles: Boolean get() = data.mode != "none"
 
     /** The game's app, when PortHub builds it: those answer over the bridge ([PortBridge]). */
-    val bridgePackage: String? get() = unity?.packageName ?: macos?.packageName
+    val bridgePackage: String? get() = unity?.packageName ?: macos?.packageName ?: godot?.packageName
 
     /** PortHub can reach the port's saves. Hades hands them over itself (HadesSaves), so it has no [saves] folder. */
     val syncsSaves: Boolean get() = saves != null || hadesAudio != null
@@ -134,7 +136,7 @@ data class Recipe(
      * A shared-folder port that still lists [portSteps] (a notice to accept, a tap to add the game) isn't.
      */
     val automatic: Boolean get() =
-        (data.mode == "shared" || gameIncluded || unity != null || embed != null || macos != null) && unavailable == null && portSteps.isEmpty()
+        (data.mode == "shared" || gameIncluded || unity != null || embed != null || macos != null || godot != null) && unavailable == null && portSteps.isEmpty()
 
     /** The steps to finish inside the port: [portSteps], or generic ones for a staged or picked folder. */
     fun stepsInPort(): List<String> = portSteps.ifEmpty {
@@ -335,7 +337,7 @@ data class DataSpec(
      * The download is left without them, so setting up again downloads them again.
      */
     val move: Boolean = false,
-    /** "stage": put [target] on the SD card when the download is there, for ports whose picker can read the card. */
+    /** Put [target] on the SD card when the download is there, for ports that can read the card. */
     val besideDownload: Boolean = false,
     /**
      * "shared" and "stage": text files to add to [target] after the copy, path to lines, such as settings the port
@@ -550,7 +552,7 @@ data class Il2cppSpec(
     /** The Retroid's D-pad reports a hat axis: also send it as D-pad keys (GameActivity hatDpad=on). */
     val hatDpad: Boolean = true,
     /** FMOD's arm64 libraries, for games that use FMOD (fetched on the device, pinned). */
-    val fmod: FmodSpec? = null,
+    val fmod: LibsSpec? = null,
     /**
      * Give the Steam stand-in the signed-in account's SteamID64 (loader steamid=), for games that name their save folder
      * after it, so Steam Cloud downloads land where the game looks.
@@ -567,9 +569,9 @@ data class Il2cppSpec(
     val dataZips: Boolean = true,
 )
 
-/** FMOD's Android libraries inside a public zip ([url]): entry -> SHA-256. Read by HTTP range requests, not downloaded whole. */
+/** Android libraries inside a public zip ([url]): entry -> SHA-256. Read by HTTP range requests, not downloaded whole ([RemoteLibs]). */
 @Serializable
-data class FmodSpec(val url: String, val files: Map<String, String>)
+data class LibsSpec(val url: String, val files: Map<String, String>)
 
 /** Unity's Android Support package for one Unity version (the macOS .pkg: xar + gzip cpio). */
 @Serializable
@@ -694,4 +696,22 @@ data class MacosSpec(
     val exe: String,
     /** The game's home folder (its saves and settings), relative to shared storage. */
     val home: String,
+)
+
+/**
+ * A desktop build of a Godot game, run by Godot's own Android player. The game file goes to [DataSpec.target] as it is; PortHub builds a
+ * small app for the game on the device (GodotBuilder) that runs it from there.
+ */
+@Serializable
+data class GodotSpec(
+    /** Package of the game's app; one per game. */
+    val packageName: String,
+    /** The Godot version the game was made with, e.g. "4.1.1". PortHub needs a template for it (tools/godot-runner/template). */
+    val version: String,
+    /** Godot's engine for Android, of the same version. */
+    val engine: LibsSpec,
+    /** The .pck, or the .exe with the pack inside, relative to [DataSpec.target]. */
+    val pack: String,
+    /** The game's user:// folder (its saves and settings), relative to shared storage. */
+    val saves: String,
 )

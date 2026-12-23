@@ -25,7 +25,7 @@ class ProvidersTest {
 
     /** What the setup did for each kind of port before there were providers. */
     private fun stepsBefore(r: Recipe) = when {
-        r.macos != null -> listOf(SetupStep.PREPARE, SetupStep.BUILD, SetupStep.INSTALL)
+        r.macos != null || r.godot != null -> listOf(SetupStep.PREPARE, SetupStep.BUILD, SetupStep.INSTALL)
         r.unity != null || r.hadesAudio != null -> listOf(SetupStep.BUILD, SetupStep.INSTALL)
         r.embed != null -> listOf(SetupStep.BUILD)
         else -> if (r.needsGameFiles) listOf(SetupStep.INSTALL, SetupStep.PREPARE) else listOf(SetupStep.INSTALL)
@@ -45,7 +45,7 @@ class ProvidersTest {
             assertEquals(r.id, stepsBefore(r), p.steps(r))
             assertEquals(r.id, nextBefore(r), p.nextStep(r, game))
             assertEquals(r.id, if (r.unity != null) "PortHub/F" else r.data.target, p.sharedFolder(r, "F"))
-            assertEquals(r.id, r.unity != null || r.macos != null || r.hadesAudio != null, p.ownApp)
+            assertEquals(r.id, r.unity != null || r.macos != null || r.godot != null || r.hadesAudio != null, p.ownApp)
         }
         assertEquals("every kind is covered", Providers.all.toSet(), recipes.map(Providers::of).toSet())
         assertEquals(Providers.all.size, Providers.all.map { it.id }.toSet().size)
@@ -107,6 +107,13 @@ class ProvidersTest {
         val missing = FakeHost(mac)
         runBlocking { MacProvider.buildAgain(missing) }
         assertEquals(listOf("PREPARE", "placed=false", "place", "placed=true", "BUILD"), missing.did.take(5))
+    }
+
+    @Test fun `a Godot game is set up like a Mac game`() {
+        val godot = recipes.first { it.godot != null }
+        val host = FakeHost(godot)
+        runBlocking { Providers.of(godot).prepare(host) }
+        assertEquals(listOf("PREPARE", "placed=false", "place", "placed=true", "BUILD", "make ${godot.godot!!.packageName}", "driver"), host.did)
     }
 
     @Test fun `a Mac game is set up even when its driver can't be sent`() {
@@ -171,7 +178,7 @@ class ProvidersTest {
     ) : SetupHost {
         val did = mutableListOf<String>()
         val steps = mutableListOf<SetupStep>()
-        override val mac = object : MacTools {
+        override val runner = object : RunnerTools {
             override var placed = this@FakeHost.placed
                 set(value) { field = value; did += "placed=$value" }
             override suspend fun build(progress: (Float?, String) -> Unit) = File("app.apk")

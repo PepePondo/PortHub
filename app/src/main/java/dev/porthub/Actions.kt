@@ -823,12 +823,12 @@ class Actions(private val ctx: Context) {
     // -------------------------------------------------- the game's settings page
 
     /**
-     * Gives a Unity game's app the settings it keeps itself, so they also count when it's started from the home screen.
+     * Gives a Unity or Godot game's app the settings it keeps itself, so they also count when it's started from the home screen.
      * Returns the ones it follows; null when its app is from before PortHub could do this, and needs Set up again.
      */
     suspend fun sendSettings(recipe: Recipe): Set<String>? {
         val values = s.gameSettings.runner(recipe) ?: return emptySet()
-        return s.bridge.configure(recipe.unity!!.packageName, s.unityBuilder.signingCertificate(), values)
+        return s.bridge.configure(requireNotNull(recipe.bridgePackage), s.unityBuilder.signingCertificate(), values)
     }
 
     fun cacheKey(recipe: Recipe) = "cache:${recipe.id}"
@@ -967,6 +967,10 @@ class Actions(private val ctx: Context) {
         launchJob(downloadKey(game), "Downloading ${game.name}") { key -> preflight(recipe, key); s.work.alone(game.key, {}) { acquire(game, recipe, key) } }
 
     /** The game page's Build button, for games whose app PortHub makes from files that stay on the device. */
+    /** One of PortHub's own runners has all the game's files, so its app can be built again without the download they were moved out of. */
+    fun inPlace(recipe: Recipe): Boolean =
+        recipe.macos?.let { s.macBuilder.isPlaced(it) } ?: (recipe.godot != null && s.godotBuilder.isPlaced(recipe))
+
     fun buildApp(game: LibraryGame, recipe: Recipe) =
         launchJob(apkKey(recipe), "Building ${game.name}") { key ->
             recorded(game, recipe) {
@@ -1385,13 +1389,13 @@ class Actions(private val ctx: Context) {
                 s.unityBuilder.build(recipe, from.files, folder, from.unchanged, from.progress)
         }
 
-        override val mac = object : dev.porthub.providers.MacTools {
-            private val spec get() = requireNotNull(recipe.macos)
+        override val runner = object : dev.porthub.providers.RunnerTools {
             override var placed: Boolean
-                get() = s.macBuilder.isPlaced(spec)
-                set(value) = s.macBuilder.setPlaced(spec, value)
-            override suspend fun build(progress: (Float?, String) -> Unit) = s.macBuilder.build(recipe, progress)
-            override suspend fun sendDriver() { this@Actions.sendDriver(recipe) }
+                get() = inPlace(recipe)
+                set(value) { recipe.macos?.let { s.macBuilder.setPlaced(it, value) } ?: s.godotBuilder.setPlaced(recipe, value) }
+            override suspend fun build(progress: (Float?, String) -> Unit) =
+                if (recipe.macos != null) s.macBuilder.build(recipe, progress) else s.godotBuilder.build(recipe, progress)
+            override suspend fun sendDriver() { if (recipe.drivers) this@Actions.sendDriver(recipe) }
         }
 
         override val hades = object : dev.porthub.providers.HadesTools {
@@ -1661,7 +1665,7 @@ class Actions(private val ctx: Context) {
 
     /** Where the game app keeps its saves, if that's a folder of its own. */
     private fun ownSaves(game: LibraryGame, recipe: Recipe): java.io.File? =
-        recipe.macos?.let { s.macBuilder.homeDir(it) } ?: recipe.unity?.let { s.unityBuilder.savesDir(folderName(game)) }
+        recipe.macos?.let { s.macBuilder.homeDir(it) } ?: recipe.godot?.let { s.godotBuilder.savesDir(it) } ?: recipe.unity?.let { s.unityBuilder.savesDir(folderName(game)) }
 
     /** Copies the saves to the game's save backups, where the player can put them back. Null without any. */
     private fun backUpSaves(game: LibraryGame, recipe: Recipe): java.io.File? {
@@ -1669,8 +1673,8 @@ class Actions(private val ctx: Context) {
         // Backups are read from the folder that syncs, which can be inside the saves folder, or around it.
         val synced = s.placer.savesDir(recipe)?.takeIf { it.startsWith(own) || own.startsWith(it) }
         val from = if (synced != null && synced.startsWith(own)) synced else own
-        val mods = java.io.File(own, "Mods")
-        val files = from.walkTopDown().onEnter { it != mods }.filter { it.isFile }.toList()
+        val notSaves = (if (recipe.godot != null) dev.porthub.ports.GodotBuilder.CACHES else listOf("Mods")).map { java.io.File(own, it) }
+        val files = from.walkTopDown().onEnter { it !in notSaves }.filter { it.isFile }.toList()
         if (files.isEmpty()) return null
         val stamp = java.text.SimpleDateFormat("yyyy-MM-dd HH-mm-ss", java.util.Locale.US).format(java.util.Date())
         val to = java.io.File(saveBackups(game, recipe), "$stamp device")
@@ -1681,11 +1685,11 @@ class Actions(private val ctx: Context) {
     // ------------------------------------------------------------ storage
 
     /** What PortHub downloads again when a build needs it. */
-    private fun toolFolders() = listOf("unity", "embed", "directx", "fmod").map { java.io.File(ctx.filesDir, it) }
+    private fun toolFolders() = listOf("unity", "embed", "directx", "fmod", "godot").map { java.io.File(ctx.filesDir, it) }
 
     /** What builds, downloads and updates leave in the cache. The rest of it belongs to parts of PortHub that have it open. */
     private fun temporaryFiles(): List<java.io.File> {
-        val names = setOf("apks", "unitybuild", "macbuild", "embed", "home-apps", "update", "hades-update", "hades-copy", "directx", "restore", "driver.zip")
+        val names = setOf("apks", "unitybuild", "macbuild", "godotbuild", "embed", "home-apps", "update", "hades-update", "hades-copy", "directx", "restore", "driver.zip")
         return ctx.cacheDir.listFiles().orEmpty().filter { it.name in names || (it.name.startsWith("unity-") && it.name.endsWith(".pkg")) }
     }
 

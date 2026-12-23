@@ -240,6 +240,7 @@ class Services(app: Application) {
     val journal = dev.porthub.setup.SetupJournal(java.io.File(app.filesDir, "setup"))
     val unityBuilder = dev.porthub.ports.UnityBuilder(app, unityPlayer, unityClassLibs, placer, dev.porthub.ports.GameIcon(steam, http), steamId = { steam.steamId64() }, hostProperties = bridge::hostProperties)
     val macBuilder = dev.porthub.ports.MacBuilder(app, unityBuilder, placer, dev.porthub.ports.GameIcon(steam, http), hostProperties = bridge::hostProperties)
+    val godotBuilder = dev.porthub.ports.GodotBuilder(app, unityBuilder, placer, dev.porthub.ports.GameIcon(steam, http), hostProperties = bridge::hostProperties)
     val homeApps = dev.porthub.ports.HomeApps(app, unityBuilder, dev.porthub.ports.GameIcon(steam, http))
     val embedBuilder = dev.porthub.ports.EmbedBuilder(app, unityBuilder)
     val switchConvert = dev.porthub.backup.SwitchConvert(app)

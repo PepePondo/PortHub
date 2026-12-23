@@ -56,7 +56,7 @@ interface SetupHost {
     val recipe: Recipe
     val folder: String
     val unity: UnityTools
-    val mac: MacTools
+    val runner: RunnerTools
     val hades: HadesTools
     val embed: EmbedTools
 
@@ -107,12 +107,12 @@ interface UnityTools {
     suspend fun build(recipe: Recipe, folder: String, from: GameBuild): File
 }
 
-/** PortHub's macOS runner. */
-interface MacTools {
+/** The one of PortHub's runners that the game needs: macOS or Godot. */
+interface RunnerTools {
     /** Whether all the game's files are where the runner reads them. */
     var placed: Boolean
     suspend fun build(progress: (Float?, String) -> Unit): File
-    /** Gives the installed game the graphics driver the player chose for it. */
+    /** Gives the installed game the graphics driver the player chose for it, if it can use one. */
     suspend fun sendDriver()
 }
 
@@ -139,7 +139,7 @@ interface EmbedTools {
 }
 
 object Providers {
-    val all: List<PortProvider> = listOf(MacProvider, UnityProvider, HadesProvider, EmbedProvider, ApkProvider)
+    val all: List<PortProvider> = listOf(MacProvider, GodotProvider, UnityProvider, HadesProvider, EmbedProvider, ApkProvider)
 
     /** The provider for [recipe]. Everything without a special kind is a plain port. */
     fun of(recipe: Recipe): PortProvider = all.first { it.handles(recipe) }

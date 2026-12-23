@@ -177,16 +177,6 @@
    ],
    "minSdk": 24
   },
-  "buckshot-roulette-mobile": {
-   "release": "v1.0.0",
-   "apk": "Buckshot-Android-cb875a113b6b9a6c685a813f5cba865165f4dfca.apk",
-   "abis": [
-    "arm64-v8a"
-   ],
-   "minSdk": 21,
-   "gles": "3.0",
-   "vulkan": "1.0"
-  },
   "callofrecomp": {
    "release": "v0.2.4",
    "apk": "callofrecomp-arm64.apk",

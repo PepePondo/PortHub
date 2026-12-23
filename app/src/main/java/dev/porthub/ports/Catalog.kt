@@ -135,7 +135,7 @@ class Catalog(private val context: Context, private val http: OkHttpClient) {
          * Repositories (lowercase) PortHub doesn't offer, even when OpenPortsGames lists them. SlayTheAmethyst downloads
          * the paid game for people who don't own it and reports device data with no way to turn it off.
          */
-        private val UNLISTED = setOf("modinmobilests/slaytheamethystmodded")
+        private val UNLISTED = setOf("modinmobilests/slaytheamethystmodded", "officialmelon/buckshot-roulette-mobile")
 
         internal fun withoutUnlisted(ports: List<CatalogPort>) = ports.filter { it.githubRepo?.lowercase() !in UNLISTED }
 

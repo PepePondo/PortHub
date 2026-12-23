@@ -2350,9 +2350,9 @@
       "notes": ""
     },
     {
-      "id": "buckshot-roulette-mobile",
-      "catalogId": "buckshot-roulette-mobile",
-      "name": "Buckshot Roulette Mobile",
+      "id": "buckshot-roulette-godot",
+      "verified": true,
+      "name": "Buckshot Roulette (PortHub Godot runner)",
       "game": "Buckshot Roulette",
       "steamAppIds": [
         2835570
@@ -2361,18 +2361,71 @@
         "os": "windows",
         "branches": [
           "public"
+        ],
+        "files": [
+          "Buckshot Roulette_windows/Buckshot Roulette.exe"
         ]
       },
       "apk": {
-        "repo": "officialmelon/Buckshot-Roulette-Mobile",
-        "tag": "latest",
-        "assetPattern": "^Buckshot-Android-.*\\.apk$"
+        "packageName": "dev.porthub.buckshotroulette"
       },
       "data": {
-        "mode": "none"
+        "mode": "shared",
+        "target": "PortHub/Buckshot Roulette/Game",
+        "move": true,
+        "besideDownload": true,
+        "include": [
+          "Buckshot Roulette_windows/Buckshot Roulette.exe"
+        ],
+        "requiredFiles": [
+          "Buckshot Roulette_windows/Buckshot Roulette.exe"
+        ]
       },
-      "experimental": true,
-      "notes": "Installs the port only. Check its page for where the game files go."
+      "godot": {
+        "packageName": "dev.porthub.buckshotroulette",
+        "version": "4.1.1",
+        "engine": {
+          "url": "https://repo1.maven.org/maven2/org/godotengine/godot/4.1.1.stable/godot-4.1.1.stable.aar",
+          "files": {
+            "jni/arm64-v8a/libgodot_android.so": "f9f2c52e2867db83a1bc83c26199a69c5e8c6696622f25926ff7ebc425f33949",
+            "jni/arm64-v8a/libc++_shared.so": "41447603146d9d2c88b70a053eca4f47a48d8018c1256ed5ac294ccd13e81396"
+          }
+        },
+        "pack": "Buckshot Roulette_windows/Buckshot Roulette.exe",
+        "saves": "PortHub/Buckshot Roulette/Saves"
+      },
+      "settings": {
+        "version": 1,
+        "options": [
+          {
+            "id": "fps",
+            "tab": "graphics",
+            "name": "Frame rate limit",
+            "default": "game",
+            "choices": [
+              {
+                "value": "game",
+                "label": "Game default"
+              },
+              {
+                "value": "30",
+                "label": "30 FPS (saves battery)",
+                "runner": {
+                  "fps": 30
+                }
+              },
+              {
+                "value": "60",
+                "label": "60 FPS",
+                "runner": {
+                  "fps": 60
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "notes": "Runs the PC version you own on Godot's Android player. PortHub downloads the game (about 450 MB, 800 MB on the device) and Godot's player (18 MB), and builds a small app that plays it. The game can't reach Steam, so there's no multiplayer, leaderboard or achievements."
     },
     {
       "id": "callofrecomp",

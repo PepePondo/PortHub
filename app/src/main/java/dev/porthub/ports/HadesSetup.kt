@@ -126,7 +126,7 @@ object HadesSetup {
         try {
             // Overlap FMOD network latency with the full Steam file scan.
             val audioTask = async {
-                val audio = FmodFiles(ctx).ensure(spec) { _, _ -> }
+                val audio = RemoteLibs(ctx, "fmod", UnityBuilder.FMOD).ensure(spec) { _, _ -> }
                 check(audio.map { it.name }.toSet() == setOf("libfmod.so", "libfmodstudio.so"))
                 for (library in audio) {
                     val sha = MessageDigest.getInstance("SHA-256").digest(library.readBytes()).joinToString("") { "%02x".format(it) }

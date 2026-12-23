@@ -38,6 +38,7 @@ No graphics driver is part of PortHub. The player adds driver packages themselve
 ## Other
 
 - `app/src/main/assets/ports/pop-*-controls.dex` are each two classes of pop-sot-android and pop-ww-android (https://github.com/Cleverdee, MIT, Copyright (c) 2026 Dhaiwat Pandya) with the changes in `tools/pop-controls/controls.patch`; full licence in `app/src/main/assets/ports/pop-sot-LICENSE.txt`.
+- `godot/godot-*.apk` in PortHub's assets (`tools/godot-runner/template`) has the Java side of Godot Engine (https://godotengine.org, MIT, Copyright (c) 2014-present Godot Engine contributors, Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur), the Kotlin standard library and AndroidX (Apache-2.0). Godot's engine library is downloaded to the device from Maven Central.
 - `tools/unity-runner/patcher/layouts-*.json` are Unity type layouts taken from UnityPy (https://github.com/K0lb3/UnityPy, MIT).
 - The Gradle wrapper (`gradlew`, `gradle-wrapper.jar`) is Apache-2.0.
 - Catalog data © OpenPortsGames contributors, CC BY 4.0 (https://openportsgames.com), loaded at runtime.
@@ -46,5 +47,5 @@ No graphics driver is part of PortHub. The player adds driver packages themselve
 - Console covers are loaded at runtime from libretro-thumbnails and the Nintendo eShop CDN; none are bundled.
 
 PortHub contains no game code or game data. Ports it installs are separate apps under their own licences. PortHub
-forks keep their upstream licences, and so do runners that PortHub downloads to the device (such as Unity's Android
-player).
+forks keep their upstream licences, and so do runners that PortHub downloads to the device (such as Unity's and
+Godot's Android players).

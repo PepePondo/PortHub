@@ -1,13 +1,17 @@
 extends Node
-## Two things that desktop games need on a phone.
+## What desktop games need on a phone, besides the frame rate limit PortHub sets and telling it that the game got going.
 ##
 ## Shadows: every light with shadows draws the scene again, up to six times. Only the few nearest to the camera keep theirs, and lamps that
-## shine all around use two pictures instead of six. A light gets its shadows back when the camera comes near. `porthub/shadow_lights` in override.cfg says how many; -1 leaves shadows alone.
+## shine all around use two pictures instead of six. A light gets its shadows back when the camera comes near. It starts with four, and takes
+## one fewer each time the graphics chip stays too slow for a second and a half.
 ##
 ## See-through things: Godot's mobile renderer ignores GeometryInstance3D.transparency and would draw what a game hides that way. With that
 ## renderer, a thing that's more than half see-through isn't drawn, and otherwise it's solid. The game's own settings stay as they are.
 
 const CHECKED_PER_FRAME := 200
+const CHECK_EVERY := 0.5
+const RUNS_AFTER := 5.0  # seconds
+const SLOW_MS := 24.0  # about 40 frames a second
 
 var _known: Array[GeometryInstance3D] = []
 var _used := {}  # those that have been see-through at least once -> hidden now
@@ -16,12 +20,17 @@ var _lights := {}  # light -> whether its shadows were switched off here
 var _keep := 4
 var _hide := true
 var _wait := 0.0
+var _ran := 0.0
+var _slow := 0  # checks in a row
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	process_priority = 1000  # after the game's own changes
-	_keep = ProjectSettings.get_setting("porthub/shadow_lights", 4)
+	var fps := OS.get_environment("PORTHUB_FPS").to_int()
+	if fps > 0:
+		Engine.max_fps = fps
+	RenderingServer.viewport_set_measure_render_time(get_tree().root.get_viewport_rid(), true)
 	_hide = ProjectSettings.get_setting_with_override("rendering/renderer/rendering_method") != "forward_plus"
 	get_tree().node_added.connect(_added)
 	_find(get_tree().root)
@@ -34,7 +43,7 @@ func _find(node: Node) -> void:
 
 
 func _added(node: Node) -> void:
-	if node is Light3D and _keep >= 0:
+	if node is Light3D:
 		_lights[node] = false
 		if node is OmniLight3D:
 			node.omni_shadow_mode = OmniLight3D.SHADOW_DUAL_PARABOLOID
@@ -53,6 +62,17 @@ func _show(node: GeometryInstance3D) -> void:
 	elif _used[node]:
 		RenderingServer.instance_set_visible(node.get_instance(), node.is_visible_in_tree())
 	_used[node] = hide_it
+
+
+func _measure() -> void:
+	var gpu := RenderingServer.viewport_get_measured_render_time_gpu(get_tree().root.get_viewport_rid())
+	# Its time alone isn't enough: the chip also takes longer when it has clocked itself down because it's fast enough.
+	var wanted := minf(Engine.max_fps, 60.0) if Engine.max_fps > 0 else 60.0
+	_slow = _slow + 1 if gpu > SLOW_MS and Engine.get_frames_per_second() < wanted * 0.75 else 0
+	if _slow >= 3 and _keep > 0 and not _lights.is_empty():
+		_slow = 0
+		_keep -= 1
+		print("PortHub: %.0f ms a frame, shadows for %d lights" % [gpu, _keep])
 
 
 func _shadows() -> void:
@@ -75,9 +95,14 @@ func _shadows() -> void:
 
 
 func _process(delta: float) -> void:
+	if _ran < RUNS_AFTER:
+		_ran += minf(delta, 0.1)
+		if _ran >= RUNS_AFTER:
+			DirAccess.remove_absolute(OS.get_environment("PORTHUB_STARTING"))
 	_wait -= delta
-	if _keep >= 0 and _wait <= 0.0:
-		_wait = 0.5
+	if _wait <= 0.0:
+		_wait = CHECK_EVERY
+		_measure()
 		_shadows()
 	for node in _used.keys():
 		if is_instance_valid(node):

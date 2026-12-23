@@ -24,3 +24,6 @@ project(":home-template").projectDir = file("tools/home-app/template")
 // Template APK for games run by the macOS runner (see tools/macos-runner/template).
 include(":macos-template")
 project(":macos-template").projectDir = file("tools/macos-runner/template")
+// Template APK for Godot games (see tools/godot-runner/template).
+include(":godot-template")
+project(":godot-template").projectDir = file("tools/godot-runner/template")

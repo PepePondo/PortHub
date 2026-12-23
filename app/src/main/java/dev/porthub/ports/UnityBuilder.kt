@@ -56,7 +56,7 @@ class UnityBuilder(
         "libil2cpp.so" to "libporthub_mono64.so", "libmonoboehm-2.0.so" to "libporthub_monoboehm.so", "libmono-native.so" to "libporthub_mononative.so",
         "libMonoPosixHelper.so" to "libporthub_monoposix.so",
     ).mapValues { File(context.applicationInfo.nativeLibraryDir, it.value) }
-    private val fmod = FmodFiles(context)
+    private val fmod = RemoteLibs(context, "fmod", FMOD)
 
     /** Where the game reads its bundles: Internal storage/PortHub/<folder>/StreamingAssets. */
     fun streamingDir(folder: String) = File(placer.sharedRoot(), "PortHub/$folder/StreamingAssets")
@@ -681,6 +681,7 @@ class UnityBuilder(
     }
 
     companion object {
+        const val FMOD = "Downloading the FMOD sound engine"
         /** Largest data zip: tested with Unity 5.3's player up to 2.1 GB, and well clear of the zip format's 4 GB. */
         private const val ZIP_LIMIT = 2_000_000_000L
         /** Names the bundle converter in .porthub-converted; raise it when the conversion changes, so bundles are converted again. */

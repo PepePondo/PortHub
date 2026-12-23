@@ -1,32 +1,74 @@
-package dev.porthub.godot;
+package dev.porthub.godotrunner;
 
+import android.content.Context;
 import android.graphics.Matrix;
 import android.graphics.Point;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.system.ErrnoException;
+import android.system.Os;
 import android.view.InputDevice;
+import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.SurfaceView;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowManager;
+import dev.porthub.bridge.BridgeProvider;
+import dev.porthub.bridge.Starts;
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import org.godotengine.godot.FullScreenGodotApp;
 
 /**
- * Starts Godot's own player with the game's pack: the first .pck, or .exe with a pack inside, in one of this app's folders on shared
- * storage. Godot also reads the override.cfg next to it, which is where the stand-in for Steam is switched on.
+ * Starts Godot's own player with the game's pack: the .pck, or .exe with a pack inside, that porthub.properties names. Godot also reads the
+ * override.cfg that PortHub put next to it (GodotBuilder), which switches on the scripts in assets/porthub.
  */
 public class GameActivity extends FullScreenGodotApp {
     /** How much smaller than the screen the game is drawn. */
     private float scale = 1;
 
+    /** A minute on screen: past the logos and the first loading, where a broken setup would have crashed. */
+    private static final long RAN_AFTER_MS = 60_000;
+    private final Runnable ran = () -> Starts.ran(getApplicationContext());
+    private File pack, saves;
+
+    @Override
+    protected void attachBaseContext(Context base) {
+        super.attachBaseContext(base);
+        pack = new File(String.valueOf(BridgeProvider.property(base, "pack")));
+        saves = new File(String.valueOf(BridgeProvider.property(base, "saves")));
+        saves.mkdirs();
+    }
+
+    /** The game's user:// folder: Godot asks its activity for it. The app's own files stay in the app's folder. */
+    @Override
+    public File getFilesDir() { return saves; }
+
+    /** Godot only opens files below the folders its activity names, so this is the one with the game's files. */
+    @Override
+    public File getExternalFilesDir(String type) { return type == null ? pack.getParentFile() : super.getExternalFilesDir(type); }
+
+    /** The second folder Godot may open files in. It has the note about this start, which mobile.gd takes away once the game runs. */
+    @Override
+    public File getCacheDir() { return getApplicationContext().getFilesDir(); }
+
     @Override
     public void onCreate(Bundle state) {
+        Context app = getApplicationContext();
+        Starts start = Starts.begin(app);
+        int height = start.safe ? 0 : BridgeProvider.setting(app, "height"), fps = start.safe ? 0 : BridgeProvider.setting(app, "fps");
+        try {
+            Os.setenv("PORTHUB_FPS", Integer.toString(fps), true);
+            Os.setenv("PORTHUB_STARTING", Starts.startingFile(app), true);
+        } catch (ErrnoException ignored) { }
         super.onCreate(state);
-        int height = getIntent().getIntExtra("height", 0);
+        if (Build.VERSION.SDK_INT >= 28)
+            getWindow().getAttributes().layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         Point screen = new Point();
         getWindowManager().getDefaultDisplay().getRealSize(screen);
         int shorter = Math.min(screen.x, screen.y);
@@ -35,6 +77,30 @@ public class GameActivity extends FullScreenGodotApp {
         scale = (float) height / shorter;
         // Android stretches it to the screen. Godot's own 3D scaling fails on its mobile renderer in 4.1.
         view.getHolder().setFixedSize(Math.round(Math.max(screen.x, screen.y) * scale), height);
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        getWindow().getDecorView().postDelayed(ran, RAN_AFTER_MS);
+    }
+
+    @Override
+    public void onPause() {
+        getWindow().getDecorView().removeCallbacks(ran);
+        Starts.ok(getApplicationContext());
+        super.onPause();
+    }
+
+    /** Desktop games open their menu with Escape, so Back is that. Godot would close the game. */
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        if (event.getKeyCode() != KeyEvent.KEYCODE_BACK) return super.dispatchKeyEvent(event);
+        if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) {
+            super.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ESCAPE));
+            handler.postDelayed(() -> super.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ESCAPE)), POINT_MS);
+        }
+        return true;
     }
 
     /** How long a touch only points before it presses: a few frames, also at 30 fps. */
@@ -101,23 +167,6 @@ public class GameActivity extends FullScreenGodotApp {
 
     @Override
     public List<String> getCommandLine() {
-        List<String> line = new ArrayList<>();
-        File pack = pack();
-        if (pack != null) {
-            line.add("--main-pack");
-            line.add(pack.getPath());
-        }
-        line.add("--use_immersive");
-        String more = getIntent().getStringExtra("args");
-        if (more != null) line.addAll(List.of(more.split(" ")));
-        return line;
-    }
-
-    private File pack() {
-        for (File folder : getExternalFilesDirs("game")) {
-            File[] files = folder == null ? null : folder.listFiles((d, n) -> n.endsWith(".pck") || n.endsWith(".exe"));
-            if (files != null && files.length > 0) return files[0];
-        }
-        return null;
+        return new ArrayList<>(Arrays.asList("--main-pack", pack.getPath(), "--use_immersive"));
     }
 }

@@ -878,6 +878,7 @@ private fun RecipeCard(
     val downloaded = s.files.isDownloadedFor(game, request) && dlJob?.running != true
     val pkg = s.installer.knownPackage(recipe)
     val installed = s.installer.isInstalled(pkg)
+    val inPlace = remember(recipe, apkJob?.running, setupJob?.running) { actions.inPlace(recipe) }
     val placed = dataJob?.let { !it.running && it.error == null } == true
     val branch = actions.branchFor(recipe, game)
 
@@ -1038,20 +1039,21 @@ private fun RecipeCard(
                 button = "Set up",
                 enabled = setUpEnabled && s.installer.canInstall(),
                 onClick = { actions.setUp(game, recipe) },
-            ) else if (recipe.unity != null || recipe.macos != null) Step(
-                // Unity and macOS games: PortHub builds the game's own app here.
+            ) else if (recipe.unity != null || recipe.macos != null || recipe.godot != null) Step(
+                // Unity, macOS and Godot games: PortHub builds the game's own app here.
                 done = installed,
                 title = "2. Build the game for Android",
                 detail = when {
                     installed -> "Installed: $pkg"
                     recipe.macos != null -> "Runs the game's Mac version with PortHub's macOS runner"
+                    recipe.godot != null -> "With Godot's Android player, downloaded once from Maven Central"
                     else -> "With Unity's Android player, downloaded once from Unity"
                 },
                 job = apkJob,
                 canCancel = !busy,
                 onCancel = { actions.cancel(game, recipe) },
                 button = if (installed) "Build again" else "Build",
-                enabled = downloaded && s.installer.canInstall() && s.placer.hasAllFilesAccess(),
+                enabled = (downloaded || inPlace) && s.installer.canInstall() && s.placer.hasAllFilesAccess(),
                 onClick = { actions.buildApp(game, recipe) },
             ) else Step(
                 done = installed,
@@ -1062,7 +1064,7 @@ private fun RecipeCard(
                 enabled = !gone && s.installer.canInstall(),
                 onClick = { actions.installApk(recipe) },
             )
-            if (recipe.hadesAudio == null && recipe.unity == null && recipe.macos == null && recipe.needsGameFiles && recipe.data.mode != "source" && !(game.isPlaceholder && input?.noPick == true)) Step(
+            if (recipe.hadesAudio == null && recipe.unity == null && recipe.macos == null && recipe.godot == null && recipe.needsGameFiles && recipe.data.mode != "source" && !(game.isPlaceholder && input?.noPick == true)) Step(
                 done = placed,
                 title = "3. Put the game files in place",
                 detail = "To ${s.placer.destinationLabel(recipe.data)}",
