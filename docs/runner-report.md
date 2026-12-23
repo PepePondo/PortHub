@@ -13,10 +13,10 @@ All runs were short, and nobody has listened to the sound.
 | | VA-11 HALL-A | Title and menu work; not taken further | 30 fps |
 | | Void War (demo) | **Black screen** | - |
 | | MINDWAVE (demo) | **Stuck** at its first question: the pointer moves, choosing does nothing | 60 fps |
-| FNA (Rotating Art launcher) | Axiom Verge | Plays, save kept (released build 16) | 60 fps |
-| | Salt and Sanctuary, Linux version | Stops at once in build 16. **Plays with two fixes** that aren't released: first level, save written | 60 fps |
-| MonoGame (Rotating Art launcher) | Cobalt Core | Plays, writes its save (build 15) | 60 fps |
-| | Solar 2 | Not recognised by build 16. With fixes that aren't released it runs, but **in a corner of the screen and as a demo** | 60 fps |
+| FNA (Rotating Art launcher) | Axiom Verge | Plays, save kept (build 17) | 60 fps |
+| | Salt and Sanctuary, Linux version | Stopped at once in build 16. **Plays since build 17**: first level, save written | 60 fps |
+| MonoGame (Rotating Art launcher) | Cobalt Core | Plays, save kept (build 17) | 60 fps |
+| | Solar 2 | Not recognised by build 16. Since build 17 it runs, but **in a corner of the screen and as a demo** | 60 fps |
 
 **In short**
 
@@ -30,20 +30,21 @@ All runs were short, and nobody has listened to the sound.
 
 | # | Issue | Cause | State |
 |---|---|---|---|
-| 1 | Salt and Sanctuary stops at start | Our stand-in for Steam lacked 38 calls of that Steamworks version | Fixed, not released |
-| 2 | The same game then crashes | It always picks SDL3 while the launcher had set up SDL2 | Fixed, not released |
-| 3 | MonoGame games that come as a folder aren't recognised; Steam missing for .NET games | Only games packed into one file were handled | Fixed, not released |
+| 1 | Salt and Sanctuary stops at start | Our stand-in for Steam lacked 38 calls of that Steamworks version | Fixed in build 17 |
+| 2 | The same game then crashes | It always picks SDL3 while the launcher had set up SDL2 | Fixed in build 17 |
+| 3 | MonoGame games that come as a folder aren't recognised; Steam missing for .NET games | Only games packed into one file were handled | Fixed in build 17 |
 | 4 | Solar 2 draws at 800x480 in a corner | It keeps its starting window size; why isn't known yet | Open |
 | 5 | Solar 2 runs as a demo | It asks Steam whether the game is owned and the stand-in says no (read from its function names, not traced) | Open, needs a decision |
 | 6 | Void War: black screen | A call to a function the runner can't find, early in the start | Open |
 | 7 | MINDWAVE: can't choose | 77 functions missing, 20 of them hit before that question. Which one matters isn't known; it could also be input | Open |
 | 8 | `gamemaker_check.py` found nothing missing for Void War | It lists functions by name and missed this one | Open |
-| 9 | Test commands added two games twice | They named the same file by another path than PortHub does; PortHub itself doesn't | Could be made safer |
+| 9 | Test commands added two games twice | They named the same file by another path than PortHub does; PortHub itself doesn't | Fixed in build 17 |
 
 ## Plan
 
-**Step 1: release what's fixed (issues 1 to 3, 9).** Treat two paths to the same file as one game. Play Axiom Verge and Cobalt Core again on the new build,
-because the shared parts changed, then publish build 17.
+**Step 1: release what's fixed (issues 1 to 3, 9). Done 2026-12-23.** Axiom Verge and Cobalt Core were played again on the new code before it was
+published as build 17. On the published build both start with their saves, and Salt and Sanctuary reaches its title. Celeste, which shares the changed Steam
+stand-in, wasn't run again.
 
 **Step 2: MonoGame screen size (4).** Find why the size isn't updated and fix it for every MonoGame game in the launcher, not for Solar 2 alone.
 

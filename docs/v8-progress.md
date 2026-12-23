@@ -636,5 +636,5 @@ Both versions were installed side by side on the Retroid with a copy of the same
   the log. Nobody has listened to the sound, and there were no longer runs.
 - **Build 16 on the Retroid:** installed over build 15, Axiom Verge starts and its save is still there.
 - **More games tried on both runners:** Undertale and Downwell play on the GameMaker runner, Void War's and MINDWAVE's demos don't. Salt and Sanctuary's
-  Linux version is an FNA game and plays, and Solar 2 (MonoGame) runs in a corner of the screen; both need launcher fixes that aren't released yet.
+  Linux version is an FNA game and plays, and Solar 2 (MonoGame) runs in a corner of the screen; both need the launcher's build 17, released the same day.
   Results, issues and the plan: `docs/runner-report.md`.
