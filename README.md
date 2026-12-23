@@ -361,14 +361,17 @@ that bug is fixed.
 - **Steps:** what you tapped from the start, and whether it happens every time.
 - **What changed:** if it used to work, which PortHub version, game update or Android update it broke after.
 - **Logs:**
-  - PortHub crashes: PortHub shows a crash report the next time it opens. You can also copy it later from
-    Accounts > Last crash report > Copy report. Paste it in a code block.
+  - A game: open its page, the menu at the top right, then **Report a problem**. PortHub gathers the device, the port and the
+    last logs, shows you all of it, and lets you leave parts out. Then share, copy or save it, or open a GitHub issue with
+    it. PortHub sends nothing by itself.
+  - PortHub crashes: PortHub shows a crash report the next time it opens, with the same choices. It also stays in
+    Settings > About & diagnostics.
   - Unity runner games write `Internal storage/PortHub/<game>/last-run.log` every time they run. Attach it.
   - With a computer: reproduce the bug, then run `adb logcat -d > log.txt` and attach the file.
 - **Screenshots or a short video** for anything visual (black screens, broken graphics, wrong controls).
 
-Never post passwords, Steam Guard or 2FA codes, or sign-in tokens. PortHub's crash reports contain only the device
-model, Android version and the error. Check logs from other apps for account names before you attach them.
+Never post passwords, Steam Guard or 2FA codes, or sign-in tokens. PortHub takes account names, addresses and names
+of your own files out of its reports, but read a report before you post it. Check logs from other apps for account names before you attach them.
 
 ### Template
 

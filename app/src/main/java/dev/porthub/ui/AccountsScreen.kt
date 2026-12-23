@@ -193,6 +193,7 @@ internal fun LastCrashReportCard() {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            OutlinedButton(onClick = { PortHubApp.services.actions.reviewAppReport(report) }) { Text("Review and report") }
             OutlinedButton(onClick = {
                 clipboard.setText(androidx.compose.ui.text.AnnotatedString(report))
                 copied = true

@@ -211,7 +211,7 @@ internal fun ManageGame(
         if (home != null) FlatRow(home, onClick = { onHome(); onClose() })
         if (updates != null) FlatRow("Check for game updates", later = updates)
         if (onReport != null) FlatRow(
-            "Share diagnostics", report?.let { it.error ?: it.message.ifBlank { it.label } } ?: "Saves a report you can send",
+            "Report a problem", report?.let { it.error ?: it.message.ifBlank { if (it.running) it.label else null } } ?: "You see the report before anything is shared",
             enabled = report?.running != true, onClick = onReport,
         )
         if (uninstall != null) FlatRow("Uninstall game", ink = MaterialTheme.colorScheme.error, onClick = { asking = true })

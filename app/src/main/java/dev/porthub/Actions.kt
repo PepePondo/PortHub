@@ -789,42 +789,93 @@ class Actions(private val ctx: Context) {
         "Cleared the build cache. The next build downloads it again."
     }
 
-    /** Writes what's useful in a bug report to the game's PortHub folder: the device, the port, its settings and its last log. */
-    fun exportReport(game: LibraryGame, recipe: Recipe) = launchJob(reportKey(recipe), "Making a report") {
-        check(s.placer.hasAllFilesAccess()) { "PortHub needs All files access to write the report" }
+    private val _reportDraft = MutableStateFlow<dev.porthub.diagnostics.ReportDraft?>(null)
+    /** A report waiting for the player to go through it. */
+    val reportDraft: StateFlow<dev.porthub.diagnostics.ReportDraft?> = _reportDraft
+    private val _openReport = MutableStateFlow<dev.porthub.diagnostics.KeptReport?>(null)
+    /** One made earlier, opened again. */
+    val openReport: StateFlow<dev.porthub.diagnostics.KeptReport?> = _openReport
+
+    fun openReport(r: dev.porthub.diagnostics.KeptReport) { _openReport.value = r }
+    fun closeReport() { _reportDraft.value = null; _openReport.value = null }
+
+    private fun part(id: String, title: String, text: String?, required: Boolean = false) =
+        dev.porthub.diagnostics.ReportPart(id, title, dev.porthub.diagnostics.ReportCleaner.clean(text.orEmpty()), required)
+
+    /** A report about PortHub itself. [crash]: why it closed, when that's what the report is about. */
+    fun reviewAppReport(crash: String? = null) {
+        s.appScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val (why, before) = crash?.let(dev.porthub.diagnostics.CrashText::split) ?: (null to null)
+            _reportDraft.value = dev.porthub.diagnostics.ReportDraft("PortHub", listOf(
+                part("about", "About", "PortHub ${BuildConfig.VERSION_NAME}, Android ${android.os.Build.VERSION.RELEASE}", required = true),
+                part("crash", "Crash", why, required = true),
+                part("device", "Device", s.device.report()),
+                part("log", "PortHub's log", if (crash == null) dev.porthub.diagnostics.Log.tail(400, 60_000) else before),
+            ))
+        }
+    }
+
+    /** Gathers what's useful in a report about [game], for the player to go through: the port, the device, its settings and its last log. */
+    fun reviewReport(game: LibraryGame, recipe: Recipe) = launchJob(reportKey(recipe), "Making a report") {
         val status = portStatus(recipe)
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             val pkg = s.installer.knownPackage(recipe)
             val version = pkg?.let { runCatching { ctx.packageManager.getPackageInfo(it, 0).versionName }.getOrNull() }
             val record = s.journal.records.value[recipe.id]
             val dir = java.io.File(s.placer.sharedRoot(), "PortHub/${folderName(game)}")
-            val log = listOf("last-run.log", "Logs/game.log").map { java.io.File(dir, it) }.firstOrNull { it.isFile }
+            val log = listOf("last-run.log", "Logs/game.log").map { java.io.File(dir, it) }.firstOrNull { it.isFile && it.canRead() }
                 ?: if (recipe.hadesAudio != null && pkg != null) hadesSaves().log() else null
-            val text = listOfNotNull(
-                s.device.report(), "",
+            val about = listOfNotNull(
+                "PortHub ${BuildConfig.VERSION_NAME}, Android ${android.os.Build.VERSION.RELEASE}",
                 "Game: ${game.name} (${game.store.label})", "Port: ${recipe.name} [${recipe.id}]",
                 "App: ${if (version == null) "not installed" else "$pkg $version" + (s.installer.runsAs(pkg!!)?.let { ", $it" } ?: "")}",
                 dev.porthub.device.RuntimeResolver.engine(recipe)?.let { "Runs on: $it" },
+                status?.failedAt?.let { "The last start ended in a crash" },
+                record?.let { "Last setup: ${it.step} ${it.status}" + (it.error?.let { e -> " ($e)" } ?: "") },
+            )
+            val state = listOfNotNull(
                 status?.let { "Open: ${it.running ?: "not known"}, storage access: ${it.storage ?: "not known"}, has run: ${it.ran ?: "not known"}" },
                 status?.takeIf { it.drivers }?.let { st ->
                     "Graphics driver: " + (st.driver?.let { id -> s.drivers.find(id)?.let { "${it.name} (${it.version})" } ?: id.take(12) } ?: "Android's own") +
                         (st.driverUsed?.let { ", last start used $it" } ?: "") + if (st.driverFailed) ", crashed while starting" else ""
                 },
-                status?.failedAt?.let { "The last start ended in a crash" },
                 s.gameSettings.values(recipe).takeIf { it.isNotEmpty() }?.let { v -> "Settings: " + v.entries.joinToString { "${it.key}=${it.value}" } },
                 (s.jobs.state.value[setupKey(recipe)]?.takeIf { it.running })?.let { "Now: " + (setupPart(game, recipe, s.jobs.state.value)?.message?.ifBlank { null } ?: it.message) },
                 "May install apps: ${if (s.installer.canInstall()) "yes" else "no"}" +
                     s.dialogs.requests.value.joinToString("") { ". Waiting for: ${it.title} (opened ${it.opened} times, ${if (it.seen) "shown" else "not seen"})" },
-                record?.let { "Last setup: ${it.step} ${it.status}" + (it.error?.let { e -> " ($e)" } ?: "") },
-                dev.porthub.diagnostics.Log.tail { e -> e.work?.substringAfter(':') in setOf(recipe.id, game.key) }
-                    .ifEmpty { null }?.let { "\nPortHub's log for this game:\n$it" },
-                log?.let { "\nThe game's last log:\n" + dev.porthub.ports.logTail(it) },
-            ).joinToString("\n")
-            val stamp = java.text.SimpleDateFormat("yyyy-MM-dd HH-mm-ss", java.util.Locale.US).format(java.util.Date())
-            dir.mkdirs()
-            java.io.File(dir, "Report $stamp.txt").writeText(dev.porthub.diagnostics.ReportCleaner.clean(text))
-            "Saved Internal storage/PortHub/${folderName(game)}/Report $stamp.txt. Read it before you share it."
+            )
+            _reportDraft.value = dev.porthub.diagnostics.ReportDraft(game.name, listOf(
+                part("about", "About", about.joinToString("\n"), required = true),
+                part("device", "Device", s.device.report()),
+                part("state", "Settings and state", state.joinToString("\n")),
+                part("log", "PortHub's log for this game", dev.porthub.diagnostics.Log.tail { e -> e.work?.substringAfter(':') in setOf(recipe.id, game.key) }),
+                part("game", "The game's last log", log?.let { dev.porthub.ports.logTail(it) }),
+            ))
+            ""
         }
+    }
+
+    /** Saves a report the player went through where other apps can find it. */
+    fun saveReport(about: String, text: String): String {
+        if (!s.placer.hasAllFilesAccess()) throw java.io.IOException("PortHub needs All files access to save it. Share or copy it instead.")
+        val folder = "PortHub/Reports"
+        val stamp = java.text.SimpleDateFormat("yyyy-MM-dd HH-mm-ss", java.util.Locale.US).format(java.util.Date())
+        val name = "${about.replace(Regex("[^A-Za-z0-9 ._-]"), "").trim().take(60).ifEmpty { "Game" }} $stamp.txt"
+        val dir = java.io.File(s.placer.sharedRoot(), folder)
+        dir.mkdirs()
+        java.io.File(dir, name).writeText(text)
+        return "Saved as Internal storage/$folder/$name"
+    }
+
+    /** A copy other apps can read when the player shares it with them. */
+    fun shareableReport(text: String): Uri {
+        val dir = java.io.File(ctx.cacheDir, "shared-reports")
+        // Not deleted at once: an app may read it a while after the share.
+        dir.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 86_400_000L }?.forEach { it.deleteRecursively() }
+        val f = java.io.File(dir, "${java.util.UUID.randomUUID()}/PortHub report.txt")
+        f.parentFile!!.mkdirs()
+        f.writeText(text)
+        return androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".reports", f)
     }
 
     // ------------------------------------------------------------- single steps

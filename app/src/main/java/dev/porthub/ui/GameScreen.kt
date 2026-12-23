@@ -441,6 +441,7 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                     if (paused) "Resume setup" else if (stopped != null) "Continue setup" else if (failed != null) "Try again" else "Set up game",
                     first, enabled = blocked == null && !gone && !deleting,
                 ) { startSetup(port) }
+                if (failed != null && blocked == null) LinkText("Report this problem", arrow = false) { actions.reviewReport(game, port) }
                 if (failed != null && blocked == null && actions.ownFolder(port, game) != null) LinkText("Choose other files", arrow = false) { ownFilesFor = port }
                 if (recipes.size > 1 && page != GamePage.DETAILS) LinkText("${recipes.size} installers available", onClick = toDetails)
             }
@@ -665,7 +666,7 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
             onFavourite = { s.shelf.setFavourite(gameKey, copies.none { it in favourites }, copies) },
             otherCopies = library.filter { it.key in copies && it.key != gameKey }.map { g -> g.store.label to { s.shelf.choose(g.key); onOpen(g.key) } },
             onHome = { r?.let { actions.addToHomeScreen(game, it) } },
-            onReport = port?.let { p -> { actions.exportReport(game, p); Unit } },
+            onReport = port?.let { p -> { manage = false; actions.reviewReport(game, p); Unit } },
             onUninstall = { r?.let { scope.launch { s.installer.knownPackage(it)?.let { pkg -> if (s.installer.uninstall(pkg)) s.previousApps.delete(it.id) }; tick++ } } },
             onClose = { manage = false },
         )

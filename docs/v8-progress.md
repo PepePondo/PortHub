@@ -360,3 +360,24 @@ point, because newer phones only run 64-bit apps.
 - **Seen on the Retroid:** synced (Megabonk), only here (Darkwood), not synced (Cobalt Core), changes not synced and conflict (Enter the Gungeon),
   conflict (Slime Rancher), can't sync (Celeste and others). The chooser was cancelled; no save changed. Tests: `SaveStatusTest`.
   Not seen on a device: newer in the cloud, cut off, signed out, a phone held upright.
+
+### Step 3: report screen and queue (FGE-030, FGE-033; 2026-12-23)
+
+- **Nothing leaves PortHub by itself.** "Report a problem" shows a report first: an optional description, a switch for each part (device, settings
+  and state, PortHub's log, the game's log), its size, and "Read the whole report", which is exactly the text that gets shared. The parts
+  marked "Always included" are what it's about and, after a crash, the crash itself (`diagnostics/Reports.kt`, `ui/ReportUi.kt`).
+- **What to do with it:** open a GitHub issue (after a page that says issues are public and copies may stay; the start of the report is filled in and
+  the whole one is copied), share it as a text file, copy it, or save it in `PortHub/Reports`.
+- **Where it is:** a game's menu, its Advanced settings, under a setup that stopped, after a PortHub crash, and Settings, About & diagnostics, which also
+  covers PortHub itself. It replaces "Share diagnostics" and "Export report", which wrote a file without showing it.
+- **Kept reports:** each one shared, copied, saved or taken to GitHub stays in PortHub's private storage for 7 days, at most 20, and can be opened
+  again or deleted in About & diagnostics.
+- **The queue is ready, but sending is off.** There is no server and no `ReportSender`, so nothing calls `ReportQueue.send`. The rules are in place and
+  tested: nothing goes without the player's yes for that report, growing waits after a failure, the server's own wait is honoured, one id per report,
+  and "sent" only after the server says so. The gateway is Gate 3 and needs the user's OK first.
+- **Tests:** `ReportsTest`; the full suite passes.
+- **Seen on the Retroid:** a report for Enter the Gungeon, its game log left out, reading, saving, Android's share sheet, the GitHub page opening in
+  the browser with the report copied (nothing posted), a forced PortHub crash and its report, a kept report opened and deleted.
+- **Not seen on a device:** the filled-in GitHub form (only the address was seen, before the page loaded), a file received by another app, typing a
+  description, the D-pad, the link under a stopped setup, start-up waiting for a report after repeated crashes, a phone held upright.
+- **Not part of this step:** diagnostics from the runners (FGE-027) and native crash details (FGE-032).

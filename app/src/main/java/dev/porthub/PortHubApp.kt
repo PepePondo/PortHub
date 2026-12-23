@@ -228,6 +228,7 @@ class Services(app: Application) {
     val unityPlayer = dev.porthub.ports.UnityPlayerFiles(app, http)
     val unityClassLibs = dev.porthub.ports.UnityClassLibs(app, http)
     val bridge = dev.porthub.ports.PortBridge(app, appScope)
+    val reports = dev.porthub.diagnostics.ReportQueue(java.io.File(app.filesDir, "reports"))
     val journal = dev.porthub.setup.SetupJournal(java.io.File(app.filesDir, "setup"))
     val unityBuilder = dev.porthub.ports.UnityBuilder(app, unityPlayer, unityClassLibs, placer, dev.porthub.ports.GameIcon(steam, http), steamId = { steam.steamId64() }, hostProperties = bridge::hostProperties)
     val macBuilder = dev.porthub.ports.MacBuilder(app, unityBuilder, placer, dev.porthub.ports.GameIcon(steam, http), hostProperties = bridge::hostProperties)

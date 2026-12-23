@@ -259,7 +259,7 @@ internal fun SettingsScreen(rail: Boolean, menu: () -> Unit, back: () -> Unit, a
                         val uri = androidx.compose.ui.platform.LocalUriHandler.current
                         FlatRow("PortHub ${PortHubApp.services.updater.currentVersion}", "Free and open source, GPL-3.0")
                         FlatRow("Source code and credits", "On GitHub") { uri.openUri("https://github.com/PepePondo/PortHub") }
-                        FlatRow("Game reports", "Made per game: its menu, Share diagnostics")
+                        ReportRows()
                         LogRow()
                         LastCrashReportCard()
                     }

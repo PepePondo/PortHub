@@ -83,7 +83,7 @@ object CrashReports {
         collect(context)?.let { (closedAt, text) ->
             // What PortHub was doing before it closed; this run's own lines aren't part of it.
             val log = dev.porthub.diagnostics.Log.tail { it.time <= closedAt + 1_000 }
-            val report = ReportCleaner.clean(text.trimEnd()) + if (log.isEmpty()) "" else "\n\nPortHub's log before that:\n$log"
+            val report = ReportCleaner.clean(text.trimEnd()) + if (log.isEmpty()) "" else dev.porthub.diagnostics.CrashText.LOG + log
             runCatching {
                 File(context.filesDir, PENDING).writeText(report)
                 File(context.filesDir, LAST).writeText(report)

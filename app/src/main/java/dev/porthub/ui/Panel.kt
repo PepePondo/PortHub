@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -57,14 +58,14 @@ internal object PanelColors {
 internal val PanelItemShape = Corner
 
 @Composable
-internal fun PanelDialog(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) =
-    Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false)) { PanelBody(content) }
+internal fun PanelDialog(onDismiss: () -> Unit, scroll: ScrollState = rememberScrollState(), content: @Composable ColumnScope.() -> Unit) =
+    Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false)) { PanelBody(scroll, content) }
 
 @Composable
-internal fun PanelBody(content: @Composable ColumnScope.() -> Unit) = CompositionLocalProvider(LocalContentColor provides Color.White) {
+internal fun PanelBody(scroll: ScrollState = rememberScrollState(), content: @Composable ColumnScope.() -> Unit) = CompositionLocalProvider(LocalContentColor provides Color.White) {
     Column(
         Modifier.padding(16.dp).widthIn(max = 560.dp).fillMaxWidth().background(PanelColors.panel, RoundedCornerShape(18.dp))
-            .verticalScroll(rememberScrollState()).padding(20.dp),
+            .verticalScroll(scroll).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp), content = content,
     )
 }

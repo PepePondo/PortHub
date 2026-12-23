@@ -54,6 +54,17 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
+        <!-- Only for a report the player shares. -->
+        <provider
+            android:name=".diagnostics.ReportFiles"
+            android:authorities="${applicationId}.reports"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/shared_reports" />
+        </provider>
+
         <receiver
             android:name=".ports.InstallResultReceiver"
             android:exported="false" />

@@ -101,6 +101,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             PortHubTheme {
                 var pendingCrash by remember { mutableStateOf(crashReport) }
+                var reviewing by remember { mutableStateOf(false) }
                 pendingCrash?.let { report ->
                     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
                     androidx.compose.material3.AlertDialog(
@@ -117,7 +118,7 @@ class MainActivity : ComponentActivity() {
                             ) {
                                 androidx.compose.material3.Text(
                                     (if (stuck) "This happened more than once right after it opened, so PortHub waits for you before it signs in and loads your games. " else "") +
-                                        "Copy this report and send it so the cause can be found. It also stays in Settings. Account names, addresses and file names of yours are left out, but read it before you share it.",
+                                        "Report this so the cause can be found. It also stays in Settings. Account names, addresses and file names of yours are left out, but read it before you share it.",
                                     style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
                                 )
                                 androidx.compose.material3.Text(
@@ -128,6 +129,12 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                         confirmButton = {
+                            androidx.compose.material3.TextButton(onClick = {
+                                reviewing = true
+                                actions.reviewAppReport(report)
+                                CrashReports.dismiss(this@MainActivity)
+                                pendingCrash = null
+                            }) { androidx.compose.material3.Text("Review and report") }
                             androidx.compose.material3.TextButton(onClick = {
                                 clipboard.setText(androidx.compose.ui.text.AnnotatedString(report))
                                 CrashReports.dismiss(this@MainActivity)
@@ -187,6 +194,7 @@ class MainActivity : ComponentActivity() {
 
                 // Setup asks a yes/no (e.g. agreeing to Unity's terms before downloading its player).
                 dev.porthub.ui.SaveChoiceDialog()
+                dev.porthub.ui.ReportDialog()
                 dev.porthub.ui.SystemDialogHelper()
                 val confirmRequest by actions.confirmRequest.collectAsStateWithLifecycle()
                 confirmRequest?.let { req ->
@@ -219,7 +227,11 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(Unit) {
                     if (!started.value) {
                         started.value = true
-                        if (stuck) androidx.compose.runtime.snapshotFlow { pendingCrash }.first { it == null }
+                        if (stuck) {
+                            androidx.compose.runtime.snapshotFlow { pendingCrash }.first { it == null }
+                            // The same work may crash it again, so a report that's being gone through comes first.
+                            if (reviewing) { actions.reportDraft.first { it != null }; actions.reportDraft.first { it == null } }
+                        }
                         launch { CrashReports.settled(this@MainActivity) }
                         services.steam.resume()
                         launch { services.gog.refreshLibrary() }
