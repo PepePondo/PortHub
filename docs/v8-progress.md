@@ -570,3 +570,16 @@ Both versions were installed side by side on the Retroid with a copy of the same
 - **60 fps:** the 32-bit version ran at 30 with little to do, because the recipe set no `frameRate`. With 60 set, the 64-bit version holds 60 in the
   menu and in a run. The 32-bit version hasn't been run at 60.
 - **Not checked:** sound by ear (Android measures quiet sound), long play, a device that only runs 64-bit apps.
+
+### 64-bit Enter the Gungeon (2026-12-23)
+- **First game on Unity 2017.4** (2017.4.27f1), whose own Mono is the old C# version. Everything its 64 C# files use from the class libraries also
+  exists in 2021.3's, so our Mono runs it with those. The engine looks up one function the others don't, `il2cpp_thread_get_name`, and never calls it.
+- **Engine patches:** 11 one-instruction changes to the arm64 engine (`Prep.cs`, `Libunity64Patches`), the twins of the 32-bit ones: Vulkan, files
+  built for Linux, no wait for texture uploads, gamepad buttons that aren't keyboard keys. Threaded rendering needs none here. `libunityprep.so` rebuilt by CI.
+- **Fixed: characters half loaded.** The game's PlayMaker loads actions on two threads through shared dictionaries. Newer class libraries notice and throw,
+  and 47 to 1354 errors followed on four starts of four. The patcher now lets one set of actions load at a time: no errors in six starts. The 32-bit
+  version gets the same change when it's next set up; it hasn't been run with it.
+- **Also:** the game's type scan skips types that need `MovieTexture`, which Unity doesn't have on Android.
+- **Plays on the Retroid.** The save from the 32-bit version loads, a run starts, fights, pause, going back to the Breach and dialogue work with the pad.
+  59.7 fps in a fight (one frame of 826 over 34 ms), 0.88 GB of memory. The save written there loads on the next start. Marked `verified`.
+- **Not checked:** sound by ear (Android measures quiet sound), later floors and bosses, touch, long play, a device that only runs 64-bit apps.

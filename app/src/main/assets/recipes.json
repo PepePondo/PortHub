@@ -4275,8 +4275,47 @@
           "version": "2017.4.27f1",
           "url": "https://download.unity3d.com/download_unity/0c4b856e4c6e/MacEditorTargetInstaller/UnitySetup-Android-Support-for-Editor-2017.4.27f1.pkg",
           "sha256": "d3c26cf79414efe0d577b04d26d0940630f4f1a1b77630d8ed5566612c14af00",
-          "size": 375572504
+          "size": 375572504,
+          "alsoKeep": [
+            "Variations/il2cpp/Release/Libs/arm64-v8a/libmain.so",
+            "Variations/il2cpp/Release/Libs/arm64-v8a/libunity.so",
+            "Variations/il2cpp/Release/Classes/classes.jar"
+          ]
         },
+        "others": [
+          {
+            "id": "arm64",
+            "name": "Unity 2017.4.27f1, 64-bit",
+            "verified": true,
+            "experimental": false,
+            "classLibs": {
+              "version": "2021.3.20f1",
+              "url": "https://download.unity3d.com/download_unity/577897200b8b/LinuxEditorInstaller/Unity.tar.xz",
+              "folder": "Editor/Data/MonoBleedingEdge/lib/mono/unityjit-linux/",
+              "digest": "685d4b3a974876c7ba5141c81abecf4252937820591de5ade8f215b8ab052013",
+              "download": 258146304
+            },
+            "player": {
+              "version": "2017.4.27f1",
+              "url": "https://download.unity3d.com/download_unity/0c4b856e4c6e/MacEditorTargetInstaller/UnitySetup-Android-Support-for-Editor-2017.4.27f1.pkg",
+              "sha256": "d3c26cf79414efe0d577b04d26d0940630f4f1a1b77630d8ed5566612c14af00",
+              "size": 375572504,
+              "libs": [
+                "Variations/il2cpp/Release/Libs/arm64-v8a/libmain.so",
+                "Variations/il2cpp/Release/Libs/arm64-v8a/libunity.so"
+              ],
+              "classes": "Variations/il2cpp/Release/Classes/classes.jar",
+              "abi": "arm64-v8a",
+              "mono64": true,
+              "alsoKeep": [
+                "Variations/mono/Release/Libs/armeabi-v7a/libmain.so",
+                "Variations/mono/Release/MonoLibs/armeabi-v7a/libmono.so",
+                "Variations/mono/Release/Libs/armeabi-v7a/libunity.so",
+                "Variations/mono/Release/Classes/classes.jar"
+              ]
+            }
+          }
+        ],
         "dataDir": "EtG_Data",
         "packageName": "dev.porthub.unity.etg",
         "stubLibs": [

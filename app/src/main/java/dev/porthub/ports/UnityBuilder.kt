@@ -136,7 +136,7 @@ class UnityBuilder(
             val engine = spec.player.libs.associate { File(it).name to File(player, it) }.toMutableMap()
             if (spec.player.patchLibunity) {
                 val libunity = File(work, "libunity.so")
-                run("libunity", File(player, LIBS + "libunity.so").path, libunity.path)
+                run("libunity", engine.getValue("libunity.so").path, libunity.path)
                 engine["libunity.so"] = libunity
             }
             if (spec.player.mono64) {
@@ -681,7 +681,6 @@ class UnityBuilder(
     }
 
     companion object {
-        private const val LIBS = "Variations/mono/Release/Libs/armeabi-v7a/"
         /** Largest data zip: tested with Unity 5.3's player up to 2.1 GB, and well clear of the zip format's 4 GB. */
         private const val ZIP_LIMIT = 2_000_000_000L
         /** Names the bundle converter in .porthub-converted; raise it when the conversion changes, so bundles are converted again. */

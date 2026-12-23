@@ -206,6 +206,7 @@ il2cpp_thread_current
 il2cpp_thread_detach
 il2cpp_thread_get_all_attached_threads
 il2cpp_thread_get_frame_at
+il2cpp_thread_get_name
 il2cpp_thread_get_stack_depth
 il2cpp_thread_get_top_frame
 il2cpp_thread_walk_frame_stack

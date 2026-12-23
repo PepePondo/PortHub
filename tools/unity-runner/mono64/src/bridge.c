@@ -224,7 +224,7 @@ NONE(override_stack_backtrace) NONE(register_log_callback) NONE(set_commandline_
 NONE(set_default_thread_affinity) NONE(set_memory_callbacks) NONE(set_temp_dir) NONE(stats_dump_to_file) NONE(stats_get_value)
 NONE(monitor_pulse) NONE(monitor_pulse_all) NONE(monitor_try_wait) NONE(monitor_wait)
 NONE(current_thread_get_frame_at) NONE(current_thread_get_stack_depth) NONE(current_thread_get_top_frame) NONE(current_thread_walk_frame_stack)
-NONE(thread_get_frame_at) NONE(thread_get_stack_depth) NONE(thread_get_top_frame) NONE(thread_walk_frame_stack)
+NONE(thread_get_name) NONE(thread_get_frame_at) NONE(thread_get_stack_depth) NONE(thread_get_top_frame) NONE(thread_walk_frame_stack)
 // Mono stops the process when a thread it doesn't know asks; IL2CPP answers NULL.
 extern P mono_thread_current(void);
 EXPORT P il2cpp_thread_current(void) { return mono_domain_get() ? mono_thread_current() : NULL; }
