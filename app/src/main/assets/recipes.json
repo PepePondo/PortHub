@@ -5300,8 +5300,43 @@
             "Variations/mono/Release/MonoLibs/armeabi-v7a/libmono-native.so",
             "Variations/mono/Release/MonoLibs/armeabi-v7a/libMonoPosixHelper.so"
           ],
-          "patchLibunity": false
+          "patchLibunity": false,
+          "alsoKeep": [
+            "Variations/il2cpp/Release/Libs/arm64-v8a/libmain.so",
+            "Variations/il2cpp/Release/Libs/arm64-v8a/libunity.so",
+            "Variations/il2cpp/Release/Classes/classes.jar"
+          ]
         },
+        "others": [
+          {
+            "id": "arm64",
+            "name": "Unity 2021.3.45f2, 64-bit",
+            "verified": true,
+            "experimental": false,
+            "player": {
+              "version": "2021.3.45f2",
+              "url": "https://download.unity3d.com/download_unity/88f88f591b2e/MacEditorTargetInstaller/UnitySetup-Android-Support-for-Editor-2021.3.45f2.pkg",
+              "sha256": "0e4476332c902ab8800bafbb521f5893ec706daedbb639da07a8fe43e6e9bc49",
+              "size": 586545150,
+              "libs": [
+                "Variations/il2cpp/Release/Libs/arm64-v8a/libmain.so",
+                "Variations/il2cpp/Release/Libs/arm64-v8a/libunity.so"
+              ],
+              "patchLibunity": false,
+              "classes": "Variations/il2cpp/Release/Classes/classes.jar",
+              "abi": "arm64-v8a",
+              "mono64": true,
+              "alsoKeep": [
+                "Variations/mono/Release/Libs/armeabi-v7a/libmain.so",
+                "Variations/mono/Release/Libs/armeabi-v7a/libunity.so",
+                "Variations/mono/Release/MonoLibs/armeabi-v7a/libmonobdwgc-2.0.so",
+                "Variations/mono/Release/MonoLibs/armeabi-v7a/libmono-native.so",
+                "Variations/mono/Release/MonoLibs/armeabi-v7a/libMonoPosixHelper.so",
+                "Variations/mono/Release/Classes/classes.jar"
+              ]
+            }
+          }
+        ],
         "dataDir": "Risk of Rain 2_Data",
         "packageName": "dev.porthub.ror2",
         "stubLibs": [

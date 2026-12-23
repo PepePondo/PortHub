@@ -545,5 +545,18 @@ Both versions were installed side by side on the Retroid with a copy of the same
   It now deletes the converted copy before signing, and says how much it needs before it starts writing.
 - **A game that looked open but wasn't:** Qualcomm devices start an empty process for apps that are used often. PortHub took that for an open game and
   refused to set it up or sync its saves. The bridge now also looks for a window. Games set up earlier get this when they're set up again.
-- **Once:** while storage was full, Bomb Rush Cyberfunk logged "Archive file was modified while it was opened" for its sounds. It didn't come back
-  with space free.
+- **Once:** Bomb Rush Cyberfunk logged "Archive file was modified while it was opened" for its sounds, on its first start after Set up, with storage
+  full. It didn't come back. The cause below doesn't show on the Retroid, so this one is unexplained.
+
+### 64-bit Risk of Rain 2 (2026-12-23)
+- **Plays on the Thor** (Unity 2021.3.45, nothing new needed in the bridge). Set up took 16 minutes. Intro, menus, pad, fights, dying, the results
+  screen and the pause menu work. 55 to 60 fps walking and under attack in two stages, 3.8 GB of memory. The game records a run in its profile and
+  loads the profile on the next start. Marked `verified`. The 32-bit version hasn't been measured on the Thor.
+- **Fixed: bundles refused on the first start after Set up.** All 1328 converted bundles gave "Archive file was modified while it was opened",
+  thousands of times. The engine notes a file's time when it opens it and compares later. The converter replaces files by renaming a new one
+  over the old. On the Thor (Android 13, FUSE passthrough) shared storage then shows the new file's time until the file is first read, and the old
+  file's time from then on. Small test files on the Thor do the same every time; on the Retroid they don't. PortHub now sets the times after converting: no errors on
+  the first start of a fresh conversion. This could have hit any game with converted bundles, 32-bit too. A game set up earlier is over it after
+  each bundle has been read once.
+- **Touch:** in this game's menus a tap only moves the pointer, and a second tap on the same spot presses.
+- **Not checked:** sound by ear (Android measures sound), long play, later stages, a device that only runs 64-bit apps, 8 GB devices or smaller.

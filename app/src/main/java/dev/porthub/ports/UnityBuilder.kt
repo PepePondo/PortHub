@@ -149,6 +149,7 @@ class UnityBuilder(
             if (spec.gles3Bundles) {
                 val bundles = fresh.filter(::isBundle)
                 if (bundles.isNotEmpty()) convertShaders(bundles, File(work, "shaders"), "Converting the game's bundles", progress)
+                settleTimes(bundles)
                 markConverted(streaming, game, bundles)
             }
 
@@ -366,6 +367,16 @@ class UnityBuilder(
         val lines = convertedFile(dest).takeIf { it.isFile }?.readLines() ?: return emptyMap()
         if (lines.firstOrNull() != CONVERTER) return emptyMap()
         return lines.drop(1).mapNotNull { l -> l.split('\t').takeIf { it.size == 3 }?.let { it[0] to "${it[1]}\t${it[2]}" } }.toMap()
+    }
+
+    /**
+     * Gives converted bundles a time of their own. The converter replaces each file by renaming, and on some devices (AYN
+     * Thor, Android 13) shared storage then shows the replaced file's time as soon as the new one is read. The engine takes that for a file
+     * changed while open and refuses the bundle until the game's next start.
+     */
+    private fun settleTimes(files: List<File>) {
+        val now = System.currentTimeMillis()
+        for (f in files) f.setLastModified(now)
     }
 
     private fun stamp(f: File) = "${f.length()}\t${f.lastModified()}"
