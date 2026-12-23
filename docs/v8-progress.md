@@ -524,5 +524,7 @@ Both versions were installed side by side on the Retroid with a copy of the same
 - **Built in:** PortHub ships our 64-bit Mono (5 MB) and can build Darkwood with either player from the same Unity download. Devices that only run
   64-bit apps get the 64-bit one by themselves; others keep the 32-bit one, with a choice under Settings, Advanced, "Runs on".
 - **Checked:** unit tests pass, and the choice shows on the Retroid.
-- **Not finished:** the first real Set up of the 64-bit version on the Retroid was started, but its result hasn't been checked. Until it has, don't
-  release this, and leave the entry without `verified`.
+- **Set up on the Retroid:** switching to 64-bit downloaded the game, built and installed the app. It starts as arm64, reaches the menu at 60 fps and
+  lists the save that was there.
+- **Not checked with this build:** loading that save and playing, switching back to 32-bit, a device that only runs 64-bit apps. The entry isn't
+  marked `verified` yet.
