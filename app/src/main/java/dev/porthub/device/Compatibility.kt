@@ -56,9 +56,10 @@ data class PortNeeds(
 /**
  * A need written down by hand. For graphics, [tested] is when PortHub's own runner has it; otherwise it's what the port's
  * page says. [cpu] is a processor feature that [release] was seen to crash without; a later release may not need it.
+ * [gpu] is how the graphics chip's name has to start ("Adreno"), as the port's author says.
  */
 @Serializable
-data class NeedRule(val recipe: String, val vulkan: String? = null, val gles: String? = null, val cpu: String? = null, val release: String? = null, val tested: Boolean = false, val evidence: String)
+data class NeedRule(val recipe: String, val vulkan: String? = null, val gles: String? = null, val cpu: String? = null, val gpu: String? = null, val release: String? = null, val tested: Boolean = false, val evidence: String)
 
 /** Something seen to go wrong with [recipe] on [model]. */
 @Serializable
@@ -140,6 +141,14 @@ object CompatibilityResolver {
             val source = if (n.tested) "" else " (says the port's page)"
             graphics("Vulkan", n.vulkan, device.vulkan, n.tested, source)
             graphics("OpenGL ES", n.gles, device.gles, n.tested, source)
+            if (n.gpu != null) {
+                known = true
+                val chip = device.gpu
+                if (chip == null) unknown = true
+                else if (!chip.contains(n.gpu, ignoreCase = true)) {
+                    advice += "Its author made it for ${n.gpu} graphics chips. This device has $chip."
+                }
+            }
             if (n.cpu != null) {
                 known = true
                 if (device.cpuFeatures.isEmpty()) unknown = true

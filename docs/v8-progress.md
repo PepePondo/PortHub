@@ -917,3 +917,6 @@ Both versions were installed side by side on the Retroid with a copy of the same
 - **BioShock Classic not verified:** the port plays GOG's Classic (build 127339) only, and the maintainer has BioShock Remastered on Steam.
 - **BioShock Remastered:** asked for as a port of our own. The Classic port (GPL-3.0) can serve as a reference for its Windows layer, but Remastered is another program, so the
   conversion starts over, and a converted game can't be published: it would have to happen on the player's device. To be looked at after 0.5.0.
+- **Batman: Arkham City** by Plastiquewind, from the player's Steam copy; results in `docs/recipe-migration.md`. PortHub only links to it.
+- **Compatibility:** the games played since 2026-12-24 say so on the device they were played on, and a recipe can name the graphics chips its author made it for (`gpu` in `compatibility.json`).
+- **Not tested:** the second round's games on the Thor, except 12 is Better Than 6, which the maintainer is trying; Steam Cloud for them.

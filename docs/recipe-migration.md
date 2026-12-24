@@ -9,6 +9,7 @@ A change here counts as done only after its device test.
 
 | Recipe | Change | Evidence | Still to test or do |
 |---|---|---|---|
+| `batman-arkham-city` | New: Plastiquewind's port, linked and installed unchanged. Semi-auto, because the port only takes its folder from its own picker. Only `BmGame` and `Engine` are downloaded. A warning on devices without an Adreno chip | Retroid 2026-12-25: Set up from Steam (17 GB to the SD card), file access, folder chosen, first fight won by controller at 54 to 60 fps with sound going out, story up to the first autosave, which loads after a restart | Play further into the open city; the Thor; GOG and Epic copies aren't offered. Saves stay in the port's app folder, out of PortHub's reach. For the legal review: its APK holds code and pictures made from the game, and it tells the game that Steam says yes |
 | `xash3d-half-life` | File check; opens Half-Life directly once Xash3D has file access | Check matches the maintainer's Steam copy; start read in Xash3D's source | Set up and play; expansions |
 | `unreal-gold` | File check | Same files the port looks for | Switched off 2026-12-16, see below |
 | `ut99-goty` | File check | Same files the port looks for | Switched off 2026-12-16, see below |

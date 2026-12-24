@@ -73,9 +73,9 @@ Owned games PortHub hadn't run before, set up in PortHub with one tap and played
 | A Game About Feeding A Black Hole | Godot 4.6.3 | Plays, 60 fps, saves | By touch; the menus also by controller |
 | Arctic Eggs | Godot 4.2.2 | Plays by controller, about 60 fps | OpenGL: it crashes the graphics driver with Vulkan. Needs Godot Jolt. No save file seen yet; the picture on its Difficulty page covers part of the buttons |
 | Ballionaire | Godot 4.2.2, C# | Plays by controller and touch, 60 fps, saves | The first C# game. A few animated Spine figures aren't shown |
-| Outhold | Godot 4.6.3 | Plays by touch, 60 fps, saves | A level was started and a tower bought; a whole wave wasn't played |
-| 12 is Better Than 6 | GameMaker | Plays by controller | Back in the list: it has controller support, and the player now has the font calls it needs, so its text is right. Sticks for touch |
-| Risk of Rain | GameMaker | Plays by controller and touch | Asks for the device's screen size, which the player now gives it |
+| Outhold | Godot 4.6.3 | Plays by touch, 60 fps, its save is there after a restart | A level was started and a tower bought; a whole wave wasn't played |
+| 12 is Better Than 6 | GameMaker | Plays by controller, 60 fps | Back in the list: it has controller support, and the player now has the font calls it needs, so its text is right. Sticks for touch |
+| Risk of Rain | GameMaker | A run plays by controller and touch, 60 fps | Its menus only take a mouse, so they're tapped. Local co-op wants a keyboard. Asks for the device's screen size, which the player now gives it |
 | DEADBOLT | GameMaker | Plays by controller and touch | Made for keyboard and mouse: PortHub turns the controller into both (`padKeys`) |
 
 Boneraiser Minions, VA-11 HALL-A, Undertale and DELTARUNE were started again on the changed GameMaker player before it was published as porthub-6 (2026-12-25): each got past
@@ -86,8 +86,13 @@ its menus into the game. That is Undertale's first run on the Retroid.
   game itself sent in that frame. Digseum tells itself "a frame has passed" with such an event. If it's missed, its "Stop dreaming?" box opens empty and too tall, with its buttons
   off the screen. Seen once, on the Thor. Making the game skip that wait gives the same picture, so that is the likely cause, but the fault itself couldn't be brought about on the
   Retroid: 135 openings on the old build, 15 on the new one, all fine.
+  Controller, touch and Back were tried on it in Arctic Eggs (4.2) and A Game About Feeding A Black Hole (4.6).
 - **A game's own main loop script** in its pack is attached after the pack is mounted, and Sentry's classes have stand-ins that collect and send nothing. Outhold needed both.
 - **A game that asks for an upright screen on phones** is kept sideways, as its desktop version is.
+
+- **On the published porthub-6, from PortHub:** 12 is Better Than 6 from a new Set up, which also updated the player; Risk of Rain and DEADBOLT up to playing. Finishing a mission or a
+  run, and what the three save by it, wasn't checked.
+- **To do in the player:** let the controller be the mouse in menus and a controller in play, for games like Risk of Rain. Needs a new release of it.
 
 - **Left out, with the reason:**
   - Nuclear Throne, Momodora, Nidhogg and Feel The Snow are compiled GameMaker games: there's nothing in them for a runner to run.
