@@ -602,9 +602,9 @@ private fun ColumnScope.Verdict(
             if (m.problem == null) {
                 CheckRow(Mark.GOOD, "$os version")
                 // Never in the way: another store's copy or an update is just as likely as anything bad.
-                if (good && m.tested == true) CheckRow(Mark.GOOD, "Same version PortHub tested")
+                if (good && m.tested == true) CheckRow(Mark.GOOD, "A version PortHub tested")
                 if (good && m.tested == false) CheckRow(Mark.INFO, "PortHub hasn't tested this version") {
-                    Text("It may be an update or another store's copy, and will often work. PortHub can't check it for harmful changes, so only use files you trust.", style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle)
+                    Text("It may be newer, older or from another store, and will often work. PortHub can't check it for harmful changes, so only use files you trust.", style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle)
                 }
                 CheckRow(if (full) Mark.WARN else Mark.GOOD, if (full) "Not enough storage: ${formatSize(m.bytes)} to copy, ${formatSize(free)} free" else "${formatSize(m.bytes)} to copy, ${formatSize(free)} free")
             }

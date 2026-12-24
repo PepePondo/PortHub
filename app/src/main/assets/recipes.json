@@ -4457,7 +4457,7 @@
     },
     {
       "id": "boneraiser-minions-butterscotch",
-      "tested": { "data.win": ["sha1:b3ec1d719f9382e1c1b276247abb9c1a27794163"] },
+      "tested": { "data.win": ["sha1:b3ec1d719f9382e1c1b276247abb9c1a27794163", "sha1:60b0bfd371cd384d70fb150744758a2fe6e86b15"] },
       "gameMakerRunner": true,
       "verified": true,
       "name": "Boneraiser Minions (Butterscotch)",
