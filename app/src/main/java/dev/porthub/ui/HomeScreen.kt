@@ -182,7 +182,28 @@ internal fun HomeScreen(
     val steam by services.steam.state.collectAsStateWithLifecycle()
     val gog by services.gog.signedIn.collectAsStateWithLifecycle()
     val epic by services.epic.signedIn.collectAsStateWithLifecycle()
+    val connected by services.storeConnected.collectAsStateWithLifecycle()
     val colors = MaterialTheme.colorScheme
+    // Nothing here yet, upright: the page fills the screen, with its buttons in thumb reach.
+    if (!rail && hero == null && shelves.isEmpty() && !connected && owned.isEmpty() && tasks.count == 0) return Column(Modifier.fillMaxSize().dpadEntry(homeEntry) { first.requestFocus() }.padding(horizontal = 14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = menu, modifier = Modifier.focusRing()) { Icon(Icons.Outlined.Menu, "Navigation") }
+            Text("Home", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+        }
+        Reach(false, top = {
+            Emblem(Modifier.fillMaxWidth().height(340.dp)) { Wordmark(200); PreviewMark() }
+            if (loading) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
+            UpdateBanner()
+            DeviceBanner()
+        }) {
+            Column(Modifier.padding(horizontal = 4.dp), Arrangement.spacedBy(4.dp)) {
+                Text("PC and console ports on Android", style = MaterialTheme.typography.titleLarge)
+                Text("Use games from your stores, or PC and console files you already have. Your own files need no account.", color = PanelColors.subtle)
+            }
+            StartButtons(Modifier.fillMaxWidth(), add, discover, first = Modifier.focusRequester(first))
+        }
+        HintBar(listOf("Start" to "Menu", "A" to "Select"))
+    }
     Column(Modifier.fillMaxSize().dpadEntry(homeEntry) { first.requestFocus() }) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = if (rail) 24.dp else 14.dp)) {
             if (!rail) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -199,6 +220,7 @@ internal fun HomeScreen(
                     if (!rail) PreviewMark()
                     Spacer(Modifier.height(12.dp))
                     Text(if (rail) "PC and console ports on Android" else "PC and console ports\non Android", style = MaterialTheme.typography.bodyMedium)
+                    Text(if (rail) "Play games from your stores, or from PC and console files you already have." else "Use games from your stores, or\nfiles you already have.", style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle)
                 }
             }
             if (loading) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
@@ -221,7 +243,6 @@ internal fun HomeScreen(
                     }
                 }
             }
-            val connected by services.storeConnected.collectAsStateWithLifecycle()
             // Without any, there's nothing to list: Add games is where stores are connected.
             val stores = if (!connected && owned.all { it.game.isFromFiles }) emptyList() else Store.entries.filter { it != Store.BACKUP || owned.any { g -> g.game.store == it } }
             if (stores.isNotEmpty()) {
@@ -331,7 +352,7 @@ private fun Heading(title: String, action: (() -> Unit)?) = Row(
     (if (action != null) Modifier.focusRing().clip(tile).clickable(onClick = action) else Modifier).heightIn(min = 40.dp).padding(6.dp),
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
 ) {
-    Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+    Text(title, style = SectionStyle)
     if (action != null) Icon(Icons.Outlined.ChevronRight, null, Modifier.size(18.dp))
 }
 
@@ -342,7 +363,7 @@ private fun PreviewMark() {
 }
 
 @Composable
-private fun Wordmark(width: Int) {
+internal fun Wordmark(width: Int) {
     val accent = MaterialTheme.colorScheme.primary
     Canvas(Modifier.width(width.dp).aspectRatio(41f / 7).semantics { contentDescription = "PortHub" }) {
         val unit = size.width / 41
@@ -363,7 +384,7 @@ private fun Wordmark(width: Int) {
 }
 
 @Composable
-private fun Orbit(modifier: Modifier) {
+internal fun Orbit(modifier: Modifier) {
     Canvas(modifier.clip(RoundedCornerShape(16.dp))) {
         val radius = min(size.width * .31f, size.height * 1.18f)
         val center = Offset(size.width * .81f, size.height + radius * .35f)

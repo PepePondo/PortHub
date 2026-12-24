@@ -421,7 +421,7 @@ internal fun ModsTab(
 
 @Composable
 internal fun ModOptions(mod: Mod, edited: Boolean, onSet: (ModOption, String) -> Unit, onRestore: () -> Unit, onDone: () -> Unit) {
-    Text(mod.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+    Text(mod.name, style = MaterialTheme.typography.titleLarge)
     for (o in mod.options) key(o.path) { OptionEditor(o) { onSet(o, it) } }
     if (edited) PanelButton("Put the original options back", onRestore)
     PanelButton("Done", onDone)
@@ -478,7 +478,7 @@ internal fun AdvancedTab(
     val busy = jobs.any { it.running }
     var asking by remember { mutableStateOf(false) }
     if (asking) PanelDialog({ asking = false }) {
-        Text(if (builds) "Rebuild the game?" else "Set up again?", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text(if (builds) "Rebuild the game?" else "Set up again?", style = MaterialTheme.typography.titleLarge)
         Text("PortHub checks the game's files, downloads what's missing and installs the app again. Saves stay. It can take a while.")
         PanelButton(if (builds) "Rebuild" else "Set up again", { asking = false; onSetUp?.invoke() }, primary = true)
         PanelButton("Cancel", { asking = false })

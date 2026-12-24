@@ -3,5 +3,19 @@ package dev.porthub.vault
 import dev.porthub.ports.Recipe
 import dev.porthub.store.LibraryGame
 
-/** A [game] found in the player's own files. [problem]: what's wrong with this copy; not [usable]: its port can't take it. */
-data class LocalMatch(val game: LibraryGame, val recipe: Recipe, val bytes: Long, val problem: String?, val usable: Boolean)
+/**
+ * What the check of the player's own files says about [game]. Only about the files: how the port fits the device is another question.
+ * [missing]: files the port looks for that aren't there. [problem]: why this copy can't be used at all.
+ */
+data class LocalMatch(
+    val game: LibraryGame, val recipe: Recipe, val bytes: Long = 0, val missing: List<String> = emptyList(), val problem: String? = null, val otherGame: Boolean = false,
+) {
+    enum class Verdict { READY, MISSING, WRONG_VERSION, OTHER_GAME }
+
+    val verdict get() = when {
+        otherGame -> Verdict.OTHER_GAME
+        problem != null -> Verdict.WRONG_VERSION
+        missing.isNotEmpty() -> Verdict.MISSING
+        else -> Verdict.READY
+    }
+}

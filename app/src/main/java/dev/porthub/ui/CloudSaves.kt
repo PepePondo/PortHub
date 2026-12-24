@@ -210,7 +210,7 @@ internal fun CloudSavesPanel(game: LibraryGame, recipes: List<Recipe>, start: Sa
 
 @Composable
 private fun PanelTitle(title: String, under: String) = Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-    Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+    Text(title, style = MaterialTheme.typography.titleLarge)
     Text(under, style = MaterialTheme.typography.bodySmall, color = PanelColors.subtle)
 }
 

@@ -51,7 +51,7 @@ internal fun StorageRows(use: StorageUse?, said: String?, busy: Boolean, onClear
     var clear by remember { mutableStateOf<SharedKind?>(null) }
     clear?.let { kind ->
         PanelDialog({ clear = null }) {
-            Text("Delete ${kind.label.lowercase()}?", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text("Delete ${kind.label.lowercase()}?", style = MaterialTheme.typography.titleLarge)
             Text("Games and saves stay." + if (kind == SharedKind.TOOLS) " The next Set up that builds a game's app downloads what it needs again." else "")
             PanelButton("Delete", { clear = null; onClear(kind) }, primary = true)
             PanelButton("Cancel", { clear = null })
@@ -107,7 +107,7 @@ internal fun PreviousRow(p: dev.porthub.Actions.Previous, busy: Boolean, onResto
     val can = p.installed && p.fits != false
     if (asking) PanelDialog({ asking = false }) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Previous version", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text("Previous version", style = MaterialTheme.typography.titleLarge)
             Text(when {
                 !p.installed -> "The game isn't installed now, so there's nothing to go back from."
                 p.fits == false -> "The game's files were updated since, so this version no longer fits them."

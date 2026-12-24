@@ -247,16 +247,15 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
     val ownFolders by s.vault.sources.collectAsStateWithLifecycle()
     /** Whether [r] can be set up from the player's own copy of the game, bought anywhere. */
     fun takesFolder(r: Recipe) = game.store != dev.porthub.store.Store.BACKUP && LocalCheck.supports(r)
-    /** The recipe the player is choosing their own files for. */
-    var ownFilesFor by remember { mutableStateOf<Recipe?>(null) }
-    fun pickOwnFiles(r: Recipe, zip: Boolean) {
-        scope.launch {
-            // Leaving Android's picker without a choice comes back to the question.
-            val source = if (zip) s.vault.zip(actions.pickFile() ?: return@launch) else s.vault.folder(actions.pickFolder("Your ${game.name} folder") ?: return@launch)
-            ownFilesFor = null
-            s.vault.choose(game, source)
-            startSetup(r)
-        }
+    /** The recipe the player is choosing their own files for, by its id: it outlives a turn of the device. */
+    var ownFilesId by rememberSaveable { mutableStateOf<String?>(null) }
+    val ownFilesFor = recipes.firstOrNull { it.id == ownFilesId }
+    var guide by rememberSaveable { mutableStateOf(false) }
+    // The files were checked on their own page, which sent the player here to go on.
+    LaunchedEffect(Unit) {
+        val id = s.imports.setUp.value ?: return@LaunchedEffect
+        s.imports.setUp.value = null
+        recipes.firstOrNull { it.id == id }?.let { startSetup(it) }
     }
     needsKeys?.let { (r, setUp) ->
         AlertDialog(
@@ -277,8 +276,9 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
         )
     }
     ownFilesFor?.let { r ->
-        OwnFilesDialog(game.name, r, { pickOwnFiles(r, zip = false) }, { pickOwnFiles(r, zip = true) }) { ownFilesFor = null }
+        ChooseFilesSheet(dev.porthub.vault.Wanted(game, r), { zip, keys -> s.imports.pick(zip, keys, dev.porthub.vault.Wanted(game, r), emptyList()) }, { ownFilesId = null; guide = true }) { ownFilesId = null }
     }
+    if (guide) TransferSheet(null) { guide = false }
 
     // Bumped on resume so permission and "installed" checks refresh after visiting Settings or the installer.
     var tick by remember { mutableIntStateOf(0) }
@@ -414,7 +414,7 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                 if (blocked != null) StatusLine(blocked, error)
                 else StatusLine(if (own == null) "Connect the store you have it on, and you can set it up here." else "Use your existing PC copy to set up this port.")
                 if (own == null) PrimaryButton("Get the game on Steam", first, onClick = store) else {
-                    PrimaryButton("Choose game files", first) { ownFilesFor = own }
+                    PrimaryButton("Choose game files", first) { ownFilesId = own.id }
                     LinkText("Get the game on Steam", onClick = store)
                 }
             }
@@ -430,7 +430,7 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                 }
                 if (check.ready == Readiness.UNFINISHED) {
                     PrimaryButton(if (paused) "Resume setup" else "Continue setup", first, enabled = !deleting && !saving) { startSetup(selected) }
-                    if (actions.ownFolder(selected, game) != null) LinkText("Choose other files", arrow = false) { ownFilesFor = selected }
+                    if (actions.ownFolder(selected, game) != null) LinkText("Choose other files", arrow = false) { ownFilesId = selected.id }
                     LinkText("Play anyway", arrow = false) { if (canPlay) play(selected) }
                 } else PrimaryButton("Play", first, enabled = canPlay, icon = Icons.Outlined.PlayCircle) { play(selected) }
                 check.FailedStartCard(game, selected)
@@ -461,7 +461,7 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                     first, enabled = blocked == null && !gone && !deleting,
                 ) { startSetup(port) }
                 if (failed != null && blocked == null) LinkText("Report this problem", arrow = false) { actions.reviewReport(game, port) }
-                if (blocked == null && ownFolders[gameKey] != null && actions.ownFolder(port, game) != null) LinkText("Choose other files", arrow = false) { ownFilesFor = port }
+                if (blocked == null && ownFolders[gameKey] != null && actions.ownFolder(port, game) != null) LinkText("Choose other files", arrow = false) { ownFilesId = port.id }
                 if (recipes.size > 1 && page != GamePage.DETAILS) LinkText("${recipes.size} installers available", onClick = toDetails)
             }
         }
@@ -659,8 +659,8 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                             onRunner = { actions.updateHadesRunner(game, hades) }.takeIf { newRunner },
                         ) else if (!game.isUnowned || takesFolder(r)) key(r.id to tick) {
                             RecipeCard(
-                                game, r, actions, onSetUp = { if (game.isUnowned && gameKey !in ownFolders) ownFilesFor = r else startSetup(r) },
-                                onOwnFiles = { ownFilesFor = r }.takeIf { takesFolder(r) },
+                                game, r, actions, onSetUp = { if (game.isUnowned && gameKey !in ownFolders) ownFilesId = r.id else startSetup(r) },
+                                onOwnFiles = { ownFilesId = r.id }.takeIf { takesFolder(r) },
                                 onPickBackup = { pickBackup(r, setUp = false) },
                                 onPickFolder = { pickBackup(r, setUp = false, folder = true) },
                                 onExtractIso = { pickBackup(r, setUp = false, fromIso = true) },
@@ -818,39 +818,19 @@ private fun FilesPill(recipe: Recipe) = Text(
     style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = PanelColors.subtle, maxLines = 1,
 )
 
-/** What a copy of the game must hold: the version in view, the file names on a press. */
+/** What a copy of the game must hold: the version in view, the files on a press. */
 @Composable
 private fun FileRequirements(recipe: Recipe) {
     var open by rememberSaveable(recipe.id) { mutableStateOf(false) }
+    var guide by rememberSaveable { mutableStateOf(false) }
     Column {
         IconRow(Icons.Outlined.FolderOpen, "File requirements", "The game's ${recipe.platform.label} version, complete") { open = !open }
-        if (open) Column(Modifier.padding(start = 42.dp, end = 12.dp, bottom = 12.dp), Arrangement.spacedBy(4.dp)) {
-            Text("PortHub knows the game by:", style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle)
-            LocalCheck.files(recipe).forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
+        if (open) Column(Modifier.padding(start = 6.dp, end = 6.dp, bottom = 8.dp)) {
+            RequiredFiles(recipe)
+            LinkText("Transfer the game from your PC") { guide = true }
         }
     }
-}
-
-/** Which of the player's own files [recipe] is set up from. */
-@Composable
-private fun OwnFilesDialog(name: String, recipe: Recipe, folder: () -> Unit, zip: () -> Unit, cancel: () -> Unit) = PanelDialog(cancel) {
-    val first = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
-    val os = recipe.platform.label
-    Text("Choose game files", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-    Text("$name · $os version", color = PanelColors.subtle)
-    val wide = androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenWidthDp >= 600 && it.screenWidthDp > it.screenHeightDp }
-    val cards = listOf<@Composable (Modifier) -> Unit>(
-        { RouteCard(Icons.Outlined.FolderOpen, "Game folder", "Select the installed game's folder.", it, Modifier.focusRequester(first), color = PanelColors.item, onClick = folder) },
-        { RouteCard(Icons.Outlined.FolderZip, "ZIP archive", "Select a compressed copy.", it, color = PanelColors.item, onClick = zip) },
-    )
-    if (wide) Row(Modifier.height(IntrinsicSize.Max), Arrangement.spacedBy(10.dp)) { cards.forEach { it(Modifier.weight(1f).fillMaxHeight()) } } else cards.forEach { it(Modifier.fillMaxWidth()) }
-    Column(Modifier.padding(horizontal = 4.dp), Arrangement.spacedBy(2.dp)) {
-        Text("What you need", fontWeight = FontWeight.SemiBold)
-        Text("The complete $os game files, including ${LocalCheck.files(recipe).take(2).joinToString(" and ")}.", style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle)
-    }
-    InfoPanel("Your original files are not modified or uploaded", null)
-    PanelButton("Cancel", cancel)
+    if (guide) TransferSheet(null) { guide = false }
 }
 
 /** "Unverified" as a grey pill: nobody at PortHub has set this port up and played it yet. */
@@ -1149,7 +1129,7 @@ private fun RecipeCard(
 
 /** "1.2 GB" / "830 MB". */
 internal fun formatSize(bytes: Long): String =
-    if (bytes >= 1L shl 30) "%.1f GB".format(bytes / (1L shl 30).toDouble()) else "${bytes shr 20} MB"
+    if (bytes >= 1L shl 30) "%.1f GB".format(bytes / (1L shl 30).toDouble()) else if (bytes in 1 until (1L shl 20)) "under 1 MB" else "${bytes shr 20} MB"
 
 @Composable
 private fun Step(

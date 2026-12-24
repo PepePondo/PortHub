@@ -512,26 +512,29 @@ class Actions(private val ctx: Context) {
 
     /**
      * Looks for the [games] in [source], a folder or zip that isn't any game's yet. A game that's there in a version its port
-     * can't use comes along with why. Only reads.
+     * can't use comes along with why. [only]: the port the player chose, whose answer comes back even if it's another game. Only reads.
      */
-    suspend fun identify(source: LocalSource, games: List<LibraryGame>, onFound: (Int) -> Unit): List<LocalMatch> = s.vault.list(source, onFound).use { listing ->
+    suspend fun identify(
+        source: LocalSource, games: List<LibraryGame>, only: Recipe? = null, onFound: (Int) -> Unit, onRead: (Int) -> Unit,
+    ): List<LocalMatch> = s.vault.list(source, onFound).use { listing ->
+        onRead(listing.files.size)
         withContext(Dispatchers.IO) {
             val paths = listing.files.map { it.path }
             games.mapNotNull { game ->
-                val tries = LocalCheck.candidates(paths, s.recipes.forGame(game)).sortedByDescending { it.verified }.mapNotNull { recipe ->
+                val tries = (if (only != null) listOf(only) else LocalCheck.candidates(paths, s.recipes.forGame(game)).sortedByDescending { it.verified }).mapNotNull { recipe ->
                     ensureActive()
                     val request = fitted(recipe).buildRequest(game, "public").copy(files = LocalCheck.wanted(recipe), local = true)
                     try {
                         val build = LocalCheck.find(listing.files, recipe, request, game.name, listing::read)
-                        LocalMatch(game, recipe, build.bytes, if (build.missing.isEmpty()) null else "Some files are missing: ${build.missing.joinToString()}", true)
+                        LocalMatch(game, recipe, build.bytes, build.missing)
                     } catch (e: dev.porthub.builds.OtherGameException) {
-                        null
+                        if (only == null) null else LocalMatch(game, recipe, problem = e.message, otherGame = true)
                     } catch (e: java.io.IOException) {
-                        LocalMatch(game, recipe, 0, e.message, false)
+                        LocalMatch(game, recipe, problem = e.message ?: "PortHub couldn't read it.")
                     }
                 }
-                tries.firstOrNull { it.usable && it.problem == null } ?: tries.firstOrNull { it.usable } ?: tries.firstOrNull()
-            }.sortedWith(compareBy({ !it.usable }, { it.problem != null }, { it.game.name.lowercase() }))
+                tries.minByOrNull { it.verdict }
+            }.sortedWith(compareBy({ it.verdict }, { it.game.name.lowercase() }))
         }
     }
 
@@ -1355,7 +1358,7 @@ class Actions(private val ctx: Context) {
     ): String {
         s.jobs.update(key) { it.copy(message = "Checking your files") }
         val build = LocalCheck.find(listing.files, recipe, request, game.name, listing::read)
-        if (build.missing.isNotEmpty()) check(
+        if (build.missing.isNotEmpty() && s.imports.accepted != source.uri) check(
             askPlayer(
                 key, "Some files are missing",
                 "Your copy of ${game.name} doesn't have ${build.missing.joinToString()}, which ${recipe.name} looks for. It may be another " +

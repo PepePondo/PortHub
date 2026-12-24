@@ -842,3 +842,15 @@ Both versions were installed side by side on the Retroid with a copy of the same
 - **Controller:** Discover and the add pages take the first press after a touch, as Home and the Library did.
 - **Tested:** an Android 16 emulator without accounts, upright and sideways: first start, a folder, a ZIP, a damaged ZIP and a folder that isn't a game (small made-up files), leaving Android's picker, and Back. The Retroid, signed in, with a controller.
 - **Not tested:** cancelling during a long search, a full disk while importing, enlarged text, and a setup from start to finish with a real game's files on this version.
+
+### UI review 004: importing games (2026-12-24)
+
+- **One page for the answer** (`FileCheckScreen`): what was found, each check on its own row, the storage it needs, and how the port fits the device, apart from the files. Missing files are named with what to do about them; a wrong game, an unknown folder, a damaged ZIP and a full disk each have their own words and a way on. The check lives outside the pages (`vault/GameImport.kt`), so turning the device or leaving Android's picker loses nothing.
+- **Supported PC games:** artwork, search, filters and a second pane sideways. Search, filter and place in the list are kept when the device turns.
+- **Choosing files with a controller:** the D-pad can't reach "Use this folder" in Android's picker (seen on Android 13 and 16). A choice made with a controller opens PortHub's own browser (`ui/FileBrowser.kt`, `vault/Folders.kt`), which needs file access and asks for it with the reason. A touch still opens Android's picker, which needs no permission.
+- **Controller focus:** on Android 13 a dialog opened with a button came up without focus and lost the next press; every panel now takes it. B goes back on the first press on all pages that share `rememberPageEntry`.
+- **Upright:** first setup, adding games, the file check and the empty Home fill the screen, with the buttons in thumb reach (`Reach`). Pages whose buttons were already low enough stay as they were.
+- **Type:** one shared scale (24/20/18/16/14/12 sp) for titles, headings and text.
+- **Differs from the review's pictures:** search stays on Y, as everywhere in PortHub, and the setup labels stay 1-Click Setup, Semi-auto and Manual Install. Buttons for choosing a folder or ZIP weren't missing (UI-021); the picture was too small to show them. Scanning a whole games folder isn't built; a folder with a few games in it does list them.
+- **Tested** with small made-up files: an Android 16 emulator, upright and sideways, for a good copy, missing files, two games in one folder, an unknown folder, the wrong game, a damaged ZIP, cancelling among 24,000 files, a full disk, turning the device during a check and in the list, and text at 150%. The chosen files' checksums were the same afterwards. On the Retroid, signed in, with controller keys only: a folder and a ZIP, up to the setup.
+- **Not tested:** a setup from start to finish with a real game's own files on this version, the Thor, Android 10 and a Samsung phone.

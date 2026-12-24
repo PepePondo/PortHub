@@ -11,24 +11,37 @@ internal object StartScreen {
     /** "Where are your games?": a store, PC files or console files. */
     const val ADD = "add"
     const val ADD_FILES = "add:files"
-    /** The same page, at its list of games. */
+    /** The games that can be set up from files. */
     const val ADD_LIST = "add:list"
     const val ADD_CONSOLE = "add:console"
+    /** What PortHub found in the chosen files. */
+    const val ADD_CHECK = "add:check"
 
     /** How the first-run guide was left. */
-    enum class After { ADD, BROWSE, SKIP }
+    enum class After { STORES, FILES, CONSOLE, BROWSE, SKIP }
 
     /** [hasGames]: a store is signed in or console backups are added, from a version that may not have had the guide yet. */
     fun first(setupDone: Boolean, hasGames: Boolean) = if (setupDone || hasGames) LIBRARY else SETUP
 
-    fun afterSetup(how: After): List<String> = if (how == After.ADD) arrayListOf(LIBRARY, ADD) else arrayListOf(LIBRARY)
+    /** Back from a way to add games goes to the other ways. */
+    fun afterSetup(how: After): List<String> = when (how) {
+        After.STORES -> arrayListOf(LIBRARY, ADD, ACCOUNTS)
+        After.FILES -> arrayListOf(LIBRARY, ADD, ADD_FILES)
+        After.CONSOLE -> arrayListOf(LIBRARY, ADD, ADD_CONSOLE)
+        After.BROWSE, After.SKIP -> arrayListOf(LIBRARY)
+    }
 
     /** Another copy of a game takes the place of the one on screen, so Back doesn't walk through copies. */
     fun open(pages: List<String>, next: String): List<String> = when {
         pages.lastOrNull() == next -> pages
+        // Choosing the game for files that were checked before: the new check replaces the old one.
+        next == ADD_CHECK && next in pages -> ArrayList(pages.take(pages.indexOf(next) + 1))
         next.startsWith("game:") && pages.last().startsWith("game:") -> ArrayList(pages.dropLast(1) + next)
         else -> ArrayList(pages + next)
     }
+
+    /** A game whose files are chosen: its page, right above the hub. */
+    fun imported(gameKey: String): List<String> = arrayListOf(LIBRARY, "game:$gameKey")
 
     fun back(pages: List<String>): List<String> = if (pages.size > 1) ArrayList(pages.dropLast(1)) else arrayListOf(LIBRARY)
 }

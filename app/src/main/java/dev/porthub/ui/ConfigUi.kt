@@ -41,7 +41,7 @@ private const val SHOWN = 60
 internal fun ConfigDialog(files: List<ConfigFile>, changed: (File) -> Boolean, error: String?, onSet: (File, ModOption, String) -> Unit, onRestore: (File) -> Unit, onDone: () -> Unit) = PanelDialog(onDone) {
     var path by rememberSaveable { mutableStateOf<String?>(null) }
     val file = files.firstOrNull { it.file.path == path } ?: files.firstOrNull()
-    Text("Config files", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+    Text("Config files", style = MaterialTheme.typography.titleLarge)
     if (file == null) Text("There are no config files here any more.") else {
         val sections = remember(file) { file.options.map(::section).distinct() }
         var chosen by rememberSaveable(file.file.path) { mutableStateOf(sections.first()) }

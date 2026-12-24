@@ -93,6 +93,9 @@ class Vault(private val context: Context) {
         return LocalSource(tree.toString(), name)
     }
 
+    /** The folder or [zip] [file], found with PortHub's own browser. */
+    fun file(file: File, zip: Boolean) = LocalSource(Uri.fromFile(file).toString(), file.name, zip)
+
     /** The zip [file], not yet any game's. */
     fun zip(file: Uri): LocalSource {
         keepAccess(file)
@@ -147,6 +150,17 @@ class Vault(private val context: Context) {
     private suspend fun listFolder(source: LocalSource, onFound: (Int) -> Unit): Listing = withContext(Dispatchers.IO) {
         val tree = Uri.parse(source.uri)
         val files = ArrayList<SourceFile>()
+        fun tooMany() = IOException("\"${source.name}\" has too many files to be one game. Choose the game's own folder.")
+        if (tree.scheme == "file") {
+            val found = HashMap<String, File>()
+            Folders.walk(File(tree.path!!), { f, at, _ ->
+                files += SourceFile(at, f.length(), f.lastModified())
+                found[at] = f
+                if (files.size > LocalCheck.MAX_FILES) throw tooMany()
+            }) { ensureActive(); onFound(files.size) }
+            onFound(files.size)
+            return@withContext Listing(files, { path -> found.getValue(path).inputStream() })
+        }
         val uris = HashMap<String, Uri>()
         val left = ArrayDeque(listOf(Triple("", DocumentsContract.getTreeDocumentId(tree), 0)))
         while (left.isNotEmpty()) {
@@ -170,7 +184,7 @@ class Vault(private val context: Context) {
                         files += SourceFile(at, if (c.isNull(3)) -1 else c.getLong(3), if (c.isNull(4)) 0 else c.getLong(4))
                         uris[at] = DocumentsContract.buildDocumentUriUsingTree(tree, c.getString(0))
                     }
-                    if (files.size > LocalCheck.MAX_FILES) throw IOException("\"${source.name}\" has too many files to be one game. Choose the game's own folder.")
+                    if (files.size > LocalCheck.MAX_FILES) throw tooMany()
                 }
             }
             onFound(files.size)

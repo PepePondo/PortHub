@@ -1,7 +1,7 @@
 package dev.porthub.device
 
-/** The first-run guide's plain answer to "will this work here?". */
-data class DeviceVerdict(val good: Boolean, val title: String, val text: String) {
+/** The first-run guide's plain answer to "will this work here?". [fine] games have nothing known against them. */
+data class DeviceVerdict(val good: Boolean, val title: String, val all: Int, val fine: Int, val doubtful: Int, val blocked: Int) {
     companion object {
         /** [fits]: how each game PortHub can set up fits this device. */
         fun of(fits: List<Fit>): DeviceVerdict {
@@ -16,15 +16,7 @@ data class DeviceVerdict(val good: Boolean, val title: String, val text: String)
                 fine * 2 >= all -> "Your device suits many games"
                 else -> "Your device suits some games"
             }
-            val rest = listOfNotNull(
-                "$doubtful may not work".takeIf { doubtful > 0 },
-                "$blocked can't run here".takeIf { blocked > 0 },
-            )
-            return DeviceVerdict(
-                fine * 2 >= all, title,
-                (if (all == 0) "" else if (rest.isEmpty()) "Nothing PortHub knows of stops any of the $all PC games it can set up. " else "Of the $all PC games PortHub can set up, ${rest.joinToString(" and ")}. ") +
-                    "Each game's page says how it fits, before anything is downloaded.",
-            )
+            return DeviceVerdict(fine * 2 >= all, title, all, fine, doubtful, blocked)
         }
     }
 }

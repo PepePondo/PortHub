@@ -12,7 +12,7 @@ class DeviceVerdictTest {
     @Test fun `says most when a few don't fit, and how many`() {
         val v = of(80, limited = 2, blocked = 1)
         assertEquals("Your device suits most games", v.title)
-        assertTrue(v.text, v.text.startsWith("Of the 83 PC games PortHub can set up, 2 may not work and 1 can't run here."))
+        assertEquals(listOf(83, 80, 2, 1), listOf(v.all, v.fine, v.doubtful, v.blocked))
         assertTrue(v.good)
     }
 

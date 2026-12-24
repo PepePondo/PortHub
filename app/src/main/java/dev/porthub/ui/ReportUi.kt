@@ -180,7 +180,7 @@ internal fun ReportContent(
 ) {
     val ctx = LocalContext.current
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(if (draft.play) "How it runs" else if (old) "Report" else "Report a problem", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text(if (draft.play) "How it runs" else if (old) "Report" else "Report a problem", style = MaterialTheme.typography.titleLarge)
         Text(draft.about + if (old) " / ${dated(draft.made)}" else "", style = MaterialTheme.typography.bodySmall, color = PanelColors.subtle)
     }
     if (!old) {
@@ -222,7 +222,7 @@ internal fun ReportContent(
 
 @Composable
 internal fun GitHubContent(onOpen: () -> Unit, onBack: () -> Unit) {
-    Text("GitHub issues are public", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+    Text("GitHub issues are public", style = MaterialTheme.typography.titleLarge)
     Text("Anyone can read what you post there, and copies can stay around after you delete it. You need a GitHub account.")
     Text("Your browser opens with the start of the report filled in. The whole report is copied, so you can paste it in. Nothing is posted until you submit it there.")
     PanelButton("Copy and open GitHub", onOpen, primary = true)
@@ -260,7 +260,7 @@ private fun SendButtons(row: SendRow) {
 /** What sending means, and everything that would be sent. The button on this page is the player's consent, so a change to what it says needs a new [SentReport.CONSENT]. */
 @Composable
 internal fun SendContent(play: Boolean, type: ProblemType?, onType: (ProblemType) -> Unit, json: String, onSend: () -> Unit, onBack: () -> Unit) {
-    Text("Send this report?", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+    Text("Send this report?", style = MaterialTheme.typography.titleLarge)
     Text(
         if (play) "It helps other players. Once somebody has checked it, PortHub can show everyone your answers with the port's version, the device model and its graphics chip. Your note isn't shown."
         else "It helps PortHub's maintainer find the problem. It can be copied into an issue on GitHub that only maintainers see. Logs aren't sent: Share and Save include them.",
@@ -286,7 +286,7 @@ internal fun SendContent(play: Boolean, type: ProblemType?, onType: (ProblemType
 @Composable
 internal fun ReadContent(text: String, title: String = "The whole report", onBack: () -> Unit) {
     val pieces = remember(text) { text.lines().chunked(8).map { it.joinToString("\n") } }
-    Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+    Text(title, style = MaterialTheme.typography.titleLarge)
     PanelButton("Back", onBack)
     LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp).background(PanelColors.item, Corner)) {
         items(pieces) {

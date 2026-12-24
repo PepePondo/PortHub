@@ -9,6 +9,7 @@ import androidx.compose.foundation.focusable
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,7 +29,10 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
@@ -78,8 +82,20 @@ fun Modifier.focusRing(shape: Shape = RoundedCornerShape(12.dp), width: Dp = 3.d
 /** What a ring and its glow take up around a thing. */
 internal val RingRoom = 10.dp
 
-/** Scrolls sideways, with room at both ends so the first and last things' rings aren't cut off. */
-internal fun Modifier.sideScroll(): Modifier = composed { bleed(RingRoom).horizontalScroll(rememberScrollState()).padding(horizontal = RingRoom) }
+/**
+ * Scrolls sideways, with room at both ends so the first and last things' rings aren't cut off. An end with more behind it fades out,
+ * so it doesn't look like the last one.
+ */
+internal fun Modifier.sideScroll(): Modifier = composed {
+    val state = rememberScrollState()
+    val page = MaterialTheme.colorScheme.background
+    bleed(RingRoom).drawWithContent {
+        drawContent()
+        val fade = 40.dp.toPx().coerceAtMost(size.width / 4)
+        if (state.canScrollBackward) drawRect(Brush.horizontalGradient(listOf(page, Color.Transparent), 0f, fade), size = Size(fade, size.height))
+        if (state.canScrollForward) drawRect(Brush.horizontalGradient(listOf(Color.Transparent, page), size.width - fade, size.width), Offset(size.width - fade, 0f), Size(fade, size.height))
+    }.horizontalScroll(state).padding(horizontal = RingRoom)
+}
 
 /** Moving the focus scrolls far enough to show the whole ring. */
 @OptIn(ExperimentalFoundationApi::class)
@@ -125,7 +141,15 @@ fun rememberPageEntry(first: () -> FocusRequester): Modifier {
     val page = remember { FocusRequester() }
     val mode = androidx.compose.ui.platform.LocalInputModeManager.current.inputMode
     LaunchedEffect(mode) { if (mode == androidx.compose.ui.input.InputMode.Touch) runCatching { page.requestFocus() } }
-    return Modifier.dpadEntry(page) { runCatching { first().requestFocus() } }
+    val back = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+    val down = remember { booleanArrayOf(false) }
+    // Compose takes B as leaving the focused group, so the first press would only drop the focus. It goes back, once per press made here:
+    // the end of one that closed a dialog isn't one.
+    return Modifier.onPreviewKeyEvent { e ->
+        if (e.key != Key.ButtonB || back == null) return@onPreviewKeyEvent false
+        if (e.type == KeyEventType.KeyDown) down[0] = true else if (down[0]) { down[0] = false; back.onBackPressed() }
+        true
+    }.dpadEntry(page) { runCatching { first().requestFocus() } }
 }
 
 private val entryKeys = setOf(Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight, Key.DirectionCenter, Key.ButtonA, Key.Enter)
@@ -238,3 +262,35 @@ fun HintBar(hints: List<Pair<String, String>>, modifier: Modifier = Modifier) {
         }
     }
 }
+
+/** Whether the dialog this is in was opened with a controller. */
+internal val LocalByKeys = androidx.compose.runtime.staticCompositionLocalOf { false }
+
+/** Whether a controller, not a finger, was used last. */
+@androidx.compose.runtime.Composable
+internal fun byKeys(): () -> Boolean {
+    val input = androidx.compose.ui.platform.LocalInputModeManager.current
+    return { input.inputMode == androidx.compose.ui.input.InputMode.Keyboard }
+}
+
+/**
+ * Leaves touch mode in a dialog that was opened with a controller. On Android 13 a dialog's window comes up in touch mode even after a
+ * button press: nothing in it has the focus, and the next press is lost on leaving that mode. [then] runs once the window can take focus.
+ */
+@androidx.compose.runtime.Composable
+internal fun WakeFocus(then: () -> Unit = {}) {
+    val byKeys = LocalByKeys.current
+    val input = androidx.compose.ui.platform.LocalInputModeManager.current
+    val ready = androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
+    val done = androidx.compose.runtime.remember { booleanArrayOf(false) }
+    androidx.compose.runtime.LaunchedEffect(ready) {
+        if (done[0]) return@LaunchedEffect
+        if (ready && byKeys && input.inputMode == androidx.compose.ui.input.InputMode.Touch) input.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard)
+        then()
+        done[0] = ready
+    }
+}
+
+/** Puts the focus on [first] as its dialog opens. */
+@androidx.compose.runtime.Composable
+internal fun FocusFirst(first: androidx.compose.ui.focus.FocusRequester) = WakeFocus { runCatching { first.requestFocus() } }

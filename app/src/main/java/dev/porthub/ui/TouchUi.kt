@@ -134,7 +134,7 @@ internal fun TouchEditor(saved: TouchSettings, onSave: suspend (TouchSettings) -
 
     if (naming) PanelDialog({ naming = false }) {
         var name by remember { mutableStateOf(profile.name) }
-        Text("Name this layout", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text("Name this layout", style = MaterialTheme.typography.titleLarge)
         OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), singleLine = true)
         PanelButton("Save name", { TouchSettings.text(name, 30).takeIf { it.isNotEmpty() }?.let { edit.begin(); edit.profile().name = it; touched() }; naming = false }, primary = true)
         PanelButton("Cancel", { naming = false })

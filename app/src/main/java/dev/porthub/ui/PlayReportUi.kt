@@ -49,7 +49,7 @@ internal fun PlayReportContent(name: String, before: PlayReport?, onDone: (PlayR
     var smooth by remember { mutableStateOf(before?.smooth) }
     var problems by remember { mutableStateOf(before?.problems.orEmpty().toSet()) }
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text("How does it run?", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text("How does it run?", style = MaterialTheme.typography.titleLarge)
         Text(name, style = MaterialTheme.typography.bodySmall, color = PanelColors.subtle)
     }
     Column {

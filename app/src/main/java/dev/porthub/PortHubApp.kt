@@ -272,5 +272,6 @@ class Services(app: Application) {
     val work = dev.porthub.work.Downloads(app)
     val dialogs = SystemDialogs(app)
     val actions = Actions(app)
+    val imports = dev.porthub.vault.GameImport(appScope, actions, vault) { files.dir(it) }
     val updater = AppUpdater(app, http, installer, appScope).also { it.checkIfDue(); it.showWhatsNewIfUpdated() }
 }

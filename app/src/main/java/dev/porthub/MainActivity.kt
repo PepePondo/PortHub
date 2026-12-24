@@ -152,6 +152,7 @@ class MainActivity : ComponentActivity() {
                     )
                 }
                 if (pendingCrash == null) dev.porthub.ui.WhatsNewDialog()
+                dev.porthub.ui.FileBrowser()
                 val state by services.steam.state.collectAsStateWithLifecycle()
                 val anySignedIn by services.anySignedIn.collectAsStateWithLifecycle()
                 // Of StartScreen, or "login:STEAM|GOG|EPIC" | "game:<store>:<id>". The last one shows.
@@ -265,6 +266,17 @@ class MainActivity : ComponentActivity() {
                 val guide by services.device.guideRequested.collectAsStateWithLifecycle()
                 LaunchedEffect(guide) { if (guide) { services.device.guideRequested.value = false; pages = arrayListOf(StartScreen.SETUP) } }
 
+                // A check of the player's files opens its page, wherever the files were chosen.
+                val check by services.imports.started.collectAsStateWithLifecycle()
+                var seen by rememberSaveable { mutableStateOf(0) }
+                LaunchedEffect(check) {
+                    if (check > seen) go(StartScreen.ADD_CHECK)
+                    seen = check
+                }
+                // Android ended PortHub in between, and the check with it.
+                LaunchedEffect(Unit) { if (services.imports.state.value == dev.porthub.vault.ImportState.None && StartScreen.ADD_CHECK in pages) pages = ArrayList(pages.takeWhile { it != StartScreen.ADD_CHECK }) }
+                LaunchedEffect(pages) { if (StartScreen.ADD_LIST !in pages) hubState.removeState(StartScreen.ADD_LIST) }
+
                 when {
                     screen == "setup" -> dev.porthub.ui.DeviceSetupScreen(onDone = { how ->
                         if (how == StartScreen.After.BROWSE) dev.porthub.ui.HubGo.next.value = dev.porthub.ui.HubGo.To.DISCOVER
@@ -286,15 +298,24 @@ class MainActivity : ComponentActivity() {
                     screen == StartScreen.ADD -> {
                         BackHandler { back() }
                         dev.porthub.ui.AddGamesScreen(
-                            { back() }, stores = { go(StartScreen.ACCOUNTS) }, files = { go(StartScreen.ADD_FILES) }, list = { go(StartScreen.ADD_LIST) },
+                            { back() }, stores = { go(StartScreen.ACCOUNTS) }, files = { go(StartScreen.ADD_FILES) },
                             console = { go(StartScreen.ADD_CONSOLE) }, browse = { hub(dev.porthub.ui.HubGo.To.DISCOVER) },
                         )
                     }
-                    screen == StartScreen.ADD_FILES || screen == StartScreen.ADD_LIST -> {
+                    screen == StartScreen.ADD_FILES -> {
                         BackHandler { back() }
-                        dev.porthub.ui.ImportFilesScreen(
-                            screen == StartScreen.ADD_LIST, { back() }, open = { go("game:$it") },
-                            chosen = { pages = arrayListOf(StartScreen.LIBRARY, "game:$it") },
+                        dev.porthub.ui.ImportFilesScreen({ back() }) { go(StartScreen.ADD_LIST) }
+                    }
+                    screen == StartScreen.ADD_LIST -> hubState.SaveableStateProvider(screen) {
+                        BackHandler { back() }
+                        dev.porthub.ui.SupportedGamesScreen({ back() }) { go("game:$it") }
+                    }
+                    screen == StartScreen.ADD_CHECK -> {
+                        fun leave() { back(); services.imports.clear() }
+                        BackHandler { leave() }
+                        dev.porthub.ui.FileCheckScreen(
+                            ::leave, list = { go(StartScreen.ADD_LIST) }, storage = { services.imports.clear(); hub(dev.porthub.ui.HubGo.To.STORAGE) },
+                            done = { pages = StartScreen.imported(it); services.imports.clear() },
                         )
                     }
                     screen == StartScreen.ADD_CONSOLE -> {

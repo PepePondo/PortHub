@@ -136,7 +136,7 @@ internal fun ThinBar(progress: Float, modifier: Modifier = Modifier) =
 /** In Play's place while a setup runs (V4 design, page 6). */
 @Composable
 internal fun SetupStageContent(view: SetupView, modifier: Modifier = Modifier, onChecklist: () -> Unit, onPause: () -> Unit, onMobile: (() -> Unit)?, onCancel: () -> Unit) {
-    Text(view.now.label, Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+    Text(view.now.label, Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
     StatusLine(view.count + if (view.waiting) " / waiting for you" else if (view.now.state == StageState.QUEUED) " / in the queue" else "", if (view.waiting) MaterialTheme.colorScheme.tertiary else Color.White)
     ThinBar(view.progress, Modifier.padding(horizontal = 4.dp))
     Text(
@@ -199,13 +199,13 @@ internal fun ManageGame(
 ) {
     var asking by remember { mutableStateOf(false) }
     if (asking && uninstall != null) {
-        Text("Uninstall this game?", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text("Uninstall this game?", style = MaterialTheme.typography.titleLarge)
         Text(uninstall)
         PanelButton("Keep it", { asking = false }, primary = true)
         PanelButton("Uninstall", { onUninstall(); onClose() })
         return
     }
-    Text("Manage game", Modifier.padding(horizontal = 8.dp), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+    Text("Manage game", Modifier.padding(horizontal = 8.dp), style = MaterialTheme.typography.titleLarge)
     Column {
         FlatRow(if (favourite) "Remove from favourites" else "Add to favourites", onClick = onFavourite)
         otherCopies.forEach { (store, use) -> FlatRow("Use your $store copy", onClick = { onClose(); use() }) }

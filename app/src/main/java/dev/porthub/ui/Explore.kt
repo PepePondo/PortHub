@@ -4,6 +4,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,7 +35,7 @@ internal fun PageTitle(title: String, rail: Boolean, menu: () -> Unit, back: (()
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
         if (back != null) IconButton(onClick = back, modifier = Modifier.focusRing()) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") }
         else if (!rail) IconButton(onClick = menu, modifier = Modifier.focusRing()) { Icon(Icons.Outlined.Menu, "Navigation") }
-        Text(title, Modifier.weight(1f).padding(start = 4.dp), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text(title, Modifier.weight(1f).padding(start = 4.dp), style = MaterialTheme.typography.headlineSmall)
         actions()
     }
 }
@@ -101,8 +102,12 @@ internal fun DiscoverScreen(games: List<Shown>, rail: Boolean, menu: () -> Unit,
     LaunchedEffect(shelves) { if (shelf !in shelves) shelf = Shelf.ALL }
     if (!listing) return DiscoverFront(games, connected, sources.keys, rail, menu, open, search = { listing = true; searching = true }, add, connect) { shelf = it; listing = true }
     BackHandler { if (searching) close() else listing = false }
+    // A touch doesn't move the focus, so the chosen filter is scrolled to by itself.
+    val chip = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
     LaunchedEffect(searching, shelf) {
         if (searching) search.requestFocus() else current.requestFocus()
+        withFrameNanos { }
+        chip.bringIntoView()
     }
     LaunchedEffect(last, results) {
         val index = results.indexOfFirst { it.game.key == last }
@@ -135,7 +140,7 @@ internal fun DiscoverScreen(games: List<Shown>, rail: Boolean, menu: () -> Unit,
                     FilterChip(selected = shelf == item, onClick = { select(item) }, label = { Text(item.label) },
                         colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primary,
                             selectedLabelColor = MaterialTheme.colorScheme.onPrimary),
-                        modifier = Modifier.then(if (shelf == item) Modifier.focusRequester(current) else Modifier)
+                        modifier = Modifier.then(if (shelf == item) Modifier.focusRequester(current).bringIntoViewRequester(chip) else Modifier)
                             .focusRing().padding(horizontal = 4.dp))
                 }
             }
@@ -214,7 +219,7 @@ private fun DiscoverFront(
         }
         Column(Modifier.weight(1f).verticalScroll(scroll).then(side).padding(bottom = 16.dp), Arrangement.spacedBy(8.dp)) {
             if (welcome) Column(Modifier.fillMaxWidth().background(PanelColors.panel, Corner).padding(14.dp), Arrangement.spacedBy(8.dp)) {
-                Text("Bring your games to Android", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text("Bring your games to Android", style = MaterialTheme.typography.titleLarge)
                 Text("From a store, or from files you already have.", style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle)
                 StartButtons(Modifier.fillMaxWidth(), add, connect, browseLabel = "Connect a store", first = Modifier.focusRequester(first))
             }
@@ -231,7 +236,7 @@ private fun DiscoverFront(
                 val list = r.games.filter { it != hero }.take(12)
                 if (list.isEmpty()) return@row
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(r.title, Modifier.weight(1f).padding(horizontal = 4.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(r.title, Modifier.weight(1f).padding(horizontal = 4.dp), style = SectionStyle)
                     LinkText(r.link, arrow = false) { browse(r.all) }
                 }
                 val width = coverWidth(rail)
@@ -250,7 +255,7 @@ private fun DiscoverFront(
                 // The two numbers add up to the first; games that can't be set up are counted apart.
                 val tested = ports.count { g -> g.row.installable.any { it.verified } }
                 val later = games.count { it.row.unavailable != null && !it.game.isPlaceholder }
-                Text("All ports", Modifier.padding(start = 4.dp, top = 8.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("All ports", Modifier.padding(start = 4.dp, top = 8.dp), style = SectionStyle)
                 Text("PortHub can set up ${ports.size} games: $tested tested by PortHub and ${ports.size - tested} not tested yet.", Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     LinkText("All ${ports.size}") { browse(Shelf.ALL) }
@@ -273,7 +278,7 @@ private fun Featured(hero: Shown, rail: Boolean, modifier: Modifier, open: () ->
     StoreArt(hero.game, (if (rail) Modifier.width(190.dp) else Modifier.weight(0.46f)).aspectRatio(616f / 353f).clip(Corner))
     Column(Modifier.weight(if (rail) 1f else 0.54f), Arrangement.spacedBy(3.dp)) {
         Text("Worth a look", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-        Text(hero.game.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(hero.game.name, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text(listOfNotNull(hero.row.level?.label, hero.testing()).joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle)
         Text("Explore port", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
     }

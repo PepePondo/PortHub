@@ -60,7 +60,7 @@ internal fun NotesDialog(notes: List<AppUpdater.Notes>, onClose: () -> Unit) = D
     ) {
         Text(
             if (notes.size == 1) "What's new in PortHub ${notes[0].version}" else "What's new in PortHub",
-            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Color.White,
+            style = MaterialTheme.typography.titleLarge, color = Color.White,
         )
         // Text has nothing to select, so Up and Down scroll it. At its end, Down goes on to the buttons.
         Column(

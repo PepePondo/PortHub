@@ -88,6 +88,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -742,7 +743,7 @@ private fun EmptyLibrary(rail: Boolean, menu: () -> Unit, title: String, add: ()
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp), Arrangement.spacedBy(12.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
         ) {
             Icon(Icons.Outlined.GridOutline, null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.primary)
-            Text("Your games show up here", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text("Your games show up here", style = MaterialTheme.typography.titleLarge)
             Text(
                 "Games from the stores you connect, and the PC and console files you add. Then PortHub marks the ones that have a port.",
                 Modifier.widthIn(max = 460.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -757,8 +758,8 @@ private fun EmptyLibrary(rail: Boolean, menu: () -> Unit, title: String, add: ()
 @Composable
 internal fun SearchField(value: String, onChange: (String) -> Unit, focus: FocusRequester, onClose: () -> Unit, modifier: Modifier, stays: Boolean = false) {
     Row(
-        modifier.height(38.dp).focusRing(RoundedCornerShape(19.dp), width = 2.dp)
-            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(19.dp)).padding(start = 12.dp),
+        modifier.height(Dim.touch).focusRing(RoundedCornerShape(24.dp), width = 2.dp)
+            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(24.dp)).padding(start = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Icons.Default.Search, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -772,7 +773,7 @@ internal fun SearchField(value: String, onChange: (String) -> Unit, focus: Focus
             )
         }
         // A search that stays on its page only has something to clear.
-        if (!stays || value.isNotEmpty()) IconButton(onClick = onClose, modifier = Modifier.size(36.dp)) { Icon(Icons.Default.Close, if (stays) "Clear search" else "Close search", Modifier.size(18.dp)) }
+        if (!stays || value.isNotEmpty()) IconButton(onClick = onClose, modifier = Modifier.size(Dim.touch)) { Icon(Icons.Default.Close, if (stays) "Clear search" else "Close search", Modifier.size(18.dp)) }
     }
 }
 
@@ -1080,7 +1081,7 @@ private fun CoverCard(r: Shown, id: String, open: (String, String) -> Unit) {
  * behind it instead of empty bars.
  */
 @Composable
-private fun FittedArt(model: String, bg: Color, modifier: Modifier, onError: () -> Unit = {}) = BoxWithConstraints(modifier.background(bg)) {
+private fun FittedArt(model: String, bg: Brush, modifier: Modifier, onError: () -> Unit = {}) = BoxWithConstraints(modifier.background(bg)) {
     var art by remember(model) { mutableStateOf(0f) }
     val box = if (maxHeight.value > 0f) maxWidth / maxHeight else 0f
     // Within a few percent, filling the space trims a sliver nobody misses; bars that thin would look like a mistake.
@@ -1103,18 +1104,24 @@ internal fun artOf(game: LibraryGame): Art {
     return known ?: remember(game) { Artwork.guess(game) }
 }
 
+private val ArtBack = Color(0xFF111016)
+
 /** The first of [urls] that loads, or the game's name on a coloured panel when none does. */
 @Composable
 private fun GameArt(game: LibraryGame, urls: List<String>, modifier: Modifier) {
     var at by remember(urls) { mutableStateOf(0) }
-    val bg = Color(Systems.get(game.meta["system"])?.color ?: 0xFF2E3440)
+    // Dark behind art that doesn't fill its place, or that's missing: a hint of the console's colour, or of PortHub's.
+    val bg = remember(game.meta["system"]) {
+        val tint = Color(Systems.get(game.meta["system"])?.color ?: 0xFF6B4FA0)
+        Brush.verticalGradient(listOf(lerp(ArtBack, tint, 0.32f), ArtBack))
+    }
     urls.getOrNull(at)?.let { url ->
         FittedArt(url, bg, modifier) { at++ }
         return
     }
     BoxWithConstraints(modifier.background(bg), contentAlignment = Alignment.Center) {
         // Too narrow for words: the name is next to it anyway.
-        if (maxWidth < 72.dp) Text(game.name.take(1), color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        if (maxWidth < 72.dp) Text(game.name.take(1), color = Color.White, style = MaterialTheme.typography.headlineSmall)
         else Text(game.name, color = Color.White, textAlign = TextAlign.Center, style = MaterialTheme.typography.titleSmall,
             maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(8.dp))
     }
@@ -1160,7 +1167,7 @@ private fun Carousel(shown: List<Shown>, state: LazyListState, summary: String, 
                 )
                 Column(Modifier.align(Alignment.BottomStart).padding(20.dp).fillMaxWidth(0.55f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     StoreBadge(current.game.store, label = current.game.badge)
-                    Text(current.game.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
+                    Text(current.game.name, style = MaterialTheme.typography.headlineSmall,
                         maxLines = 2, overflow = TextOverflow.Ellipsis, color = Color.White)
                     Text(infoLine(current).ifEmpty { "No port yet" }, style = MaterialTheme.typography.bodyMedium, color = levelColor(current))
                     Text(
@@ -1203,7 +1210,7 @@ private fun ModsBadge(r: Shown, modifier: Modifier = Modifier) {
     if (!r.row.mods || gameJob(r) != null) return
     Text(
         "Mod support",
-        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 12.sp),
+        style = MaterialTheme.typography.labelSmall.copy(lineHeight = 14.sp),
         fontWeight = FontWeight.SemiBold,
         color = Color(0xFF06283D),
         maxLines = 1,
@@ -1221,7 +1228,7 @@ fun StoreBadge(store: Store, modifier: Modifier = Modifier, label: String = stor
     }
     Text(
         label,
-        style = if (small) MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 12.sp) else MaterialTheme.typography.labelSmall,
+        style = if (small) MaterialTheme.typography.labelSmall.copy(lineHeight = 14.sp) else MaterialTheme.typography.labelSmall,
         fontWeight = if (small) FontWeight.SemiBold else null,
         color = Color.White,
         maxLines = 1,
