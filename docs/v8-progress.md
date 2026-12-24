@@ -905,3 +905,15 @@ Both versions were installed side by side on the Retroid with a copy of the same
 - **Added:** scenes loaded before the game asks for them (`loadFirst`), a stand-in for the Discord add-on, and game icons kept on the device, because Steam doesn't send a game's details a second time and a rebuilt game then lost its icon.
 - **Left out:** 12 is Better Than 6 and Road to Vostok, see the report.
 - **Not tested:** Undertale on the Retroid, DELTARUNE on the Thor and past Chapter 1's start, progress saves of Funi Raccoon Game, Steam Cloud for the new games, other devices.
+
+### Second round of games before 0.5.0 (2026-12-25)
+
+- **New:** Magic Archery, A Game About Feeding A Black Hole, Arctic Eggs, Ballionaire (C#) and Outhold on the Godot runner; 12 is Better Than 6 (back), Risk of Rain and DEADBOLT on
+  the GameMaker player, published as porthub-6. Results are in `docs/runner-report.md`.
+- **Official Android versions:** a game's page links to the one on Google Play when there is one (`androidApp`). An owned game is added whether or not it has one.
+- **Input for Godot games** is handed over right before a frame, as a precaution against Digseum's empty box. The fault itself was never brought about here.
+- **A port listed twice:** the catalog can name the same port a second time. BioShock Remastered from Steam was offered "Android Classic Port", which downloads files that port can't
+  use. An automatic listing is now left out when a recipe of ours for this game names the same repository.
+- **BioShock Classic not verified:** the port plays GOG's Classic (build 127339) only, and the maintainer has BioShock Remastered on Steam.
+- **BioShock Remastered:** asked for as a port of our own. The Classic port (GPL-3.0) can serve as a reference for its Windows layer, but Remastered is another program, so the
+  conversion starts over, and a converted game can't be published: it would have to happen on the player's device. To be looked at after 0.5.0.

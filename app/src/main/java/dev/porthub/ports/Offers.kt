@@ -22,9 +22,12 @@ object Offers {
         // A port with any hand-written recipe is never offered generically: if none of its recipes fit this
         // game (another Steam app id, say), the title match was wrong.
         val store = isStoreGame(game)
+        val ours = recipes.forGame(game)
+        // The catalog can list a port twice. Ours may also be there to say that the port can't use this copy.
+        val repos = ours.mapNotNullTo(HashSet()) { it.apk.repo?.lowercase() }
         return PortOffers(
-            recipes = recipes.forGame(game),
-            generic = matches.filter { it.id !in recipes.covered && !(store && consoleOnly(it)) },
+            recipes = ours,
+            generic = matches.filter { it.id !in recipes.covered && it.githubRepo?.lowercase() !in repos && !(store && consoleOnly(it)) },
             consolePorts = if (store) matches.filter { consoleOnly(it) } else emptyList(),
         )
     }

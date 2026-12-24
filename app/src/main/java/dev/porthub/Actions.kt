@@ -876,6 +876,7 @@ class Actions(private val ctx: Context) {
         l.touch?.let { put("porthub_touch", it) }
         l.title?.let { put("porthub_title", it) }
         l.layout?.let { put("porthub_layout", it.toString()) }
+        l.padKeys?.let { put("porthub_pad_keys", it.toString()) }
         // The port's save folder, and the SteamID64 for games that keep saves under it (as Steam Cloud does).
         s.placer.savesDir(recipe)?.let { put("porthub_saves_path", it.path) }
         runCatching { s.steam.client.steamID?.convertToUInt64() }.getOrNull()?.takeIf { it != 0L }
@@ -885,6 +886,7 @@ class Actions(private val ctx: Context) {
     /** A runner's boolean extras (Butterscotch reads "porthub_pad_mouse" with getBooleanExtra). */
     private fun launchFlags(l: LaunchSpec): Map<String, Boolean> = buildMap {
         if (l.padMouse) put("porthub_pad_mouse", true)
+        if (l.display) put("porthub_display", true)
     }
 
     /** [launchExtras] and [launchFlags] with the player's settings for the port. */

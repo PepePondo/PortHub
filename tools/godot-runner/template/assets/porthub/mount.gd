@@ -26,6 +26,7 @@ func _init() -> void:
 
 
 func _enter_tree() -> void:
+	_main_loop()
 	var root := get_tree().root
 	var theme := _resource("gui/theme/custom") as Theme
 	if theme and root.theme == null:
@@ -33,6 +34,16 @@ func _enter_tree() -> void:
 	var environment := _resource("rendering/environment/defaults/default_environment") as Environment
 	if environment and root.find_world_3d().fallback_environment == null:
 		root.find_world_3d().fallback_environment = environment
+
+
+## Some games have a main loop of their own, a script on Godot's. It can only be read now; Godot started without it (GodotBuilder).
+func _main_loop() -> void:
+	var name = ProjectSettings.get_setting("application/run/main_loop_type", "SceneTree")
+	for known in ProjectSettings.get_global_class_list():
+		if known["class"] == name:
+			var script := load(known["path"]) as Script
+			if script and script.can_instantiate():
+				get_tree().set_script(script)
 
 
 func _setting(setting: String, otherwise: Variant) -> Variant:

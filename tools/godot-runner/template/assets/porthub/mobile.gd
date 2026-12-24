@@ -6,7 +6,7 @@ extends Node
 ##
 ## Shadows: every light with shadows draws the scene again, up to six times. Only the few nearest to the camera keep theirs, and lamps that
 ## shine all around use two pictures instead of six. A light gets its shadows back when the camera comes near. It starts with four, and takes
-## one fewer each time the graphics chip stays too slow for a second and a half.
+## one fewer each time the graphics chip stays too slow for a second and a half. Godot's OpenGL renderer only knows the six.
 ##
 ## See-through things: Godot's mobile renderer ignores GeometryInstance3D.transparency and would draw what a game hides that way. In games
 ## made for the other renderer, a thing that's more than half see-through isn't drawn, and otherwise it's solid. The game's own settings stay as they are.
@@ -31,6 +31,7 @@ var _next := 0
 var _lights := {}  # light -> whether its shadows were switched off here
 var _keep := 4
 var _hide := true
+var _opengl := RenderingServer.get_rendering_device() == null
 var _wait := 0.0
 var _ran := 0.0
 var _slow := 0  # checks in a row
@@ -85,7 +86,7 @@ func _added(node: Node) -> void:
 	if node is Light3D:
 		_lights[node] = false
 		if node is OmniLight3D:
-			node.omni_shadow_mode = OmniLight3D.SHADOW_DUAL_PARABOLOID
+			node.omni_shadow_mode = OmniLight3D.SHADOW_CUBE if _opengl else OmniLight3D.SHADOW_DUAL_PARABOLOID
 		_wait = 0.0
 	if node is GeometryInstance3D and _hide:
 		_known.append(node)

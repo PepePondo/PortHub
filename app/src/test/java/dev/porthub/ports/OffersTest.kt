@@ -61,6 +61,14 @@ class OffersTest {
         assertEquals(emptySet<String>(), se.genericIds())
     }
 
+    @Test fun `a port the catalog lists twice isn't offered again when ours says it can't use this copy`() {
+        val game = steam(409710, "BioShock Remastered")
+        val twice = catalog.ports.first { it.githubRepo == "phys-winner/pc_decomp_bs1" }.copy(id = "bioshock-again", title = "BioShock (Android Classic Port)")
+        val o = Offers.forGame(game, recipes, listOf(twice))
+        assertEquals(setOf("bioshock-classic-steam"), o.recipeIds())
+        assertEquals(emptySet<String>(), o.genericIds())
+    }
+
     @Test fun `Tomb Raider 2013 is not offered OpenLara`() {
         val o = offers(steam(203160, "Tomb Raider"))
         assertEquals(emptySet<String>(), o.recipeIds())

@@ -18,7 +18,9 @@ class GodotBuilder(
     /** Which PortHub the game's app answers ([PortBridge.hostProperties]). */
     private val hostProperties: () -> String = { "" },
 ) {
+    private val dotnet = GodotDotnet(context.filesDir)
     private val engines = RemoteLibs(context, "godot", "Downloading Godot's Android player")
+    private val addons = RemoteLibs(context, "godot-addons", "Downloading the game's add-ons for Android")
 
     /** Where the game's files can be: the SD card, when the download was there, or Internal storage. */
     private fun roots(recipe: Recipe) = (placer.cards() + placer.sharedRoot()).map { File(it, requireNotNull(recipe.data.target)) }
@@ -47,17 +49,27 @@ class GodotBuilder(
         check(found.version.substringBeforeLast('.') == spec.version.substringBeforeLast('.')) {
             "This version of ${recipe.game} was made with Godot ${found.version}, and PortHub runs it with ${spec.version}. A PortHub update may add it."
         }
-        val libs = engines.ensure(spec.engine, progress)
+        val libs = engines.ensure(spec.engine, progress) + spec.addons.flatMap { addons.ensure(it, progress) }
         val saves = savesDir(spec).apply { mkdirs() }
         // From 4.6 on, Godot only starts with a pack inside the app. There the app gets the few files Godot starts with, and mount.gd opens the pack.
         val (major, minor) = spec.version.split('.').map { it.toInt() }
         val mount = major > 4 || major == 4 && minor >= 6
         val inside = if (!mount) emptyMap() else {
-            val override = MOUNT_OVERRIDE + (if (GodotPack.files(pack, setOf(DISCORD)).isEmpty()) "" else DISCORD_OVERRIDE) + loadFirst(spec)
-            GodotPack.files(pack, STARTS_WITH) + ("override.cfg" to override.toByteArray())
+            val override = MOUNT_OVERRIDE + (if (GodotPack.files(pack, setOf(DISCORD)).isEmpty()) "" else DISCORD_OVERRIDE) + loadFirst(spec) + renderer(spec)
+            val start = GodotPack.files(pack, STARTS_WITH)
+            val classes = start[CLASSES]?.takeIf { GodotPack.files(pack, setOf(SENTRY)).isNotEmpty() }?.let { mapOf(CLASSES to withSentry(it)) }
+            start + classes.orEmpty() + ("override.cfg" to override.toByteArray())
         }
         if (mount) check("project.binary" in inside) { "${pack.name} has no project settings, so PortHub can't run it" }
-        else File(pack.parentFile, "override.cfg").writeText(OVERRIDE + loadFirst(spec))
+        else File(pack.parentFile, "override.cfg").writeText((if (spec.dotnet == null) OVERRIDE else OVERRIDE.replaceFirst("bptc", "bptc,dotnet")) + loadFirst(spec) + renderer(spec))
+        // The game's code, and a note in the pack that tells Godot it's there.
+        val code = spec.dotnet?.let { net ->
+            val (zip, manifest) = dotnet.build(roots(recipe).first { pack.startsWith(it) }, net, progress)
+            GodotPack.add(pack, GodotDotnet.MANIFEST, manifest)
+            mapOf("dotnet.zip" to zip, "dotnet.manifest" to manifest)
+        }.orEmpty()
+        // Classes of add-ons that only have a PC version (tools/godot-runner/classes).
+        val native = listOfNotNull(spec.dotnet?.let { File(context.applicationInfo.nativeLibraryDir, "libporthub_classes.so") })
         progress(null, "Getting the game's icon")
         val icon = recipe.steamAppIds.firstOrNull()?.let { icons.forSteamApp(it) }
         progress(null, "Building the game's app")
@@ -65,9 +77,9 @@ class GodotBuilder(
         val unsigned = File(work, "${recipe.id}-unsigned.apk")
         val signed = File(work, "${recipe.id}.apk")
         try {
-            val props = "pack=${pack.path}\nsaves=${saves.path}\nsettings=height,fps\n" + (if (mount) "mount=on\n" else "") + recipe.steamCheck?.let { "steamApp=$it\n" }.orEmpty() + PortBridge.saveProperty(recipe, placer.savesDir(recipe)) + hostProperties()
+            val props = "pack=${pack.path}\nsaves=${saves.path}\nsettings=height,fps\n" + (if (mount) "mount=on\n" else "") + spec.dotnet?.let { "dotnet=${it.name}\n" }.orEmpty() + recipe.steamCheck?.let { "steamApp=$it\n" }.orEmpty() + PortBridge.saveProperty(recipe, placer.savesDir(recipe)) + hostProperties()
             RunnerApk("godot/godot-${spec.version}.apk", TEMPLATE_PACKAGE, TEMPLATE_TITLE)
-                .build(context, unity, unsigned, spec.packageName, recipe.game ?: recipe.name, icon, props, libs, inside)
+                .build(context, unity, unsigned, spec.packageName, recipe.game ?: recipe.name, icon, props, libs + native, inside + code)
             progress(null, "Signing the game's app")
             unity.sign(unsigned, signed)
             signed
@@ -94,8 +106,12 @@ class GodotBuilder(
         const val OVERRIDE = "_custom_features=\"s3tc,bptc\"\n\n[autoload]\n\n" +
             "Steam=\"*res://porthub/steam.gd\"\nPortHubMobile=\"*res://porthub/mobile.gd\"\n"
 
-        /** The same inside the app, for a pack that mount.gd opens. Of the ones put in front of the game's autoloads, the last is the first. */
-        const val MOUNT_OVERRIDE = "_custom_features=\"s3tc,bptc\"\n\n[autoload]\n\nPortHubMobile=\"*res://porthub/mobile.gd\"\n\n" +
+        /**
+         * The same inside the app, for a pack that mount.gd opens. Of the ones put in front of the game's autoloads, the last is the first.
+         * Godot starts with its own main loop: a game's is in the pack, so mount.gd puts it in. 4 is sideways, either way up: some games ask for upright on phones.
+         */
+        const val MOUNT_OVERRIDE = "_custom_features=\"s3tc,bptc\"\n\n[application]\n\nrun/main_loop_type.android=\"SceneTree\"\n\n" +
+            "[display]\n\nwindow/handheld/orientation.android=4\n\n[autoload]\n\nPortHubMobile=\"*res://porthub/mobile.gd\"\n\n" +
             "[autoload_prepend]\n\nSteam=\"*res://porthub/steam.gd\"\nPortHubMount=\"*res://porthub/mount.gd\"\n"
 
         /**
@@ -105,10 +121,32 @@ class GodotBuilder(
         const val DISCORD = "addons/discord-rpc-gd/bin/discord-rpc-gd.gdextension"
         const val DISCORD_OVERRIDE = "DiscordRPC=\"*res://porthub/discord.gd\"\n"
 
+        /** The add-on for crash reports to a game's makers. Scripts that name its classes don't load without it, so the game gets ones that do nothing. */
+        const val SENTRY = "addons/sentry/sentry.gdextension"
+        private val SENTRY_CLASSES = listOf("SentrySDK", "SentryOptions", "SentryEvent", "SentryUser", "SentryBreadcrumb", "SentryFeedback")
+
+        /** The game's list of its classes, with those of the template's assets/porthub/sentry added. */
+        fun withSentry(list: ByteArray): ByteArray {
+            val text = list.decodeToString()
+            val end = text.lastIndexOf('}') + 1
+            if (end == 0) return list
+            val added = SENTRY_CLASSES.filter { "&\"$it\"" !in text }.joinToString("") {
+                ", {\n\"base\": &\"RefCounted\",\n\"class\": &\"$it\",\n\"icon\": \"\",\n\"is_abstract\": false,\n\"is_tool\": false,\n" +
+                    "\"language\": &\"GDScript\",\n\"path\": \"res://porthub/sentry/$it.gd\"\n}"
+            }
+            return (text.substring(0, end) + added + text.substring(end)).toByteArray()
+        }
+
         /** Goes last: it starts a part of its own. Read by mobile.gd. */
         fun loadFirst(spec: GodotSpec) = if (spec.loadFirst.isEmpty()) "" else "\n[porthub]\n\nload_first=\"${spec.loadFirst}\"\n"
 
+        /** Goes last too. */
+        fun renderer(spec: GodotSpec) = if (!spec.opengl) "" else "\n[rendering]\n\n" +
+            listOf("", ".mobile").joinToString("") { "renderer/rendering_method$it=\"gl_compatibility\"\n" }
+
+        private const val CLASSES = ".godot/global_script_class_cache.cfg"
+
         /** What Godot reads before the first script runs: the game's settings, its classes, and the names behind its uid:// paths. */
-        val STARTS_WITH = setOf("project.binary", ".godot/global_script_class_cache.cfg", ".godot/uid_cache.bin")
+        val STARTS_WITH = setOf("project.binary", CLASSES, ".godot/uid_cache.bin")
     }
 }

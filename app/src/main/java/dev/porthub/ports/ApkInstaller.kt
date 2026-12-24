@@ -274,6 +274,8 @@ class ApkInstaller(private val context: Context, private val http: OkHttpClient)
         val (status, message) = answer
         if (blockedByCheck(message)) error("Google Play Protect stopped the install. PortHub can't change that.")
         if (status == PackageInstaller.STATUS_FAILURE_ABORTED) throw InstallNotConfirmedException("The install wasn't confirmed. Set up again to carry on.")
+        if (status == PackageInstaller.STATUS_FAILURE_STORAGE || message?.contains("INSUFFICIENT_STORAGE") == true)
+            error("This device's internal storage is too full to install the app. Apps always go there, even when the game is on an SD card. Free up some space, then continue.")
         if (status != PackageInstaller.STATUS_SUCCESS) error("Install failed: ${message ?: "status $status"}")
         pkg
     }

@@ -57,6 +57,7 @@ const CHAT_MEMBER_STATE_CHANGE_KICKED := 8
 const CHAT_MEMBER_STATE_CHANGE_BANNED := 16
 
 signal avatar_loaded
+signal current_stats_received
 signal join_requested
 signal leaderboard_find_result
 signal leaderboard_score_uploaded
@@ -148,6 +149,21 @@ func isSteamRunningOnSteamDeck() -> bool:
 
 func loggedOn() -> bool:
 	return _app > 0
+
+func getAppID() -> int:
+	return _app
+
+func getPersonaState() -> int:
+	return 0
+
+func requestCurrentStats() -> bool:
+	return false
+
+func getSubscribedItems(_a = null) -> Array:
+	return []
+
+func getItemInstallInfo(_a = null) -> Dictionary:
+	return {}
 
 func getSteamID() -> int:
 	return 0

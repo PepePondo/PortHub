@@ -22,11 +22,22 @@ import android.view.WindowManager;
 import dev.porthub.bridge.BridgeProvider;
 import dev.porthub.bridge.Starts;
 import dev.porthub.bridge.SteamAnswer;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 import org.godotengine.godot.FullScreenGodotApp;
+import org.godotengine.godot.GodotRenderView;
 
 /**
  * Starts Godot's own player with the game's pack: the .pck, or .exe with a pack inside, that porthub.properties names. Godot also reads the
@@ -90,6 +101,7 @@ public class GameActivity extends FullScreenGodotApp {
             Os.setenv("PORTHUB_STEAM", Integer.toString(SteamAnswer.confirmed(app)), true);
             Os.setenv("PORTHUB_STARTING", Starts.startingFile(app), true);
         } catch (ErrnoException ignored) { }
+        unpackCode();
         super.onCreate(state);
         if (Build.VERSION.SDK_INT >= 28)
             getWindow().getAttributes().layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
@@ -97,6 +109,38 @@ public class GameActivity extends FullScreenGodotApp {
         getWindowManager().getDefaultDisplay().getRealSize(screen);
         int shorter = Math.min(screen.x, screen.y);
         if (height > 0 && height < shorter) resize((float) height / shorter, Math.round((float) height / shorter * Math.max(screen.x, screen.y)), height);
+    }
+
+    /** Games written in C#: their code and .NET go where Godot looks for them, once for each build of the app (GodotDotnet). */
+    private void unpackCode() {
+        String name = BridgeProvider.property(this, "dotnet");
+        if (name == null) return;
+        File dir = new File(getCacheDir(), "data_" + name + "_android_arm64"), manifest = new File(dir, ".dotnet-publish-manifest");
+        try {
+            byte[] wanted = read(getAssets().open("dotnet.manifest"));
+            if (manifest.isFile() && Arrays.equals(read(new FileInputStream(manifest)), wanted)) return;
+            manifest.delete();
+            dir.mkdirs();
+            try (ZipInputStream zip = new ZipInputStream(getAssets().open("dotnet.zip"))) {
+                for (ZipEntry entry; (entry = zip.getNextEntry()) != null; )
+                    try (OutputStream out = new FileOutputStream(new File(dir, new File(entry.getName()).getName()))) { copy(zip, out); }
+            }
+            // Last: without it, the next start does it all again.
+            try (OutputStream out = new FileOutputStream(manifest)) { out.write(wanted); }
+        } catch (IOException e) {
+            throw new IllegalStateException("The game's code couldn't be unpacked. Is there room on the device?", e);
+        }
+    }
+
+    private static byte[] read(InputStream in) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try (InputStream from = in) { copy(from, out); }
+        return out.toByteArray();
+    }
+
+    private static void copy(InputStream in, OutputStream out) throws IOException {
+        byte[] part = new byte[1 << 16];
+        for (int n; (n = in.read(part)) > 0; ) out.write(part, 0, n);
     }
 
     /** Android stretches it to the screen. Godot's own 3D scaling fails on its mobile renderer in 4.1. */
@@ -143,12 +187,53 @@ public class GameActivity extends FullScreenGodotApp {
     /** Desktop games open their menu with Escape, so Back is that. Godot would close the game. */
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
-        if (event.getKeyCode() != KeyEvent.KEYCODE_BACK) return super.dispatchKeyEvent(event);
+        if (event.getKeyCode() != KeyEvent.KEYCODE_BACK) {
+            if (event.isSystem()) return super.dispatchKeyEvent(event);
+            beforeFrame(() -> super.dispatchKeyEvent(event));
+            return true;
+        }
         if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) {
-            super.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ESCAPE));
-            handler.postDelayed(() -> super.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ESCAPE)), POINT_MS);
+            beforeFrame(() -> super.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ESCAPE)));
+            handler.postDelayed(() -> beforeFrame(() -> super.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ESCAPE))), POINT_MS);
         }
         return true;
+    }
+
+    /** What the player did since the last frame, for Godot. Only used on Android's own thread. */
+    private final List<Runnable> inputs = new ArrayList<>();
+
+    /**
+     * Has Godot take [input] right before its next frame, as on a PC. Godot up to 4.3 puts it in its queue whenever it comes, also halfway
+     * through a frame, and so ahead of what the game itself sent in that frame. Digseum tells itself "a frame has passed" that way, and now and
+     * then showed a box before its text had a size.
+     */
+    private void beforeFrame(Runnable input) {
+        inputs.add(input);
+        if (inputs.size() > 1) return;
+        SurfaceView view = surface(getWindow().getDecorView());
+        if (!(view instanceof GodotRenderView)) {
+            giveInputs();
+            return;
+        }
+        // Godot's thread waits while Android's hands them over. Never the other way round: a frame can take long.
+        ((GodotRenderView) view).queueOnRenderThread(() -> {
+            CountDownLatch given = new CountDownLatch(1);
+            handler.postAtFrontOfQueue(() -> {
+                giveInputs();
+                given.countDown();
+            });
+            try {
+                given.await(50, TimeUnit.MILLISECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+    }
+
+    private void giveInputs() {
+        List<Runnable> now = new ArrayList<>(inputs);
+        inputs.clear();
+        for (Runnable input : now) input.run();
     }
 
     /** How long a touch only points before it presses: a few frames, also at 30 fps. */
@@ -183,8 +268,10 @@ public class GameActivity extends FullScreenGodotApp {
         if (action == MotionEvent.ACTION_DOWN && waiting == null) {
             waiting = new ArrayList<>();
             MotionEvent pointing = mouse(event, MotionEvent.ACTION_HOVER_MOVE, index);
-            super.dispatchGenericMotionEvent(pointing);
-            pointing.recycle();
+            beforeFrame(() -> {
+                super.dispatchGenericMotionEvent(pointing);
+                pointing.recycle();
+            });
             handler.postDelayed(this::press, POINT_MS);
         }
         MotionEvent mine = mouse(event, action, index);
@@ -192,9 +279,15 @@ public class GameActivity extends FullScreenGodotApp {
             waiting.add(mine);
             return true;
         }
-        boolean handled = super.dispatchTouchEvent(mine);
-        mine.recycle();
-        return handled;
+        touch(mine);
+        return true;
+    }
+
+    private void touch(MotionEvent event) {
+        beforeFrame(() -> {
+            super.dispatchTouchEvent(event);
+            event.recycle();
+        });
     }
 
     private MotionEvent mouse(MotionEvent event, int action, int index) {
@@ -210,17 +303,22 @@ public class GameActivity extends FullScreenGodotApp {
             MotionEvent event = events.get(i);
             // A short tap keeps its press for a moment, so that a game that asks "is it down?" sees it.
             boolean up = event.getActionMasked() == MotionEvent.ACTION_UP;
-            handler.postDelayed(() -> { super.dispatchTouchEvent(event); event.recycle(); }, up ? POINT_MS / 2 : 0);
+            handler.postDelayed(() -> touch(event), up ? POINT_MS / 2 : 0);
         }
     }
 
     @Override
     public boolean dispatchGenericMotionEvent(MotionEvent event) {
-        return super.dispatchGenericMotionEvent(event.isFromSource(InputDevice.SOURCE_CLASS_POINTER) ? scaled(event) : event);
+        // Android uses its own again once this returns.
+        MotionEvent mine = event.isFromSource(InputDevice.SOURCE_CLASS_POINTER) ? scaled(event) : MotionEvent.obtain(event);
+        beforeFrame(() -> {
+            super.dispatchGenericMotionEvent(mine);
+            mine.recycle();
+        });
+        return true;
     }
 
     private MotionEvent scaled(MotionEvent event) {
-        if (scale == 1) return event;
         MotionEvent copy = MotionEvent.obtain(event);
         Matrix matrix = new Matrix();
         matrix.setScale(scale, scale);

@@ -12,6 +12,7 @@ pack in `PortHub/<game>/Game` (on the SD card if the download was there), and bu
   - `boot.gd` runs first and puts the stand-in ahead of the game's own autoloads, because some use Steam while they're being made. It also adds the game's first scene
     itself, so that scene is there before the first frame, as it is on a PC. Nodebuster's autoload counts on that and crashed without it.
   - `discord.gd` is a stand-in that shows nothing, for games with the discord-rpc-gd add-on (4.6 on only). Scripts that name the add-on don't load without it.
+  - `sentry/` does the same for the Sentry add-on (crash reports to a game's makers): nothing is collected or sent. From 4.6 on only, too.
   - `"loadFirst"` in a recipe names scenes that `mobile.gd` loads one by one before the first scene is ready. Funi Raccoon Game asks for 73 at once, and Godot's loading
     threads then wait for each other's script and shader locks for good: a thread that waits takes on another load while it holds a lock. Settings don't prevent that:
     `max_threads` 1 hangs too, 0 crashes at the start, and a low `low_priority_thread_ratio` only makes it rarer.
@@ -20,6 +21,13 @@ pack in `PortHub/<game>/Game` (on the SD card if the download was there), and bu
     many games take for held down. The Retroid's own controller is one of those. (Found by [monomoon-android-unofficial](https://github.com/clankerlicious/monomoon-android-unofficial); checked in Godot's source for 4.1 and 4.6.)
 - **From 4.6 on** Godot takes no pack from outside the app, and no script to run first. There the app holds the few small files Godot starts with (the game's settings, class list and
   uid list, copied on the device), and `mount.gd` opens the pack before the game's own autoloads. The errors about translations and the cursor in the log come before that; `mount.gd` loads them afterwards.
+- **Add-ons with native code** that have an Android version of their own go in the recipe's `addons`: the device downloads them from their makers' release (Godot Jolt for Arctic Eggs).
+- **`"opengl": true`** in a recipe draws with OpenGL instead of Vulkan, for games that crash the graphics driver there. They look a little different.
+- **Games written in C#** (`dotnet` in the recipe, Godot 4.2 only so far): the player's own `data_..._windows_x86_64/*.dll` files run as they are, on Microsoft's .NET runtime
+  for Android, which the device downloads (`GodotDotnet`).
+  - `startOnUse` clears one flag on the game's classes in the app's copy. That runtime sets classes up earlier than the one on Windows does, and Ballionaire read its own data before it was there.
+  - `classes/` is a small library that adds a "Steam" class (it passes everything on to `steam.gd`) and empty Spine classes, because C# looks for them in the engine and not among the
+    scripts. Animated Spine figures aren't shown: Spine's own library needs a licence we don't have.
 - **Which files Godot may open:** only those below the folders its activity names, so `GameActivity` names the game's folder and `PortHub/<game>/Saves` (`user://`).
 - **Touch:** the first finger is the mouse. It points for 80 ms before it presses, because desktop games expect the pointer to be there already. Back is Escape.
 

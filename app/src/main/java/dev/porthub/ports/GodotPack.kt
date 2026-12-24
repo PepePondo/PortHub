@@ -59,6 +59,58 @@ data class GodotPack(val version: String, val encrypted: Boolean) {
             }
         }
 
+        /**
+         * Adds a small file to the .pck [file], or puts it in place of the last one added. The pack stays as it is: the new file and a new
+         * list of files go behind it, the way Godot finds a pack at the end of an .exe. Only for packs that Godot 4.0 to 4.2 made.
+         */
+        fun add(file: File, name: String, content: ByteArray) = RandomAccessFile(file, "rw").use { f ->
+            takeBack(f)
+            val end = f.length()
+            f.seek(0)
+            val header = ByteArray(LIST_AT).also { f.readFully(it) }.let { ByteBuffer.wrap(it).order(ByteOrder.LITTLE_ENDIAN) }
+            check(header.getInt(0) == MAGIC && header.getInt(4) == 2 && header.getInt(20) == 0) { "${file.name} isn't a pack PortHub can add to" }
+            val base = header.getLong(24)
+            // The list as it is, up to the first file's content.
+            check(base in LIST_AT..minOf(end, MAX_FILE)) { "${file.name} has a damaged list of files" }
+            val list = ByteArray((base - LIST_AT).toInt()).also { f.readFully(it) }.let { ByteBuffer.wrap(it).order(ByteOrder.LITTLE_ENDIAN) }
+            val count = list.int
+            repeat(count) { val length = list.int; list.position(list.position() + length + 36) }
+            val path = "res://$name".toByteArray().let { it.copyOf((it.size + 3) / 4 * 4) }
+            val new = ByteBuffer.allocate(content.size + LIST_AT + list.position() + 40 + path.size + 12).order(ByteOrder.LITTLE_ENDIAN)
+            new.put(content).put(header.array()).putInt(count + 1).put(list.array(), 4, list.position() - 4)
+            new.putInt(path.size).put(path).putLong(end - base).putLong(content.size.toLong())
+            new.put(java.security.MessageDigest.getInstance("MD5").digest(content)).putInt(0)
+            new.putLong((new.position() - content.size).toLong()).putInt(MAGIC)
+            f.seek(end)
+            f.write(new.array())
+            f.fd.sync()
+            // From here on Godot looks at the end.
+            f.seek(0)
+            f.write(MOVED)
+        }
+
+        /** Undoes [add]. */
+        private fun takeBack(f: RandomAccessFile) {
+            fun int(from: Long): Int { f.seek(from); return Integer.reverseBytes(f.readInt()) }
+            if (f.length() < 2 * LIST_AT || int(f.length() - 4) != MAGIC) return
+            f.seek(f.length() - 12)
+            val start = f.length() - 12 - java.lang.Long.reverseBytes(f.readLong())
+            if (start < LIST_AT || int(start) != MAGIC) return
+            // The added file lies between the pack and its new list: the last one in there.
+            f.seek(start + 24)
+            val base = java.lang.Long.reverseBytes(f.readLong())
+            f.seek(f.length() - 12 - 36)
+            val end = base + java.lang.Long.reverseBytes(f.readLong())
+            check(end in LIST_AT..start) { "The game's pack is damaged. Set up again to download it." }
+            f.seek(0)
+            f.writeInt(Integer.reverseBytes(MAGIC))
+            f.setLength(end)
+        }
+
+        private val MOVED = "PHUB".toByteArray()
+
+        /** Where a pack's list of files begins, with their number. */
+        private const val LIST_AT = 96
         private const val HEADER = 24
         private const val MAX_FILE = 64L shl 20
     }

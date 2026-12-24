@@ -4,6 +4,11 @@ extends SceneTree
 
 
 func _init() -> void:
+	# Classes of add-ons that are only there on a PC, which only a native part can add (tools/godot-runner/classes).
+	if OS.has_feature("dotnet"):
+		GDExtensionManager.load_extension("res://porthub/classes.gdextension")
+		if not ResourceLoader.exists("res://bin/spine_godot_extension.gdextension") or not GDExtensionManager.is_extension_loaded("res://bin/spine_godot_extension.gdextension"):
+			ResourceLoader.add_resource_format_loader(load("res://porthub/spine.gd").new(), true)
 	# Godot only makes this folder on a PC. Godot Mod Loader, which some games include, crashes without it.
 	DirAccess.make_dir_recursive_absolute("user://logs")
 	var names := []

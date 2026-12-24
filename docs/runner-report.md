@@ -61,11 +61,40 @@ Owned games PortHub hadn't run before, set up in PortHub with one tap and played
   crashes when a thing the game has deleted is put into one. It could have hit any 3D game made for Godot's desktop renderer.
 - **Funi Raccoon Game, hang while loading:** Godot's. The game asks for 73 scenes at once and Godot's loading threads then wait for each other. PortHub now loads
   them one by one first (`loadFirst` in the recipe), which takes about as long. Only this game does it so far. Seven starts out of seven since, on both devices; before, it hung on both. Its progress being saved wasn't seen: it only saves at certain points, and none was reached. Its settings are saved.
-- **Left out: 12 is Better Than 6.** It starts for a keyboard and mouse, its fonts need functions the released runner lacks, and it wasn't got past its first lesson.
-  The font part (`font_add`) is written but not in a released runner.
 - **Not tried: Road to Vostok.** Heavy, and made for a mouse.
 - [Portify](https://github.com/Botchan-21/portify) (MIT), a set of notes for porting games, was read as a reference; no code was taken. It had nothing on these two faults. Worth
   taking up: its short start-play-save script per game with a table of results, for step 4 below.
+
+### The second round (2026-12-25)
+
+| Game | Runner | Retroid | Notes |
+|---|---|---|---|
+| Magic Archery | Godot 4.2.2 | Plays, 60 fps, saves | Mouse game: a finger is the mouse |
+| A Game About Feeding A Black Hole | Godot 4.6.3 | Plays, 60 fps, saves | By touch; the menus also by controller |
+| Arctic Eggs | Godot 4.2.2 | Plays by controller, about 60 fps | OpenGL: it crashes the graphics driver with Vulkan. Needs Godot Jolt. No save file seen yet; the picture on its Difficulty page covers part of the buttons |
+| Ballionaire | Godot 4.2.2, C# | Plays by controller and touch, 60 fps, saves | The first C# game. A few animated Spine figures aren't shown |
+| Outhold | Godot 4.6.3 | Plays by touch, 60 fps, saves | A level was started and a tower bought; a whole wave wasn't played |
+| 12 is Better Than 6 | GameMaker | Plays by controller | Back in the list: it has controller support, and the player now has the font calls it needs, so its text is right. Sticks for touch |
+| Risk of Rain | GameMaker | Plays by controller and touch | Asks for the device's screen size, which the player now gives it |
+| DEADBOLT | GameMaker | Plays by controller and touch | Made for keyboard and mouse: PortHub turns the controller into both (`padKeys`) |
+
+Boneraiser Minions, VA-11 HALL-A, Undertale and DELTARUNE were started again on the changed GameMaker player before it was published as porthub-6 (2026-12-25): each got past
+its menus into the game. That is Undertale's first run on the Retroid.
+
+**Fixed for every Godot game:**
+- **Input comes right before a frame** (`beforeFrame` in `GameActivity.java`). On Android, Godot up to 4.3 takes a touch or a button also halfway through a frame, ahead of what the
+  game itself sent in that frame. Digseum tells itself "a frame has passed" with such an event. If it's missed, its "Stop dreaming?" box opens empty and too tall, with its buttons
+  off the screen. Seen once, on the Thor. Making the game skip that wait gives the same picture, so that is the likely cause, but the fault itself couldn't be brought about on the
+  Retroid: 135 openings on the old build, 15 on the new one, all fine.
+- **A game's own main loop script** in its pack is attached after the pack is mounted, and Sentry's classes have stand-ins that collect and send nothing. Outhold needed both.
+- **A game that asks for an upright screen on phones** is kept sideways, as its desktop version is.
+
+- **Left out, with the reason:**
+  - Nuclear Throne, Momodora, Nidhogg and Feel The Snow are compiled GameMaker games: there's nothing in them for a runner to run.
+  - Out There Somewhere is an Adobe AIR (Flash) game. [Ruffle](https://github.com/ruffle-rs/ruffle) loads it on a computer and runs its code, but the game's controller add-on
+    fails on every frame, and Ruffle's AIR file access does nothing yet. Not seen drawing. A Flash runner is worth a look after 0.5.0.
+  - Hotline Miami's Windows version has an engine of its own.
+  - Tower Wizard is encrypted. Windowkill needs Godot 4.3 and draws in several windows.
 
 ## Issues
 

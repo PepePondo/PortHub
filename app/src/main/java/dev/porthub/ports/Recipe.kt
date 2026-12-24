@@ -24,6 +24,8 @@ data class Recipe(
     val apk: ApkSource,
     val data: DataSpec,
     val notes: String = "",
+    /** The game's official Android version on Google Play, by package name. Its page links to it. */
+    val androidApp: String? = null,
     /**
      * What the player does inside the port to finish a semi-automatic setup, one short step each
      * ("Tap 'Select game files'.", "Pick Internal storage/PortHub/Celeste."). Shown on the game page.
@@ -431,6 +433,14 @@ data class LaunchSpec(
     /** The controller drives the mouse ("porthub_pad_mouse"), for games played with the mouse. */
     val padMouse: Boolean = false,
     /**
+     * The controller as keyboard and mouse ("porthub_pad_keys"), for GameMaker games that don't read one: `move` lists the key codes for
+     * up, left, down and right on the left stick and d-pad, `buttons` gives a key code (or -1, -2, -3 for the mouse buttons) by button
+     * number, and the right stick points the mouse (PadKeys in PortHub's Butterscotch build).
+     */
+    val padKeys: kotlinx.serialization.json.JsonObject? = null,
+    /** The game is told the device's real screen size ("porthub_display"), for ones that fit their window to it. Others see their own window's. */
+    val display: Boolean = false,
+    /**
      * On-screen controls for PortHub's Butterscotch build ("porthub_layout"): a list of Butterscotch layout
      * elements (Key, AnalogJoystick, Joystick, Menu, FastForward, MouseButton). id, opacity, label and trigger may
      * be left out. Without it the game gets Butterscotch's default arrows + Z/X/C layout.
@@ -746,4 +756,26 @@ data class GodotSpec(
      * other's script and shader locks for good. What's loaded already is handed to the game without a thread.
      */
     val loadFirst: String = "",
+    /** Run with Godot's OpenGL renderer: for games that crash a graphics chip's Vulkan driver. Looks plainer, so only where it's needed. */
+    val opengl: Boolean = false,
+    /** For games written in C#. [engine] is then Godot's build with C# support, from its GitHub release. */
+    val dotnet: DotnetSpec? = null,
+    /**
+     * Android libraries of add-ons the game is made with, from their makers' own releases. The game's pack says how to start them; its PC
+     * copy just doesn't bring them.
+     */
+    val addons: List<LibsSpec> = emptyList(),
+)
+
+/** The code of a Godot game written in C#, and the .NET that runs it ([GodotDotnet]). */
+@Serializable
+data class DotnetSpec(
+    /** The game's assembly, without .dll. */
+    val name: String,
+    /** The folder with it, next to the game's .exe, relative to [DataSpec.target]. */
+    val folder: String,
+    /** Microsoft's .NET for Android (Microsoft.NETCore.App.Runtime.linux-bionic-arm64), of the same main version as the game's. */
+    val version: String,
+    val url: String,
+    val sha256: String,
 )
