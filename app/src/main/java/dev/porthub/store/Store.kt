@@ -112,6 +112,16 @@ class GameFiles(private val context: Context) {
         prefs.edit().putBoolean("done_${game.key}", true).putString("branch_${game.key}", branch).apply()
     }
 
+    /** Whether the last download had the code [recipe] was tested with ([dev.porthub.builds.BuildCheck.tested]); null: not known. */
+    fun tested(game: LibraryGame, recipe: String): Boolean? = prefs.getString("tested_${game.key}_$recipe", null)?.substringAfter(' ')?.toBooleanStrictOrNull()
+
+    /** [tested], worked out by [check] unless [record]'s files were looked at before. */
+    fun tested(game: LibraryGame, recipe: String, record: BuildRecord, check: () -> Boolean?): Boolean? {
+        val kept = prefs.getString("tested_${game.key}_$recipe", null)
+        if (kept != null && kept.substringBefore(' ') == record.fingerprint) return kept.substringAfter(' ').toBooleanStrictOrNull()
+        return check().also { prefs.edit().putString("tested_${game.key}_$recipe", "${record.fingerprint} $it").apply() }
+    }
+
     /** The build last copied in full to [target], a folder in shared storage. Null: none, or before PortHub kept this. */
     fun placedBuild(target: String): BuildRecord? = records.read("placed:$target")
 

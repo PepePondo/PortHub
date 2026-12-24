@@ -146,7 +146,7 @@ if (mode == "patch")
                     stubbed++;
                     continue;
                 }
-                if (m.IsPInvokeImpl && m.PInvokeInfo != null && libs.Contains(StripExt(m.PInvokeInfo.Module.Name)))
+                if (m.IsPInvokeImpl && m.PInvokeInfo != null && (libs.Contains(StripExt(m.PInvokeInfo.Module.Name)) || IsGalaxy(m.PInvokeInfo.Module.Name)))
                 {
                     StubMethod(m, mod);
                     stubbed++;
@@ -337,6 +337,18 @@ if (mode == "patch")
                     cmdFixed++;
                 }
         }
+        // GOG's copies may use its Galaxy library, which has no Android version. Starting it fails the way it says it can
+        // (GalaxyInstance.Error), which games expect: it also happens on a PC where Galaxy can't start.
+        var galaxy = mod.GetType("Galaxy.Api.GalaxyInstance");
+        var galaxyError = galaxy?.NestedTypes.FirstOrDefault(x => x.Name == "Error")?.Methods.FirstOrDefault(m => m.IsConstructor && !m.IsStatic && m.Parameters.Count == 1 && m.Parameters[0].ParameterType.FullName == "System.String");
+        if (galaxyError != null)
+            foreach (var m in galaxy!.Methods.Where(m => m.Name == "Init" && m.HasBody))
+            {
+                m.Body.Instructions.Clear(); m.Body.ExceptionHandlers.Clear(); m.Body.Variables.Clear();
+                var il = m.Body.GetILProcessor();
+                il.Emit(OpCodes.Ldstr, "GOG Galaxy isn't available on Android"); il.Emit(OpCodes.Newobj, galaxyError); il.Emit(OpCodes.Throw);
+                cmdFixed++;
+            }
         // Steamworks.NET's SteamManager (e.g. Bomb Rush Cyberfunk) quits the game when SteamAPI_Init fails, which a
         // stubbed steam_api always does. The game carries on without Steam instead.
         var steamMgr = mod.GetType("SteamManager");
@@ -1123,6 +1135,10 @@ static void RouteMethod(MethodDefinition m, MethodReference target)
     il.Emit(OpCodes.Call, target);
     il.Emit(OpCodes.Ret);
 }
+
+// GOG's Galaxy library and its C# bindings, by any of their file names.
+static bool IsGalaxy(string module) => StripExt(module) is var n && (n.StartsWith("lib", StringComparison.OrdinalIgnoreCase) ? n[3..] : n).ToLowerInvariant()
+    is "galaxy" or "galaxy64" or "galaxypeer" or "galaxypeer64" or "galaxycsharpglue";
 
 static void StubMethod(MethodDefinition m, ModuleDefinition mod, int? intResult = null)
 {

@@ -25,6 +25,7 @@ import com.unity3d.player.UnityPlayer;
 
 import dev.porthub.bridge.BridgeProvider;
 import dev.porthub.bridge.Starts;
+import dev.porthub.bridge.SteamAnswer;
 import dev.porthub.touch.TouchOverlay;
 import dev.porthub.touch.VirtualPad;
 
@@ -63,8 +64,18 @@ public class GameActivity extends Activity {
         // Desktop games don't ask for this, and a cutscene may outlast Android's screen timeout. On the view, because
         // Unity clears the window's own flag when it starts.
         getWindow().getDecorView().setKeepScreenOn(true);
-        if (granted()) startPlayer();
+        // A game that needs Steam closes right away without it, so this says what to do instead.
+        if (SteamAnswer.needed(this) != 0 && SteamAnswer.confirmed(this) == 0) say(SteamAnswer.why(this));
+        else if (granted()) startPlayer();
         else requestPermissions(STORAGE, REQUEST_STORAGE);
+    }
+
+    private void say(String what) {
+        TextView t = new TextView(this);
+        t.setPadding(48, 48, 48, 48);
+        t.setTextSize(18);
+        t.setText(what);
+        setContentView(t);
     }
 
     @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
@@ -77,11 +88,7 @@ public class GameActivity extends Activity {
             startActivity(new Intent(getIntent()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
             android.os.Process.killProcess(android.os.Process.myPid());
         } else {
-            TextView t = new TextView(this);
-            t.setPadding(48, 48, 48, 48);
-            t.setTextSize(18);
-            t.setText(getString(R.string.storage_needed));
-            setContentView(t);
+            say(getString(R.string.storage_needed));
         }
     }
 
@@ -102,6 +109,8 @@ public class GameActivity extends Activity {
         if (il2cppRoot != null) try (java.io.FileOutputStream out = new java.io.FileOutputStream(new java.io.File(getFilesDir(), "il2cpp_root"))) {
             out.write(il2cppRoot.getBytes(java.nio.charset.StandardCharsets.UTF_8));
         } catch (java.io.IOException ignored) { }
+        // The IL2CPP loader's Steam stand-in reads this: the app Steam confirmed, or 0.
+        try { android.system.Os.setenv("PORTHUB_STEAM", Integer.toString(SteamAnswer.confirmed(this)), true); } catch (Exception ignored) { }
         // "env=NAME=value;NAME=value": set before the player loads Mono, which reads e.g. its GC settings at start.
         String env = property("env");
         if (env != null) for (String kv : env.split(";")) {

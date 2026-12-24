@@ -90,6 +90,12 @@ data class Recipe(
     /** Names the game across stores; null: its first Steam app id stands for it. Never proof of owning a store's copy. */
     val canonicalGameId: String? = null,
     /**
+     * The game's code in the versions this setup was tested with: file -> its hashes ("sha1:…"). A copy with the same code works the same,
+     * whichever store it's from; another version is still set up, but the player is told. Hashes come from files that were played, never
+     * from guesses.
+     */
+    val tested: Map<String, List<String>> = emptyMap(),
+    /**
      * The builds this recipe is known to work with; a download must be exactly one of them. Empty: any build that has what
      * the other fields ask for.
      */
@@ -113,8 +119,8 @@ data class Recipe(
     /** The game's app, when PortHub builds it: those answer over the bridge ([PortBridge]). */
     val bridgePackage: String? get() = unity?.packageName ?: macos?.packageName ?: godot?.packageName
 
-    /** The game's number on Steam, when it only runs once Steam has confirmed that the player has it ([GodotSpec.needsSteam]). */
-    val steamCheck: Int? get() = steamAppIds.firstOrNull()?.takeIf { godot?.needsSteam == true }
+    /** The game's number on Steam, when it only runs once Steam has confirmed that the player has it ([GodotSpec.needsSteam], [Il2cppSpec.needsSteam]). */
+    val steamCheck: Int? get() = steamAppIds.firstOrNull()?.takeIf { godot?.needsSteam == true || unity?.il2cpp?.needsSteam == true }
 
     /** PortHub can reach the port's saves. Hades hands them over itself (HadesSaves), so it has no [saves] folder. */
     val syncsSaves: Boolean get() = saves != null || hadesAudio != null
@@ -571,6 +577,8 @@ data class Il2cppSpec(
      * after it, so Steam Cloud downloads land where the game looks.
      */
     val steamId: Boolean = false,
+    /** The game closes unless Steam is running: as [GodotSpec.needsSteam]. A copy from another store is told that Steam isn't there. */
+    val needsSteam: Boolean = false,
     /** Loader computeBuffers=: "cpu" keeps ComputeBuffers in memory and draws indirect instancing from a texture (GLES 3.0). */
     val computeBuffers: String? = null,
     /** Loader patch=: byte patches to GameAssembly.dll ("rva:old hex:new hex;..."), applied only where the old bytes match. */
@@ -653,6 +661,9 @@ class RecipeRepository(val all: List<Recipe>) {
     /** Why this device can't run a recipe ([dev.porthub.device.DeviceProfiles.blocked]); null: it can, or that isn't certain. */
     var blocked: (Recipe) -> String? = { null }
 
+    /** Whether this copy of the game was found to have the same code as a version the recipe was tested with ([Recipe.tested]). */
+    var testedCode: (dev.porthub.store.LibraryGame, Recipe) -> Boolean = { _, _ -> false }
+
     /** The recipe with what this device runs it on ([dev.porthub.device.RuntimeResolver]). */
     var runtime: (Recipe) -> Recipe = { it }
 
@@ -660,7 +671,7 @@ class RecipeRepository(val all: List<Recipe>) {
 
     /** Steam games match by app id; GOG/Epic games by title against [Recipe.game]. */
     fun forGame(g: dev.porthub.store.LibraryGame): List<Recipe> = matching(g).map(runtime).map { r ->
-        if (r.verified && g.store != dev.porthub.store.Store.BACKUP && g.store !in r.verifiedStores) r.copy(verified = false) else r
+        if (r.verified && g.store != dev.porthub.store.Store.BACKUP && g.store !in r.verifiedStores && !testedCode(g, r)) r.copy(verified = false) else r
     }.map { r ->
         val systems = g.store.platforms
         // Said before gigabytes of the wrong files are downloaded.

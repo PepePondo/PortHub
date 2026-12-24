@@ -69,6 +69,23 @@ object BuildCheck {
         return "$algorithm:${md.digest().hex()}"
     }
 
+    /**
+     * Whether a download has the same game code as one the setup was tested with, whichever store it's from. [tested] is
+     * [dev.porthub.ports.Recipe.tested]. Null: nothing is known to compare with. A file is only read when its store listed another
+     * kind of hash.
+     */
+    fun tested(tested: Map<String, List<String>>, files: List<FileEntry>, locate: (String) -> File?): Boolean? {
+        if (tested.isEmpty()) return null
+        return tested.all { (path, hashes) ->
+            // A store may put the whole game a folder deeper.
+            val entry = files.filter { it.path.equals(path, ignoreCase = true) || it.path.endsWith("/$path", ignoreCase = true) }.minByOrNull { it.path.length }
+            val listed = entry?.hash.orEmpty().lowercase()
+            val kinds = hashes.map { it.substringBefore(':') }.distinct()
+            if (listed.substringBefore(':') in kinds) listed in hashes
+            else locate(entry?.path ?: path)?.takeIf { it.isFile }?.let { f -> kinds.any { hash(f, it) in hashes } } == true
+        }
+    }
+
     /** Files left in [dir] from an earlier build that the store no longer lists in [files]. */
     fun stale(dir: File, files: List<FileEntry>): List<File> {
         val keep = files.mapTo(HashSet()) { it.path.lowercase() }

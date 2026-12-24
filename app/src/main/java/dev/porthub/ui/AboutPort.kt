@@ -170,7 +170,7 @@ internal fun AboutPort(game: LibraryGame, recipe: Recipe, entry: CatalogPort?, i
             version?.let { Fact("Version", it) },
             entry?.state?.let { Fact("Status", it) },
             PortNames.licence(entry?.license)?.let { Fact("Licence", it) },
-            if (recipe.verified) null else Fact("Tested", if (game.store == Store.BACKUP) "Not yet" else "Not with the ${game.store.label} version"),
+            if (recipe.verified) Fact("Tested", "Not with your version of the game").takeIf { s.files.tested(game, recipe.id) == false } else Fact("Tested", if (game.store == Store.BACKUP) "Not yet" else "Not with the ${game.store.label} version"),
             info?.let { Fact("App", it.packageName) },
         ))
         if (recipe.noSource) FitText(

@@ -6,6 +6,7 @@ import android.os.Environment
 import android.provider.DocumentsContract
 import dev.porthub.builds.BuildPaths
 import dev.porthub.builds.WrongBuildException
+import dev.porthub.vault.LocalCheck
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -54,7 +55,7 @@ class DataPlacer(private val context: Context) {
     }
 
     /** Which files from [source] match the recipe's include globs, and which required files are absent. */
-    fun plan(source: File, spec: DataSpec): Plan = planFiles(source, spec)
+    fun plan(source: File, spec: DataSpec, otherStore: Boolean = false): Plan = planFiles(source, spec, otherStore)
 
     /** Copy into a folder in shared storage ("shared" and "stage" modes). */
     /**
@@ -216,12 +217,33 @@ class DataPlacer(private val context: Context) {
 
         private fun ratio(a: Long, b: Long) = if (b <= 0) 1f else (a.toFloat() / b).coerceIn(0f, 1f)
 
-        /** See [plan]. With [DataSpec.rootMarker], paths are relative to the folder that holds the marker. */
         /** The storage a path in an app's own Android/data folder is on, or null for any other path. */
         fun storageOf(path: String): String? = path.substringBefore("/Android/data/", "").takeIf { it.isNotEmpty() }
 
-        fun planFiles(source: File, spec: DataSpec): Plan {
-            val root = spec.rootMarker?.let { findRoot(source, it) ?: return Plan(emptyList(), 0, listOf(it)) } ?: source
+        /**
+         * See [plan]. With [DataSpec.rootMarker], paths are relative to the folder that holds the marker. Recipes are written for Steam's
+         * folders; a copy from another store ([otherStore]), or one that seems to lack files, may hold the same game a folder deeper.
+         */
+        fun planFiles(source: File, spec: DataSpec, otherStore: Boolean = false): Plan {
+            if (spec.rootMarker != null) return planAt(findRoot(source, spec.rootMarker) ?: return Plan(emptyList(), 0, listOf(spec.rootMarker)), spec)
+            val plan = planAt(source, spec)
+            if (spec.requiredFiles.isEmpty() || plan.missing.isEmpty() && !otherStore) return plan
+            val globs = spec.include.map(::globToRegex)
+            val required = spec.requiredFiles.map { LocalCheck.placed(it, spec.include, globs) }
+            // A bare file name may be meant to be deeper, so by itself it says nothing about where the game is.
+            if (plan.missing.isEmpty() && required.none { '/' in it }) return plan
+            val all = source.walkTopDown().onEnter { it == source || !it.name.startsWith(".") }.filter { it.isFile }.map { it.relativeTo(source).invariantSeparatorsPath }.toList()
+            val names = all.mapTo(HashSet()) { it.lowercase() }
+            fun whole(folder: String) = required.all { r ->
+                val at = (if (folder.isEmpty()) r else "$folder/$r").lowercase()
+                at in names || names.any { it.startsWith("$at/") }
+            }
+            if (whole("")) return plan
+            val folder = LocalCheck.findRoot(all, required, null, "the game")
+            return if (folder.isNullOrEmpty() || !whole(folder)) plan else planAt(File(source, folder), spec)
+        }
+
+        private fun planAt(root: File, spec: DataSpec): Plan {
             val globs = spec.include.map(::globToRegex)
             val left = spec.exclude.map(::globToRegex)
             val files = root.walkTopDown()

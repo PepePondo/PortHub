@@ -1,7 +1,7 @@
 // Native plugins of the Windows build, as GameAssembly's LoadLibrary / GetProcAddress see them.
 //  - FMOD: forwarded to FMOD's arm64 libraries when RunnerActivity has loaded them; otherwise a silent FMOD where
 //    every call reports FMOD_OK, objects are fake handles and banks read "loaded", so the game runs without sound.
-//  - steam_api: a stand-in where SteamAPI_Init succeeds and everything else answers 0.
+//  - steam_api: a stand-in where Steam is there only once Steam itself confirmed the game to PortHub.
 // Windows x64 arguments: rcx rdx r8 r9, then the stack.
 #include <stdio.h>
 #include <stdlib.h>
@@ -139,7 +139,8 @@ static u64 tramp_call(int i, u64 a, u64 b, u64 c, u64 d, u64 e, u64 f)
     bridge_ensure();
     return bx_call((void*)tramp_x86[i], 6, a, b, c, d, e, f);
 }
-#define T(i) static u64 tr##i(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f) { return tramp_call(i, a, b, c, d, e, f); }
+// Two octal digits name each slot, as in tr10 for slot 8.
+#define T(i) static u64 tr##i(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f) { return tramp_call(0##i, a, b, c, d, e, f); }
 #define T8(i) T(i##0) T(i##1) T(i##2) T(i##3) T(i##4) T(i##5) T(i##6) T(i##7)
 T8(0) T8(1) T8(2) T8(3) T8(4) T8(5) T8(6) T8(7)
 #define R8(i) tr##i##0, tr##i##1, tr##i##2, tr##i##3, tr##i##4, tr##i##5, tr##i##6, tr##i##7
@@ -233,24 +234,31 @@ static u64 real_proc(const char* name)
     return (u64)bx_bridge_cb(real_handler, r, r->name);
 }
 
-// ---- Steam: SteamAPI_Init succeeds, interface accessors hand out dummy objects, everything else returns 0 ----
+// ---- Steam: answers with what Steam told PortHub about the player's account ----
+// PORTHUB_STEAM is this game's app id once Steam has confirmed to PortHub that the account has it (SteamAnswer in tools/bridge). Without
+// that, Steam isn't there: starting it fails, and nothing is owned. It never says yes to another app or to DLC.
 #define FAKE_STEAM 0x7f00f0e00000ull
+static uint32_t steam_app;
 static void steam_handler(void* emu, void* data)
 {
     stub_t* s = data; u64* g = bx_emu_gpr(emu); const char* n = s->name;
     if (!s->logged) { s->logged = 1; LOG("[steamstub] %s", n); }
     static char dummy[4096] __attribute__((aligned(16)));
+    int on = steam_app != 0; const char* id = on ? loader_cfg("steamid") : NULL;
     u64 ret = 0;
-    // SteamInternal_SteamAPI_Init (SDK 1.58+) returns ESteamAPIInitResult, where 0 means OK.
-    if (!strcmp(n, "SteamInternal_SteamAPI_Init")) ret = 0;
+    // SteamInternal_SteamAPI_Init (SDK 1.58+) returns ESteamAPIInitResult: 0 is OK, 2 is "no Steam client".
+    if (!strcmp(n, "SteamInternal_SteamAPI_Init")) ret = on ? 0 : 2;
+    // Without Steam running, Steam's own library says yes here and the game closes. It also does for another app.
+    else if (!strcmp(n, "SteamAPI_RestartAppIfNecessary")) ret = !on || (uint32_t)arg(g, 0) != steam_app;
     // The player's SteamID64 (PortHub writes it from the signed-in account): games name save folders after it.
-    else if (strstr(n, "GetSteamID") && strstr(n, "User")) { const char* id = loader_cfg("steamid"); ret = id ? strtoull(id, NULL, 10) : 0; }
+    else if (strstr(n, "GetSteamID") && strstr(n, "User")) ret = id ? strtoull(id, NULL, 10) : 0;
     // Only games that ask for the SteamID get a live-looking Steam user. For the others the user and pipe handles stay 0,
     // so Steamworks.NET leaves Steam alone: with live handles TUNIC goes on to achievements and then spins forever.
-    else if (!strcmp(n, "SteamAPI_GetHSteamUser") || !strcmp(n, "SteamAPI_GetHSteamPipe")) ret = loader_cfg("steamid") ? 1 : 0;
+    else if (!strcmp(n, "SteamAPI_GetHSteamUser") || !strcmp(n, "SteamAPI_GetHSteamPipe")) ret = id ? 1 : 0;
+    else if (strstr(n, "BIsSubscribedApp")) ret = on && (uint32_t)arg(g, 1) == steam_app;
     else if (!strcmp(n, "SteamAPI_Init") || !strcmp(n, "SteamAPI_InitSafe") || strstr(n, "IsSteamRunning") ||
-        strstr(n, "RequestCurrentStats") || strstr(n, "BLoggedOn") || strstr(n, "BIsSubscribed")) ret = 1;
-    else if (!strncmp(n, "SteamAPI_Steam", 14) || !strncmp(n, "SteamInternal_", 14) || !strcmp(n, "SteamClient") || (strstr(n, "_GetISteam") && loader_cfg("steamid"))) ret = (u64)dummy;
+        strstr(n, "RequestCurrentStats") || strstr(n, "BLoggedOn") || !strcmp(n, "SteamAPI_ISteamApps_BIsSubscribed")) ret = on;
+    else if (!strncmp(n, "SteamAPI_Steam", 14) || !strncmp(n, "SteamInternal_", 14) || !strcmp(n, "SteamClient") || (strstr(n, "_GetISteam") && id)) ret = on ? (u64)dummy : 0;
     else if (strstr(n, "Language")) ret = (u64)"english";
     else if (strstr(n, "PersonaName")) ret = (u64)"Player";
     else if (strstr(n, "Name")) ret = (u64)"";
@@ -259,7 +267,7 @@ static void steam_handler(void* emu, void* data)
 
 static u64 dll_hook(const char* name)
 {
-    if (!strncasecmp(name, "steam_api", 9)) { LOG("[steamstub] LoadLibrary(%s) -> dummy Steam", name); return FAKE_STEAM; }
+    if (!strncasecmp(name, "steam_api", 9)) { LOG("[steamstub] LoadLibrary(%s) -> %s", name, steam_app ? "Steam confirmed this game" : "no Steam"); return FAKE_STEAM; }
     if (strncasecmp(name, "fmod", 4)) return 0;
     LOG("[fmodstub] LoadLibrary(%s) -> %s", name, h_studio ? "FMOD for arm64" : "silent FMOD");
     return FAKE_MOD;
@@ -283,6 +291,7 @@ void plugins_install(void)
     const char* b = loader_cfg("banks"); const char* root = loader_root();
     if (b) snprintf(bank_dir, sizeof bank_dir, "%s/", b);
     else snprintf(bank_dir, sizeof bank_dir, "%s/%s/StreamingAssets/", root, loader_cfg("data") ? loader_cfg("data") : "Game_Data");
+    const char* app = getenv("PORTHUB_STEAM"); steam_app = app ? (uint32_t)strtoul(app, NULL, 10) : 0;
     shim_dll_hook = dll_hook; shim_proc_hook = proc_hook;
     // RunnerActivity loads them (by full path) before Unity starts; RTLD_NOLOAD finds them by soname.
     h_core = dlopen("libfmod.so", RTLD_NOW | RTLD_NOLOAD);

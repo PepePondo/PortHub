@@ -753,6 +753,8 @@ class Actions(private val ctx: Context) {
      */
     fun launchPort(recipe: Recipe, game: LibraryGame? = null, safe: Boolean = false): Boolean {
         val app = recipe.steamCheck ?: return openPort(recipe, game, safe)
+        // A copy from another store doesn't ask for Steam.
+        if (game?.store == Store.GOG || game?.store == Store.EPIC) return openPort(recipe, game, safe)
         if (s.installer.knownPackage(recipe) == null) return false
         if (!askingSteam.compareAndSet(false, true)) return true
         s.appScope.launch(kotlinx.coroutines.Dispatchers.Main) {
@@ -1278,8 +1280,7 @@ class Actions(private val ctx: Context) {
                 }
                 if (build != null) removeStale(dir, SteamBuilds.read(dir)?.files)
                 s.files.markDone(game, branch, record)
-                inspect(game, recipe, record)
-                "Downloaded and verified (branch: $branch)"
+                "Downloaded and verified (branch: $branch)" + inspect(game, recipe, record)
             }
             Store.GOG, Store.EPIC -> {
                 val store: StoreDownloader = if (game.store == Store.GOG) s.gog else s.epic
@@ -1293,8 +1294,7 @@ class Actions(private val ctx: Context) {
                 // Read after the download: signing in again, or a first download since updating, has named the account by now.
                 val record = BuildRecord.of(request, build, store.account, System.currentTimeMillis())
                 s.files.markDone(game, record = record)
-                inspect(game, recipe, record)
-                "Downloaded and verified from ${game.store.label}"
+                "Downloaded and verified from ${game.store.label}" + inspect(game, recipe, record)
             }
             Store.BACKUP -> {
                 s.files.markStarted(game)
@@ -1351,8 +1351,7 @@ class Actions(private val ctx: Context) {
         val files = s.vault.copy(game, source, listing, build, dir, progress)
         val record = BuildRecord.of(request, StoreBuild(files = files), account = null, savedAt = System.currentTimeMillis())
         s.files.markDone(game, request.branch, record)
-        inspect(game, recipe, record)
-        return "Checked and copied ${files.size} files from \"${source.name}\""
+        return "Checked and copied ${files.size} files from \"${source.name}\"" + inspect(game, recipe, record)
     }
 
     /** Asks a yes/no while the job [key] waits. */
@@ -1378,7 +1377,11 @@ class Actions(private val ctx: Context) {
         val target = recipe.data.target
         if (file.exists() || !recipe.data.move || target == null) return file
         val there = s.files.placing(target) ?: s.files.placedBuild(target)?.fingerprint
-        return if (there == record.fingerprint) java.io.File(java.io.File(s.placer.rootFor(recipe.data, s.files.dir(game)), target), path) else file
+        if (there != record.fingerprint) return file
+        val root = java.io.File(s.placer.rootFor(recipe.data, s.files.dir(game)), target)
+        // The game may have been a few folders deeper in the download (DataPlacer.planFiles).
+        return generateSequence(path) { it.substringAfter('/', "").ifEmpty { null } }.take(4).map { java.io.File(root, it) }.firstOrNull { it.isFile }
+            ?: java.io.File(root, path)
     }
 
     /** Deletes what an earlier build left in the download folder, which is PortHub's own: no saves or settings are there. */
@@ -1427,8 +1430,11 @@ class Actions(private val ctx: Context) {
             .also { s.files.markDone(game, request.branch, it) }
     }
 
-    /** Looks inside the download and throws, saying what's different, unless it's a build [recipe] works with. */
-    private fun inspect(game: LibraryGame, recipe: Recipe, record: BuildRecord) {
+    /**
+     * Looks inside the download and throws, saying what's different, unless it's a build [recipe] works with. Returns what the player
+     * should know about it, or "".
+     */
+    private fun inspect(game: LibraryGame, recipe: Recipe, record: BuildRecord): String {
         val unity = recipe.unity
         val found = BuildInspector.inspect(s.files.dir(game), unity?.dataDir)
             .let { if (recipe.dotNetRunner) it.copy(framework = dev.porthub.builds.DotNetFile.framework(s.files.dir(game))) else it }
@@ -1440,6 +1446,10 @@ class Actions(private val ctx: Context) {
             val variant = BuildCheck.match(recipe.builds, record, found, { locate(game, recipe, record, it) }, game.name)
             dev.porthub.diagnostics.Log.i("PortHub", "${recipe.id}: build ${variant.id}")
         }
+        val tested = s.files.tested(game, recipe.id, record) { BuildCheck.tested(recipe.tested, record.build.files) { locate(game, recipe, record, it) } }
+        if (tested == null) return ""
+        dev.porthub.diagnostics.Log.i("PortHub", "${recipe.id}: ${game.store.label} copy, " + if (tested) "same code as a tested version" else "a version that isn't tested")
+        return if (tested) "" else ". PortHub hasn't tested this version of ${game.name}, so it may not work"
     }
 
     /**
@@ -1488,7 +1498,7 @@ class Actions(private val ctx: Context) {
             override fun acceptTerms() { s.unityPlayer.termsAccepted = true }
 
             override suspend fun build(recipe: Recipe, folder: String, from: GameBuild) =
-                s.unityBuilder.build(recipe, from.files, folder, from.unchanged, from.progress)
+                s.unityBuilder.build(recipe, from.files, folder, from.unchanged, fromSteam = game.store != Store.GOG && game.store != Store.EPIC, from.progress)
         }
 
         override val runner = object : dev.porthub.providers.RunnerTools {
@@ -2012,7 +2022,7 @@ class Actions(private val ctx: Context) {
         // checkedBuild found every file, so ones not in the download were moved into place by an earlier run.
         val resumed = recipe.data.move && record != null &&
             record.fingerprint == (s.files.placing(target) ?: s.files.placedBuild(target)?.fingerprint)
-        val found = s.placer.plan(s.files.dir(game), recipe.data).let { if (resumed) it.copy(missing = emptyList()) else it }
+        val found = s.placer.plan(s.files.dir(game), recipe.data, otherStore = game.store == Store.GOG || game.store == Store.EPIC).let { if (resumed) it.copy(missing = emptyList()) else it }
         val dlc = dlcList(game, recipe)
         val plan = if (dlc?.file == null) found else found.copy(files = found.files + (dlc.file to recipe.data.ownedDlc!!.file))
         if (resumed && plan.files.isEmpty()) {
@@ -2024,6 +2034,15 @@ class Actions(private val ctx: Context) {
         if (required.isNotEmpty() && plan.missing.size == required.size) throw WrongBuildException(
             "This copy of ${game.name} has none of the files ${recipe.name} needs (${required.joinToString()}). Your download was kept.",
         )
+        // A folder of the player's own was asked about before it was copied.
+        if (plan.missing.isNotEmpty() && record?.request?.local != true) check(
+            askPlayer(
+                key, "Some files are missing",
+                "This copy of ${game.name} doesn't have ${plan.missing.joinToString()}, which ${recipe.name} looks for. It may be another " +
+                    "version of the game. You can still set it up and try.",
+                "Set up anyway",
+            ),
+        ) { "This copy of ${game.name} doesn't have ${plan.missing.joinToString()}. Your download was kept." }
         check(plan.files.isNotEmpty()) { "No files matched ${recipe.data.include}. Is the download complete?" }
 
         if (recipe.data.mode == "saf") {

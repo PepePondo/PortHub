@@ -78,12 +78,13 @@ class UnityBuilder(
 
     /**
      * [unchanged]: whether a file of the download is the same in the build this game's app was last made from; the copy
-     * of one that isn't is replaced even when its size and date look right.
+     * of one that isn't is replaced even when its size and date look right. [fromSteam]: it isn't GOG's or Epic's copy, which don't need Steam.
      */
     suspend fun build(
-        recipe: Recipe, download: File, folder: String, unchanged: (File) -> Boolean = { true }, progress: (Float?, String) -> Unit,
+        recipe: Recipe, download: File, folder: String, unchanged: (File) -> Boolean = { true }, fromSteam: Boolean = true,
+        progress: (Float?, String) -> Unit,
     ): File =
-        if (recipe.unity?.il2cpp != null) buildIl2cpp(recipe, download, folder, unchanged, progress) else withContext(Dispatchers.IO) {
+        if (recipe.unity?.il2cpp != null) buildIl2cpp(recipe, download, folder, unchanged, fromSteam, progress) else withContext(Dispatchers.IO) {
             val spec = requireNotNull(recipe.unity)
             check(tool.exists()) { "This PortHub build doesn't include the Unity tools (arm64 devices only)" }
             if (spec.gles3.isNotEmpty()) check(shaderTool.exists()) { "This PortHub build doesn't include the shader translator" }
@@ -192,7 +193,7 @@ class UnityBuilder(
      *  4. builds the APK: PortHub's template, the IL2CPP player's classes and engine, the loader as libil2cpp.so and,
      *     for FMOD games, FMOD's libraries; signed like the other game apps.
      */
-    private suspend fun buildIl2cpp(recipe: Recipe, download: File, folder: String, unchanged: (File) -> Boolean, progress: (Float?, String) -> Unit): File =
+    private suspend fun buildIl2cpp(recipe: Recipe, download: File, folder: String, unchanged: (File) -> Boolean, fromSteam: Boolean, progress: (Float?, String) -> Unit): File =
         withContext(Dispatchers.IO) {
             val spec = requireNotNull(recipe.unity)
             val il = requireNotNull(spec.il2cpp)
@@ -235,7 +236,7 @@ class UnityBuilder(
                     append("banks=${streaming.path}\n")
                     if (zips.isNotEmpty()) append("zips=${zips.joinToString("|") { it.path }}\n")
                     append("persistent=${saves.path}\n")
-                    if (il.steamId) steamId()?.let { append("steamid=$it\n") }
+                    if (il.steamId && fromSteam) steamId()?.let { append("steamid=$it\n") }
                     il.computeBuffers?.let { append("computeBuffers=$it\n") }
                     il.patch?.let { append("patch=$it\n") }
                 })
@@ -251,7 +252,8 @@ class UnityBuilder(
                 val env = if (spec.env.isNotEmpty()) "env=${spec.env.joinToString(";")}\n" else ""
                 val props = "saves=${saves.path}\nargs=${spec.unityArgs}\nil2cppRoot=${gameDir.path}\n$env" +
                     (if (fmodLibs.isNotEmpty()) "fmod=on\n" else "") + (if (il.hatDpad) "hatDpad=on\n" else "") +
-                    (if (spec.noPadFallbackKeys) "padFallback=off\n" else "") + prefsLine(spec)
+                    (if (spec.noPadFallbackKeys) "padFallback=off\n" else "") + prefsLine(spec) +
+                    recipe.steamCheck?.takeIf { fromSteam }?.let { "steamApp=$it\n" }.orEmpty()
                 val unsigned = File(work, "unsigned.apk")
                 assemble(unsigned, recipe, spec, assets, dex, icon, props, engine)
                 progress(null, "Signing the game's app")

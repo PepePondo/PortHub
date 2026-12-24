@@ -102,7 +102,7 @@ object LocalCheck {
      * Where [required] is in the game's folder. Some recipes name a file without the folder their globs take it from:
      * "stage.tbl" with "data/&#42;&#42;" is data/stage.tbl.
      */
-    private fun placed(required: String, wanted: List<String>, globs: List<Regex>): String {
+    internal fun placed(required: String, wanted: List<String>, globs: List<Regex>): String {
         fun taken(path: String) = globs.any { it.matches(path) || it.matches("$path/x") }
         if (taken(required)) return required
         return wanted.map { it.substringBefore('*').substringBeforeLast('/', "") }.filter { it.isNotEmpty() }

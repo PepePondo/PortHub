@@ -31,17 +31,26 @@ object BuildInspector {
             .onEnter { !it.name.startsWith(".") }
             .filter { it.isFile && it.extension.lowercase() in PROGRAMS }.take(MAX_FILES)
             .mapNotNullTo(mutableSetOf()) { executable(it)?.platform }
-        val maker = File(root, GameMakerFile.NAME).takeIf { it.isFile }?.let(GameMakerFile::read)
+        val maker = find(root) { d -> File(d, GameMakerFile.NAME).takeIf { it.isFile } }?.let(GameMakerFile::read)
         val data = unityDataDir?.let { findDir(root, it) } ?: return BuildInspection(platforms, gameMaker = maker)
         return BuildInspection(platforms, unityVersion(data), isIl2cpp(data), maker)
     }
 
-    /** The folder [name] in [root] or up to three levels below it. */
-    fun findDir(root: File, name: String): File? {
+    /**
+     * The Unity data folder [name] in [root] or up to three levels below it. Another store may have named it after its own program, so
+     * without [name] it's the one folder that is a Unity game's data.
+     */
+    fun findDir(root: File, name: String): File? = find(root) { d -> File(d, name).takeIf { it.isDirectory } }
+        ?: find(root) { d ->
+            d.listFiles()?.filter { f -> f.isDirectory && f.name.endsWith("_Data", ignoreCase = true) && VERSION_FILES.any { File(f, it).isFile } }?.singleOrNull()
+        }
+
+    /** What [look] finds first in [root] or up to three levels below it. */
+    private fun find(root: File, look: (File) -> File?): File? {
         var level = listOf(root)
         repeat(4) {
-            level.firstNotNullOfOrNull { d -> File(d, name).takeIf { it.isDirectory } }?.let { return it }
-            level = level.flatMap { it.listFiles()?.filter(File::isDirectory).orEmpty() }
+            level.firstNotNullOfOrNull(look)?.let { return it }
+            level = level.flatMap { d -> d.listFiles()?.filter { it.isDirectory && !it.name.startsWith(".") }.orEmpty() }
         }
         return null
     }

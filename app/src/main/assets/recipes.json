@@ -2351,6 +2351,7 @@
     },
     {
       "id": "buckshot-roulette-godot",
+      "tested": { "Buckshot Roulette_windows/Buckshot Roulette.exe": ["sha1:f2a207cf5996efdb39cc35e4a0614c6c1bd4052e"] },
       "verified": true,
       "name": "Buckshot Roulette (PortHub Godot runner)",
       "game": "Buckshot Roulette",
@@ -2455,6 +2456,7 @@
     },
     {
       "id": "monomoon-godot",
+      "tested": { "MONOMOON.pck": ["sha1:3b3e068cef5eefcd975e07cc7a77c23ebd39fa29"] },
       "verified": true,
       "name": "MONOMOON (PortHub Godot runner)",
       "game": "MONOMOON",
@@ -2571,6 +2573,7 @@
     },
     {
       "id": "vital-shell-godot",
+      "tested": { "VitalShell.pck": ["sha1:c87a3439cbda5c53db5f850f80f26718d1a0de81"] },
       "verified": true,
       "name": "Vital Shell (PortHub Godot runner)",
       "game": "Vital Shell",
@@ -2684,6 +2687,7 @@
     },
     {
       "id": "overlooting-godot",
+      "tested": { "Overlooting.exe": ["sha1:08a1ae9bcf4d0bd513454840002b32ebda9d7a13"] },
       "verified": true,
       "name": "Overlooting (PortHub Godot runner)",
       "game": "Overlooting",
@@ -4453,6 +4457,7 @@
     },
     {
       "id": "boneraiser-minions-butterscotch",
+      "tested": { "data.win": ["sha1:b3ec1d719f9382e1c1b276247abb9c1a27794163"] },
       "gameMakerRunner": true,
       "verified": true,
       "name": "Boneraiser Minions (Butterscotch)",
@@ -4510,6 +4515,7 @@
     },
     {
       "id": "va-11-hall-a-butterscotch",
+      "tested": { "data.win": ["sha1:e1b44f8ad022b8800198ae5d6b21aab68bd4569e"] },
       "gameMakerRunner": true,
       "verified": true,
       "name": "VA-11 HALL-A (Butterscotch)",
@@ -4568,6 +4574,7 @@
     },
     {
       "id": "axiom-verge-ral",
+      "tested": { "AxiomVerge.exe": ["sha1:22df8fb749d6dd5ff815c5ac59079dfbe7e2d07f"] },
       "verified": true,
       "name": "Axiom Verge (Rotating Art Launcher)",
       "game": "Axiom Verge",
@@ -4611,6 +4618,7 @@
     },
     {
       "id": "cobalt-core-ral",
+      "tested": { "CobaltCore.exe": ["sha1:6f2d5a725cb30ea128f8571143d6c82f61be9338"] },
       "verified": true,
       "name": "Cobalt Core (Rotating Art Launcher)",
       "game": "Cobalt Core",
@@ -4662,6 +4670,7 @@
     },
     {
       "id": "etg-unity",
+      "tested": { "EtG_Data/Managed/Assembly-CSharp.dll": ["sha1:94793ff927961a4b3f0aca1b23608607c589cfa1"] },
       "verified": true, "verifiedStores": ["STEAM", "GOG"],
       "name": "Enter the Gungeon (PortHub Unity runner)",
       "game": "Enter the Gungeon",
@@ -4807,6 +4816,7 @@
         "unityArgs": "-force-gles30",
         "playerPrefs": { "SSAO": 0, "DoF": 0 },
         "il2cpp": {
+          "needsSteam": true,
           "pad": "incontrol",
           "fmod": {
             "url": "https://github.com/utopia-rise/fmod-gdextension/releases/download/5.0.4-4.3.0/addons.zip",
@@ -4867,6 +4877,7 @@
     },
     {
       "id": "megabonk-unity",
+      "tested": { "GameAssembly.dll": ["sha1:c3c799a76fcec592815a6f081daf6540b7d336aa"] },
       "verified": true,
       "name": "Megabonk (PortHub Unity runner)",
       "game": "Megabonk",
@@ -4906,6 +4917,7 @@
         "streaming": false,
         "unityArgs": "-force-gles30",
         "il2cpp": {
+          "needsSteam": true,
           "pad": "gamepad",
           "steamId": true,
           "computeBuffers": "cpu",
@@ -5027,6 +5039,7 @@
     },
     {
       "id": "bomb-rush-cyberfunk-unity",
+      "tested": { "Bomb Rush Cyberfunk_Data/Managed/Assembly-CSharp.dll": ["sha1:bf086090490971acb4297a90716b3934ff440222"] },
       "verified": true,
       "name": "Bomb Rush Cyberfunk (PortHub Unity runner)",
       "game": "Bomb Rush Cyberfunk",
@@ -5138,6 +5151,7 @@
     },
     {
       "id": "darkwood-unity",
+      "tested": { "Darkwood_Data/Managed/Assembly-CSharp.dll": ["sha1:8f620559c264ac204810770463a8ca62624dd270"] },
       "verified": true,
       "name": "Darkwood (PortHub Unity runner)",
       "game": "Darkwood",
@@ -5596,6 +5610,7 @@
     },
     {
       "id": "slime-rancher-unity",
+      "tested": { "SlimeRancher_Data/Managed/Assembly-CSharp.dll": ["sha1:57f14be75c690498eaf801230d0aad331cbdeb9f"] },
       "verified": true,
       "name": "Slime Rancher (PortHub Unity runner)",
       "game": "Slime Rancher",
