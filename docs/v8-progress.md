@@ -824,7 +824,7 @@ Both versions were installed side by side on the Retroid with a copy of the same
 - **Which ports there are:** Discover's front page has a second row with the ports that aren't 1-Click, and a separate page, Add your own game files: four steps, then which system's version and files each port looks for. A port's page says it too. The Library stays the player's own games.
 - **TUNIC without the Steam check, played on the Retroid (2026-12-24):** set up from the player's own Steam copy, it reaches the title at 60 fps, starts a new game, walks with the stick, pauses, and loads its save after a restart. The first start after Allow works too. Sound and longer play weren't checked. In tests, use the built-in pad only: adb's `input keyevent` counts as a second controller, and the game then ignores the real one. Force-stopping a game while Android asks for file access leaves the question open, and the next one shows as a black screen until the game is swiped away in the recent apps.
 - **Downloads to a slow SD card:** PortHub gave up on TUNIC while Steam's files were still getting their folders, thousands at 0.3 seconds each. That counts as progress now.
-- **Lint:** no errors left, and the CI build fails on new ones. It's still started by hand.
+- **Lint:** no errors left, and the CI build fails on new ones. Since later that day it runs on every pull request.
 - **Tested:** Megabonk on the Retroid without a Steam check, with the player's save and as a new player, whose save goes to the folder Steam uses. Updating from 0.4.2 on an Android 16 emulator, sideways and upright.
 - **Not tested:** a device that runs only 64-bit apps, Android 10, a Samsung phone.
 

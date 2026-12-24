@@ -1,4 +1,5 @@
-# Builds PortHub from a clean checkout and runs its unit tests and lint. Runs only when started by hand:
+# Builds PortHub from a clean checkout and runs its unit tests and lint: for every pull request, and each push to
+# one. For a branch without one, start it by hand:
 #   gh workflow run build.yml --ref <branch>
 #
 # The app it builds isn't kept: it's signed with a key made up for that run, so it couldn't update anyone's PortHub, and
@@ -6,6 +7,8 @@
 name: Build and test
 
 on:
+  # Not pull_request_target: a pull request from a fork must get no secrets and no write access.
+  pull_request:
   workflow_dispatch:
 
 permissions:

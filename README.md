@@ -318,7 +318,7 @@ asset still exists. The `Recipe check` workflow is disabled and has no schedule.
 ## Build and release
 
 Needs the Android SDK (platform 36) and JDK 17+ (Android Studio's JBR works). Tests: `./gradlew testDebugUnitTest`.
-The `Build and test` workflow does both from a clean checkout. It's only started by hand (`gh workflow run build.yml --ref <branch>`) and keeps no app.
+The `Build and test` workflow does both from a clean checkout. It runs on every pull request, or by hand for a branch without one (`gh workflow run build.yml --ref <branch>`), and keeps no app.
 
 ```
 ./gradlew assembleDebug                                  # debug build, arm64 + x86_64 (emulator)
