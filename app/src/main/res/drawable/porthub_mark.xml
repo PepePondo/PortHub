@@ -1,12 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The controller from docs/brand/porthub-icon.svg -->
+<!-- The controller. Made by tools/brand.py -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="40dp" android:height="26dp"
-    android:viewportWidth="520" android:viewportHeight="338">
-    <group android:translateX="-240" android:translateY="-242">
-        <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M500,266L422,266C408,266 402,247 386,247C355,247 308,259 306,277C305,284 303,290 296,296C278,312 267,348 257,390C245,442 238,498 248,528C259,562 292,582 320,574C343,567 365,534 388,505C405,484 419,480 442,480L454,480L454,402C454,368 474,350 500,350ZM354,320L370,320A8,8 0,0 1,378 328L378,353L403,353A8,8 0,0 1,411 361L411,377A8,8 0,0 1,403 385L378,385L378,410A8,8 0,0 1,370 418L354,418A8,8 0,0 1,346 410L346,385L321,385A8,8 0,0 1,313 377L313,361A8,8 0,0 1,321 353L346,353L346,328A8,8 0,0 1,354 320Z" />
-        <path android:fillColor="#FF8E4BFF" android:pathData="M500,350C526,350 546,368 546,402L546,480L558,480C581,480 595,484 612,505C635,534 657,567 680,574C708,582 741,562 752,528C762,498 755,442 743,390C733,348 722,312 704,296C697,290 695,284 694,277C692,259 645,247 614,247C598,247 592,266 578,266L500,266Z" />
-        <path android:fillColor="#FFFFFFFF" android:pathData="M620,330A19,19 0,1 1,658 330A19,19 0,1 1,620 330ZM620,408A19,19 0,1 1,658 408A19,19 0,1 1,620 408ZM581,369A19,19 0,1 1,619 369A19,19 0,1 1,581 369ZM659,369A19,19 0,1 1,697 369A19,19 0,1 1,659 369Z" />
-        <path android:fillColor="#FFFFFFFF" android:pathData="M465,479L465,402C465,377 480,363 496,363C510,363 519,376 519,395L519,466Z" />
-    </group>
+    android:width="40dp" android:height="25dp"
+    android:viewportWidth="24" android:viewportHeight="15">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M4,0h3v1h-3zM3,1h1v1h-1zM7,1h5v1h-5zM2,2h1v1h-1zM1,3h1v3h-1zM5,4h1v3h-1zM10,4h2v1h-2zM4,5h1v1h-1zM6,5h1v1h-1zM9,5h1v6h-1zM0,6h1v7h-1zM8,10h1v1h-1zM10,10h2v1h-2zM7,11h1v1h-1zM6,12h1v1h-1zM1,13h1v1h-1zM5,13h1v1h-1zM2,14h3v1h-3z" />
+    <path android:fillColor="#FFA352F2" android:pathData="M17,0h3v1h-3zM12,1h5v1h-5zM20,1h1v1h-1zM21,2h1v1h-1zM18,3h1v1h-1zM22,3h1v3h-1zM12,4h2v1h-2zM14,5h1v6h-1zM16,5h1v1h-1zM20,5h1v1h-1zM12,6h1v3h-1zM23,6h1v7h-1zM18,7h1v1h-1zM12,10h2v1h-2zM15,10h1v1h-1zM16,11h1v1h-1zM17,12h1v1h-1zM18,13h1v1h-1zM22,13h1v1h-1zM19,14h3v1h-3z" />
 </vector>
