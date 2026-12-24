@@ -801,3 +801,15 @@ Both versions were installed side by side on the Retroid with a copy of the same
 - It uses the trial's GitHub App and private repository for now; the trial stays off, so the two don't mix. The plan gave each its own.
 - **Passed:** with its keys set, a report from the Retroid became an issue at the next timer run and could be deleted from PortHub. Switched off again.
 - **Not done:** switching it on for players, and a PortHub release with the address (`-Pporthub.reportsUrl=https://reports.needsome.space`).
+
+### Copies from any store, and Steam's answer in TUNIC and Megabonk (2026-12-24)
+
+- **Judged by the files:** 13 recipes name the game code they were tested with (`tested`). A GOG or Epic copy, or the player's own folder, with the same code counts as tested. Another version gets a note after the download and in About this port.
+- **Other layouts:** a game a folder deeper, a Unity data folder with another name and a deeper `data.win` are found. When two folders could be meant, PortHub doesn't guess. Missing files are asked about before a download is set up.
+- **GOG's Galaxy library** has no Android version. The Unity patcher makes it fail with its own error, which games expect, instead of crashing them.
+- PortHub doesn't turn one store's files into another's: the versions differ in code only the developer has.
+- **Steam's answer:** the IL2CPP loader's stand-in said yes to everything. Now it only does after Steam confirmed the game to PortHub, as for MONOMOON. Without that the game doesn't start and says what to do. GOG and Epic copies don't ask Steam.
+- **Fixed on the way:** FMOD callbacks from the ninth on went to the wrong place.
+- **Tested on the Retroid:** Megabonk built again: refused before Steam's answer, then a run at 60 fps with the player's save, and 25 of 25 starts without a crash. Enter the Gungeon built again with the rebuilt patcher, as far as its intro.
+- **Not tested:** a real GOG or Epic copy (unit tests only), a real game with Galaxy (a small made-up one only), TUNIC, and the Thor. TUNIC and Megabonk apps built earlier keep the old stand-in until they're built again.
+- **Open:** the patcher removes the "quit without Steam" step of Bomb Rush Cyberfunk and Risk of Rain 2. They should ask Steam too.

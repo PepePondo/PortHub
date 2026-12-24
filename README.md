@@ -48,6 +48,9 @@ Each port has a **recipe** that says which files it needs, where they go and how
 
 1. **Download the game** from Steam (JavaSteam), GOG (Galaxy v2) or Epic, checksum-verified. If a full Steam
    download is already there, PortHub checks it against the last file list instead of asking Steam again.
+   A copy is judged by its files, not by its store: when a GOG or Epic copy has the same game code as the version a
+   port was tested with, it counts as tested. PortHub says so when the version is another one, and asks before it
+   goes on with files missing. It finds the game when a store puts it a folder deeper.
 2. **Install the port** from its release.
 3. **Put the files where the port looks**: its folder, a ZIP it imports, or a folder you pick.
 4. **Launch.**
@@ -276,6 +279,8 @@ from a console release only; their page points to the Consoles tab.
 | `embed` | `assetsDir`, `exclude`: add the game to the port's APK under `assets/<assetsDir>` and sign it on the device. 1-Click. |
 | `unity` | Unity runner settings: the Unity Android player to download, the game's data folder, the APK's package name, patches. 1-Click. |
 | `data.include`, `data.requiredFiles` | Globs to copy; files whose absence warns (e.g. the wrong branch). |
+| `tested` | The game code the port was tested with: `{ "Game_Data/Managed/Assembly-CSharp.dll": ["sha1:..."] }`. Another store's copy with the same code keeps the Verified badge. |
+| `unity.il2cpp.needsSteam` | The game closes without Steam. PortHub asks Steam whether the player's account has it, and the game gets that answer. |
 | `data.rootMarker`, `data.zipAs` | Re-root at the folder holding a marker file; pack the files into one ZIP the port imports. |
 | `portSteps` | Steps left inside the port, with its own button names. Any steps make the recipe Semi-auto. |
 | `primary` | `true` leads the game page even if Semi-auto, `false` folds a 1-Click installer away. |

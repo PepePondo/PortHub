@@ -235,10 +235,11 @@ static u64 real_proc(const char* name)
 }
 
 // ---- Steam: answers with what Steam told PortHub about the player's account ----
-// PORTHUB_STEAM is this game's app id once Steam has confirmed to PortHub that the account has it (SteamAnswer in tools/bridge). Without
+// steam_app is this game's app id once Steam has confirmed to PortHub that the account has it (SteamAnswer in tools/bridge). Without
 // that, Steam isn't there: starting it fails, and nothing is owned. It never says yes to another app or to DLC.
 #define FAKE_STEAM 0x7f00f0e00000ull
 static uint32_t steam_app;
+unsigned loader_steam(void);
 static void steam_handler(void* emu, void* data)
 {
     stub_t* s = data; u64* g = bx_emu_gpr(emu); const char* n = s->name;
@@ -249,7 +250,11 @@ static void steam_handler(void* emu, void* data)
     // SteamInternal_SteamAPI_Init (SDK 1.58+) returns ESteamAPIInitResult: 0 is OK, 2 is "no Steam client".
     if (!strcmp(n, "SteamInternal_SteamAPI_Init")) ret = on ? 0 : 2;
     // Without Steam running, Steam's own library says yes here and the game closes. It also does for another app.
-    else if (!strcmp(n, "SteamAPI_RestartAppIfNecessary")) ret = !on || (uint32_t)arg(g, 0) != steam_app;
+    else if (!strcmp(n, "SteamAPI_RestartAppIfNecessary")) {
+        uint32_t id = (uint32_t)arg(g, 0);   // 0: whichever app this is (Steamworks.NET's sample code)
+        ret = !on || (id && id != steam_app);
+        LOG("[steamstub] the game asks about app %u, Steam confirmed %u", (uint32_t)arg(g, 0), steam_app);
+    }
     // The player's SteamID64 (PortHub writes it from the signed-in account): games name save folders after it.
     else if (strstr(n, "GetSteamID") && strstr(n, "User")) ret = id ? strtoull(id, NULL, 10) : 0;
     // Only games that ask for the SteamID get a live-looking Steam user. For the others the user and pipe handles stay 0,
@@ -291,7 +296,7 @@ void plugins_install(void)
     const char* b = loader_cfg("banks"); const char* root = loader_root();
     if (b) snprintf(bank_dir, sizeof bank_dir, "%s/", b);
     else snprintf(bank_dir, sizeof bank_dir, "%s/%s/StreamingAssets/", root, loader_cfg("data") ? loader_cfg("data") : "Game_Data");
-    const char* app = getenv("PORTHUB_STEAM"); steam_app = app ? (uint32_t)strtoul(app, NULL, 10) : 0;
+    steam_app = loader_steam();
     shim_dll_hook = dll_hook; shim_proc_hook = proc_hook;
     // RunnerActivity loads them (by full path) before Unity starts; RTLD_NOLOAD finds them by soname.
     h_core = dlopen("libfmod.so", RTLD_NOW | RTLD_NOLOAD);

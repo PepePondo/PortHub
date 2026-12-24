@@ -97,6 +97,16 @@ public class GameActivity extends Activity {
         return true;
     }
 
+    /** Writes a file the IL2CPP loader reads. When it can't be written, an older answer mustn't stay. */
+    private void tellLoader(String file, String text) {
+        java.io.File f = new java.io.File(getFilesDir(), file);
+        try (java.io.FileOutputStream out = new java.io.FileOutputStream(f)) {
+            out.write(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        } catch (java.io.IOException e) {
+            f.delete();
+        }
+    }
+
     private void startPlayer() {
         if (player != null) return;
         prepareSaves(property("saves"));
@@ -104,13 +114,14 @@ public class GameActivity extends Activity {
         // Unity's player reads its command-line options (e.g. -force-gles30) from the "unity" extra.
         String args = property("args");
         if (args != null && !args.isEmpty() && getIntent().getStringExtra("unity") == null) getIntent().putExtra("unity", args);
-        // "il2cppRoot=/path": the game folder for PortHub's IL2CPP loader, which reads it from files/il2cpp_root.
+        // "il2cppRoot=/path": the game folder for PortHub's IL2CPP loader, which reads it from files/il2cpp_root, and the app Steam
+        // confirmed (or 0) from files/il2cpp_steam. Never setenv for these games: it moves the environment to where the player's own
+        // changes to it race with Box64 reading it, and the game crashes at some starts.
         String il2cppRoot = property("il2cppRoot");
-        if (il2cppRoot != null) try (java.io.FileOutputStream out = new java.io.FileOutputStream(new java.io.File(getFilesDir(), "il2cpp_root"))) {
-            out.write(il2cppRoot.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        } catch (java.io.IOException ignored) { }
-        // The IL2CPP loader's Steam stand-in reads this: the app Steam confirmed, or 0.
-        try { android.system.Os.setenv("PORTHUB_STEAM", Integer.toString(SteamAnswer.confirmed(this)), true); } catch (Exception ignored) { }
+        if (il2cppRoot != null) {
+            tellLoader("il2cpp_root", il2cppRoot);
+            tellLoader("il2cpp_steam", Integer.toString(SteamAnswer.confirmed(this)));
+        }
         // "env=NAME=value;NAME=value": set before the player loads Mono, which reads e.g. its GC settings at start.
         String env = property("env");
         if (env != null) for (String kv : env.split(";")) {
@@ -120,7 +131,7 @@ public class GameActivity extends Activity {
         // The player's settings in PortHub (BridgeProvider keeps them): the patched game reads these when it sets its display.
         // In safe mode it starts as if none were set.
         boolean safe = Starts.begin(this).safe;
-        if (!safe) for (String name : BridgeProvider.SETTINGS) {
+        if (!safe && il2cppRoot == null) for (String name : BridgeProvider.SETTINGS) {
             int value = BridgeProvider.setting(this, name);
             if (value > 0) try { android.system.Os.setenv("PORTHUB_" + name.toUpperCase(java.util.Locale.ROOT), Integer.toString(value), true); } catch (Exception ignored) { }
         }
