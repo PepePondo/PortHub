@@ -12,6 +12,9 @@ import dev.porthub.security.sealLegacy
 import dev.porthub.builds.BuildPaths
 import dev.porthub.builds.BuildRequest
 import dev.porthub.builds.FileEntry
+import dev.porthub.builds.Original
+import dev.porthub.builds.OriginalList
+import dev.porthub.builds.Piece
 import dev.porthub.builds.Platform
 import dev.porthub.builds.StoreBuild
 import dev.porthub.builds.accountKey
@@ -20,6 +23,7 @@ import dev.porthub.store.LoginPages
 import dev.porthub.store.SpeedMeter
 import dev.porthub.store.Store
 import dev.porthub.store.StoreDownloader
+import dev.porthub.vault.OriginalLists
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -302,6 +306,39 @@ class GogClient(context: Context, private val http: OkHttpClient, private val sc
         }
 
     /**
+     * Every version of [productId] for Windows that GOG still publishes, newest first, as lists of files. Anybody may read these, so
+     * it needs no sign-in, and sends none along. A version for another language or 32-bit counts too.
+     */
+    suspend fun originals(productId: String, platform: Platform): List<OriginalList> = withContext(Dispatchers.IO) {
+        if (platform != Platform.WINDOWS) return@withContext emptyList()
+        val items = getJson("$CONTENT/products/$productId/os/windows/builds?generation=2", auth = false).jsonObject["items"]?.jsonArray.orEmpty()
+            .map { it.jsonObject }.filter { it["generation"]?.jsonPrimitive?.intOrNull == 2 }.take(MAX_VERSIONS)
+        val gate = Semaphore(PARALLEL)
+        // Versions share most of their depots.
+        val depots = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Deferred<List<Pair<String, Original>>>>()
+        coroutineScope {
+            items.map { build ->
+                async {
+                    val manifest = gate.withPermit { getZlibJson(build.str("link")!!).jsonObject }
+                    val ids = manifest["depots"]?.jsonArray.orEmpty().mapNotNull { it.jsonObject.str("manifest") }.distinct()
+                    val files = ids.map { id ->
+                        depots.computeIfAbsent(id) { async(start = kotlinx.coroutines.CoroutineStart.LAZY) { gate.withPermit { depotFiles(id) } } }
+                    }.awaitAll().flatten()
+                    OriginalList(Store.GOG, build.str("version_name"), OriginalLists.byPath(files, { it.first }, { it.second }))
+                }
+            }.awaitAll()
+        }
+    }
+
+    private suspend fun depotFiles(id: String): List<Pair<String, Original>> =
+        getZlibJson("$CDN/content-system/v2/meta/${galaxyPath(id)}").jsonObject["depot"]?.jsonObject?.get("items")?.jsonArray.orEmpty()
+            .map { it.jsonObject }.filter { it.str("type") == "DepotFile" }.map { f ->
+                val chunks = parseChunks(f["chunks"])
+                val size = if (chunks.isEmpty()) f["sfcRef"]?.jsonObject?.long("size") ?: 0 else chunks.sumOf { it.size }
+                f.str("path")!! to Original(size, pieces = chunks.map { Piece(it.size, it.md5) }.ifEmpty { null })
+            }
+
+    /**
      * GOG's Galaxy downloads have no Linux builds, only an installer script per game: see [GogInstaller]. Files that are
      * already right are kept, so an interrupted download carries on.
      */
@@ -514,6 +551,7 @@ class GogClient(context: Context, private val http: OkHttpClient, private val sc
         private const val CDN = "https://gog-cdn-fastly.gog.com"
         internal const val USER_AGENT = "PortHub/0.1 (Android)"
         private const val PARALLEL = 8
+        private const val MAX_VERSIONS = 40
         private const val KEY_ACCESS = "access_token"
         private const val KEY_REFRESH = "refresh_token"
         private const val KEY_USER = "user_id"

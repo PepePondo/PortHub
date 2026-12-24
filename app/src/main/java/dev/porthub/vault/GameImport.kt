@@ -17,6 +17,13 @@ class Wanted(val game: LibraryGame, val recipe: Recipe)
 /** PortHub's own file browser is open, for a [zip] or a folder. */
 class Browse(val zip: Boolean, val wanted: Wanted?, val games: List<LibraryGame>)
 
+/** The comparison of the checked files with a store's own list, which goes on beside the page. */
+sealed interface OriginalState {
+    /** [part]: how much is read, 0 to 1. */
+    data class Comparing(val part: Float) : OriginalState
+    data class Done(val result: dev.porthub.builds.Comparison) : OriginalState
+}
+
 /** How far the check of the player's own files is. */
 sealed interface ImportState {
     data object None : ImportState
@@ -39,6 +46,11 @@ sealed interface ImportState {
 class GameImport(private val scope: CoroutineScope, private val actions: Actions, private val vault: Vault, private val room: (LibraryGame) -> java.io.File) {
     private val _state = MutableStateFlow<ImportState>(ImportState.None)
     val state: StateFlow<ImportState> = _state
+
+    private val _original = MutableStateFlow<OriginalState?>(null)
+    /** Null: nothing to compare with, or not known yet. */
+    val original: StateFlow<OriginalState?> = _original
+    private var comparing: Job? = null
 
     /** Goes up with every check that starts, which is when its page opens. */
     val started = MutableStateFlow(0)
@@ -80,6 +92,7 @@ class GameImport(private val scope: CoroutineScope, private val actions: Actions
     /** Looks for [games] in [source], or only for the one that's [wanted]. */
     fun check(source: LocalSource, wanted: Wanted?, games: List<LibraryGame>) {
         job?.cancel()
+        compare(null)
         this.wanted = wanted
         val first = ImportState.Checking(source)
         _state.value = first
@@ -89,7 +102,7 @@ class GameImport(private val scope: CoroutineScope, private val actions: Actions
                 val matches = actions.identify(source, wanted?.let { listOf(it.game) } ?: games, wanted?.recipe, { _state.value = first.copy(files = it) }) {
                     _state.value = first.copy(files = it, reading = true)
                 }
-                _state.value = ImportState.Checked(source, matches)
+                _state.value = ImportState.Checked(source, matches).also(::compare)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -99,10 +112,35 @@ class GameImport(private val scope: CoroutineScope, private val actions: Actions
         }
     }
 
-    fun choose(index: Int?) { (_state.value as? ImportState.Checked)?.let { _state.value = it.copy(chosen = index) } }
+    fun choose(index: Int?) { (_state.value as? ImportState.Checked)?.let { _state.value = it.copy(chosen = index).also(::compare) } }
+
+    /** Compares the one game of [checked] with the original, once it's clear which that is. */
+    private fun compare(checked: ImportState.Checked?) {
+        comparing?.cancel()
+        _original.value = null
+        val match = checked?.match?.takeIf { it.verdict == LocalMatch.Verdict.READY } ?: return
+        comparing = scope.launch {
+            val me = coroutineContext[Job]
+            fun tell(state: OriginalState?) = synchronized(this@GameImport) { if (me?.isActive == true) _original.value = state }
+            try {
+                val result = actions.compare(checked.source, match) { part ->
+                    // Every hundredth is enough for a page that shows whole percents.
+                    if (((_original.value as? OriginalState.Comparing)?.part ?: -1f) + 0.01f <= part) tell(OriginalState.Comparing(part))
+                }
+                tell(result?.let(OriginalState::Done))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                dev.porthub.diagnostics.Log.w("PortHub", "a copy can't be compared with the original", e)
+                tell(null)
+            }
+        }
+    }
 
     /** Uses the checked files for [match] from now on. */
     fun use(source: LocalSource, match: LocalMatch) {
+        // The setup reads the same files, and shouldn't have to share the card.
+        compare(null)
         vault.choose(match.game, source)
         accepted = source.uri.takeIf { match.missing.isNotEmpty() }
     }
@@ -113,6 +151,7 @@ class GameImport(private val scope: CoroutineScope, private val actions: Actions
     fun clear() {
         job?.cancel()
         job = null
+        compare(null)
         wanted = null
         _state.value = ImportState.None
     }

@@ -528,7 +528,7 @@ class Actions(private val ctx: Context) {
                     try {
                         val build = LocalCheck.find(listing.files, recipe, request, game.name, listing::read)
                         builds[recipe.id] = build
-                        LocalMatch(game, recipe, build.bytes, build.missing)
+                        LocalMatch(game, recipe, build.bytes, build.missing, build = build)
                     } catch (e: dev.porthub.builds.OtherGameException) {
                         if (only == null) null else LocalMatch(game, recipe, problem = e.message, otherGame = true)
                     } catch (e: java.io.IOException) {
@@ -538,6 +538,33 @@ class Actions(private val ctx: Context) {
                 // Reading the code takes a while for a big file, so only for the port that's offered.
                 tries.minByOrNull { it.verdict }?.let { m -> builds[m.recipe.id]?.let { m.copy(tested = LocalCheck.tested(m.recipe, it, listing::open) { ensureActive() }) } ?: m }
             }.sortedWith(compareBy({ it.verdict }, { it.game.name.lowercase() }))
+        }
+    }
+
+    /**
+     * Compares [match]'s files in [source] with the stores' own lists. It reads all of them, so it runs beside the page and holds nothing
+     * up. [onRead] hears how much is done, once there's something to compare with. Null: no store's list covers this copy.
+     */
+    suspend fun compare(source: LocalSource, match: LocalMatch, onRead: (Float) -> Unit): dev.porthub.builds.Comparison? {
+        val build = match.build ?: return null
+        val owned = s.library.value.filter { !it.isFromFiles && s.recipes.forGame(it).any { r -> r.id == match.recipe.id } }
+        val lists = s.originals.of(match.recipe, owned)
+        if (lists.isEmpty()) return null
+        val total = build.bytes.coerceAtLeast(1)
+        var read = 0L
+        return s.vault.list(source) {}.use { listing ->
+            withContext(Dispatchers.IO) {
+                val files = build.files.associateBy { it.path }
+                dev.porthub.builds.Originals.compare(
+                    files.mapValues { it.value.size }, lists, { listing.open(build.source(files.getValue(it))) },
+                    step = { n ->
+                        ensureActive()
+                        read += n
+                        onRead((read.toFloat() / total).coerceAtMost(1f))
+                    },
+                    log = { dev.porthub.diagnostics.Log.i("PortHub", "${match.recipe.id} compared with $it") },
+                )
+            }
         }
     }
 

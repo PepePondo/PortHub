@@ -347,6 +347,8 @@ Release builds also need `-Pporthub.hadesAssets=<folder>` (see `tools/hades-runn
 
 PortHub has no analytics or tracking, and it never sends a report by itself. It does collect reports that players send us, so we can fix ports and tell others how a game runs.
 
+When you add your own copy of a game, PortHub compares it with the store's own list of files. For that it asks GOG for the game's public list, and Steam or Epic if you're signed in there and own the game. Your files and their checksums stay on your device.
+
 **Sending straight from PortHub is being tested and isn't in a released version yet.** Until then, you can share a report yourself or open a GitHub issue with it. This is how it works once it's in:
 
 <img src="docs/screenshots/send.webp" alt="The page before sending, which says what happens with the report and asks what it's about" width="640">

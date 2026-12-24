@@ -44,6 +44,7 @@ import dev.porthub.vault.ImportState
 import dev.porthub.vault.LocalCheck
 import dev.porthub.vault.LocalMatch
 import dev.porthub.vault.LocalSource
+import dev.porthub.vault.OriginalState
 import dev.porthub.vault.Wanted
 import kotlinx.coroutines.launch
 
@@ -570,6 +571,20 @@ private fun FilesOf(game: LibraryGame, source: LocalSource) = Row(horizontalArra
 }
 
 /** One game's result. [others]: look for other games in the same files. [go] gets whether the setup starts at once. */
+/** What comparing with the store's own list found. It never blocks: a mod or an unlisted version differs too. */
+@Composable
+private fun SameAsOriginal(c: dev.porthub.builds.Comparison) {
+    if (c.same) return CheckRow(Mark.GOOD, "Same files as the original from ${c.store.label}" + c.version?.let { ", version $it" }.orEmpty())
+    val names = c.added.map { "$it (not in the original)" } + c.changed
+    CheckRow(Mark.INFO, if (names.size == 1) "1 file differs from the original from ${c.store.label}" else "${names.size} files differ from the original from ${c.store.label}") {
+        FileRows(names.take(MAX_NAMES))
+        if (names.size > MAX_NAMES) Text("and ${names.size - MAX_NAMES} more", style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle)
+        Text("This can be a mod, a version PortHub has no list of, or a damaged copy. If you didn't expect it, get the game from the store again.", style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle)
+    }
+}
+
+private const val MAX_NAMES = 5
+
 @Composable
 private fun ColumnScope.Verdict(
     source: LocalSource, m: LocalMatch, wide: Boolean, first: FocusRequester, again: () -> Unit, list: () -> Unit, others: (() -> Unit)?, storage: () -> Unit, go: (Boolean) -> Unit,
@@ -581,6 +596,7 @@ private fun ColumnScope.Verdict(
     var free by remember(m) { mutableLongStateOf(s.imports.freeSpace(m.game)) }
     androidx.lifecycle.compose.LifecycleResumeEffect(m) { free = s.imports.freeSpace(m.game); onPauseOrDispose { } }
     val full = m.bytes >= free
+    val original by s.imports.original.collectAsStateWithLifecycle()
     val good = m.verdict == LocalMatch.Verdict.READY
     val left: @Composable ColumnScope.() -> Unit = {
         FilesOf(m.game, source)
@@ -603,9 +619,16 @@ private fun ColumnScope.Verdict(
                 CheckRow(Mark.GOOD, "$os version")
                 // Never in the way: another store's copy or an update is just as likely as anything bad.
                 if (good && m.tested == true) CheckRow(Mark.GOOD, "A version PortHub tested")
+                val same = (original as? OriginalState.Done)?.result
                 if (good && m.tested == false) CheckRow(Mark.INFO, "PortHub hasn't tested this version") {
-                    Text("It may be newer, older or from another store, and will often work. PortHub can't check it for harmful changes, so only use files you trust.", style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle)
+                    Text(
+                        if (same?.same == true) "It may be newer or older, and will often work."
+                        else "It may be newer, older or from another store, and will often work. PortHub can't check it for harmful changes, so only use files you trust.",
+                        style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle,
+                    )
                 }
+                (original as? OriginalState.Comparing)?.let { CheckRow(Mark.BUSY, "Comparing with the store's original, ${(it.part * 100).toInt()}%") }
+                if (same != null) SameAsOriginal(same)
                 CheckRow(if (full) Mark.WARN else Mark.GOOD, if (full) "Not enough storage: ${formatSize(m.bytes)} to copy, ${formatSize(free)} free" else "${formatSize(m.bytes)} to copy, ${formatSize(free)} free")
             }
         }

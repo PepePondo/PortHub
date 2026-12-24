@@ -99,6 +99,7 @@ class Services(app: Application) {
     val epic = EpicClient(app, http, appScope)
     val files = GameFiles(app)
     val vault = dev.porthub.vault.Vault(app)
+    val originals = dev.porthub.vault.OriginalLists(app, steam, gog, epic)
     val history = dev.porthub.store.PlayHistory(app)
     val shelf = dev.porthub.store.Shelf(app)
     val gameSettings = dev.porthub.ports.GameSettings(app)

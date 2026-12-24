@@ -11,6 +11,8 @@ import dev.porthub.store.LibraryGame
 data class LocalMatch(
     val game: LibraryGame, val recipe: Recipe, val bytes: Long = 0, val missing: List<String> = emptyList(), val problem: String? = null, val otherGame: Boolean = false,
     val tested: Boolean? = null,
+    /** Where the files are, to read them again. */
+    val build: LocalBuild? = null,
 ) {
     enum class Verdict { READY, MISSING, WRONG_VERSION, OTHER_GAME }
 
