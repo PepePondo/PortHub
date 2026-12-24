@@ -50,25 +50,24 @@ object BuildCheck {
     }
 
     /** [file]'s hash as "algorithm:hex", or null for an algorithm that can't be computed here. */
-    fun hash(file: File, algorithm: String): String? {
+    fun hash(file: File, algorithm: String): String? = file.inputStream().use { hash(it, algorithm) }
+
+    /** The hash of what [input] holds, read to its end. [step] runs before every piece. */
+    fun hash(input: java.io.InputStream, algorithm: String, step: () -> Unit = {}): String? {
         val md = when (algorithm) {
             "sha1" -> MessageDigest.getInstance("SHA-1")
             "sha256" -> MessageDigest.getInstance("SHA-256")
             "md5" -> MessageDigest.getInstance("MD5")
             "crc32" -> {
                 val crc = java.util.zip.CRC32()
-                file.inputStream().use { i ->
-                    val buf = ByteArray(1 shl 18)
-                    while (true) { val n = i.read(buf); if (n < 0) break; crc.update(buf, 0, n) }
-                }
+                val buf = ByteArray(1 shl 18)
+                while (true) { step(); val n = input.read(buf); if (n < 0) break; crc.update(buf, 0, n) }
                 return "crc32:%08x".format(crc.value)
             }
             else -> return null
         }
-        file.inputStream().use { i ->
-            val buf = ByteArray(1 shl 18)
-            while (true) { val n = i.read(buf); if (n < 0) break; md.update(buf, 0, n) }
-        }
+        val buf = ByteArray(1 shl 18)
+        while (true) { step(); val n = input.read(buf); if (n < 0) break; md.update(buf, 0, n) }
         return "$algorithm:${md.digest().hex()}"
     }
 
@@ -77,7 +76,11 @@ object BuildCheck {
      * [dev.porthub.ports.Recipe.tested]. Null: nothing is known to compare with. A file is only read when its store listed another
      * kind of hash.
      */
-    fun tested(tested: Map<String, List<String>>, files: List<FileEntry>, locate: (String) -> File?): Boolean? {
+    fun tested(tested: Map<String, List<String>>, files: List<FileEntry>, locate: (String) -> File?): Boolean? =
+        testedBy(tested, files) { path, kind -> locate(path)?.takeIf { it.isFile }?.let { hash(it, kind) } }
+
+    /** [tested], with [hashOf] giving a file's hash of one kind; null when there's no such file. */
+    fun testedBy(tested: Map<String, List<String>>, files: List<FileEntry>, hashOf: (path: String, kind: String) -> String?): Boolean? {
         if (tested.isEmpty()) return null
         return tested.all { (path, hashes) ->
             // A store may put the whole game a folder deeper.
@@ -85,7 +88,7 @@ object BuildCheck {
             val listed = entry?.hash.orEmpty().lowercase()
             val kinds = hashes.map { it.substringBefore(':') }.distinct()
             if (listed.substringBefore(':') in kinds) listed in hashes
-            else locate(entry?.path ?: path)?.takeIf { it.isFile }?.let { f -> kinds.any { hash(f, it) in hashes } } == true
+            else kinds.any { hashOf(entry?.path ?: path, it) in hashes }
         }
     }
 

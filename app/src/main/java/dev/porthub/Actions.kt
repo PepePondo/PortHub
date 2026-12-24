@@ -521,11 +521,13 @@ class Actions(private val ctx: Context) {
         withContext(Dispatchers.IO) {
             val paths = listing.files.map { it.path }
             games.mapNotNull { game ->
+                val builds = HashMap<String, dev.porthub.vault.LocalBuild>()
                 val tries = (if (only != null) listOf(only) else LocalCheck.candidates(paths, s.recipes.forGame(game)).sortedByDescending { it.verified }).mapNotNull { recipe ->
                     ensureActive()
                     val request = fitted(recipe).buildRequest(game, "public").copy(files = LocalCheck.wanted(recipe), local = true)
                     try {
                         val build = LocalCheck.find(listing.files, recipe, request, game.name, listing::read)
+                        builds[recipe.id] = build
                         LocalMatch(game, recipe, build.bytes, build.missing)
                     } catch (e: dev.porthub.builds.OtherGameException) {
                         if (only == null) null else LocalMatch(game, recipe, problem = e.message, otherGame = true)
@@ -533,7 +535,8 @@ class Actions(private val ctx: Context) {
                         LocalMatch(game, recipe, problem = e.message ?: "PortHub couldn't read it.")
                     }
                 }
-                tries.minByOrNull { it.verdict }
+                // Reading the code takes a while for a big file, so only for the port that's offered.
+                tries.minByOrNull { it.verdict }?.let { m -> builds[m.recipe.id]?.let { m.copy(tested = LocalCheck.tested(m.recipe, it, listing::open) { ensureActive() }) } ?: m }
             }.sortedWith(compareBy({ it.verdict }, { it.game.name.lowercase() }))
         }
     }

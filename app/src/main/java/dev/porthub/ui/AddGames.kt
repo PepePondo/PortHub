@@ -532,7 +532,7 @@ internal fun FileCheckScreen(back: () -> Unit, list: () -> Unit, storage: () -> 
 
 private fun count(files: Int) = if (files == 1) "1 file" else "%,d files".format(files)
 
-private enum class Mark { GOOD, BAD, WARN, BUSY, LATER }
+private enum class Mark { GOOD, BAD, WARN, INFO, BUSY, LATER }
 
 @Composable
 private fun CheckCard(content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().background(PanelColors.panel, Corner).padding(14.dp), Arrangement.spacedBy(10.dp), content = content)
@@ -544,6 +544,7 @@ private fun CheckRow(mark: Mark, text: String, under: @Composable () -> Unit = {
         Mark.GOOD -> Icon(Icons.Outlined.Check, "Good", size, tint = PanelColors.good)
         Mark.BAD -> Icon(Icons.Outlined.Close, "Problem", size, tint = MaterialTheme.colorScheme.error)
         Mark.WARN -> Icon(Icons.Outlined.WarningAmber, "Warning", size, tint = MaterialTheme.colorScheme.tertiary)
+        Mark.INFO -> Icon(Icons.Outlined.Info, "Note", size, tint = PanelColors.noticeLine)
         Mark.BUSY -> CircularProgressIndicator(size.padding(2.dp), strokeWidth = 2.dp)
         Mark.LATER -> Icon(Icons.Outlined.MoreHoriz, null, size, tint = PanelColors.subtle)
     }
@@ -600,6 +601,11 @@ private fun ColumnScope.Verdict(
             }
             if (m.problem == null) {
                 CheckRow(Mark.GOOD, "$os version")
+                // Never in the way: another store's copy or an update is just as likely as anything bad.
+                if (good && m.tested == true) CheckRow(Mark.GOOD, "Same version PortHub tested")
+                if (good && m.tested == false) CheckRow(Mark.INFO, "PortHub hasn't tested this version") {
+                    Text("It may be an update or another store's copy, and will often work. PortHub can't check it for harmful changes, so only use files you trust.", style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle)
+                }
                 CheckRow(if (full) Mark.WARN else Mark.GOOD, if (full) "Not enough storage: ${formatSize(m.bytes)} to copy, ${formatSize(free)} free" else "${formatSize(m.bytes)} to copy, ${formatSize(free)} free")
             }
         }

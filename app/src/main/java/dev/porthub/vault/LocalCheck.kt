@@ -117,6 +117,14 @@ object LocalCheck {
         return LocalBuild(root, files, required.filterNot { has(names, it) }, found)
     }
 
+    /** Whether [build] has the code [recipe] was tested with; see [Recipe.tested]. [open] opens a file of the picked folder by its path there. */
+    fun tested(recipe: Recipe, build: LocalBuild, open: (String) -> java.io.InputStream, step: () -> Unit = {}): Boolean? {
+        val files = build.files.associateBy { it.path }
+        return BuildCheck.testedBy(recipe.tested, build.files.map { dev.porthub.builds.FileEntry(it.path, it.size) }) { path, kind ->
+            files[path]?.let { f -> open(build.source(f)).use { BuildCheck.hash(it, kind, step) } }
+        }
+    }
+
     /**
      * Where [required] is in the game's folder. Some recipes name a file without the folder their globs take it from:
      * "stage.tbl" with "data/&#42;&#42;" is data/stage.tbl.

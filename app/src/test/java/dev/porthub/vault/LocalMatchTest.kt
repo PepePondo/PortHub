@@ -20,4 +20,16 @@ class LocalMatchTest {
         )
         assertEquals(listOf(Verdict.READY, Verdict.MISSING, Verdict.WRONG_VERSION, Verdict.OTHER_GAME), all.map { it.verdict }.sorted())
     }
+
+    @Test fun `a version that isn't the tested one is told, not refused`() {
+        val content = "game code".toByteArray()
+        val sha1 = dev.porthub.builds.BuildCheck.hash(content.inputStream(), "sha1")!!
+        val build = LocalBuild("Game", listOf(SourceFile("bin/game.dll", content.size.toLong(), 0)), emptyList(), dev.porthub.builds.BuildInspection(emptySet()))
+        fun tested(hashes: Map<String, List<String>>) = LocalCheck.tested(recipe.copy(tested = hashes), build, { assertEquals("Game/bin/game.dll", it); content.inputStream() })
+        assertEquals(true, tested(mapOf("bin/game.dll" to listOf("sha1:0", sha1))))
+        assertEquals(false, tested(mapOf("bin/game.dll" to listOf("sha1:0"))))
+        assertEquals(false, tested(mapOf("other.dll" to listOf(sha1))))
+        assertEquals(null, tested(emptyMap()))
+        assertEquals(Verdict.READY, LocalMatch(game, recipe, 5, tested = false).verdict)
+    }
 }
