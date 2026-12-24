@@ -793,3 +793,10 @@ Both versions were installed side by side on the Retroid with a copy of the same
   A run signs in only when there's an issue to write. **Before real use:** make a run that was ended show up (it leaves its lease behind and records no failure), and decide whether the paid plan, $5 a month, is needed.
 - **Not tested online:** the Thor, a flood, a withdrawn key, GitHub being down, old reports deleted after 30 days. The tests on the computer cover the last three and floods.
 - **Before real use:** another address. The `workers.dev` name belongs to the owner's whole account and would be readable in every PortHub. The trial's address goes only into test builds.
+
+### Report gateway: the real server, switched off (2026-12-24)
+
+- It's at `https://reports.needsome.space`, the owner's own domain, with its own database and no other address. The rest of the domain wasn't changed.
+- **Runs that are cut off are noticed now.** After an hour of them, the next run that gets through opens the usual warning issue, and `/v1/status` says `stuck` in the meantime.
+- It uses the trial's GitHub App and private repository for now; the trial stays off, so the two don't mix. The plan gave each its own.
+- **Not done:** its two keys, a report through it, switching it on, and a PortHub release with the address.

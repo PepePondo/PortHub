@@ -15,6 +15,16 @@
   // Cloudflare's own request log would keep senders' addresses. Only what the service itself writes is logged.
   "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false }, "traces": { "enabled": false } },
   "env": {
+    // The real one: npx wrangler deploy --env live. Only at its own address, which is also in PortHub.
+    "live": {
+      "name": "porthub-reports",
+      "workers_dev": false,
+      "routes": [{ "pattern": "reports.needsome.space", "custom_domain": true }],
+      "d1_databases": [
+        { "binding": "DB", "database_name": "porthub-reports", "database_id": "80df847d-c726-44e2-825d-60bb26b120ef", "migrations_dir": "migrations" }
+      ],
+      "vars": { "GITHUB_API": "https://api.github.com", "GITHUB_REPO": "PepePondo/porthub-reports", "GITHUB_APP": "6371049", "GITHUB_INSTALLATION": "196766628" }
+    },
     // The trial: npx wrangler deploy --env trial
     "trial": {
       "name": "porthub-reports-trial",

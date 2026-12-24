@@ -28,7 +28,11 @@ export default {
 async function answer(request, env) {
   const path = new URL(request.url).pathname
   const one = /^\/v1\/reports\/([0-9a-f-]{36})$/.exec(path)
-  if (path === '/v1/status' && request.method === 'GET') return say(200, { open: (await setting(env, 'open')) === 'yes', consent: CONSENT })
+  if (path === '/v1/status' && request.method === 'GET') {
+    // Said here too: when every run is cut off, the warning can't reach GitHub either.
+    const stuck = parseInt(await setting(env, 'trouble'), 10) >= LIMITS.failures
+    return say(200, { open: (await setting(env, 'open')) === 'yes', consent: CONSENT, ...(stuck && { stuck }) })
+  }
   if (path === '/v1/reports' && request.method === 'POST') return take(request, env, Date.now())
   // Also works while the service is switched off.
   if (one && request.method === 'DELETE') return remove(one[1], env)
@@ -137,19 +141,30 @@ export async function run(env, now) {
   ])
   if ((await setting(env, 'open')) !== 'yes' || !env.GITHUB_REPO || Number(await setting(env, 'pause')) > now) return
   // Only one run writes at a time. A run lasts 15 minutes at most, so a lease left behind by one that died ends after that.
+  const before = await setting(env, 'lease')
   const lease = await env.DB.prepare("UPDATE settings SET value = ?1 WHERE name = 'lease' AND CAST(value AS INTEGER) < ?2").bind(String(now + 16 * 60_000), now).run()
   if (!lease.meta.changes) return
+  // A run always gives its lease back, so the last one was ended halfway, for example for using too much processor time. The run after it had to wait: two are lost.
+  if (before !== '0') {
+    log('cut off')
+    await (await trouble(env, now, 2, 'the last one was cut off')).run()
+  }
   try {
     const github = new GitHub(env)
     await write(env, github, now)
     await warn(env, github, now)
   } catch (e) {
     log('github', { error: e?.name, status: e?.status })
-    const failures = Number((await setting(env, 'trouble')).split(' ')[0]) + 1
-    await env.DB.batch([set(env, 'trouble', `${failures} runs in a row failed until ${dayOf(now)}: ${e?.status ? `GitHub answered ${e.status}` : 'GitHub did not answer'}`), ...(e?.pause ? [set(env, 'pause', e.pause)] : [])])
+    await env.DB.batch([await trouble(env, now, 1, e?.status ? `GitHub answered ${e.status}` : 'GitHub did not answer'), ...(e?.pause ? [set(env, 'pause', e.pause)] : [])])
   } finally {
     await set(env, 'lease', 0).run()
   }
+}
+
+/** Notes that [more] runs failed, on top of those just before them. */
+async function trouble(env, now, more, why) {
+  const failures = Number((await setting(env, 'trouble')).split(' ')[0]) + more
+  return set(env, 'trouble', `${failures} runs in a row failed until ${dayOf(now)}: ${why}`)
 }
 
 async function write(env, github, now) {
@@ -210,14 +225,14 @@ async function update(env, github, p, versions, text, now) {
 
 /** Tells the maintainers when the service needs a look, at most once a week. */
 async function warn(env, github, now) {
-  const [trouble, alerted] = [await setting(env, 'trouble'), Number(await setting(env, 'alerted'))]
-  const failed = parseInt(trouble, 10) >= LIMITS.failures
-  if (trouble && !failed) await set(env, 'trouble', '').run()
+  const [failures, alerted] = [await setting(env, 'trouble'), Number(await setting(env, 'alerted'))]
+  const failed = parseInt(failures, 10) >= LIMITS.failures
+  if (failures && !failed) await set(env, 'trouble', '').run()
   if (alerted > now - 7 * DAY) return
   const { accepted = 0, refused = 0 } = (await env.DB.prepare('SELECT accepted, refused FROM days WHERE day = ?').bind(dayOf(now)).first()) ?? {}
   const { waiting } = await env.DB.prepare("SELECT COUNT(*) AS waiting FROM problems WHERE issue IS NULL AND state = 'open'").first()
   const why = [
-    failed && trouble, accepted >= LIMITS.day * 0.8 && `${accepted} reports today, of ${LIMITS.day} at most`, refused > 100 && `${refused} refused today`,
+    failed && failures, accepted >= LIMITS.day * 0.8 && `${accepted} reports today, of ${LIMITS.day} at most`, refused > 100 && `${refused} refused today`,
     waiting > 20 && `${waiting} problems wait for an issue`,
   ].filter(Boolean)
   if (!why.length) return

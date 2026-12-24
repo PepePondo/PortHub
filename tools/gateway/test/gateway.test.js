@@ -138,6 +138,22 @@ test('two runs at once: only one writes', async () => {
   await g.tick(now + 17 * 60_000); assert.equal(hub.issues.length, 5)
 })
 
+test('runs that are cut off are noticed after an hour, and one alone is not', async () => {
+  const now = Date.now(); let at = now
+  // What a run leaves behind when Cloudflare ends it halfway: the lease it took.
+  const cutOff = () => g.db.prepare("UPDATE settings SET value = ? WHERE name = 'lease'").bind(String(at + 16 * 60_000)).run()
+  const trouble = async () => (await g.one("SELECT value FROM settings WHERE name = 'trouble'")).value
+  await cutOff(); at += 20 * 60_000; await g.tick(at)
+  assert.equal(await trouble(), ''); assert.equal(hub.issues.length, 0); assert.ok(g.logs.some((l) => l.includes('cut off')))
+  hub.badKey = true
+  await g.post(problem()); await cutOff(); at += 20 * 60_000; await g.tick(at); await cutOff(); at += 20 * 60_000; await g.tick(at)
+  assert.match(await trouble(), /^6 runs/); assert.equal((await g.status()).stuck, true)
+  hub.badKey = false
+  await cutOff(); at += 20 * 60_000; await g.tick(at)
+  assert.deepEqual(hub.issues.map((i) => i.title).slice(1), ['The report gateway needs a look']); assert.match(hub.issues[1].body, /cut off/)
+  assert.equal(await trouble(), ''); assert.equal((await g.status()).stuck, undefined)
+})
+
 test('numbers change once a day, and what a maintainer wrote stays', async () => {
   const now = Date.now()
   await g.post(problem()); await g.tick(now)

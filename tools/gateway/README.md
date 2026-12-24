@@ -1,6 +1,6 @@
 # Report gateway
 
-The service behind "send" for reports: [docs/report-gateway.md](../../docs/report-gateway.md) says what it does and why. **Only the trial is online** (since 2026-12-24), and it's switched off between tests. PortHub can send to it, but only in a build made with an address (below); released versions have none.
+The service behind "send" for reports: [docs/report-gateway.md](../../docs/report-gateway.md) says what it does and why. Two copies are online since 2026-12-24, both switched off: the **trial** (`--env trial`), and the **real one** (`--env live`) at `https://reports.needsome.space`, which has no keys yet. PortHub can send only in a build made with an address (below); released versions have none.
 
 | File | What it does |
 |---|---|
@@ -74,4 +74,4 @@ npx wrangler d1 execute DB --remote --env <environment> --command "UPDATE settin
 | 400, 413 `refused` | It never will; `reason` says which field |
 | 429, 503 `later`, `off` | Try again after `Retry-After` seconds |
 
-`DELETE /v1/reports/<id>` deletes a report. `GET /v1/status` says whether it's open.
+`DELETE /v1/reports/<id>` deletes a report. `GET /v1/status` says whether it's open, and `stuck` when writing issues has failed or been cut off for an hour.
