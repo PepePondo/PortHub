@@ -1,7 +1,7 @@
 # Report gateway: plan
 
-A small service that takes reports players chose to send, so they don't need a GitHub account. This covers FGE-028, FGE-029 and the rest of FGE-031. **Steps 1 and 2 are done (2026-12-24):** the service is in
-`tools/gateway` and runs only on the maintainer's computer, and PortHub can send to it, switched off in normal builds. No account, app, key or repository has been made. Prices and limits were read from Cloudflare's and GitHub's own pages on 2026-12-24.
+A small service that takes reports players chose to send, so they don't need a GitHub account. This covers FGE-028, FGE-029 and the rest of FGE-031. **Steps 1 to 3 are done (2026-12-24):** the service is in
+`tools/gateway`, a trial of it worked online and is switched off again, and PortHub can send to it, switched off in normal builds. Prices and limits were read from Cloudflare's and GitHub's own pages on 2026-12-24.
 
 ## Proposal
 
@@ -36,7 +36,7 @@ Our own cap is 500 reports a day, far above what's expected.
 | Database rows written | 100,000 | a few thousand |
 | Storage | 5 GB in all | under 10 MB a day at the largest size, deleted after 30 days |
 
-Over a free limit, Cloudflare's pages describe errors, not a bill. They don't say whether signing up needs a card. Each request gets 10 ms of processor time, so issue writing happens on the timer, a few at a time.
+Over a free limit, Cloudflare's pages describe errors, not a bill. They don't say whether signing up needs a card. Each request and timer run gets 10 ms of processor time, so issue writing happens on the timer, a few at a time. In the trial, runs that signed in to GitHub used 18 and 25 ms; Cloudflare allows that now and then.
 GitHub allows an app 5,000 requests an hour, and at most 80 new items a minute and 500 an hour.
 
 ## What is sent
@@ -78,7 +78,7 @@ Later PortHub can fetch that file from this repository, so new answers don't wai
 |---|---|---|
 | 1. Service on this PC (done) | Worker, database and a pretend GitHub, with the tests below. Nothing online | - |
 | 2. PortHub's side (done) | Sender, consent and Send button, switched off in normal builds | - |
-| 3. Trial online | A test copy with its own private repository. Reports sent from the Retroid and Thor | Cloudflare account, one private repository and one GitHub App (the real copy gets its own later); puts the keys in themself |
+| 3. Trial online (done on the Retroid) | A test copy with its own private repository. Reports sent from the Retroid and Thor | Cloudflare account, one private repository and one GitHub App (the real copy gets its own later); puts the keys in themself |
 | 4. Turn on | The real copy, a privacy text in the README and app, then a PortHub release | OK after seeing the trial's results |
 
 Test and real copies have separate keys, databases and repositories. The keys never go into the repository, PortHub or a chat.

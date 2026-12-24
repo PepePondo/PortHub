@@ -785,8 +785,11 @@ Both versions were installed side by side on the Retroid with a copy of the same
 - `tools/check_release.py` knows previews: version codes above every earlier preview's, and the source public under its tag.
 - **Not done:** the server for checking supporters, and choosing the channel in PortHub. **Not tested:** a real preview with its tag, and updating from one to a published release.
 
-### Report gateway, step 3: the trial is online, switched off (2026-12-24)
+### Report gateway, step 3: the trial works online, switched off again (2026-12-24)
 
 - The database, the service and the timer run on Cloudflare; `GET /v1/status` answers `open: false`. The GitHub App has one private repository.
-- **Not done:** the two secrets, switching it on, and everything that needs them: a report from PortHub, an issue on GitHub, and the time signing in to GitHub takes.
+- **Passed:** a report sent from PortHub on the Retroid became an issue in the private repository at the next timer run; so did a second problem. "Delete it from the server" emptied the report and removed its sender mark. Wrong values were refused, and the 11th message in an hour got "later".
+- **Processor time:** the two timer runs that signed in to GitHub used 18 and 25 ms, taking a report 2 to 13 ms. The free plan gives 10 ms. Cloudflare allows going over now and then and ends a service that does it all the time. Both runs finished.
+  A run signs in only when there's an issue to write. **Before real use:** make a run that was ended show up (it leaves its lease behind and records no failure), and decide whether the paid plan, $5 a month, is needed.
+- **Not tested online:** the Thor, a flood, a withdrawn key, GitHub being down, old reports deleted after 30 days. The tests on the computer cover the last three and floods.
 - **Before real use:** another address. The `workers.dev` name belongs to the owner's whole account and would be readable in every PortHub. The trial's address goes only into test builds.

@@ -1,6 +1,6 @@
 # Report gateway
 
-The service behind "send" for reports: [docs/report-gateway.md](../../docs/report-gateway.md) says what it does and why. **Only the trial is online** (since 2026-12-24), and it starts switched off. PortHub can send to it, but only in a build made with an address (below); released versions have none.
+The service behind "send" for reports: [docs/report-gateway.md](../../docs/report-gateway.md) says what it does and why. **Only the trial is online** (since 2026-12-24), and it's switched off between tests. PortHub can send to it, but only in a build made with an address (below); released versions have none.
 
 | File | What it does |
 |---|---|
