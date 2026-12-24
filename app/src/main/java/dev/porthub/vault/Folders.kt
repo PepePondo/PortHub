@@ -12,8 +12,8 @@ object Folders {
     /** The device's own storage first, then its cards and drives, each with a name. */
     fun roots(context: Context): List<Pair<String, File>> {
         val own = Environment.getExternalStorageDirectory()
-        val cards = context.getExternalFilesDirs(null).filterNotNull().map { File(it.path.substringBefore("/Android/")) }.filter { it.path != own.path }.distinct()
-        return listOf("This device" to own) + cards.mapIndexed { i, f -> (if (cards.size == 1) "SD card" else "SD card ${i + 1}") to f }
+        val cards = context.getExternalFilesDirs(null).filterNotNull().filter { Environment.getExternalStorageState(it) == Environment.MEDIA_MOUNTED }.map { File(it.path.substringBefore("/Android/")) }.filter { it.path != own.path }.distinct()
+        return listOf("Internal storage" to own) + cards.mapIndexed { i, f -> (if (cards.size == 1) "SD card" else "SD card ${i + 1}") to f }
     }
 
     /** What's in [path]: its folders and, if [withZips], its zips. Hidden ones are left out. */

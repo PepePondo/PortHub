@@ -872,7 +872,7 @@ Both versions were installed side by side on the Retroid with a copy of the same
 - **What it does:** when the check refuses a copy or the comparison finds changed files, the page offers "Use these files anyway" under "Choose different files". It opens a warning first: the files could be harmful, the game may not work and may damage its saves, and the player does it at their own risk. The button only works once "I understand the risks and want to use these files" is ticked; "Go back" stays the main button.
 - **What it skips:** another game's name, the wrong system or Unity version, missing files, and files that differ from the store's. **What it can't skip:** a folder with nothing the setup could copy, two copies of the game, two files whose names differ only in upper and lower case, and a device the port can't run on.
 - **Remembered** per port (`LocalSource.unchecked`): the choice holds for the port it was made for. The file list in the game's settings says "Used without passing the check", and a problem report says so too.
-- **Tested** on an Android 16 emulator, upright and sideways, by touch and with controller keys: a changed Boneraiser Minions copy went on into its setup, up to Android's question about installing apps; a copy with a missing file is offered the way round; another game's files for Barony aren't, since nothing in them fits. **Not tested:** a game set up to the end and played this way.
+- **Tested** on an Android 16 emulator, upright and sideways, by touch and with controller keys: a changed Boneraiser Minions copy went on into its setup, up to Android's question about installing apps; a copy with a missing file is offered the way round; another game's files for Barony aren't, since nothing in them fits. On the Retroid, controller only: Boneraiser Minions with a byte added to `data.win` was refused, set up all the same, and played at 60 fps.
 
 ### UI review 005, supplement: UI-042 to UI-049 (2026-12-24)
 
@@ -884,3 +884,16 @@ Both versions were installed side by side on the Retroid with a copy of the same
 - **Differs from the review's pictures:** upright, the choices sit in the middle and the last actions at the bottom, not all at the top, so they stay in thumb reach.
 - **Also fixed:** turning the order of the games around left the list at the old end.
 - **Tested** on an Android 16 emulator (upright and sideways) and on the Retroid with controller keys. **Not tested:** the Thor, a Samsung phone, enlarged text on the changed pages.
+
+### UI review 005: UI-031 to UI-041 (2026-12-24)
+
+- **File check** (`Result` in `ui/AddGames.kt`): the files, what to do and the device stand together, and the buttons stay in place while the rest scrolls, so large text can't push them off the screen. When it doesn't all fit, each card is a stop for a controller.
+- **An untested version** has a blue note of its own and is set up without a question, also when there's no list to compare it with. Files that differ from every list PortHub has still need the player's word: that's either a changed copy or a version newer than the lists, and PortHub can't tell which.
+- **Missing files:** what to do in two steps, and what may happen if the player goes on. Five names on the page, all of them under "View file details"; it was cut at eight before.
+- **Unknown folder:** "Which game is this?", the folder's name and the two ways on. The folder is kept when the player picks the game.
+- **Folder browser:** Y searches the names in the folder, the buttons are named, long folders load as they're scrolled, and going up returns to the folder left. A card shows only while it's mounted. The question for file access is blue, and "Not now" and Android's picker are beside it.
+- **First setup:** "meet the requirements", "may have performance problems", "don't meet the requirements", and that this comes from what the ports ask for.
+- **Found while testing, fixed:** turning the device with the browser open put the sheet before it on top; the focus was lost when the comparison put another button in place.
+- **Differs from the review:** a copy the port isn't made for can still be used after the warning, as decided on 2026-12-24, where the review has it blocked. A device the port can't run on is always refused.
+- **Tested** on an Android 16 emulator: 1080x2400, 1280x960, and 200% text upright and at 1280x720; on the Retroid with controller keys, with a real game from the folder to playing.
+- **Not tested:** Android 10, a Samsung phone, the Thor, a 64-bit-only device, a screen reader.

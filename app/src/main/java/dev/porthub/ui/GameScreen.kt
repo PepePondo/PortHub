@@ -275,7 +275,8 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
             dismissButton = { TextButton({ needsKeys = null }, Modifier.buttonRing()) { Text("Cancel") } },
         )
     }
-    ownFilesFor?.let { r ->
+    val browse by s.imports.browse.collectAsStateWithLifecycle()
+    if (browse == null) ownFilesFor?.let { r ->
         ChooseFilesSheet(dev.porthub.vault.Wanted(game, r), { zip, keys -> s.imports.pick(zip, keys, dev.porthub.vault.Wanted(game, r), emptyList()) }, { ownFilesId = null; guide = true }) { ownFilesId = null }
     }
     if (guide) TransferSheet(null) { guide = false }

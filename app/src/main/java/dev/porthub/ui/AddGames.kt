@@ -3,6 +3,7 @@ package dev.porthub.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -263,7 +264,9 @@ internal fun ImportFilesScreen(back: () -> Unit, list: () -> Unit) = AddPage("Im
         IconRow(Icons.Outlined.Computer, "Games still on your computer?", "Learn how to transfer them.", tint = MaterialTheme.colorScheme.primary) { guide = true }
         Promise("Your original files stay unchanged.")
     }
-    if (asking) ChooseFilesSheet(null, { zip, keys -> imports.pick(zip, keys, null, games.map { g -> g.game }) }, { asking = false; guide = true }) { asking = false }
+    // Out of the way of PortHub's own browser, or it would cover it once the device turns; back again if the player leaves that.
+    val browse by imports.browse.collectAsStateWithLifecycle()
+    if (asking && browse == null) ChooseFilesSheet(null, { zip, keys -> imports.pick(zip, keys, null, games.map { g -> g.game }) }, { asking = false; guide = true }) { asking = false }
     if (guide) TransferSheet({ guide = false; asking = true }) { guide = false }
 }
 
@@ -555,24 +558,36 @@ internal fun FileCheckScreen(back: () -> Unit, list: () -> Unit, storage: () -> 
                 }
                 Text("A big game on a slow SD card can take a few minutes.", Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle)
             }) { SecondaryButton("Cancel", Modifier.focusRequester(first), onClick = back) }
-            is ImportState.Failed -> Reach(wide, top = {
+            is ImportState.Failed -> Result(wide, {
                 Headline(Icons.Outlined.ErrorOutline, "PortHub couldn't read those files", MaterialTheme.colorScheme.error)
                 Text(now.message, Modifier.padding(horizontal = 4.dp), color = PanelColors.subtle)
             }) {
-                SecondaryButton("Check these again") { s.imports.check(now.source, wanted, games.map { it.game }) }
-                PrimaryButton("Choose different files", Modifier.focusRequester(first)) { asking = true }
+                MainLast(wide, { PrimaryButton("Choose different files", Modifier.focusRequester(first)) { asking = true } }) { SecondaryButton("Check these again") { s.imports.check(now.source, wanted, games.map { it.game }) } }
             }
             is ImportState.Checked -> when {
-                now.matches.isEmpty() -> Reach(wide, top = {
-                    Headline(Icons.AutoMirrored.Outlined.HelpOutline, "Which game is it?", MaterialTheme.colorScheme.tertiary)
-                    Text(
-                        "PortHub doesn't recognise a supported game in \"${now.source.name}\". If you know which one it is, pick it and PortHub checks the files for it. " +
-                            "Otherwise choose the game's own folder, the one with its program in it.",
-                        Modifier.padding(horizontal = 4.dp), color = PanelColors.subtle,
-                    )
+                now.matches.isEmpty() -> Result(wide, { stop ->
+                    // A question to answer, not something that went wrong.
+                    val align = if (wide) Alignment.Start else Alignment.CenterHorizontally
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = if (wide) 0.dp else 16.dp), Arrangement.spacedBy(8.dp), align) {
+                        IconTile(Icons.Outlined.ImageSearch)
+                        Text("Which game is this?", Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.titleLarge)
+                        Text("PortHub couldn't tell from the files.", color = PanelColors.subtle)
+                    }
+                    CheckCard(stop) {
+                        Under(if (now.source.zip) "Selected ZIP" else "Selected folder")
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Icon(if (now.source.zip) Icons.Outlined.FolderZip else Icons.Outlined.FolderOpen, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+                            Text(now.source.name, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }, { stop ->
+                    CheckCard(stop) {
+                        Text("What you can do", style = MaterialTheme.typography.titleMedium)
+                        Text("Pick the game yourself, and PortHub checks these files for it.")
+                        Under("If this isn't the complete game, choose its own folder instead, the one with its program in it.")
+                    }
                 }) {
-                    SecondaryButton("Choose different files") { asking = true }
-                    PrimaryButton("Pick the game", Modifier.focusRequester(first), onClick = list)
+                    MainLast(wide, { PrimaryButton("Pick the game", Modifier.focusRequester(first), onClick = list) }) { SecondaryButton("Choose different files") { asking = true } }
                 }
                 match == null -> Reach(wide, top = {
                     Text("PortHub found ${now.matches.size} games", Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.titleLarge)
@@ -595,8 +610,33 @@ private fun count(files: Int) = if (files == 1) "1 file" else "%,d files".format
 
 private enum class Mark { GOOD, BAD, WARN, INFO, BUSY, LATER }
 
+/**
+ * A result: what was found ([info]), what goes with it ([side]), and the buttons, which stay in place while the rest scrolls, so large text can't
+ * push them away. Sideways the buttons are under [side]. What's to read gets a modifier that makes it a stop for a controller when it doesn't all fit.
+ */
 @Composable
-private fun CheckCard(content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().background(PanelColors.panel, Corner).padding(14.dp), Arrangement.spacedBy(10.dp), content = content)
+private fun ColumnScope.Result(wide: Boolean, info: @Composable ColumnScope.(Modifier) -> Unit, side: @Composable ColumnScope.(Modifier) -> Unit = {}, actions: @Composable ColumnScope.() -> Unit) {
+    val scroll = rememberScrollState()
+    @Composable fun stop(s: androidx.compose.foundation.ScrollState) = if (s.maxValue in 1..<Int.MAX_VALUE) Modifier.focusRing(Corner).focusable() else Modifier
+    if (wide) Row(Modifier.weight(1f), Arrangement.spacedBy(20.dp)) {
+        val beside = rememberScrollState()
+        Column(Modifier.weight(0.55f).verticalScroll(scroll).padding(bottom = 12.dp), Arrangement.spacedBy(12.dp)) { info(stop(scroll)) }
+        Column(Modifier.weight(0.45f).padding(bottom = 8.dp), Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.weight(1f, fill = false).verticalScroll(beside), Arrangement.spacedBy(10.dp)) { side(stop(beside)) }
+            actions()
+        }
+    } else {
+        Column(Modifier.weight(1f).verticalScroll(scroll).padding(top = 4.dp, bottom = 12.dp), Arrangement.spacedBy(12.dp)) { info(stop(scroll)); side(stop(scroll)) }
+        Column(Modifier.padding(top = 4.dp, bottom = 12.dp), Arrangement.spacedBy(10.dp), content = actions)
+    }
+}
+
+/** Upright the main button is the lowest, near the thumb; sideways it's the first. */
+@Composable
+private fun MainLast(wide: Boolean, main: @Composable () -> Unit, other: @Composable () -> Unit) { if (wide) { main(); other() } else { other(); main() } }
+
+@Composable
+private fun CheckCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) = Column(modifier.fillMaxWidth().background(PanelColors.panel, Corner).padding(14.dp), Arrangement.spacedBy(10.dp), content = content)
 
 @Composable
 private fun CheckRow(mark: Mark, text: String, under: @Composable () -> Unit = {}) = Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -616,9 +656,12 @@ private fun CheckRow(mark: Mark, text: String, under: @Composable () -> Unit = {
 }
 
 @Composable
-private fun Headline(icon: ImageVector, text: String, color: Color) = Row(Modifier.padding(horizontal = 4.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+private fun Headline(icon: ImageVector, text: String, color: Color, under: String? = null) = Row(Modifier.padding(horizontal = 4.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
     Icon(icon, null, Modifier.size(26.dp), tint = color)
-    Text(text, style = MaterialTheme.typography.titleLarge)
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(text, style = MaterialTheme.typography.titleLarge)
+        under?.let { Under(it) }
+    }
 }
 
 @Composable
@@ -635,9 +678,9 @@ private fun FilesOf(game: LibraryGame, source: LocalSource) = Row(horizontalArra
 private fun SameAsOriginal(c: dev.porthub.builds.Comparison) {
     if (c.same) return CheckRow(Mark.GOOD, "Same files as the original from ${c.store.label}" + c.version?.let { ", version $it" }.orEmpty())
     val names = c.added.map { "$it (not in the original)" } + c.changed
-    CheckRow(Mark.INFO, if (names.size == 1) "1 file differs from the original from ${c.store.label}" else "${names.size} files differ from the original from ${c.store.label}") {
+    CheckRow(Mark.WARN, if (names.size == 1) "1 file differs from the original from ${c.store.label}" else "${names.size} files differ from the original from ${c.store.label}") {
         FileRows(names.take(MAX_NAMES))
-        if (names.size > MAX_NAMES) Text("and ${names.size - MAX_NAMES} more", style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle)
+        if (names.size > MAX_NAMES) Text("and ${names.size - MAX_NAMES} more, under file details", style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle)
         Text("This can be a mod, a version PortHub has no list of, or a damaged copy. If you didn't expect it, get the game from the store again.", style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle)
     }
 }
@@ -659,7 +702,6 @@ private fun AnywaySheet(m: LocalMatch, doubt: LocalMatch.Doubt, back: () -> Unit
             LocalMatch.Doubt.MISSING -> "Files that ${m.recipe.name} looks for aren't in this copy."
             LocalMatch.Doubt.UNFINISHED -> "PortHub hasn't finished comparing these files with the original. If you go on now, that check is skipped."
             LocalMatch.Doubt.CHANGED -> "Some of these files aren't the ones the store shipped."
-            LocalMatch.Doubt.UNKNOWN -> "PortHub has nothing to compare this copy with, so it can't tell whether the files are the original ones."
         },
     )
     Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.error.copy(alpha = 0.12f), Corner).padding(14.dp), Arrangement.spacedBy(10.dp)) {
@@ -719,23 +761,36 @@ private fun ColumnScope.Verdict(
     // The check may finish, all fine, while the question is open.
     LaunchedEffect(doubt) { if (doubt == null) asking = false }
     if (asking && doubt != null) AnywaySheet(m, doubt, { asking = false }) { asking = false; go(true, true) }
-    val left: @Composable ColumnScope.() -> Unit = {
+    var details by rememberSaveable(m.recipe.id, source.uri) { mutableStateOf(false) }
+    val same = (original as? OriginalState.Done)?.result
+    /** The names behind the checks, whole: the missing ones, the changed ones, or what the port asks for. */
+    val names = when {
+        m.missing.isNotEmpty() -> m.missing
+        same != null && !same.same -> same.added.map { "$it (not in the original)" } + same.changed
+        else -> LocalCheck.files(m.recipe)
+    }
+    /** The page asks for other files. */
+    val refused = !good || doubt == LocalMatch.Doubt.CHANGED
+    val left: @Composable ColumnScope.(Modifier) -> Unit = { stop ->
         FilesOf(m.game, source)
         when (m.verdict) {
             LocalMatch.Verdict.READY ->
-                if (doubt == LocalMatch.Doubt.CHANGED) Headline(Icons.Outlined.WarningAmber, "Not the store's original files", MaterialTheme.colorScheme.tertiary)
-                else Headline(Icons.Outlined.CheckCircle, "Ready to set up", PanelColors.good)
-            LocalMatch.Verdict.MISSING -> Headline(Icons.Outlined.WarningAmber, "Some files are missing", MaterialTheme.colorScheme.tertiary)
+                if (doubt == LocalMatch.Doubt.CHANGED) Headline(Icons.Outlined.WarningAmber, "Not the store's original files", MaterialTheme.colorScheme.tertiary, "Some files have been changed, or come from a version PortHub doesn't know.")
+                else Headline(Icons.Outlined.CheckCircle, "Ready to set up", PanelColors.good, "PortHub found the files it needs.")
+            LocalMatch.Verdict.MISSING -> Headline(Icons.Outlined.WarningAmber, "Some files are missing", MaterialTheme.colorScheme.tertiary, "PortHub recognised the game, but not everything the port needs is there.")
             LocalMatch.Verdict.WRONG_VERSION -> Headline(Icons.Outlined.ErrorOutline, "This copy can't be used", MaterialTheme.colorScheme.error)
             LocalMatch.Verdict.OTHER_GAME -> Headline(Icons.Outlined.ErrorOutline, "This doesn't look like ${m.game.name}", MaterialTheme.colorScheme.error)
         }
-        CheckCard {
+        CheckCard(stop) {
             Text("Game files", style = MaterialTheme.typography.titleMedium)
             if (m.verdict == LocalMatch.Verdict.OTHER_GAME) CheckRow(Mark.BAD, "Game not recognised") { Text(m.problem.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle) }
-            else CheckRow(Mark.GOOD, "Game identified")
+            else if (!good) CheckRow(Mark.GOOD, "Game identified")
             when (m.verdict) {
                 LocalMatch.Verdict.WRONG_VERSION -> CheckRow(Mark.BAD, "Not a version the port can use") { Text(m.problem.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle) }
-                LocalMatch.Verdict.MISSING -> CheckRow(Mark.WARN, if (m.missing.size == 1) "1 required file not found" else "${m.missing.size} required files not found") { FileRows(m.missing.take(8), MaterialTheme.colorScheme.tertiary) }
+                LocalMatch.Verdict.MISSING -> CheckRow(Mark.WARN, if (m.missing.size == 1) "1 required file not found" else "${m.missing.size} required files not found") {
+                    FileRows(m.missing.take(MAX_NAMES), MaterialTheme.colorScheme.tertiary)
+                    if (m.missing.size > MAX_NAMES) Under("and ${m.missing.size - MAX_NAMES} more, under file details")
+                }
                 LocalMatch.Verdict.READY -> CheckRow(Mark.GOOD, "Required files found")
                 else -> {}
             }
@@ -743,36 +798,46 @@ private fun ColumnScope.Verdict(
                 CheckRow(Mark.GOOD, "$os version")
                 // Never in the way: another store's copy or an update is just as likely as anything bad.
                 if (good && m.tested == true) CheckRow(Mark.GOOD, "A version PortHub tested")
-                val same = (original as? OriginalState.Done)?.result
-                if (good && m.tested == false) CheckRow(Mark.INFO, "PortHub hasn't tested this version") {
-                    Text(
-                        if (same?.same == true) "It may be newer or older, and will often work."
-                        else "It may be newer, older or from another store, and will often work. PortHub can't check it for harmful changes, so only use files you trust.",
-                        style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle,
-                    )
-                }
                 (original as? OriginalState.Comparing)?.let { CheckRow(Mark.BUSY, it.part?.let { p -> "Comparing with the store's original, ${(p * 100).toInt()}%" } ?: "Looking for the store's list of files\u2026") }
                 if (same != null) SameAsOriginal(same)
                 Line()
                 StorageNeed(m.bytes, free)
             }
         }
+        // A note of its own, not one of the checks: it isn't something that went wrong.
+        if (good && m.tested == false && doubt != LocalMatch.Doubt.CHANGED) InfoPanel(
+            "Version not tested yet",
+            "Your files have what the port needs. PortHub hasn't tried this version of the game, but you can still set it up." +
+                if (original == null) " There's no list from the store to compare it with, so PortHub can't tell whether the files are the original ones." else "",
+            stop, Icons.Outlined.Info,
+        )
         when (m.verdict) {
-            LocalMatch.Verdict.MISSING -> CheckCard {
-                Text("How to fix it", style = MaterialTheme.typography.titleMedium)
-                Under("1. On your computer, check the game. In Steam: right-click it, Properties, Installed Files, Verify integrity of game files.")
-                Under("2. Copy the whole game folder here again, with every folder in it.")
-                Under("3. Choose the new copy.")
+            LocalMatch.Verdict.MISSING -> CheckCard(stop) {
+                Text("How to fix this", style = MaterialTheme.typography.titleMedium)
+                Step(Icons.Outlined.FolderOpen, "Choose the complete game folder, the one with the game's program in it.")
+                Line()
+                Step(Icons.Outlined.Computer, "If they're missing on your PC too, repair the game there and copy it again. In Steam: right-click the game, Properties, Installed Files, Verify integrity of game files.")
             }
-            LocalMatch.Verdict.OTHER_GAME, LocalMatch.Verdict.WRONG_VERSION -> RequiredFiles(m.recipe)
+            LocalMatch.Verdict.OTHER_GAME, LocalMatch.Verdict.WRONG_VERSION -> RequiredFiles(m.recipe, stop)
             else -> {}
         }
+        if (wide) Promise("Your original files stay unchanged.")
+        // Missing and changed files are named above already, unless there are many.
+        if (m.problem == null && names.isNotEmpty() && (names.size > MAX_NAMES || !refused)) {
+            LinkText(if (details) "Hide file details" else "View file details", arrow = false, color = MaterialTheme.colorScheme.primary) { details = !details }
+            // In pieces, so a controller can go through a long list.
+            if (details) names.chunked(8).forEach { part -> CheckCard(stop) { FileRows(part, if (m.missing.isEmpty()) PanelColors.subtle else MaterialTheme.colorScheme.tertiary) } }
+        }
     }
-    val right: @Composable ColumnScope.() -> Unit = {
-        if (m.problem == null) DeviceAdvice(fit)
-        Promise("Your original files stay unchanged.")
-        // Upright the main button is the lowest, near the thumb; sideways it's the first.
-        val pair: @Composable (@Composable () -> Unit, @Composable () -> Unit) -> Unit = { main, other -> if (wide) { main(); other() } else { other(); main() } }
+    val beside: @Composable ColumnScope.(Modifier) -> Unit = { stop ->
+        if (m.problem == null) DeviceAdvice(fit, stop)
+        // Sideways it's with the files, since there's little room over the buttons.
+        if (!wide) Promise("Your original files stay unchanged.")
+    }
+    // The comparison can put another main button in this one's place, and the focus goes with the old one.
+    LaunchedEffect(refused) { if (refused && good) { withFrameNanos { }; runCatching { first.requestFocus() } } }
+    val buttons: @Composable ColumnScope.() -> Unit = {
+        val pair: @Composable (@Composable () -> Unit, @Composable () -> Unit) -> Unit = { main, other -> MainLast(wide, main, other) }
         val links: @Composable () -> Unit = {
             if (others != null && m.problem != null) LinkText("Look for other games in these files", arrow = false, onClick = others)
             if (others == null) LinkText("Not the right game?", arrow = false, color = MaterialTheme.colorScheme.primary, onClick = list)
@@ -780,30 +845,39 @@ private fun ColumnScope.Verdict(
         if (!wide) links()
         val anyway: @Composable () -> Unit = { SecondaryButton(if (doubt == null) "Continue anyway" else "Use these files anyway") { start() } }
         when {
-            !good || doubt == LocalMatch.Doubt.CHANGED -> pair({ PrimaryButton("Choose different files", Modifier.focusRequester(first), onClick = again) }) { if (m.usable && fit.fit != Fit.BLOCKED) anyway() }
+            refused -> pair({ PrimaryButton("Choose different files", Modifier.focusRequester(first), onClick = again) }) {
+                if (m.usable && fit.fit != Fit.BLOCKED) {
+                    if (m.verdict == LocalMatch.Verdict.MISSING) Text("Setup may fail when required files are missing.", Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center, style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle)
+                    anyway()
+                }
+            }
             fit.fit == Fit.BLOCKED -> PrimaryButton("Open the game's page", Modifier.focusRequester(first)) { go(false, false) }
             full -> pair({ PrimaryButton("Free up space", Modifier.focusRequester(first), onClick = storage) }, anyway)
             else -> pair({ PrimaryButton("Continue to setup", Modifier.focusRequester(first)) { start() } }) { SecondaryButton("Choose different files", onClick = again) }
         }
         if (wide) links()
     }
-    if (wide) Row(Modifier.weight(1f), Arrangement.spacedBy(20.dp)) {
-        Column(Modifier.weight(0.55f).verticalScroll(rememberScrollState()).padding(bottom = 12.dp), Arrangement.spacedBy(12.dp), content = left)
-        Column(Modifier.weight(0.45f).verticalScroll(rememberScrollState()).padding(bottom = 12.dp), Arrangement.spacedBy(10.dp), content = right)
-    } else Reach(false, top = left, bottom = right)
+    Result(wide, left, beside, buttons)
+}
+
+/** One thing to do, with a picture of where. */
+@Composable
+private fun Step(icon: ImageVector, text: String) = Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Icon(icon, null, Modifier.padding(top = 1.dp).size(20.dp), tint = MaterialTheme.colorScheme.primary)
+    Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
 }
 
 @Composable
-private fun DeviceAdvice(c: dev.porthub.device.Compatibility) {
+private fun DeviceAdvice(c: dev.porthub.device.Compatibility, modifier: Modifier = Modifier) {
     val warn = c.fit == Fit.LIMITED || c.fit == Fit.BLOCKED
     // By name, so it can't be taken for a word about the files.
-    if (!warn) return CheckCard {
+    if (!warn) return CheckCard(modifier) {
         Text("Device compatibility", style = MaterialTheme.typography.titleMedium)
         FitLine(c.fit)
         if (c.fit == Fit.MEETS) Under("Actual performance may vary.")
     }
     val color = c.fit.color()
-    Row(Modifier.fillMaxWidth().background(color.copy(alpha = 0.14f), Corner).padding(14.dp), Arrangement.spacedBy(10.dp)) {
+    Row(modifier.fillMaxWidth().background(color.copy(alpha = 0.14f), Corner).padding(14.dp), Arrangement.spacedBy(10.dp)) {
         Icon(Icons.Outlined.WarningAmber, null, Modifier.size(20.dp), tint = color)
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("Device compatibility", style = MaterialTheme.typography.titleMedium)

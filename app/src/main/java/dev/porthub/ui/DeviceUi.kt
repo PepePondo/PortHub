@@ -198,10 +198,10 @@ private fun Assessment(profile: DeviceProfile) {
             Text(if (profile.probed) verdict.title else "Checking your device", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             FitBar(verdict)
             Text("Of the ${verdict.all} PC games PortHub can set up:", style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle)
-            Tally(verdict.fine, "should work here", PanelColors.good)
-            Tally(verdict.doubtful, "may not work well", MaterialTheme.colorScheme.tertiary)
-            Tally(verdict.blocked, "can't run here", MaterialTheme.colorScheme.error)
-            Text("Each game's page says how it fits, before anything is downloaded.", style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle)
+            Tally(verdict.fine, "meet the requirements", PanelColors.good)
+            Tally(verdict.doubtful, "may have performance problems", MaterialTheme.colorScheme.tertiary)
+            Tally(verdict.blocked, "don't meet the requirements", MaterialTheme.colorScheme.error)
+            Text("That's from what each port asks for, not from playing it here. A game's page says more, before anything is downloaded.", style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle)
         }
     }
 }

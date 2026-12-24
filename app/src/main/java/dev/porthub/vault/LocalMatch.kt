@@ -17,9 +17,12 @@ data class LocalMatch(
     enum class Verdict { READY, MISSING, WRONG_VERSION, OTHER_GAME }
 
     /** Why nobody can say these files are fine. The player may use them all the same, once they've been warned. */
-    enum class Doubt { OTHER_GAME, WRONG_VERSION, MISSING, UNFINISHED, CHANGED, UNKNOWN }
+    enum class Doubt { OTHER_GAME, WRONG_VERSION, MISSING, UNFINISHED, CHANGED }
 
-    /** Null: the files are as they should be. [original]: what comparing them with the store's own says so far. */
+    /**
+     * Null: nothing speaks against the files. That goes for a version PortHub hasn't tested too: the page says so, and it isn't a reason to ask.
+     * [original]: what comparing them with the store's own says so far.
+     */
     fun doubt(original: OriginalState?): Doubt? = when (verdict) {
         Verdict.OTHER_GAME -> Doubt.OTHER_GAME
         Verdict.WRONG_VERSION -> Doubt.WRONG_VERSION
@@ -27,7 +30,7 @@ data class LocalMatch(
         Verdict.READY -> when (original) {
             is OriginalState.Comparing -> Doubt.UNFINISHED
             is OriginalState.Done -> if (original.result.same) null else Doubt.CHANGED
-            null -> if (tested == true) null else Doubt.UNKNOWN
+            null -> null
         }
     }
 
