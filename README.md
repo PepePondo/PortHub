@@ -6,6 +6,13 @@ PortHub is an Android app that finds ports for the games you own and sets them u
 Epic (or add your own console dumps), pick a game, tap **Set up**, play. Grab it from
 [Releases](https://github.com/PepePondo/PortHub/releases) (arm64).
 
+| | |
+| --- | --- |
+| ![The library: every port for the games you own, with its store, setup label and save status](docs/screenshots/library.webp) | ![A game's page, ready to play, with its compatibility, installers and storage](docs/screenshots/game.webp) |
+| ![Discover: new ports, one-click ports and collections](docs/screenshots/discover.webp) | ![Home, with the game you played last](docs/screenshots/home.webp) |
+
+> **PortHub collects reports, but only the ones you choose to send.** You see everything in a report first, and nothing goes out by itself. [What we collect](#reports-we-collect)
+
 ## Why
 
 There are hundreds of great Android ports out there, but every one wants its files from a different folder, in a
@@ -330,6 +337,24 @@ Release builds also need `-Pporthub.hadesAssets=<folder>` (see `tools/hades-runn
 | `ui/` | Compose screens (library, game page, accounts) |
 | `providers/` | How each kind of port is set up (`PortProvider`): its steps, and the work between the download and opening the game |
 | `Actions.kt`, `StepOverlay.kt`, `CrashReports.kt`, `AppUpdater.kt` | Setup flow, floating step card, crash reports, PortHub updates |
+
+## Reports we collect
+
+PortHub has no analytics or tracking, and it never sends a report by itself. It does collect reports that players send us, so we can fix ports and tell others how a game runs.
+
+**Sending straight from PortHub is being tested and isn't in a released version yet.** Until then, you can share a report yourself or open a GitHub issue with it. This is how it works once it's in:
+
+<img src="docs/screenshots/send.webp" alt="The page before sending, which says what happens with the report and asks what it's about" width="640">
+
+- **You decide each time.** PortHub shows the exact contents, and nothing leaves your device until you press **Send**. With no connection, a report you sent waits and goes out later.
+- **What's in it:** the port and its version, PortHub's version, your device model, chips, graphics driver and Android version, the engine the game runs on, and a random number for that report. For a problem, also the error and
+  the first lines of a crash. For "how it runs", also your answers. And anything you write yourself.
+- **What isn't:** your store accounts, games list, saves, files, or logs. Account names, addresses and names of your own files are taken out of the text, but don't write anything private in it.
+- **Where it goes:** our report server, which runs at Cloudflare. Cloudflare sees your network address, as with every website. We keep only a scrambled form of it, for a day, to stop floods of reports.
+- **Who sees it:** problems become issues in a private GitHub repository that only maintainers can read. "How it runs" answers that we accept are shown to other players, without your note or the random number.
+- **How long:** 30 days, then only counts stay. Before that you can delete a report yourself: **Settings > About & diagnostics**, open it, **Delete it from the server**. A copy that's already in an issue is deleted by hand, so ask us.
+
+How the server works is in [docs/report-gateway.md](docs/report-gateway.md), and its code is in [tools/gateway](tools/gateway).
 
 ## Reporting bugs
 
