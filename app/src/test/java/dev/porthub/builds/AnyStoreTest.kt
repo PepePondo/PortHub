@@ -113,8 +113,14 @@ class AnyStoreTest {
 
     @Test fun gamesThatCloseWithoutSteamGetItsRealAnswer() {
         val asks = recipes.filter { it.steamCheck != null }.map { it.id }
-        assertEquals(setOf("monomoon-godot", "tunic-unity", "megabonk-unity"), asks.toSet())
-        // Every game on the IL2CPP loader: its Steam stand-in has nothing else to go by.
-        assertEquals(emptyList<String>(), recipes.filter { it.unity?.il2cpp != null && it.steamCheck == null }.map { it.id })
+        // Only those that don't run without it: the others are told that Steam isn't there, and never ask again after 30 days.
+        assertEquals(setOf("monomoon-godot"), asks.toSet())
+    }
+
+    @Test fun portsSayWhichFilesTheyNeed() {
+        fun needs(id: String) = dev.porthub.vault.LocalCheck.needs(recipes.single { it.id == id })
+        assertEquals("You need the game's Linux version. PortHub looks for EtG_Data in it.", needs("etg-unity"))
+        assertEquals("You need the game's Windows version. PortHub looks for Buckshot Roulette.exe in it.", needs("buckshot-roulette-godot"))
+        assertNull(needs("sts2-launcher"))
     }
 }

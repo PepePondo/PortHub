@@ -266,7 +266,7 @@ internal fun SendContent(play: Boolean, type: ProblemType?, onType: (ProblemType
         else "It helps PortHub's maintainer find the problem. It can be copied into an issue on GitHub that only maintainers see. Logs aren't sent: Share and Save include them.",
     )
     Text("It goes to PortHub's report server at Cloudflare, which sees your network address, as every website does. PortHub's part keeps a scrambled form of it for a day, against floods of reports.")
-    Text("The report is deleted after 30 days, and only counts stay. Until then you can delete it yourself: open it under About & diagnostics." + if (play) " Answers already shown to players stay, without the random id." else " A copy in an issue is deleted by hand.")
+    Text("The report is deleted after 30 days, and only counts stay. Until then you can delete it yourself: open it under About & diagnostics." + if (play) " Answers already shown to players stay, without the random id." else " It's then taken out of the issue too, but GitHub keeps the issue's earlier versions, which only maintainers can see.")
     if (!play) {
         GroupLabel("What is it about?")
         Chips(ProblemType.entries, { it.label }, { it == type }, onType)

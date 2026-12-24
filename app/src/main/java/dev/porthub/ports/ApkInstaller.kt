@@ -29,6 +29,7 @@ private data class GhRelease(val tag_name: String = "", val assets: List<GhAsset
 /** The number of a PortHub build in a release's tag or an app's version name ("porthub-4", "0.1.8-porthub2"). */
 fun forkBuild(name: String?): Int? = name?.let { Regex("""porthub[.-]?(\d+)$""").find(it) }?.groupValues?.get(1)?.toIntOrNull()
 
+@kotlinx.serialization.Serializable
 data class ResolvedApk(
     val url: String, val fileName: String, val version: String,
     /** The file's SHA-256 as GitHub lists it; null when the source doesn't give one. */

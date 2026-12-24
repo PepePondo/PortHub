@@ -592,11 +592,11 @@ private fun LibraryContent(
             }
             if (shown.isEmpty()) {
                 val none = query.isBlank() && storeFilter != Store.BACKUP && rows.all { it.game.isPlaceholder }
-                Column(Modifier.fillMaxSize(), Arrangement.spacedBy(12.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+                Column(Modifier.fillMaxSize().padding(horizontal = 24.dp), Arrangement.spacedBy(12.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
                     Text(
-                        if (none) "No games yet. Sign in to a store or add your own console backups."
+                        if (none) "No games yet. Sign in to a store or add your own console backups. Discover has the games PortHub can set up."
                         else if (query.isNotBlank()) "No games match \"$query\"." else "No games with these filters.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     )
                     if (none) androidx.compose.material3.Button(onClick = onAccounts, modifier = Modifier.focusRing()) { Text("Add my games") }
                 }
@@ -1057,8 +1057,8 @@ private fun FittedArt(model: String, bg: Color, modifier: Modifier, onError: () 
 @Composable
 internal fun artOf(game: LibraryGame): Art {
     val found = PortHubApp.services.art.found
-    val known by remember(game.key) { found.map { it[game.key] }.distinctUntilChanged() }
-        .collectAsStateWithLifecycle(found.value[game.key])
+    val first = remember(game.key) { found.value[game.key] }
+    val known by remember(game.key) { found.map { it[game.key] }.distinctUntilChanged() }.collectAsStateWithLifecycle(first)
     return known ?: remember(game) { Artwork.guess(game) }
 }
 

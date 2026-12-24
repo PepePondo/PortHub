@@ -94,11 +94,65 @@ class ZipArchiveTest {
         assertTrue(e.message, "password" in e.message!!)
     }
 
+    @Test fun `refuses the same file twice, also in other capitals`() {
+        // Java's own writer refuses equal names, so the second one is renamed afterwards.
+        fun twice(second: String, a: ByteArray, b: ByteArray) = zip("save.dat" to a, "savX.dat" to b).also { f ->
+            f.writeBytes(String(f.readBytes(), Charsets.ISO_8859_1).replace("savX.dat", second).toByteArray(Charsets.ISO_8859_1))
+        }
+        for (second in listOf("save.dat", "SAVE.dat")) {
+            val e = assertThrows(second, IOException::class.java) { open(twice(second, text, noise)) {} }
+            assertTrue(e.message, "same file twice" in e.message!!)
+        }
+        // Equal ones in other capitals can't lose anything.
+        open(twice("SAVE.dat", text, text)) { assertEquals(2, it.entries.size) }
+    }
+
+    @Test fun `refuses impossible numbers in the large form`() {
+        val good = large()
+        val b = ByteBuffer.wrap(good).order(ByteOrder.LITTLE_ENDIAN)
+        val end = (0 until good.size - 56).first { b.getInt(it) == 0x06064B50 }
+        // The number of files, the list's size and where it starts.
+        for (field in listOf(32, 40, 48)) for (value in listOf(-1L, Long.MIN_VALUE, Long.MAX_VALUE, Long.MAX_VALUE - 60, 0xFFFFFFFFL, 1L shl 32)) {
+            val f = tmp.newFile()
+            f.writeBytes(good.copyOf().also { ByteBuffer.wrap(it).order(ByteOrder.LITTLE_ENDIAN).putLong(end + field, value) })
+            assertThrows("$field = $value", IOException::class.java) { open(f) {} }
+        }
+    }
+
+    /** Whatever is wrong with a zip, it's an [IOException] the player gets an answer to, or files whose checksums are right. */
+    @Test fun `survives any damage`() {
+        val small = Random(2).nextBytes(400)
+        val whole = listOf(zip("Game/a.dat" to small, "Game/b.txt" to "words ".repeat(90).toByteArray()).readBytes(), large(small))
+        val random = Random(3)
+        val f = tmp.newFile()
+        repeat(6000) { round ->
+            val bytes = whole[round % 2].copyOf()
+            val changed = if (round % 5 == 0) bytes.copyOf(random.nextInt(bytes.size)) else bytes.also { b ->
+                repeat(1 + random.nextInt(4)) {
+                    // Mostly in the list and the end mark, where the numbers are.
+                    val at = if (random.nextInt(4) == 0) random.nextInt(b.size) else b.size - 1 - random.nextInt(minOf(b.size, 260))
+                    b[at] = listOf(0, 1, 0x7F, 0x80, 0xFF, random.nextInt(256))[random.nextInt(6)].toByte()
+                }
+            }
+            f.writeBytes(changed)
+            try {
+                open(f) { z -> for (e in z.entries) z.open(e).use { it.readBytes() } }
+            } catch (_: IOException) {
+            } catch (e: Throwable) {
+                throw AssertionError("round $round", e)
+            }
+        }
+    }
+
     /** The form zips over 4 GB use, on a small one. */
     @Test fun `reads the large zip form`() {
+        val f = tmp.newFile().apply { writeBytes(large()) }
+        open(f) { assertArrayEquals(noise, it.bytes("big.dat")) }
+    }
+
+    private fun large(noise: ByteArray = this.noise): ByteArray {
         val name = "big.dat".toByteArray()
         val crc = CRC32().apply { update(noise) }.value.toInt()
-        val f = tmp.newFile()
         val b = ByteBuffer.allocate(noise.size + 1000).order(ByteOrder.LITTLE_ENDIAN)
         b.putInt(0x04034B50).put(ByteArray(10)).putInt(crc).putInt(-1).putInt(-1).putShort(name.size.toShort()).putShort(0).put(name).put(noise)
         val list = b.position()
@@ -109,8 +163,7 @@ class ZipArchiveTest {
         b.putInt(0x06064B50).putLong(44).putShort(45).putShort(45).putInt(0).putInt(0).putLong(1).putLong(1).putLong((end - list).toLong()).putLong(list.toLong())
         b.putInt(0x07064B50).putInt(0).putLong(end.toLong()).putInt(1)
         b.putInt(0x06054B50).putShort(0).putShort(0).putShort(-1).putShort(-1).putInt(-1).putInt(-1).putShort(0)
-        f.writeBytes(b.array().copyOf(b.position()))
-        open(f) { assertArrayEquals(noise, it.bytes("big.dat")) }
+        return b.array().copyOf(b.position())
     }
 
     @Test fun `part of a file can be read on its own`() {

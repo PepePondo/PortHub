@@ -39,10 +39,9 @@ jobs:
       - name: Unit tests and release build
         run: sh gradlew testDebugUnitTest assembleRelease -Pporthub.deviceOnly=true --continue --console=plain
 
-      # Has known findings (docs/v8-baseline.md), so it reports without failing the run.
+      # Fails on errors; warnings are only in the report.
       - name: Lint
         if: ${{ !cancelled() }}
-        continue-on-error: true
         run: sh gradlew lintDebug -Pporthub.deviceOnly=true --console=plain
 
       - name: Summary

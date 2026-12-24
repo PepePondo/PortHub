@@ -14,7 +14,7 @@ reading the code and running its checks on the build computer. No device was use
 | Signing | Releases use the build computer's debug key |
 | Unit tests | 271 in 47 suites, all pass |
 | Release build | Builds. The Hades runner inside it is older than pull request 26, so `package_probe.py` has to run before a release |
-| Lint | 13 errors, 132 warnings. Four errors are real, see "Android 8" below. Four are false alarms (`TouchOverlay.java` checks the version first), four are in screenshot tests, one is a state read in `LibraryScreen.kt` |
+| Lint | Since 2026-12-24 no errors, and the CI build fails on new ones. Before: 13 errors, 132 warnings. Four errors are real, see "Android 8" below. Four are false alarms (`TouchOverlay.java` checks the version first), four are in screenshot tests, one is a state read in `LibraryScreen.kt` |
 | Recipe check | 105 of 106 downloads found, 29 recipes skipped. `acb-android`'s repository is gone from GitHub (404) |
 | CI | Two workflows, both started by hand: the recipe check and unityprep. Nothing builds or tests PortHub |
 | Catalogue | 135 recipes and 440 extra entries, plus OpenPortsGames at run time |

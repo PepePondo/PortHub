@@ -52,7 +52,7 @@ Only fields with a fixed meaning, 16 KB at most:
 - Consent is separate for the two kinds, never on beforehand, and asked for each report. The preview shows exactly what's sent.
 - The service cleans the text again with the same rules and test examples as `ReportCleaner`.
 - **Addresses:** to limit how much one sender posts, it keeps a scrambled form of the network address for a day. The scrambling key changes daily. Cloudflare itself sees the address, as any host does; the consent text says so.
-- **Kept:** reports 30 days, then only counts. "Delete from the server" works in that time, with the report's random id. Copies that became issues are deleted by hand, and the consent text says that too.
+- **Kept:** reports 30 days, then only counts. "Delete from the server" works in that time, with the report's random id. Deleting a report, or its 30 days ending, also takes its words out of the issue it became. GitHub keeps an issue's earlier versions; a maintainer can delete those in the issue's edit history.
 
 ## How it behaves
 

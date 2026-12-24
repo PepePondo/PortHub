@@ -162,7 +162,9 @@ public final class SaveStore {
                 long time = Long.parseLong(line.substring(0, tab));
                 File target = file(line.substring(tab + 1));
                 if (time >= 0) put(new File(new File(work, "old"), "" + i), target, time);
-                else Files.deleteIfExists(target.toPath());
+                // Its folder may never have been made. Android gives an error when a file has that name, and the rest still has to be undone.
+                if (!target.getParentFile().isDirectory()) continue;
+                if (time < 0) Files.deleteIfExists(target.toPath());
                 Files.deleteIfExists(new File(target.getPath() + PART).toPath());
             }
             Files.delete(journal().toPath());

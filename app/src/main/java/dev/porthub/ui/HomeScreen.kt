@@ -1,5 +1,7 @@
 package dev.porthub.ui
 
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.porthub.PortHubApp
 import dev.porthub.steam.SteamState
@@ -71,8 +73,12 @@ internal fun HubLayout(
     if (menu && !rail) {
         BackHandler(onBack = dismiss)
         Surface(color = MaterialTheme.colorScheme.background) {
-            Box(Modifier.fillMaxSize().safeDrawingPadding().onPreviewKeyEvent(::handleButton), contentAlignment = Alignment.Center) {
-                Surface(shape = RoundedCornerShape(24.dp), modifier = Modifier.border(1.dp, line, RoundedCornerShape(24.dp))) {
+            // Tapping beside the menu closes it; taps on the card itself stay there.
+            Box(
+                Modifier.fillMaxSize().pointerInput(dismiss) { detectTapGestures { dismiss() } }.safeDrawingPadding().onPreviewKeyEvent(::handleButton),
+                contentAlignment = Alignment.Center,
+            ) {
+                Surface(shape = RoundedCornerShape(24.dp), modifier = Modifier.pointerInput(Unit) { detectTapGestures {} }.border(1.dp, line, RoundedCornerShape(24.dp))) {
                     Navigation(active, busy, focus, navigate, Modifier.width(284.dp))
                 }
             }

@@ -76,9 +76,14 @@ public final class TouchOverlay implements InputManager.InputDeviceListener {
         root = new FrameLayout(activity);
         root.addView(pad, new FrameLayout.LayoutParams(-1, -1));
         root.setOnApplyWindowInsetsListener((v, insets) -> {
-            DisplayCutout cut = Build.VERSION.SDK_INT >= 28 ? insets.getDisplayCutout() : null;
-            if (cut == null) pad.insets(0, 0, 0, 0);
-            else pad.insets(cut.getSafeInsetLeft(), cut.getSafeInsetTop(), cut.getSafeInsetRight(), cut.getSafeInsetBottom());
+            if (Build.VERSION.SDK_INT >= 28) {
+                DisplayCutout cut = insets.getDisplayCutout();
+                if (cut != null) {
+                    pad.insets(cut.getSafeInsetLeft(), cut.getSafeInsetTop(), cut.getSafeInsetRight(), cut.getSafeInsetBottom());
+                    return insets;
+                }
+            }
+            pad.insets(0, 0, 0, 0);
             return insets;
         });
         // Not focusable, so controller buttons keep going to the game.

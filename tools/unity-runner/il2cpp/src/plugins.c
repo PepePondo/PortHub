@@ -236,7 +236,8 @@ static u64 real_proc(const char* name)
 
 // ---- Steam: answers with what Steam told PortHub about the player's account ----
 // steam_app is this game's app id once Steam has confirmed to PortHub that the account has it (SteamAnswer in tools/bridge). Without
-// that, Steam isn't there: starting it fails, and nothing is owned. It never says yes to another app or to DLC.
+// that, nothing is owned, and Steam isn't there: starting it fails, and games that can do without go on. Games that name their save folder
+// after the player's SteamID ("steamid=") find Steam there with that account. It never says yes to another app or to DLC.
 #define FAKE_STEAM 0x7f00f0e00000ull
 static uint32_t steam_app;
 unsigned loader_steam(void);
@@ -245,14 +246,16 @@ static void steam_handler(void* emu, void* data)
     stub_t* s = data; u64* g = bx_emu_gpr(emu); const char* n = s->name;
     if (!s->logged) { s->logged = 1; LOG("[steamstub] %s", n); }
     static char dummy[4096] __attribute__((aligned(16)));
-    int on = steam_app != 0; const char* id = on ? loader_cfg("steamid") : NULL;
+    // on: there's something true to say, the player's own account or that it has this game. Only the second answers questions about owning it.
+    const char* id = loader_cfg("steamid"); int own = steam_app != 0, on = own || id;
     u64 ret = 0;
     // SteamInternal_SteamAPI_Init (SDK 1.58+) returns ESteamAPIInitResult: 0 is OK, 2 is "no Steam client".
     if (!strcmp(n, "SteamInternal_SteamAPI_Init")) ret = on ? 0 : 2;
-    // Without Steam running, Steam's own library says yes here and the game closes. It also does for another app.
+    // Yes makes the game close, to be started again through Steam: only for another app. Games that can't do without Steam ("needsSteam")
+    // aren't started before it confirmed them.
     else if (!strcmp(n, "SteamAPI_RestartAppIfNecessary")) {
-        uint32_t id = (uint32_t)arg(g, 0);   // 0: whichever app this is (Steamworks.NET's sample code)
-        ret = !on || (id && id != steam_app);
+        uint32_t app = (uint32_t)arg(g, 0);   // 0: whichever app this is (Steamworks.NET's sample code)
+        ret = own && app && app != steam_app;
         LOG("[steamstub] the game asks about app %u, Steam confirmed %u", (uint32_t)arg(g, 0), steam_app);
     }
     // The player's SteamID64 (PortHub writes it from the signed-in account): games name save folders after it.
@@ -260,9 +263,10 @@ static void steam_handler(void* emu, void* data)
     // Only games that ask for the SteamID get a live-looking Steam user. For the others the user and pipe handles stay 0,
     // so Steamworks.NET leaves Steam alone: with live handles TUNIC goes on to achievements and then spins forever.
     else if (!strcmp(n, "SteamAPI_GetHSteamUser") || !strcmp(n, "SteamAPI_GetHSteamPipe")) ret = id ? 1 : 0;
-    else if (strstr(n, "BIsSubscribedApp")) ret = on && (uint32_t)arg(g, 1) == steam_app;
+    else if (strstr(n, "BIsSubscribedApp")) ret = own && (uint32_t)arg(g, 1) == steam_app;
+    else if (!strcmp(n, "SteamAPI_ISteamApps_BIsSubscribed")) ret = own;
     else if (!strcmp(n, "SteamAPI_Init") || !strcmp(n, "SteamAPI_InitSafe") || strstr(n, "IsSteamRunning") ||
-        strstr(n, "RequestCurrentStats") || strstr(n, "BLoggedOn") || !strcmp(n, "SteamAPI_ISteamApps_BIsSubscribed")) ret = on;
+        strstr(n, "RequestCurrentStats") || strstr(n, "BLoggedOn")) ret = on;
     else if (!strncmp(n, "SteamAPI_Steam", 14) || !strncmp(n, "SteamInternal_", 14) || !strcmp(n, "SteamClient") || (strstr(n, "_GetISteam") && id)) ret = on ? (u64)dummy : 0;
     else if (strstr(n, "Language")) ret = (u64)"english";
     else if (strstr(n, "PersonaName")) ret = (u64)"Player";
@@ -272,7 +276,7 @@ static void steam_handler(void* emu, void* data)
 
 static u64 dll_hook(const char* name)
 {
-    if (!strncasecmp(name, "steam_api", 9)) { LOG("[steamstub] LoadLibrary(%s) -> %s", name, steam_app ? "Steam confirmed this game" : "no Steam"); return FAKE_STEAM; }
+    if (!strncasecmp(name, "steam_api", 9)) { LOG("[steamstub] LoadLibrary(%s) -> %s", name, steam_app ? "Steam confirmed this game" : loader_cfg("steamid") ? "the player's account" : "no Steam"); return FAKE_STEAM; }
     if (strncasecmp(name, "fmod", 4)) return 0;
     LOG("[fmodstub] LoadLibrary(%s) -> %s", name, h_studio ? "FMOD for arm64" : "silent FMOD");
     return FAKE_MOD;

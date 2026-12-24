@@ -19,7 +19,7 @@ API on it as usual. Most calls are forwarded to the same exports of `GameAssembl
 | `src/seh.c` | Windows structured exceptions and thread suspension, which IL2CPP's exceptions and GC need. |
 | `src/bridge.c` | The il2cpp API libunity sees. Internal calls (engine functions the game calls) are marshalled from Windows x64 to arm64 using each method's signature from the game's metadata. OBB mounting, data paths, extra screen resolutions. |
 | `src/gamepad.inc` | Registers an Android gamepad layout with the game's Windows-built Input System, which has none. |
-| `src/plugins.c` | The game's native plugins: FMOD goes to FMOD's arm64 libraries, or a silent stand-in when they're missing. A Steam stand-in, which is only there after Steam confirmed the game to PortHub. It says no to other apps and to DLC. |
+| `src/plugins.c` | The game's native plugins: FMOD goes to FMOD's arm64 libraries, or a silent stand-in when they're missing. A Steam stand-in: without `steamid=` it says Steam isn't there, with it the game gets the player's own SteamID for its save folder. It says the player owns the game only after Steam confirmed that to PortHub, and never yes to other apps or DLC. |
 | `src/ncall.S` | Calls a native function with registers and stack filled in. |
 | `api-2020.3.txt`, `gen.py` | The il2cpp exports libunity 2020.3 looks up. `gen.py` generates the forwarding code from them. |
 

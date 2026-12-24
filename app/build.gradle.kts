@@ -36,6 +36,9 @@ android {
         }
     }
 
+    // The screenshot helpers in androidTest aren't part of the app.
+    lint { ignoreTestSources = true }
+
     buildTypes {
         release {
             isMinifyEnabled = false

@@ -280,7 +280,7 @@ from a console release only; their page points to the Consoles tab.
 | `unity` | Unity runner settings: the Unity Android player to download, the game's data folder, the APK's package name, patches. 1-Click. |
 | `data.include`, `data.requiredFiles` | Globs to copy; files whose absence warns (e.g. the wrong branch). |
 | `tested` | The game code the port was tested with: `{ "Game_Data/Managed/Assembly-CSharp.dll": ["sha1:..."] }`. Another store's copy with the same code keeps the Verified badge. |
-| `unity.il2cpp.needsSteam` | The game closes without Steam. PortHub asks Steam whether the player's account has it, and the game gets that answer. |
+| `unity.il2cpp.needsSteam` | Only for games that can't run without Steam, or whose online features we keep. PortHub asks Steam whether the player's account has it, and the game gets that answer. Others run without asking. |
 | `data.rootMarker`, `data.zipAs` | Re-root at the folder holding a marker file; pack the files into one ZIP the port imports. |
 | `portSteps` | Steps left inside the port, with its own button names. Any steps make the recipe Semi-auto. |
 | `primary` | `true` leads the game page even if Semi-auto, `false` folds a 1-Click installer away. |
@@ -357,7 +357,7 @@ PortHub has no analytics or tracking, and it never sends a report by itself. It 
 - **What isn't:** your store accounts, games list, saves, files, or logs. Account names, addresses and names of your own files are taken out of the text, but don't write anything private in it.
 - **Where it goes:** our report server, which runs at Cloudflare. Cloudflare sees your network address, as with every website. We keep only a scrambled form of it, for a day, to stop floods of reports.
 - **Who sees it:** problems become issues in a private GitHub repository that only maintainers can read. "How it runs" answers that we accept are shown to other players, without your note or the random number.
-- **How long:** 30 days, then only counts stay. Before that you can delete a report yourself: **Settings > About & diagnostics**, open it, **Delete it from the server**. A copy that's already in an issue is deleted by hand, so ask us.
+- **How long:** 30 days, then only counts stay. Before that you can delete a report yourself: **Settings > About & diagnostics**, open it, **Delete it from the server**. It's then also taken out of the issue it became, but GitHub keeps the issue's earlier versions, which only maintainers can see.
 
 How the server works is in [docs/report-gateway.md](docs/report-gateway.md), and its code is in [tools/gateway](tools/gateway).
 

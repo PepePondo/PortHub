@@ -194,7 +194,18 @@ class SteamDownloads(private val steam: SteamManager) {
             val completion = dd.getCompletion()
             // Wake immediately on either completion or failure. The timer only checks for stalls.
             completion.whenComplete { _, _ -> wake.complete(Unit) }
+            var room = dir.usableSpace
             while (withTimeoutOrNull(2_000) { wake.await() } == null) {
+                // All folders are made before the first file, without a word about it. A slow card takes 0.3 s for each of TUNIC's
+                // thousands, longer than the limit even over several tries. Each takes up room, which shows that it's still going.
+                if (card && depotBytes.isEmpty()) {
+                    val now = dir.usableSpace
+                    if (now < room) {
+                        lastProgress.set(android.os.SystemClock.elapsedRealtime())
+                        onProgress(0f, "Making the game's folders on the SD card…")
+                    }
+                    room = now
+                }
                 if (android.os.SystemClock.elapsedRealtime() - lastProgress.get() > STALL_MS) {
                     if (retryStall(attempt, stalls, depotBytes.isNotEmpty())) {
                         stalled = true

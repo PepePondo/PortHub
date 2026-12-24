@@ -45,6 +45,15 @@ object LocalCheck {
     fun supports(recipe: Recipe): Boolean = recipe.unavailable == null && recipe.needsGameFiles && recipe.data.mode != "source" &&
         recipe.hadesAudio == null && recipe.backup == null && required(recipe).isNotEmpty()
 
+    /** Which copy of the game [recipe] takes, for somebody who has to find theirs. Null when it takes none. */
+    fun needs(recipe: Recipe): String? = names(recipe)?.let { "You need the game's ${recipe.platform.label} version. PortHub looks for $it in it." }
+
+    /** The same, as short as it goes. */
+    fun files(recipe: Recipe): String? = names(recipe)?.let { "${recipe.platform.label} version, with $it" }
+
+    private fun names(recipe: Recipe) = if (!supports(recipe)) null
+        else required(recipe).map { it.substringAfterLast('/') }.distinct().take(2).joinToString(" and ")
+
     /** Globs of the files [recipe]'s setup reads. The .cab files are Microsoft's, some of which a game brings along. */
     fun wanted(recipe: Recipe): List<String> = recipe.steam.files.ifEmpty {
         recipe.data.include + if (recipe.data.directX.isEmpty()) emptyList() else listOf("**/*.cab")

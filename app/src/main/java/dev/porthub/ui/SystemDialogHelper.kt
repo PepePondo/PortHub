@@ -36,7 +36,7 @@ import kotlinx.coroutines.delay
 internal fun SystemDialogHelper() {
     val dialogs = PortHubApp.services.dialogs
     val request = dialogs.requests.collectAsStateWithLifecycle().value.firstOrNull() ?: return
-    val activity = LocalContext.current as Activity
+    val activity = androidx.activity.compose.LocalActivity.current ?: return
     val owner = LocalLifecycleOwner.current
     var stuck by remember(request) { mutableStateOf(false) }
     var tries by remember(request) { mutableIntStateOf(0) }

@@ -26,6 +26,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.porthub.PortHubApp
 import dev.porthub.StepOverlay
 import dev.porthub.ports.SetupLevel
+import dev.porthub.vault.LocalCheck
 import kotlinx.coroutines.launch
 
 @Composable
@@ -55,6 +56,7 @@ internal fun DiscoverScreen(games: List<Shown>, rail: Boolean, menu: () -> Unit,
     var query by rememberSaveable { mutableStateOf("") }
     var searching by rememberSaveable { mutableStateOf(false) }
     var last by rememberSaveable { mutableStateOf<String?>(null) }
+    var guide by rememberSaveable { mutableStateOf(false) }
     val grid = rememberLazyGridState()
     val scope = rememberCoroutineScope()
     val search = remember { FocusRequester() }
@@ -85,7 +87,8 @@ internal fun DiscoverScreen(games: List<Shown>, rail: Boolean, menu: () -> Unit,
         scope.launch { grid.scrollToItem(0) }
     }
     fun close() { searching = false; query = ""; select(shelf) }
-    if (!listing) return DiscoverFront(games, rail, menu, open, search = { listing = true; searching = true }) { shelf = it; listing = true }
+    if (guide) return OwnFilesGuide(games, rail, menu, { guide = false }, open)
+    if (!listing) return DiscoverFront(games, rail, menu, open, search = { listing = true; searching = true }, guide = { guide = true }) { shelf = it; listing = true }
     BackHandler { if (searching) close() else listing = false }
     LaunchedEffect(searching, shelf) {
         if (searching) search.requestFocus() else current.requestFocus()
@@ -153,7 +156,7 @@ internal fun DiscoverScreen(games: List<Shown>, rail: Boolean, menu: () -> Unit,
 /** Discover's front page: something new, easy ports and ways to browse. */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun DiscoverFront(games: List<Shown>, rail: Boolean, menu: () -> Unit, open: (String) -> Unit, search: () -> Unit, browse: (Shelf) -> Unit) {
+private fun DiscoverFront(games: List<Shown>, rail: Boolean, menu: () -> Unit, open: (String) -> Unit, search: () -> Unit, guide: () -> Unit, browse: (Shelf) -> Unit) {
     val month = System.currentTimeMillis() - 30L * 86_400_000
     val ports = remember(games) { games.filter { it.row.ports > 0 && !it.game.isPlaceholder } }
     // Newest first, where PortHub knows; then the ones it has tested.
@@ -188,15 +191,21 @@ private fun DiscoverFront(games: List<Shown>, rail: Boolean, menu: () -> Unit, o
                     words(Modifier.fillMaxWidth())
                 }
             }
-            val row = easy.filter { it != hero }.take(12)
-            if (row.isNotEmpty()) {
+            val more = remember(ports) {
+                ports.filter { it.row.level != SetupLevel.ONE_CLICK && !it.installed }
+                    .sortedWith(compareBy<Shown> { it.game.isUnowned }.thenBy { it.row.level?.ordinal ?: 9 }.thenBy { it.game.name.lowercase() })
+            }
+            for ((title, list, all) in listOf(Triple("One-click ports", easy, Shelf.EASY), Triple("More ports you can set up", more, Shelf.ALL))) {
+                val row = list.filter { it != hero }.take(12)
+                if (row.isEmpty()) continue
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("One-click ports", Modifier.weight(1f).padding(horizontal = 4.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    LinkText("See all", arrow = false, color = PanelColors.subtle) { browse(Shelf.EASY) }
+                    Text(title, Modifier.weight(1f).padding(horizontal = 4.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    LinkText(if (all == Shelf.ALL) "All ${ports.size} ports" else "See all", arrow = false, color = PanelColors.subtle) { browse(all) }
                 }
                 val width = coverWidth(rail)
                 Row(Modifier.sideScroll(), Arrangement.spacedBy(8.dp)) { row.forEach { r -> ShelfCover(r.game, width, true, Modifier) { open(r.game.key) } } }
             }
+            RowCard(listOf({ IconRow(Icons.Outlined.FolderOpen, "Add your own game files", "Step by step, with the files each port needs", tint = MaterialTheme.colorScheme.primary, onClick = guide) }))
             Text("Browse collections", Modifier.padding(start = 4.dp, top = 8.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             val tiles = listOf<@Composable (Modifier) -> Unit>(
                 { Collection(Icons.Outlined.SportsEsports, "Handheld friendly", it) { browse(Shelf.PAD) } },
@@ -207,7 +216,6 @@ private fun DiscoverFront(games: List<Shown>, rail: Boolean, menu: () -> Unit, o
             tiles.chunked(if (rail) 4 else 2).forEach { line -> Row(Modifier.height(IntrinsicSize.Max), Arrangement.spacedBy(8.dp)) { line.forEach { it(Modifier.weight(1f).fillMaxHeight()) } } }
             // How sure PortHub is about them.
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                LinkText("All ${ports.size} ports") { browse(Shelf.ALL) }
                 LinkText("${ports.count { g -> g.row.installable.any { it.verified } }} tested by PortHub") { browse(Shelf.TESTED) }
                 LinkText("${ports.count { g -> g.row.installable.none { it.verified } }} not tested yet") { browse(Shelf.UNTESTED) }
                 val later = games.count { it.row.unavailable != null && !it.game.isPlaceholder }
@@ -217,6 +225,55 @@ private fun DiscoverFront(games: List<Shown>, rail: Boolean, menu: () -> Unit, o
         HintBar(listOf("Start" to "Menu", "Y" to "Search", "A" to "Open"))
     }
 }
+
+/** How to set a game up from files the player already has, and which ones each port looks for. */
+@Composable
+private fun OwnFilesGuide(games: List<Shown>, rail: Boolean, menu: () -> Unit, back: () -> Unit, open: (String) -> Unit) {
+    BackHandler(onBack = back)
+    val ports = remember(games) {
+        games.filter { !it.game.isPlaceholder }.mapNotNull { g -> g.row.installable.firstNotNullOfOrNull(LocalCheck::files)?.let { g to it } }
+            .distinctBy { it.first.game.name }.sortedBy { it.first.game.name.lowercase() }
+    }
+    val first = remember { FocusRequester() }
+    LaunchedEffect(ports.isEmpty()) { runCatching { first.requestFocus() } }
+    Column(Modifier.fillMaxSize()) {
+        Column(Modifier.weight(1f).padding(horizontal = if (rail) Dim.gutter else 16.dp)) {
+            PageTitle("Add your own game files", rail, menu, back)
+            androidx.compose.foundation.lazy.LazyColumn(Modifier.widthIn(max = Dim.column).fillMaxWidth(), contentPadding = PaddingValues(bottom = 16.dp)) {
+                item {
+                    Column(Modifier.focusRequester(first).focusRing(Corner).focusable().background(PanelColors.panel, Corner).padding(14.dp), Arrangement.spacedBy(12.dp)) {
+                        GUIDE.forEachIndexed { i, (title, text) ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text("${i + 1}", Modifier.width(18.dp), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                                Column {
+                                    Text(title, fontWeight = FontWeight.SemiBold)
+                                    Text(text, style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle)
+                                }
+                            }
+                        }
+                    }
+                }
+                item {
+                    Text("Own the game on Steam, GOG or Epic? Sign in instead, and PortHub downloads the right files. Console games are added under Settings, Connected accounts.",
+                        Modifier.padding(horizontal = 8.dp, vertical = 12.dp), style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle)
+                }
+                item { GroupLabel("What each port looks for", Modifier.padding(start = 8.dp, top = 4.dp, bottom = 4.dp)) }
+                items(ports.size, key = { ports[it].first.game.key }) { i ->
+                    val (g, files) = ports[i]
+                    FlatRow(g.game.name, files) { open(g.game.key) }
+                }
+            }
+        }
+        HintBar(listOf("Start" to "Menu", "A" to "Open", "B" to "Back"))
+    }
+}
+
+private val GUIDE = listOf(
+    "Find the game's folder on your computer" to "It's the folder the game is installed in. In Steam: right-click the game, Manage, Browse local files. Check below that you have the right system's version.",
+    "Copy it to this device" to "Copy the whole folder, or a zip of it, over USB or on an SD card. Any place on the device will do.",
+    "Open the game here in Discover" to "Press Choose your files on its page, then pick the folder or the zip.",
+    "Let PortHub check and set it up" to "It checks that it's the right game and copies what it needs. Your own files are only read, and nothing is uploaded.",
+)
 
 @Composable
 private fun Collection(icon: ImageVector, label: String, modifier: Modifier, later: String? = null, onClick: () -> Unit) = Column(

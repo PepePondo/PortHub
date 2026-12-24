@@ -76,4 +76,13 @@ class AppUpdaterTest {
         assertEquals("after going back a version", listOf("0.4.3"), versions("0.5.0", "0.4.3"))
         assertEquals("a version without a release", emptyList<String>(), versions(null, "0.6.0"))
     }
+
+    @Test fun `an update found earlier is shown without asking again`() {
+        val u = AppUpdater.Update("0.6.0", "notes", "https://example.org", dev.porthub.ports.ResolvedApk("https://example.org/a.apk", "a.apk", "v0.6.0", "ab"), 5)
+        val json = dev.porthub.ports.PortJson.encodeToString(AppUpdater.Update.serializer(), u)
+        assertEquals(u, AppUpdater.kept(json, "0.5.0"))
+        assertEquals(null, AppUpdater.kept(json, "0.6.0"))
+        assertEquals(null, AppUpdater.kept(null, "0.5.0"))
+        assertEquals(null, AppUpdater.kept("0.6.0", "0.5.0"))
+    }
 }

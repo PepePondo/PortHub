@@ -49,6 +49,7 @@ class AppUpdater(
     /** What changed in one version, in Markdown. */
     data class Notes(val version: String, val text: String, val page: String)
 
+    @Serializable
     data class Update(val version: String, val notes: String, val page: String, val apk: ResolvedApk, val size: Long)
 
     sealed interface State {
@@ -120,8 +121,8 @@ class AppUpdater(
         if (!autoCheck) return
         val last = prefs.getLong(KEY_LAST, 0)
         if (System.currentTimeMillis() - last < CHECK_EVERY_MS) {
-            // Still show an update found by the last check without asking GitHub again.
-            prefs.getString(KEY_FOUND, null)?.let { found -> if (isNewer(found, currentVersion)) check() }
+            // Still show an update found by the last check, without asking GitHub again.
+            kept(prefs.getString(KEY_FOUND, null), currentVersion)?.let { if (_state.value is State.Idle) _state.value = State.Available(it) }
             return
         }
         check()
@@ -134,7 +135,7 @@ class AppUpdater(
         scope.launch {
             _state.value = runCatching { fetch() }.fold(
                 onSuccess = { u ->
-                    prefs.edit().putLong(KEY_LAST, System.currentTimeMillis()).putString(KEY_FOUND, u?.version).apply()
+                    prefs.edit().putLong(KEY_LAST, System.currentTimeMillis()).putString(KEY_FOUND, u?.let { PortJson.encodeToString(Update.serializer(), it) }).apply()
                     if (u != null) State.Available(u) else State.UpToDate(currentVersion)
                 },
                 onFailure = { State.Failed("Couldn't check for updates: ${it.message ?: it.javaClass.simpleName}") },
@@ -215,10 +216,14 @@ class AppUpdater(
         const val REPO = "PepePondo/PortHub"
         private const val KEY_AUTO = "auto_check"
         private const val KEY_LAST = "last_check"
-        private const val KEY_FOUND = "found_version"
+        private const val KEY_FOUND = "found_update"
         private const val KEY_DISMISSED = "dismissed_version"
         private const val KEY_SEEN = "notes_seen_version"
         private const val CHECK_EVERY_MS = 6L * 3600 * 1000
+
+        /** The update an earlier check found, from [json], unless it has been installed since. */
+        internal fun kept(json: String?, current: String): Update? =
+            json?.let { runCatching { PortJson.decodeFromString(Update.serializer(), it) }.getOrNull() }?.takeIf { isNewer(it.version, current) }
 
         /** The notes from after [seen] up to [current], newest first. [seen] null (not known, or newer): only [current]'s. */
         internal fun newIn(releases: List<Release>, seen: String?, current: String): List<Notes> {

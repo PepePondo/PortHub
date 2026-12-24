@@ -78,6 +78,39 @@ test('a flood from one sender stops after ten, and others can still send', async
   assert.equal((await g.one('SELECT MAX(count) AS n FROM senders')).n, 10)
 })
 
+test('the limits also hold for reports that arrive at the same moment', async () => {
+  const same = { ip: '203.0.113.60' }
+  const codes = (await Promise.all(Array.from({ length: 30 }, (_, i) => g.post(problem({ error: `kind ${i}`, port: `game-${i}` }), same)))).map((a) => a.code)
+  assert.equal(codes.filter((c) => c === 200).length, 10); assert.equal(codes.filter((c) => c === 429).length, 20)
+  assert.equal((await g.one('SELECT MAX(count) AS n FROM senders')).n, 10); assert.equal((await g.one('SELECT COUNT(*) AS n FROM problems')).n, 10)
+  await g.db.prepare('UPDATE days SET accepted = 495').run()
+  const day = (await Promise.all(Array.from({ length: 20 }, () => g.post(play(), { ip: ip() })))).map((a) => a.code)
+  assert.equal(day.filter((c) => c === 200).length, 5); assert.equal((await g.one('SELECT accepted FROM days')).accepted, 500)
+})
+
+test('a deleted problem report leaves nothing to make an issue of', async () => {
+  const p = problem({ error: 'remember this error', words: 'and this' }); await g.post(p)
+  assert.equal((await g.remove(p.id)).status, 'deleted'); await g.tick()
+  assert.equal(hub.issues.length, 0); assert.ok(!(await g.stored()).includes('remember')); assert.equal((await g.all('SELECT * FROM problem_versions')).length, 0)
+  // Somebody else has the same problem: it stays.
+  const [a, b] = [problem(), problem()]; await g.post(a); await g.post(b, { ip: ip() }); await g.remove(a.id); await g.tick()
+  assert.equal(hub.issues.length, 1)
+})
+
+test("a player's words leave the issue when the report is deleted or too old, also a closed one", async () => {
+  const now = Date.now()
+  const [a, b] = [problem({ words: 'first words' }), problem({ words: 'second words' })]
+  await g.post(a); await g.post(b, { ip: ip() }); await g.tick(now)
+  hub.issues[0].body += '\nmy own note'
+  assert.match(hub.issues[0].body, /first words/)
+  await g.remove(a.id); await g.tick(now + 600_000)
+  assert.ok(!hub.issues[0].body.includes('first words')); assert.match(hub.issues[0].body, /second words/); assert.match(hub.issues[0].body, /my own note/)
+  Object.assign(hub.issues[0], { state: 'closed', closed_at: new Date(now).toISOString() })
+  await g.tick(now + 31 * DAY)
+  assert.ok(!hub.issues[0].body.includes('second words')); assert.match(hub.issues[0].body, /my own note/); assert.equal(hub.issues[0].state, 'closed')
+  const calls = hub.calls.length; await g.tick(now + 32 * DAY); assert.equal(hub.calls.length, calls)
+})
+
 test('stops at 500 a day, and at ten new issues a day', async () => {
   for (let i = 0; i < 12; i++) await g.post(problem({ port: `game-${i}` }), { ip: ip() })
   const now = Date.now()
@@ -197,7 +230,7 @@ test('reports go after 30 days and addresses after one, also while switched off'
   await g.tick(now + 2 * DAY)
   assert.equal((await g.one('SELECT sender FROM reports')).sender, null); assert.equal((await g.all('SELECT * FROM senders')).length, 0)
   await g.tick(now + 31 * DAY)
-  assert.equal((await g.all('SELECT * FROM reports')).length, 0); assert.equal((await g.one('SELECT count FROM problems')).count, 1)
+  assert.equal((await g.all('SELECT * FROM reports')).length, 0); assert.equal((await g.all('SELECT * FROM problems')).length, 0)
   assert.equal(hub.calls.length, 0)
 })
 

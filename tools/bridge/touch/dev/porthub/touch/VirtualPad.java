@@ -107,6 +107,7 @@ public final class VirtualPad {
 
     /** A copy of Android's built-in virtual keyboard, changed into an Xbox 360 controller, which every engine has a layout for. */
     @SuppressWarnings("unchecked")
+    @android.annotation.SuppressLint("SoonBlockedPrivateApi") // where Android refuses it, the caller goes on without
     private InputDevice make() throws ReflectiveOperationException {
         Parcel p = Parcel.obtain();
         InputDevice d;

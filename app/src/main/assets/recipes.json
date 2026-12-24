@@ -4816,7 +4816,6 @@
         "unityArgs": "-force-gles30",
         "playerPrefs": { "SSAO": 0, "DoF": 0 },
         "il2cpp": {
-          "needsSteam": true,
           "pad": "incontrol",
           "fmod": {
             "url": "https://github.com/utopia-rise/fmod-gdextension/releases/download/5.0.4-4.3.0/addons.zip",
@@ -4917,7 +4916,6 @@
         "streaming": false,
         "unityArgs": "-force-gles30",
         "il2cpp": {
-          "needsSteam": true,
           "pad": "gamepad",
           "steamId": true,
           "computeBuffers": "cpu",

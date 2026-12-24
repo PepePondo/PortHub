@@ -71,11 +71,15 @@ async function take(request, env, now) {
   if (!env.SENDER_KEY) throw new Error('SENDER_KEY is missing')
   const hour = Math.floor(now / HOUR)
   const sender = await scramble(request.headers.get('cf-connecting-ip'), env.SENDER_KEY, now)
-  const { sent, today } = await env.DB.prepare('SELECT (SELECT count FROM senders WHERE sender = ?1 AND hour = ?2) AS sent, (SELECT accepted FROM days WHERE day = ?3) AS today')
-    .bind(sender, hour, dayOf(now)).first()
+  const full = async () => {
+    const { sent, today } = await env.DB.prepare('SELECT (SELECT count FROM senders WHERE sender = ?1 AND hour = ?2) AS sent, (SELECT accepted FROM days WHERE day = ?3) AS today')
+      .bind(sender, hour, dayOf(now)).first()
+    if (sent >= LIMITS.senderHour) return say(429, { status: 'later' }, { 'retry-after': '3600' })
+    if (today >= LIMITS.day) return say(429, { status: 'later' }, { 'retry-after': '43200' })
+  }
   // Nothing is written for these two, so that a flood can't use up the database's daily limit.
-  if (sent >= LIMITS.senderHour) return say(429, { status: 'later' }, { 'retry-after': '3600' })
-  if (today >= LIMITS.day) return say(429, { status: 'later' }, { 'retry-after': '43200' })
+  const early = await full()
+  if (early) return early
 
   const seen = env.DB.prepare('INSERT INTO senders (sender, hour, count) VALUES (?, ?, 1) ON CONFLICT DO UPDATE SET count = count + 1').bind(sender, hour)
   const refuse = async (status, reason) => {
@@ -99,9 +103,11 @@ async function take(request, env, now) {
   const { v, consent, id: _, ...kept } = report
   const problem = kind === 'problem' ? await problemId(report) : null
   const steps = [
-    // Fails when the id is there already, and then none of the rest counts either.
-    env.DB.prepare("INSERT INTO reports (id, kind, port, model, made, state, body, sender, problem) VALUES (?, ?, ?, ?, ?, 'waiting', ?, ?, ?)")
-      .bind(id, kind, port, model, now, JSON.stringify(kept), sender, problem),
+    // Fails when the id is there already, and then none of the rest counts either. So it does when others took the last places since the
+    // look above: the kind is null then, which the table refuses. The whole batch is one transaction, so nobody gets in between.
+    env.DB.prepare(`INSERT INTO reports (id, kind, port, model, made, state, body, sender, problem) VALUES (?1,
+      CASE WHEN COALESCE((SELECT count FROM senders WHERE sender = ?7 AND hour = ?9), 0) < ?10 AND COALESCE((SELECT accepted FROM days WHERE day = ?11), 0) < ?12 THEN ?2 END,
+      ?3, ?4, ?5, 'waiting', ?6, ?7, ?8)`).bind(id, kind, port, model, now, JSON.stringify(kept), sender, problem, hour, LIMITS.senderHour, dayOf(now), LIMITS.day),
     seen, count(env, now, 'accepted'),
   ]
   if (problem) {
@@ -119,6 +125,8 @@ async function take(request, env, now) {
   try { await env.DB.batch(steps) } catch (e) {
     // Two copies at the same moment: the other one was first.
     if (await known.first()) return duplicate()
+    const late = await full()
+    if (late) return late
     throw e
   }
   log('accepted', { kind })
@@ -127,14 +135,29 @@ async function take(request, env, now) {
 
 /** The random id is known only to the device that made the report. The id stays until the report would have gone, so a copy doesn't come back. */
 async function remove(id, env) {
-  const { meta } = await env.DB.prepare("UPDATE reports SET state = 'deleted', body = NULL, sender = NULL WHERE id = ? AND state <> 'deleted'").bind(id).run()
+  const { problem } = (await env.DB.prepare('SELECT problem FROM reports WHERE id = ?').bind(id).first()) ?? {}
+  const [{ meta }] = await env.DB.batch([
+    env.DB.prepare("UPDATE reports SET state = 'deleted', body = NULL, sender = NULL WHERE id = ? AND state <> 'deleted'").bind(id),
+    ...(problem ? [rewrite(env, 'id = ?').bind(problem), ...forget(env, 'id = ?', problem)] : []),
+  ])
   return meta.changes ? say(200, { status: 'deleted' }) : say(404, { status: 'refused', reason: 'no such report' })
 }
+
+/** Has the issues of the problems [which] written again, without the words of reports that are gone. */
+const rewrite = (env, which) => env.DB.prepare(`UPDATE problems SET written_count = -1, written_at = 0 WHERE issue IS NOT NULL AND ${which}`)
+
+/** Problems no issue was made of keep the first report's error. They go with their last report. */
+const forget = (env, which, ...values) => [
+  env.DB.prepare(`DELETE FROM problems WHERE issue IS NULL AND trying IS NULL AND ${which} AND NOT EXISTS (SELECT 1 FROM reports WHERE problem = problems.id AND state = 'waiting')`).bind(...values),
+  env.DB.prepare('DELETE FROM problem_versions WHERE NOT EXISTS (SELECT 1 FROM problems WHERE id = problem_versions.problem)'),
+]
 
 /** Every ten minutes: deletes what's old, then writes issues. Deleting also happens while the service is switched off. */
 export async function run(env, now) {
   await env.DB.batch([
+    rewrite(env, 'id IN (SELECT problem FROM reports WHERE made < ? AND body IS NOT NULL)').bind(now - KEEP),
     env.DB.prepare('DELETE FROM reports WHERE made < ?').bind(now - KEEP),
+    ...forget(env, 'last < ?', now - KEEP),
     env.DB.prepare('UPDATE reports SET sender = NULL WHERE sender IS NOT NULL AND made < ?').bind(now - DAY),
     env.DB.prepare('DELETE FROM senders WHERE hour < ?').bind(Math.floor((now - DAY) / HOUR)),
     env.DB.prepare('DELETE FROM days WHERE day < ?').bind(dayOf(now - 60 * DAY)),
@@ -214,6 +237,8 @@ async function update(env, github, p, versions, text, now) {
   if (issue.state === 'closed') {
     const closed = Date.parse(issue.closed_at)
     // A version nobody had reported before the issue was closed.
+    const without = p.written_count < 0 ? updated(issue.body ?? '', text) : null
+    if (without !== null && without !== issue.body) await github.write(p.issue, without)
     const back = p.closed_at === closed && p.came_back ? false : versions.some((v) => v.first > closed)
     if (back) await github.label(p.issue, 'came back')
     return env.DB.batch([env.DB.prepare("UPDATE problems SET state = 'closed', closed_at = ?, came_back = ? WHERE id = ?").bind(closed, back || (p.closed_at === closed && p.came_back) ? 1 : 0, p.id), written(env, p, now)])

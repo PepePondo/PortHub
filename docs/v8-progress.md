@@ -802,14 +802,27 @@ Both versions were installed side by side on the Retroid with a copy of the same
 - **Passed:** with its keys set, a report from the Retroid became an issue at the next timer run and could be deleted from PortHub. Switched off again.
 - **Not done:** switching it on for players, and a PortHub release with the address (`-Pporthub.reportsUrl=https://reports.needsome.space`).
 
-### Copies from any store, and Steam's answer in TUNIC and Megabonk (2026-12-24)
+### Copies from any store (2026-12-24)
 
 - **Judged by the files:** 13 recipes name the game code they were tested with (`tested`). A GOG or Epic copy, or the player's own folder, with the same code counts as tested. Another version gets a note after the download and in About this port.
 - **Other layouts:** a game a folder deeper, a Unity data folder with another name and a deeper `data.win` are found. When two folders could be meant, PortHub doesn't guess. Missing files are asked about before a download is set up.
 - **GOG's Galaxy library** has no Android version. The Unity patcher makes it fail with its own error, which games expect, instead of crashing them.
 - PortHub doesn't turn one store's files into another's: the versions differ in code only the developer has.
-- **Steam's answer:** the IL2CPP loader's stand-in said yes to everything. Now it only does after Steam confirmed the game to PortHub, as for MONOMOON. Without that the game doesn't start and says what to do. GOG and Epic copies don't ask Steam.
+- **Steam's answer:** the IL2CPP loader's stand-in said yes to everything. That's gone; the next section has the rule that replaced it.
 - **Fixed on the way:** FMOD callbacks from the ninth on went to the wrong place.
-- **Tested on the Retroid:** Megabonk built again: refused before Steam's answer, then a run at 60 fps with the player's save, and 25 of 25 starts without a crash. Enter the Gungeon built again with the rebuilt patcher, as far as its intro.
+- **Tested on the Retroid:** Megabonk built again: a run at 60 fps with the player's save, and 25 of 25 starts without a crash. Enter the Gungeon built again with the rebuilt patcher, as far as its intro.
 - **Not tested:** a real GOG or Epic copy (unit tests only), a real game with Galaxy (a small made-up one only), TUNIC, and the Thor. TUNIC and Megabonk apps built earlier keep the old stand-in until they're built again.
-- **Open:** the patcher removes the "quit without Steam" step of Bomb Rush Cyberfunk and Risk of Rain 2. They should ask Steam too.
+
+### The pre-merge review of pull request 28 (2026-12-24)
+
+- **When Steam is asked:** only for games that can't run without it (MONOMOON), or whose online features we want to keep. Games that run fine without it and are mostly played offline start without asking, so there's no 30-day check:
+  TUNIC, Megabonk, Bomb Rush Cyberfunk and Risk of Rain 2. No game is told that the player owns it unless Steam said so. Megabonk gets the player's own SteamID, which names its save folder.
+- **Cut-off save changes** in the 64-bit Unity and other shared-runner games: when one save couldn't be written because a file had its folder's name, undoing the others failed too. Only Linux shows this, so the tests on Windows passed and the CI run found it.
+- **Zip files:** impossible file counts and sizes are refused, and so is the same path twice, also in other capitals. 6,000 randomly damaged zips are part of the tests.
+- **Updates:** within six hours of a check, PortHub shows what it found instead of asking GitHub again.
+- **Report service** (not put online yet): the limits hold when reports arrive at the same moment, and deleting a report or its 30 days ending takes its words out of the issue. GitHub keeps an issue's earlier versions, and the consent text says so.
+- **Which ports there are:** Discover's front page has a second row with the ports that aren't 1-Click, and a separate page, Add your own game files: four steps, then which system's version and files each port looks for. A port's page says it too. The Library stays the player's own games.
+- **Downloads to a slow SD card:** PortHub gave up on TUNIC while Steam's files were still getting their folders, thousands at 0.3 seconds each. That counts as progress now.
+- **Lint:** no errors left, and the CI build fails on new ones. It's still started by hand.
+- **Tested:** Megabonk on the Retroid without a Steam check, with the player's save and as a new player, whose save goes to the folder Steam uses. Updating from 0.4.2 on an Android 16 emulator, sideways and upright.
+- **Not tested:** a device that runs only 64-bit apps, Android 10, a Samsung phone.

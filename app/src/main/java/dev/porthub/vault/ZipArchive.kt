@@ -62,9 +62,11 @@ class ZipArchive(private val channel: FileChannel) : Closeable {
             }
         }
         if (count > LocalCheck.MAX_FILES) throw IOException("The zip has too many files to be one game.")
-        if (size !in 0..MAX_LIST || at < 0 || at + size > length) throw damaged()
+        // Each file takes at least 46 bytes of the list. The large form's numbers can be anything up to a negative one.
+        if (count < 0 || size !in 0..MAX_LIST || count * 46 > size || at !in 0..length - size) throw damaged()
         val list = read(at, size.toInt())
         val found = ArrayList<Entry>()
+        val paths = HashMap<String, Entry>()
         var p = 0
         repeat(count.toInt()) {
             if (p + 46 > list.limit() || list.getInt(p) != 0x02014B50) throw damaged()
@@ -100,7 +102,12 @@ class ZipArchive(private val channel: FileChannel) : Closeable {
             if (!name.endsWith('/') && !name.endsWith('\\') && !link && !name.startsWith("__MACOSX/")) {
                 val path = runCatching { BuildPaths.normalize(name) }.getOrNull() ?: throw IOException("The zip has a file with an unsafe name: $name")
                 if (path.count { it == '/' } > LocalCheck.MAX_DEPTH) throw IOException("$path is too many folders deep for a game")
-                found += Entry(path, unpacked, list.u32(p + 16), packed, list.u16(p + 10), offset, flags and 1 != 0)
+                val entry = Entry(path, unpacked, list.u32(p + 16), packed, list.u16(p + 10), offset, flags and 1 != 0)
+                // Android's shared storage doesn't tell capitals apart: of two such files only the last would be left.
+                val twin = paths.put(path.lowercase(), entry)
+                if (twin != null && (twin.path == path || twin.crc != entry.crc || twin.size != entry.size))
+                    throw IOException("The zip has the same file twice: ${twin.path} and $path. Unpack it first, then choose the folder.")
+                found += entry
             }
             p = next
         }
@@ -110,7 +117,7 @@ class ZipArchive(private val channel: FileChannel) : Closeable {
     private fun isUtf8(bytes: ByteArray) = runCatching { Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)) }.isSuccess
 
     private fun read(at: Long, size: Int): ByteBuffer {
-        if (at < 0) throw damaged()
+        if (at < 0 || at > channel.size() - size) throw damaged()
         val b = ByteBuffer.allocate(size).order(ByteOrder.LITTLE_ENDIAN)
         while (b.hasRemaining()) if (channel.read(b, at + b.position()) < 0) throw damaged()
         b.flip()

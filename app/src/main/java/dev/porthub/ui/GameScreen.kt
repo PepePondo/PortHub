@@ -259,7 +259,7 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
         AlertDialog(
             onDismissRequest = { ownFilesFor = null },
             title = { Text("Use your own copy of ${game.name}") },
-            text = { Text("Choose the folder the game is installed in, or a zip of it. PortHub checks that it's the right game, then copies what it needs. Your own files are only read, and nothing is uploaded.") },
+            text = { Text("Choose the folder the game is installed in, or a zip of it. ${LocalCheck.needs(r).orEmpty()} PortHub checks that it's the right game, then copies what it needs. Your own files are only read, and nothing is uploaded.") },
             confirmButton = { TextButton({ pickOwnFiles(r, zip = false) }) { Text("Choose a folder") } },
             dismissButton = { TextButton({ pickOwnFiles(r, zip = true) }) { Text("Choose a zip") } },
         )
@@ -394,7 +394,7 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                 val own = port?.takeIf { takesFolder(it) && s.device.check(it).blocks.isEmpty() }
                 StatusLine(
                     if (own == null) "Not in your library. Once you own it on Steam, GOG or Epic you can set it up here."
-                    else "Not in your library. If you have the game's files, you can set it up from those.",
+                    else "Not in your library. If you have the game's files, you can set it up from those. ${LocalCheck.needs(own).orEmpty()}",
                 )
                 if (own == null) PrimaryButton("Open the Steam store page", first, onClick = store) else {
                     PrimaryButton("Choose your files", first) { ownFilesFor = own }
