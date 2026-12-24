@@ -19,8 +19,8 @@ class Browse(val zip: Boolean, val wanted: Wanted?, val games: List<LibraryGame>
 
 /** The comparison of the checked files with a store's own list, which goes on beside the page. */
 sealed interface OriginalState {
-    /** [part]: how much is read, 0 to 1. */
-    data class Comparing(val part: Float) : OriginalState
+    /** [part]: how much is read, 0 to 1. Null while the store's list is still looked for. */
+    data class Comparing(val part: Float?) : OriginalState
     data class Done(val result: dev.porthub.builds.Comparison) : OriginalState
 }
 
@@ -57,10 +57,6 @@ class GameImport(private val scope: CoroutineScope, private val actions: Actions
 
     /** The port whose setup the game's page starts as it opens. */
     val setUp = MutableStateFlow<String?>(null)
-
-    /** The files the player goes on with although some are missing, so the setup doesn't ask that again. */
-    @Volatile var accepted: String? = null
-        private set
 
     /** The game the files were chosen for, if the player started from one. */
     var wanted: Wanted? = null
@@ -119,6 +115,7 @@ class GameImport(private val scope: CoroutineScope, private val actions: Actions
         comparing?.cancel()
         _original.value = null
         val match = checked?.match?.takeIf { it.verdict == LocalMatch.Verdict.READY } ?: return
+        _original.value = OriginalState.Comparing(null)
         comparing = scope.launch {
             val me = coroutineContext[Job]
             fun tell(state: OriginalState?) = synchronized(this@GameImport) { if (me?.isActive == true) _original.value = state }
@@ -137,12 +134,12 @@ class GameImport(private val scope: CoroutineScope, private val actions: Actions
         }
     }
 
-    /** Uses the checked files for [match] from now on. */
-    fun use(source: LocalSource, match: LocalMatch) {
+    /** Uses the checked files for [match] from now on. [anyway]: the player was warned that they didn't pass the check. */
+    fun use(source: LocalSource, match: LocalMatch, anyway: Boolean) {
         // The setup reads the same files, and shouldn't have to share the card.
         compare(null)
-        vault.choose(match.game, source)
-        accepted = source.uri.takeIf { match.missing.isNotEmpty() }
+        vault.choose(match.game, source.copy(unchecked = match.recipe.id.takeIf { anyway }))
+        if (anyway) dev.porthub.diagnostics.Log.w("PortHub", "${match.recipe.id}: files used without passing the check, at the player's word: ${match.problem ?: match.verdict}")
     }
 
     /** Room for the copy a setup makes of [game]'s files. */

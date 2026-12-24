@@ -37,7 +37,7 @@ class LocalCheckTest {
     private fun request(r: Recipe) = BuildRequest(StoreProductRef(Store.STEAM, "1"), r.platform)
     private fun files(vararg paths: String) = paths.map { SourceFile(it, 10, 1) }
     private fun find(r: Recipe, all: List<SourceFile>, read: (SourceFile, Long, Int) -> ByteArray = { _, _, _ -> ByteArray(0) }) =
-        LocalCheck.find(all, r, request(r), "Some Game", read)
+        LocalCheck.find(all, r, request(r), "Some Game", read = read)
 
     private fun windowsProgram() = ByteBuffer.allocate(256).order(ByteOrder.LITTLE_ENDIAN).apply {
         putShort(0, 0x5A4D); putInt(0x3C, 128); putInt(128, 0x4550); putShort(132, 0x8664.toShort())
@@ -63,6 +63,22 @@ class LocalCheckTest {
     @Test fun `doesn't guess between two copies, but takes the outer one of nested ones`() {
         assertThrows(WrongBuildException::class.java) { find(port, files("a/game.dat", "b/game.dat")) }
         assertEquals("", find(port, files("game.dat", "backup/game.dat")).root)
+    }
+
+    @Test fun `the player can insist on files the check refuses`() {
+        fun insist(all: List<SourceFile>, read: (SourceFile, Long, Int) -> ByteArray = { _, _, _ -> ByteArray(0) }) = LocalCheck.find(all, port, request(port), "Some Game", anyway = true, read = read)
+        // The other system's version.
+        val linux = files("game.dat", "run.x86_64")
+        val program = { f: SourceFile, _: Long, _: Int -> if (f.path == "run.x86_64") linuxProgram() else ByteArray(0) }
+        assertThrows(WrongBuildException::class.java) { find(port, linux, program) }
+        assertEquals(listOf("game.dat"), insist(linux, program).files.map { it.path })
+        // The file it's known by is missing, but there's something to use.
+        val build = insist(files("Copy/music/a.ogg", "Copy/readme.txt"))
+        assertEquals("Copy", build.root)
+        assertEquals(listOf("game.dat"), build.missing)
+        // Nothing to use, or no telling which: still refused.
+        assertThrows(WrongBuildException::class.java) { insist(files("holiday/photo.jpg")) }
+        assertThrows(WrongBuildException::class.java) { insist(files("a/game.dat", "b/game.dat")) }
     }
 
     @Test fun `names the games a folder may hold, before reading anything`() {

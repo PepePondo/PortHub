@@ -445,7 +445,7 @@ internal fun <T> Choice(icon: ImageVector, label: String, current: T, values: Li
         }
         DropdownMenu(expanded, { expanded = false }) {
             values.forEach { item ->
-                DropdownMenuItem(text = { Text(title(item)) }, onClick = { select(item); expanded = false },
+                DropdownMenuItem(modifier = Modifier.focusTint(), text = { Text(title(item)) }, onClick = { select(item); expanded = false },
                     trailingIcon = { if (item == current) Icon(Icons.Outlined.Check, null) })
             }
         }

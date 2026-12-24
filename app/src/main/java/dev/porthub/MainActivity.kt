@@ -17,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.porthub.steam.SteamState
 import dev.porthub.store.Store
+import dev.porthub.ui.buttonRing
 import dev.porthub.ui.AccountsScreen
 import dev.porthub.ui.GameScreen
 import dev.porthub.ui.StoreLoginScreen
@@ -129,20 +130,20 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                         confirmButton = {
-                            androidx.compose.material3.TextButton(onClick = {
+                            androidx.compose.material3.TextButton(modifier = androidx.compose.ui.Modifier.buttonRing(), onClick = {
                                 reviewing = true
                                 actions.reviewAppReport(report)
                                 CrashReports.dismiss(this@MainActivity)
                                 pendingCrash = null
                             }) { androidx.compose.material3.Text("Review and report") }
-                            androidx.compose.material3.TextButton(onClick = {
+                            androidx.compose.material3.TextButton(modifier = androidx.compose.ui.Modifier.buttonRing(), onClick = {
                                 clipboard.setText(androidx.compose.ui.text.AnnotatedString(report))
                                 CrashReports.dismiss(this@MainActivity)
                                 pendingCrash = null
                             }) { androidx.compose.material3.Text("Copy report") }
                         },
                         dismissButton = {
-                            androidx.compose.material3.TextButton(onClick = {
+                            androidx.compose.material3.TextButton(modifier = androidx.compose.ui.Modifier.buttonRing(), onClick = {
                                 CrashReports.dismiss(this@MainActivity)
                                 pendingCrash = null
                             }) {
@@ -212,7 +213,7 @@ class MainActivity : ComponentActivity() {
                         text = {
                             androidx.compose.foundation.layout.Column {
                                 androidx.compose.material3.Text(req.text)
-                                if (req.url != null) androidx.compose.material3.TextButton(onClick = {
+                                if (req.url != null) androidx.compose.material3.TextButton(modifier = androidx.compose.ui.Modifier.buttonRing(), onClick = {
                                     runCatching {
                                         startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(req.url)))
                                     }
@@ -220,12 +221,12 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                         confirmButton = {
-                            androidx.compose.material3.TextButton(onClick = { actions.completeConfirmRequest(true) }) {
+                            androidx.compose.material3.TextButton(modifier = androidx.compose.ui.Modifier.buttonRing(), onClick = { actions.completeConfirmRequest(true) }) {
                                 androidx.compose.material3.Text(req.confirm)
                             }
                         },
                         dismissButton = {
-                            androidx.compose.material3.TextButton(onClick = { actions.completeConfirmRequest(false) }) {
+                            androidx.compose.material3.TextButton(modifier = androidx.compose.ui.Modifier.buttonRing(), onClick = { actions.completeConfirmRequest(false) }) {
                                 androidx.compose.material3.Text("Cancel")
                             }
                         },

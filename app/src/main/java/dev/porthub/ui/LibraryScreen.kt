@@ -525,6 +525,7 @@ private fun LibraryContent(
                         MenuTitle("View")
                         LibView.entries.forEach { v ->
                             DropdownMenuItem(
+                                modifier = Modifier.focusTint(),
                                 text = { Text(v.label) },
                                 leadingIcon = { Icon(v.icon(), null) },
                                 trailingIcon = { if (view == v) Icon(Icons.Default.Check, null) },
@@ -535,6 +536,7 @@ private fun LibraryContent(
                         MenuTitle("Sort by")
                         LibSort.entries.forEach { o ->
                             DropdownMenuItem(
+                                modifier = Modifier.focusTint(),
                                 text = { Text(o.label) },
                                 trailingIcon = { if (sort == o) Icon(Icons.Default.Check, null) },
                                 onClick = { sort = o; viewMenu = false },
@@ -773,7 +775,7 @@ internal fun SearchField(value: String, onChange: (String) -> Unit, focus: Focus
             )
         }
         // A search that stays on its page only has something to clear.
-        if (!stays || value.isNotEmpty()) IconButton(onClick = onClose, modifier = Modifier.size(Dim.touch)) { Icon(Icons.Default.Close, if (stays) "Clear search" else "Close search", Modifier.size(18.dp)) }
+        if (!stays || value.isNotEmpty()) IconButton(onClick = onClose, modifier = Modifier.buttonRing().size(Dim.touch)) { Icon(Icons.Default.Close, if (stays) "Clear search" else "Close search", Modifier.size(18.dp)) }
     }
 }
 
@@ -785,6 +787,7 @@ private fun MenuTitle(text: String) = Text(
 
 @Composable
 private fun CheckItem(text: String, checked: Boolean, onClick: () -> Unit) = DropdownMenuItem(
+    modifier = Modifier.focusTint(),
     text = { Text(text) },
     trailingIcon = { if (checked) Icon(Icons.Default.Check, null) },
     onClick = onClick,

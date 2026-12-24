@@ -71,14 +71,16 @@ object LocalCheck {
 
     /**
      * Finds [recipe]'s game among [all] files of a picked folder. [read] gets bytes of one: from where, and how many. Throws [WrongBuildException]
-     * when it's another game, or a build this recipe can't use.
+     * when it's another game, or a build this recipe can't use. With [anyway] it takes those too, since the player wants to try; only what
+     * can't be copied at all is still refused.
      */
-    fun find(all: List<SourceFile>, recipe: Recipe, request: BuildRequest, game: String, read: (SourceFile, Long, Int) -> ByteArray): LocalBuild {
+    fun find(all: List<SourceFile>, recipe: Recipe, request: BuildRequest, game: String, anyway: Boolean = false, read: (SourceFile, Long, Int) -> ByteArray): LocalBuild {
         val required = required(recipe)
         fun other(why: String) = OtherGameException("This doesn't look like $game, or it's another version: $why. Choose the folder the game is installed in, or a zip of it.")
         val wanted = wanted(recipe)
         val globs = wanted.map(DataPlacer::globToRegex)
         val root = findRoot(all.map { it.path }, required.map { placed(it, wanted, globs) }, recipe.data.rootMarker, game)
+            ?: (if (anyway && recipe.data.rootMarker == null) onlyFolder(all) else null)
             ?: throw other(if (required.size == 1) "it has no ${required[0]}" else "${recipe.name} needs ${required.joinToString()}, and too few of those are there")
         fun inPicked(f: SourceFile) = if (root.isEmpty()) f else f.copy(path = "$root/${f.path}")
         val below = if (root.isEmpty()) all else all.filter { it.path.startsWith("$root/") }.map { it.copy(path = it.path.drop(root.length + 1)) }
@@ -87,6 +89,7 @@ object LocalCheck {
         files.groupBy { it.path.lowercase() }.values.firstOrNull { it.size > 1 }?.let { same ->
             throw IOException("${same[0].path} and ${same[1].path} differ only in upper and lower case, and Android keeps one of them")
         }
+        if (anyway && files.isEmpty()) throw other("none of the files ${recipe.name} uses are there")
         files.firstOrNull { it.size < 0 }?.let {
             throw IOException("Android can't tell how big ${it.path} is. Copy the folder to this device first, then choose the copy.")
         }
@@ -96,7 +99,7 @@ object LocalCheck {
             GameMakerFile.read { at, size -> read(inPicked(f), at, size) }
         }
         maker?.title.let { title ->
-            if (title != null && (listOfNotNull(game, recipe.game) + recipe.aliases).none { Catalog.sameGame(it, title) }) {
+            if (!anyway && title != null && (listOfNotNull(game, recipe.game) + recipe.aliases).none { Catalog.sameGame(it, title) }) {
                 throw OtherGameException("This isn't $game: its files say it's $title. Choose the folder $game is installed in.")
             }
         }
@@ -106,7 +109,7 @@ object LocalCheck {
                 DotNetFile.framework(top.keys.toList()) { name -> DotNetFile.read { at, size -> read(inPicked(top.getValue(name)), at, size) } }
             },
         )
-        try {
+        if (!anyway) try {
             BuildCheck.requirePlatform(found, request, game)
             recipe.unity?.let { BuildCheck.requireUnity(found, it.player.version, it.il2cpp != null, game) }
             if (recipe.gameMakerRunner) BuildCheck.requireBytecode(found, game)
@@ -115,6 +118,12 @@ object LocalCheck {
             throw WrongBuildException(e.message!!.replace("Your download was kept.", "Your files weren't changed."))
         }
         return LocalBuild(root, files, required.filterNot { has(names, it) }, found)
+    }
+
+    /** The folder everything in [all] is in, for a game whose own folder can't be told. */
+    private fun onlyFolder(all: List<SourceFile>): String {
+        val tops = all.mapTo(HashSet()) { it.path.substringBefore('/', "") }
+        return tops.singleOrNull().orEmpty()
     }
 
     /** Whether [build] has the code [recipe] was tested with; see [Recipe.tested]. [open] opens a file of the picked folder by its path there. */

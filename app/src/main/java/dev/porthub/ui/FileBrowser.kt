@@ -2,6 +2,7 @@ package dev.porthub.ui
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
@@ -57,17 +58,27 @@ private fun FileBrowser(browse: Browse, choose: (File) -> Unit, android: () -> U
     var from by rememberSaveable { mutableStateOf<String?>(null) }
     fun open(path: String) { from = null; at = path }
     fun up() {
-        if (at.isEmpty()) return close()
+        // The storages have their own buttons, so there's nothing above one.
+        if (at.isEmpty() || roots.any { it.second.path == at }) return close()
         from = at
-        at = if (roots.any { it.second.path == at }) "" else File(at).parent.orEmpty()
+        at = File(at).parent.orEmpty()
     }
     PanelDialog({ up() }, rememberScrollState(), bottom = true, scrolls = false) {
         val shown by produceState<Pair<String, Folders.Listed>?>(null, at) { value = at to withContext(Dispatchers.IO) { Folders.list(at, browse.zip) } }
         val list = shown?.takeIf { it.first == at }?.second
         val root = roots.firstOrNull { at == it.second.path || at.startsWith(it.second.path + "/") }
         Text("Choose a $what", style = MaterialTheme.typography.titleLarge)
+        // One press to the other storage, from any folder.
+        if (root != null && roots.size > 1) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            roots.forEachIndexed { i, r ->
+                FilterChip(
+                    r == root, { open(r.second.path) }, { Text(r.first, maxLines = 1) }, Modifier.focusRing(RoundedCornerShape(8.dp)),
+                    leadingIcon = { Icon(if (i == 0) Icons.Outlined.PhoneAndroid else Icons.Outlined.SdCard, null, Modifier.size(18.dp)) },
+                )
+            }
+        }
         Text(
-            if (root == null) "Where is it?" else (root.first + at.removePrefix(root.second.path).replace("/", " › ")),
+            if (root == null) "Where is it?" else ("Current location: " + root.first + at.removePrefix(root.second.path).replace("/", " / ")),
             style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle, maxLines = 2, overflow = TextOverflow.StartEllipsis,
         )
         key(at) {
@@ -76,7 +87,8 @@ private fun FileBrowser(browse: Browse, choose: (File) -> Unit, android: () -> U
             val wide = androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
             val use: @Composable () -> Unit = {
                 if (!browse.zip && root != null && at != root.second.path && list?.readable == true)
-                    PrimaryButton("Use this folder", if (list.folders.isEmpty()) Modifier.focusRequester(first) else Modifier) { choose(File(at)) }
+                    // By name: the folder the player is in, not the one the ring is on.
+                    PrimaryButton("Use \"${File(at).name}\" folder", if (list.folders.isEmpty()) Modifier.focusRequester(first) else Modifier) { choose(File(at)) }
             }
             if (wide) use()
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 6.dp)) {
@@ -88,6 +100,7 @@ private fun FileBrowser(browse: Browse, choose: (File) -> Unit, android: () -> U
                 else {
                     FocusFirst(first)
                     val target = list.folders.indexOfFirst { it.path == from }.takeIf { it >= 0 }
+                    if (at != root.second.path) IconRow(Icons.Outlined.ArrowUpward, "Parent folder", null, tint = PanelColors.subtle) { up() }
                     val none = list.folders.isEmpty() && list.zips.isEmpty()
                     if (none) Text(if (list.readable) (if (browse.zip) "No folders or ZIP archives in here." else "No folders in here.") else "Android doesn't let apps look in here.", Modifier.padding(10.dp), color = PanelColors.subtle)
                     list.zips.forEachIndexed { i, f ->
@@ -102,7 +115,7 @@ private fun FileBrowser(browse: Browse, choose: (File) -> Unit, android: () -> U
             if (!wide) use()
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            LinkText(if (at.isEmpty()) "Cancel" else "Up", arrow = false) { up() }
+            LinkText("Cancel", arrow = false, onClick = close)
             LinkText("Use Android's picker", arrow = false, onClick = android)
         }
     }

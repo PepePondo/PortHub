@@ -27,7 +27,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -57,11 +59,12 @@ import kotlinx.coroutines.flow.SharedFlow
 private val RingGap = 2.dp
 
 /**
- * A bright ring with a soft glow around whatever the D-pad is on, so a controller user can see where they are. It sits
- * just outside, clear of the words and of the thing's own border, and over its neighbours.
+ * One bright line around whatever the D-pad is on, so a controller user can see where they are, and a faint tint behind it. The line sits
+ * just outside, clear of the words and of the thing's own border, and over its neighbours. It shows where the player is, not what's
+ * chosen: a chosen thing has a fill or a mark of its own.
  * Works on wrappers too: it lights up when anything inside has focus.
  */
-fun Modifier.focusRing(shape: Shape = RoundedCornerShape(12.dp), width: Dp = 3.dp, scale: Float = 1f): Modifier = composed {
+fun Modifier.focusRing(shape: Shape = RoundedCornerShape(12.dp), width: Dp = 2.dp, scale: Float = 1f): Modifier = composed {
     var focused by remember { mutableStateOf(false) }
     val accent = MaterialTheme.colorScheme.primary
     val bright = lerp(accent, Color.White, 0.45f)
@@ -70,16 +73,27 @@ fun Modifier.focusRing(shape: Shape = RoundedCornerShape(12.dp), width: Dp = 3.d
         .onFocusChanged { focused = it.hasFocus }
         .graphicsLayer { if (focused && scale != 1f) { scaleX = scale; scaleY = scale } }
         .drawWithContent {
+            // Behind, so artwork and words keep their colours.
+            if (focused) drawOutline(shape.createOutline(size, layoutDirection, this), accent.copy(alpha = 0.14f))
             drawContent()
             if (focused) {
                 val line = width.toPx()
-                ring(shape, RingGap.toPx() + line * 1.5f, line * 2, accent.copy(alpha = 0.35f))
                 ring(shape, RingGap.toPx() + line / 2, line, bright)
             }
         }
 }
 
-/** What a ring and its glow take up around a thing. */
+/** [focusRing] for Material's own buttons and switches, which are as round as they are high. */
+fun Modifier.buttonRing(): Modifier = focusRing(RoundedCornerShape(24.dp))
+
+/** For rows of a menu and tabs, which lie edge to edge and have no room for a ring. */
+fun Modifier.focusTint(): Modifier = composed {
+    var focused by remember { mutableStateOf(false) }
+    val accent = MaterialTheme.colorScheme.primary
+    onFocusChanged { focused = it.hasFocus }.drawBehind { if (focused) drawRect(accent.copy(alpha = 0.28f)) }
+}
+
+/** What a ring takes up around a thing. */
 internal val RingRoom = 10.dp
 
 /**

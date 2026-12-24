@@ -58,7 +58,7 @@ fun AccountsScreen(onSignIn: (Store) -> Unit, onDone: () -> Unit) {
             TopAppBar(
                 title = { Text("Accounts") },
                 navigationIcon = {
-                    IconButton(onClick = onDone) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+                    IconButton(modifier = Modifier.buttonRing(), onClick = onDone) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
                 },
             )
         },
@@ -92,7 +92,7 @@ fun AccountsScreen(onSignIn: (Store) -> Unit, onDone: () -> Unit) {
                 onRetryLibrary = if (epic && epicLibraryError) ({ scope.launch { s.epic.refreshLibrary() } }) else null,
                 onSignOut = s.epic::logout,
             )
-            Button(onClick = onDone, modifier = Modifier.align(Alignment.End)) { Text("Done") }
+            Button(onClick = onDone, modifier = Modifier.buttonRing().align(Alignment.End)) { Text("Done") }
         }
     }
 }
@@ -113,7 +113,7 @@ internal fun DownloadRules() {
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
-            androidx.compose.material3.Switch(checked = wifi, onCheckedChange = { wifi = it; work.wifiOnly = it })
+            androidx.compose.material3.Switch(modifier = Modifier.buttonRing(), checked = wifi, onCheckedChange = { wifi = it; work.wifiOnly = it })
         }
     }
     Choice(Icons.Outlined.Download, "Games downloading at once", atOnce, listOf(1, 2, 3), { it.toString() }) { atOnce = it; work.atOnce = it }
@@ -137,6 +137,7 @@ internal fun StorageCard() {
                 )
             }
             androidx.compose.material3.Switch(
+                modifier = Modifier.buttonRing(),
                 checked = deleteAfter,
                 onCheckedChange = { deleteAfter = it; s.files.deleteAfterSetup = it },
             )
@@ -154,6 +155,7 @@ internal fun StorageCard() {
                 )
             }
             androidx.compose.material3.Switch(
+                modifier = Modifier.buttonRing(),
                 checked = onCard,
                 onCheckedChange = { onCard = it; s.files.downloadsOnCard = it },
             )
@@ -191,8 +193,8 @@ internal fun LastCrashReportCard() {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            OutlinedButton(onClick = { PortHubApp.services.actions.reviewAppReport(report) }) { Text("Review and report") }
-            OutlinedButton(onClick = {
+            OutlinedButton(modifier = Modifier.buttonRing(), onClick = { PortHubApp.services.actions.reviewAppReport(report) }) { Text("Review and report") }
+            OutlinedButton(modifier = Modifier.buttonRing(), onClick = {
                 clipboard.setText(androidx.compose.ui.text.AnnotatedString(report))
                 copied = true
             }) { Text(if (copied) "Copied" else "Copy report") }
@@ -226,7 +228,7 @@ internal fun SwitchKeysCard() {
             if (!s.switchConvert.available()) Text("The converter isn't included in this build.", color = MaterialTheme.colorScheme.error)
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = {
+                Button(modifier = Modifier.buttonRing(), onClick = {
                     scope.launch {
                         val uri = s.actions.pickFile() ?: return@launch
                         runCatching { s.switchConvert.importKeys(uri) }
@@ -234,7 +236,7 @@ internal fun SwitchKeysCard() {
                             .onFailure { error = it.message }
                     }
                 }) { Text(if (has) "Replace prod.keys" else "Import prod.keys") }
-                if (has) OutlinedButton(onClick = { s.switchConvert.deleteKeys(); has = false }) { Text("Delete keys") }
+                if (has) OutlinedButton(modifier = Modifier.buttonRing(), onClick = { s.switchConvert.deleteKeys(); has = false }) { Text("Delete keys") }
             }
         }
     }
@@ -267,13 +269,13 @@ internal fun BackupsCard() {
             files.forEach { f ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(f.substringAfterLast('/'), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                    TextButton(onClick = { s.backups.removeFile(f) }) { Text("Remove") }
+                    TextButton(modifier = Modifier.buttonRing(), onClick = { s.backups.removeFile(f) }) { Text("Remove") }
                 }
             }
             folders.forEach { f ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(f, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                    TextButton(onClick = { s.backups.removeFolder(f) }) { Text("Remove") }
+                    TextButton(modifier = Modifier.buttonRing(), onClick = { s.backups.removeFolder(f) }) { Text("Remove") }
                 }
             }
             Text(
@@ -287,7 +289,7 @@ internal fun BackupsCard() {
                 action = "Allow file access" to { ctx.startActivity(FileAccess.settingsIntent(ctx)) },
             )
             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = {
+                Button(modifier = Modifier.buttonRing(), onClick = {
                     scope.launch {
                         val uri = s.actions.pickFile() ?: return@launch
                         runCatching { s.backups.addFile(uri) }
@@ -295,7 +297,7 @@ internal fun BackupsCard() {
                             .onFailure { error = "Couldn't read that file: ${it.message}" }
                     }
                 }) { Text("Add game file") }
-                OutlinedButton(onClick = {
+                OutlinedButton(modifier = Modifier.buttonRing(), onClick = {
                     if (!granted) { wantsFolder = true; return@OutlinedButton }
                     scope.launch {
                         val tree = s.actions.pickFolder("Backup folder") ?: return@launch
@@ -308,6 +310,7 @@ internal fun BackupsCard() {
                     }
                 }) { Text("Add folder") }
                 if (folders.isNotEmpty()) OutlinedButton(
+                    modifier = Modifier.buttonRing(),
                     enabled = !scanning,
                     onClick = { scope.launch { s.backups.rescan() } },
                 ) { Text("Rescan") }
@@ -327,11 +330,11 @@ private fun AccountRow(
                 Text(status ?: "Not signed in", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (onRetryLibrary != null) {
                     Text("Couldn't read your ${store.label} games.", color = MaterialTheme.colorScheme.error)
-                    OutlinedButton(onClick = onRetryLibrary) { Text("Try again") }
+                    OutlinedButton(modifier = Modifier.buttonRing(), onClick = onRetryLibrary) { Text("Try again") }
                 }
             }
-            if (status == null) Button(onClick = onSignIn) { Text("Sign in") }
-            else TextButton(onClick = onSignOut) { Text("Sign out") }
+            if (status == null) Button(modifier = Modifier.buttonRing(), onClick = onSignIn) { Text("Sign in") }
+            else TextButton(modifier = Modifier.buttonRing(), onClick = onSignOut) { Text("Sign out") }
         }
     }
 }

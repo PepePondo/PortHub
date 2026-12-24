@@ -204,9 +204,9 @@ private fun ActiveCard(t: Task, modifier: Modifier, open: (String) -> Unit) = Co
         Box {
             IconButton({ menu = true }, Modifier.focusRing(CircleShape)) { Icon(Icons.Outlined.MoreHoriz, "More for ${t.title}") }
             DropdownMenu(menu, { menu = false }) {
-                t.mobile?.let { DropdownMenuItem({ Text("Use mobile data this time") }, { menu = false; it() }) }
-                DropdownMenuItem({ Text("Pause") }, { menu = false; t.pause?.invoke() }, enabled = t.pause != null)
-                DropdownMenuItem({ Text("Cancel") }, { menu = false; t.cancel?.invoke() }, enabled = t.cancel != null)
+                t.mobile?.let { DropdownMenuItem({ Text("Use mobile data this time") }, { menu = false; it() }, Modifier.focusTint()) }
+                DropdownMenuItem({ Text("Pause") }, { menu = false; t.pause?.invoke() }, Modifier.focusTint(), enabled = t.pause != null)
+                DropdownMenuItem({ Text("Cancel") }, { menu = false; t.cancel?.invoke() }, Modifier.focusTint(), enabled = t.cancel != null)
             }
         }
     }

@@ -32,4 +32,18 @@ class LocalMatchTest {
         assertEquals(null, tested(emptyMap()))
         assertEquals(Verdict.READY, LocalMatch(game, recipe, 5, tested = false).verdict)
     }
+
+    @Test fun `only files nobody can vouch for need the player's word`() {
+        fun done(vararg changed: String) = OriginalState.Done(dev.porthub.builds.Comparison(Store.GOG, "1.0", 5, changed.toList(), emptyList()))
+        val good = LocalMatch(game, recipe, 5, tested = true)
+        assertEquals(null, good.doubt(null))
+        assertEquals(null, good.copy(tested = false).doubt(done()))
+        assertEquals(LocalMatch.Doubt.UNKNOWN, good.copy(tested = false).doubt(null))
+        assertEquals(LocalMatch.Doubt.UNKNOWN, good.copy(tested = null).doubt(null))
+        // Tested code says nothing about the other files.
+        assertEquals(LocalMatch.Doubt.CHANGED, good.doubt(done("winmm.dll")))
+        assertEquals(LocalMatch.Doubt.UNFINISHED, good.doubt(OriginalState.Comparing(null)))
+        assertEquals(LocalMatch.Doubt.MISSING, good.copy(missing = listOf("a")).doubt(null))
+        assertEquals(LocalMatch.Doubt.WRONG_VERSION, good.copy(problem = "x").doubt(done()))
+    }
 }

@@ -34,13 +34,13 @@ private val Colors = darkColorScheme(
 )
 
 /**
- * Material's focus highlight is a faint 10% tint, easy to lose on a handheld held at arm's length: make the
- * focused button, menu item or list row stand out for D-pad users. Lavender, so it doesn't grey out what's under it.
+ * No focus highlight from Material: it's painted over the thing itself, so it washes out artwork and text. What the D-pad is on is shown
+ * by [focusRing], or [focusTint] in menus, and everything that can be pressed needs one of them.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 private val HandheldRipple = RippleConfiguration(
     color = Color(0xFFD3B5FF),
-    rippleAlpha = RippleAlpha(draggedAlpha = 0.16f, focusedAlpha = 0.22f, hoveredAlpha = 0.08f, pressedAlpha = 0.16f),
+    rippleAlpha = RippleAlpha(draggedAlpha = 0.16f, focusedAlpha = 0f, hoveredAlpha = 0.08f, pressedAlpha = 0.16f),
 )
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -60,7 +60,7 @@ private val Type = Typography().run {
     fun TextStyle.of(size: Int, line: Int, weight: FontWeight = FontWeight.Normal) = copy(fontSize = size.sp, lineHeight = line.sp, letterSpacing = 0.sp, fontWeight = weight)
     copy(
         headlineMedium = headlineMedium.of(24, 32, FontWeight.SemiBold), headlineSmall = headlineSmall.of(24, 32, FontWeight.SemiBold),
-        titleLarge = titleLarge.of(20, 28, FontWeight.SemiBold), titleMedium = titleMedium.of(16, 24, FontWeight.Medium), titleSmall = titleSmall.of(14, 20, FontWeight.Medium),
+        titleLarge = titleLarge.of(20, 28, FontWeight.SemiBold), titleMedium = titleMedium.of(16, 24, FontWeight.SemiBold), titleSmall = titleSmall.of(14, 20, FontWeight.Medium),
         bodyLarge = bodyLarge.of(16, 24), bodyMedium = bodyMedium.of(14, 21), bodySmall = bodySmall.of(12, 18),
         labelLarge = labelLarge.of(14, 20, FontWeight.Medium), labelMedium = labelMedium.of(12, 16, FontWeight.Medium), labelSmall = labelSmall.of(12, 16, FontWeight.Medium),
     )

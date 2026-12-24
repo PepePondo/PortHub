@@ -136,10 +136,10 @@ internal fun PrimaryButton(label: String, modifier: Modifier = Modifier, enabled
 
 /** The other thing to do beside a [PrimaryButton]. */
 @Composable
-internal fun SecondaryButton(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) = OutlinedButton(
-    onClick, modifier.fillMaxWidth().heightIn(min = Dim.primary).focusRing(RoundedCornerShape(14.dp)).padding(4.dp), shape = RoundedCornerShape(10.dp),
+internal fun SecondaryButton(label: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) = OutlinedButton(
+    onClick, modifier.fillMaxWidth().heightIn(min = Dim.primary).focusRing(RoundedCornerShape(14.dp)).padding(4.dp), enabled = enabled, shape = RoundedCornerShape(10.dp),
     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-) { Text(label, textAlign = TextAlign.Center, style = MaterialTheme.typography.titleMedium, color = Color.White) }
+) { Text(label, textAlign = TextAlign.Center, style = MaterialTheme.typography.titleMedium, color = if (enabled) Color.White else Color.White.copy(alpha = 0.38f)) }
 
 /** A small heading in capitals over a group. */
 @Composable

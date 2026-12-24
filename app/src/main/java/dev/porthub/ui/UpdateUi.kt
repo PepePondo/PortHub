@@ -57,7 +57,7 @@ fun UpdateBanner() {
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                 )
                 if (state !is AppUpdater.State.Downloading) {
-                    TextButton(onClick = { updater.dismissed = update.version; dismissed = update.version }) { Text("Later") }
+                    TextButton(modifier = Modifier.buttonRing(), onClick = { updater.dismissed = update.version; dismissed = update.version }) { Text("Later") }
                     Button(onClick = { updater.install(update) }, modifier = Modifier.focusRing()) {
                         Text(if (state is AppUpdater.State.Failed) "Try again" else "Update")
                     }
@@ -92,7 +92,7 @@ fun UpdatesCard() {
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
-                Switch(checked = auto, onCheckedChange = { auto = it; updater.autoCheck = it })
+                Switch(modifier = Modifier.buttonRing(), checked = auto, onCheckedChange = { auto = it; updater.autoCheck = it })
             }
             when (val st = state) {
                 is AppUpdater.State.Checking -> Text("Checking…", style = MaterialTheme.typography.bodySmall)
@@ -113,14 +113,15 @@ fun UpdatesCard() {
                 val available = (state as? AppUpdater.State.Available)?.update
                     ?: (state as? AppUpdater.State.Failed)?.update
                 if (available != null) {
-                    Button(onClick = { updater.install(available) }) { Text("Update to ${available.version}") }
-                    OutlinedButton(onClick = { reading = available }) { Text("What's new") }
+                    Button(modifier = Modifier.buttonRing(), onClick = { updater.install(available) }) { Text("Update to ${available.version}") }
+                    OutlinedButton(modifier = Modifier.buttonRing(), onClick = { reading = available }) { Text("What's new") }
                 } else {
                     OutlinedButton(
+                        modifier = Modifier.buttonRing(),
                         onClick = updater::check,
                         enabled = state !is AppUpdater.State.Checking && state !is AppUpdater.State.Downloading,
                     ) { Text("Check now") }
-                    OutlinedButton(onClick = updater::openWhatsNew) { Text("What's new in ${updater.currentVersion}") }
+                    OutlinedButton(modifier = Modifier.buttonRing(), onClick = updater::openWhatsNew) { Text("What's new in ${updater.currentVersion}") }
                 }
             }
         }

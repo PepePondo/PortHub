@@ -263,7 +263,7 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
             title = { Text("Add your Switch's keys") },
             text = { Text("Converting this game needs prod.keys from your own Switch. They stay on this device. You can also manage them in Settings, System files and keys.") },
             confirmButton = {
-                TextButton({
+                TextButton(modifier = Modifier.buttonRing(), onClick = {
                     scope.launch {
                         val uri = actions.pickFile() ?: return@launch
                         runCatching { s.switchConvert.importKeys(uri) }
@@ -272,7 +272,7 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                     }
                 }) { Text("Choose prod.keys") }
             },
-            dismissButton = { TextButton({ needsKeys = null }) { Text("Cancel") } },
+            dismissButton = { TextButton({ needsKeys = null }, Modifier.buttonRing()) { Text("Cancel") } },
         )
     }
     ownFilesFor?.let { r ->
@@ -307,8 +307,8 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                     "Only if the port needs a certain game version (step 1 says). Pick that update's .nsp next."
                 )
             },
-            confirmButton = { TextButton(onClick = { answer(true) }) { Text("Pick update") } },
-            dismissButton = { TextButton(onClick = { answer(false) }) { Text("No update") } },
+            confirmButton = { TextButton(modifier = Modifier.buttonRing(), onClick = { answer(true) }) { Text("Pick update") } },
+            dismissButton = { TextButton(modifier = Modifier.buttonRing(), onClick = { answer(false) }) { Text("No update") } },
         )
     }
     // Ports installed for this game, for the Play buttons up top (re-checked on resume via tick). A port PortHub can't
@@ -590,7 +590,7 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                             if (hasBundles) {
                                 val path = "Internal storage/PortHub/${actions.folderName(game)}/StreamingAssets"
                                 if (hasDownload) Row(verticalAlignment = Alignment.CenterVertically) {
-                                    androidx.compose.material3.Checkbox(checked = alsoBundles, onCheckedChange = { alsoBundles = it })
+                                    androidx.compose.material3.Checkbox(checked = alsoBundles, onCheckedChange = { alsoBundles = it }, modifier = Modifier.buttonRing())
                                     Text("Also delete the files the game app reads, in $path", style = MaterialTheme.typography.bodySmall)
                                 }
                                 else Text("Deletes $path.", style = MaterialTheme.typography.bodySmall)
@@ -602,7 +602,7 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                         }
                     },
                     confirmButton = {
-                        TextButton(onClick = {
+                        TextButton(modifier = Modifier.buttonRing(), onClick = {
                             confirmDelete = false
                             deleting = true
                             val dropBundles = hasBundles && (alsoBundles || !hasDownload)
@@ -618,7 +618,7 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                             }
                         }) { Text("Delete") }
                     },
-                    dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+                    dismissButton = { TextButton(modifier = Modifier.buttonRing(), onClick = { confirmDelete = false }) { Text("Cancel") } },
                 )
             }
             Text(
@@ -956,7 +956,7 @@ private fun RecipeCard(
                 Text(why, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                 if (repoUrl != null) OutlinedButton(
                     onClick = { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(repoUrl))) },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().buttonRing(),
                 ) { Text("Open the port's page") }
                 return@SectionCard
             }
@@ -1164,7 +1164,7 @@ private fun Step(
                 if (p == null) LinearProgressIndicator(Modifier.fillMaxWidth())
                 else LinearProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth())
                 if (job.cancellable || canCancel) Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
-                    TextButton(onClick = onCancel) { Text("Cancel") }
+                    TextButton(modifier = Modifier.buttonRing(), onClick = onCancel) { Text("Cancel") }
                 }
             }
             val line = job.error?.let { "Error: $it" } ?: job.message

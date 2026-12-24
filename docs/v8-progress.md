@@ -866,3 +866,21 @@ Both versions were installed side by side on the Retroid with a copy of the same
 - **Tested** on the Retroid, signed in: VA-11 HALL-A from Steam (89 of 89 files on Steam's live list, 87 on GOG's 1.2.3.0) and an older Boneraiser Minions (4 of 5 on Steam's live list, 5 of 5 with PortHub's). On an Android 16 emulator without accounts: the same Boneraiser copy, and one with a byte added to `data.win`, which was named.
 - **Not tested:** Epic's list, a copy downloaded from GOG, and a very large game.
 - **For the legal review:** the lists hold file names, sizes and shortened checksums, and no game content.
+
+### Using files that don't pass the check (2026-12-24)
+
+- **What it does:** when the check refuses a copy or the comparison finds changed files, the page offers "Use these files anyway" under "Choose different files". It opens a warning first: the files could be harmful, the game may not work and may damage its saves, and the player does it at their own risk. The button only works once "I understand the risks and want to use these files" is ticked; "Go back" stays the main button.
+- **What it skips:** another game's name, the wrong system or Unity version, missing files, and files that differ from the store's. **What it can't skip:** a folder with nothing the setup could copy, two copies of the game, two files whose names differ only in upper and lower case, and a device the port can't run on.
+- **Remembered** per port (`LocalSource.unchecked`): the choice holds for the port it was made for. The file list in the game's settings says "Used without passing the check", and a problem report says so too.
+- **Tested** on an Android 16 emulator, upright and sideways, by touch and with controller keys: a changed Boneraiser Minions copy went on into its setup, up to Android's question about installing apps; a copy with a missing file is offered the way round; another game's files for Barony aren't, since nothing in them fits. **Not tested:** a game set up to the end and played this way.
+
+### UI review 005, supplement: UI-042 to UI-049 (2026-12-24)
+
+- **Focus:** one 2 dp line and a faint tint behind the thing, instead of a glow and Material's wash over it, so artwork keeps its colours (`ui/Focus.kt`, `HandheldRipple`). Plain buttons, switches, tabs and menu rows that relied on the wash have a ring or tint of their own (`buttonRing`, `focusTint`). **New controls need one of these, or a controller user can't see them.** What's chosen has a fill or a mark, so it can't be taken for the focus.
+- **Supported PC games:** "1-Click" and "Tested" can be on together, and the rest is under "Filters", so no label is cut off. The details have "What you'll need" above the buttons, and a line between them and the list.
+- **Folder browser:** a button per storage, "Parent folder" as a row, and the button names the folder it takes. B at the top of a storage closes it.
+- **File check:** "Ready to set up", storage as numbers and a bar, "Device compatibility" on its own card, and numbered steps when files are missing.
+- **Add games:** "Online libraries" and "Local game files". Upright, a small card with PortHub's mark replaces the large picture.
+- **Differs from the review's pictures:** upright, the choices sit in the middle and the last actions at the bottom, not all at the top, so they stay in thumb reach.
+- **Also fixed:** turning the order of the games around left the list at the old end.
+- **Tested** on an Android 16 emulator (upright and sideways) and on the Retroid with controller keys. **Not tested:** the Thor, a Samsung phone, enlarged text on the changed pages.

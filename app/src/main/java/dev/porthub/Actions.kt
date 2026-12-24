@@ -525,14 +525,17 @@ class Actions(private val ctx: Context) {
                 val tries = (if (only != null) listOf(only) else LocalCheck.candidates(paths, s.recipes.forGame(game)).sortedByDescending { it.verified }).mapNotNull { recipe ->
                     ensureActive()
                     val request = fitted(recipe).buildRequest(game, "public").copy(files = LocalCheck.wanted(recipe), local = true)
+                    fun LocalMatch.whatThereIs() = try {
+                        LocalCheck.find(listing.files, recipe, request, game.name, anyway = true, read = listing::read).let { copy(bytes = it.bytes, missing = it.missing, build = it) }
+                    } catch (e: java.io.IOException) { this }
                     try {
-                        val build = LocalCheck.find(listing.files, recipe, request, game.name, listing::read)
+                        val build = LocalCheck.find(listing.files, recipe, request, game.name, read = listing::read)
                         builds[recipe.id] = build
                         LocalMatch(game, recipe, build.bytes, build.missing, build = build)
                     } catch (e: dev.porthub.builds.OtherGameException) {
-                        if (only == null) null else LocalMatch(game, recipe, problem = e.message, otherGame = true)
+                        if (only == null) null else LocalMatch(game, recipe, problem = e.message, otherGame = true).whatThereIs()
                     } catch (e: java.io.IOException) {
-                        LocalMatch(game, recipe, problem = e.message ?: "PortHub couldn't read it.")
+                        LocalMatch(game, recipe, problem = e.message ?: "PortHub couldn't read it.").whatThereIs()
                     }
                 }
                 // Reading the code takes a while for a big file, so only for the port that's offered.
@@ -1038,6 +1041,7 @@ class Actions(private val ctx: Context) {
                 "App: ${if (version == null) "not installed" else "$pkg $version" + (s.installer.runsAs(pkg!!)?.let { ", $it" } ?: "")}",
                 dev.porthub.device.RuntimeResolver.engine(recipe)?.let { "Runs on: $it" },
                 status?.failedAt?.let { "The last start ended in a crash" },
+                if (usesUnchecked(game, recipe)) "Files: the player's own, used although they didn't pass the check" else null,
                 record?.let { "Last setup: ${it.step} ${it.status}" + (it.error?.let { e -> " ($e)" } ?: "") },
             )
             val state = listOfNotNull(
@@ -1387,8 +1391,9 @@ class Actions(private val ctx: Context) {
         progress: (Float, String) -> Unit,
     ): String {
         s.jobs.update(key) { it.copy(message = "Checking your files") }
-        val build = LocalCheck.find(listing.files, recipe, request, game.name, listing::read)
-        if (build.missing.isNotEmpty() && s.imports.accepted != source.uri) check(
+        val anyway = source.unchecked == recipe.id
+        val build = LocalCheck.find(listing.files, recipe, request, game.name, anyway, listing::read)
+        if (build.missing.isNotEmpty() && !anyway) check(
             askPlayer(
                 key, "Some files are missing",
                 "Your copy of ${game.name} doesn't have ${build.missing.joinToString()}, which ${recipe.name} looks for. It may be another " +
@@ -1410,8 +1415,11 @@ class Actions(private val ctx: Context) {
         val files = s.vault.copy(game, source, listing, build, dir, progress)
         val record = BuildRecord.of(request, StoreBuild(files = files), account = null, savedAt = System.currentTimeMillis())
         s.files.markDone(game, request.branch, record)
-        return "Checked and copied ${files.size} files from \"${source.name}\"" + inspect(game, recipe, record)
+        return (if (anyway) "Copied" else "Checked and copied") + " ${files.size} files from \"${source.name}\"" + inspect(game, recipe, record)
     }
+
+    /** Whether [recipe] is set up from files the player uses although they didn't pass the check. */
+    private fun usesUnchecked(game: LibraryGame, recipe: Recipe) = ownFolder(recipe, game)?.unchecked == recipe.id
 
     /** Asks a yes/no while the job [key] waits. */
     private suspend fun askPlayer(key: String, title: String, text: String, confirm: String): Boolean {
@@ -1494,6 +1502,7 @@ class Actions(private val ctx: Context) {
      * should know about it, or "".
      */
     private fun inspect(game: LibraryGame, recipe: Recipe, record: BuildRecord): String {
+        if (usesUnchecked(game, recipe)) return ". They didn't pass PortHub's check, so the game may not work"
         val unity = recipe.unity
         val found = BuildInspector.inspect(s.files.dir(game), unity?.dataDir)
             .let { if (recipe.dotNetRunner) it.copy(framework = dev.porthub.builds.DotNetFile.framework(s.files.dir(game))) else it }

@@ -25,8 +25,12 @@ import java.io.InputStream
 import java.security.MessageDigest
 
 /** A folder or [zip] the player chose for a game: Android's address for it, and its name. */
+/**
+ * [unchecked]: the port the player uses these files with although they didn't pass PortHub's check. They were warned, so its setup
+ * doesn't refuse them.
+ */
 @Serializable
-data class LocalSource(val uri: String, val name: String, val zip: Boolean = false)
+data class LocalSource(val uri: String, val name: String, val zip: Boolean = false, val unchecked: String? = null)
 
 /** The folder or zip can't be opened now: its card or drive is out, or it was moved. */
 class SourceGoneException(name: String) : IOException(
