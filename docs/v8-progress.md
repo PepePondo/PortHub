@@ -784,3 +784,9 @@ Both versions were installed side by side on the Retroid with a copy of the same
 - **Previews can be made:** a version like `0.5.0-preview.1` marks PortHub as PREVIEW and moves to the finished `0.5.0` by itself. Before, the updater ignored the suffix, so a preview would never have been offered it.
 - `tools/check_release.py` knows previews: version codes above every earlier preview's, and the source public under its tag.
 - **Not done:** the server for checking supporters, and choosing the channel in PortHub. **Not tested:** a real preview with its tag, and updating from one to a published release.
+
+### Report gateway, step 3: the trial is online, switched off (2026-12-24)
+
+- The database, the service and the timer run on Cloudflare; `GET /v1/status` answers `open: false`. The GitHub App has one private repository.
+- **Not done:** the two secrets, switching it on, and everything that needs them: a report from PortHub, an issue on GitHub, and the time signing in to GitHub takes.
+- **Before real use:** another address. The `workers.dev` name belongs to the owner's whole account and would be readable in every PortHub. The trial's address goes only into test builds.

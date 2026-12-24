@@ -1,6 +1,6 @@
 # Report gateway
 
-The service behind "send" for reports: [docs/report-gateway.md](../../docs/report-gateway.md) says what it does and why. **It isn't online anywhere.** PortHub can send to it, but only in a build made with an address (below).
+The service behind "send" for reports: [docs/report-gateway.md](../../docs/report-gateway.md) says what it does and why. **Only the trial is online** (since 2026-12-24), and it starts switched off. PortHub can send to it, but only in a build made with an address (below); released versions have none.
 
 | File | What it does |
 |---|---|
@@ -41,14 +41,14 @@ For the owner, about once. The first three are done in a browser:
 1. **Cloudflare:** make a free account and confirm the email address. Open *Workers & Pages* once and choose a name for the `workers.dev` address when it asks.
 2. **GitHub, a repository:** make a new **private** one for the trial, for example `porthub-reports-trial`, with issues on.
 3. **GitHub, an app:** *Settings > Developer settings > GitHub Apps > New GitHub App*. Any name and homepage; take the tick off *Webhook: Active*; *Repository permissions > Issues: Read and write*, nothing else
-   (GitHub adds *Metadata: Read-only* itself); *Only on this account*. Then *Generate a private key*, which downloads a `.pem` file, and *Install App* on **only** the trial repository.
+   (GitHub adds *Metadata: Read-only* itself); *Only on this account*. Then *Credentials > Private keys > Generate a private key*, which downloads a `.pem` file, and *Install App* on **only** the trial repository.
    Note the App ID and the installation's number, which ends the address of the page after installing. Neither is secret. The `.pem` file is.
 4. **On the computer with this repository**, in `tools/gateway`: `npx wrangler login`, and allow it in the browser.
 
-Next come the trial's environment in `wrangler.jsonc`, its database and the first upload. Then the owner sets the two secrets, without them passing through a chat or the repository:
+The trial's environment in `wrangler.jsonc`, its database and the first upload are done. Next the owner sets the two secrets, without them passing through a chat or the repository:
 
 ```
-Get-Content -Raw <the .pem file> | npx wrangler secret put GITHUB_KEY --env trial
+cmd /c "npx wrangler secret put GITHUB_KEY --env trial < <the .pem file>"
 npx wrangler secret put SENDER_KEY --env trial
 ```
 
