@@ -106,7 +106,10 @@ private fun Navigation(active: String, busy: Int, focus: FocusRequester, navigat
         Row(Modifier.height(if (compact) 38.dp else 58.dp).align(Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
             androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(dev.porthub.R.drawable.porthub_mark), null, Modifier.width(40.dp))
             Spacer(Modifier.width(8.dp))
-            Wordmark(94)
+            Column {
+                Wordmark(94)
+                PreviewMark()
+            }
         }
         navItems.forEach { (label, icon) ->
             val current = active == label
@@ -177,6 +180,7 @@ internal fun HomeScreen(
                     Text("Welcome to", fontFamily = FontFamily.Monospace, fontSize = 16.sp)
                     Spacer(Modifier.height(9.dp))
                     Wordmark(if (rail) 196 else 172)
+                    if (!rail) PreviewMark()
                     Spacer(Modifier.height(12.dp))
                     Text(if (rail) "PC and console ports on Android" else "PC and console ports\non Android", style = MaterialTheme.typography.bodyMedium)
                 }
@@ -303,6 +307,12 @@ private fun Heading(title: String, action: (() -> Unit)?) = Row(
 ) {
     Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
     if (action != null) Icon(Icons.Outlined.ChevronRight, null, Modifier.size(18.dp))
+}
+
+/** Says that this PortHub is an early build. */
+@Composable
+private fun PreviewMark() {
+    if (PortHubApp.services.updater.preview) Text("PREVIEW", Modifier.padding(top = 2.dp), color = MaterialTheme.colorScheme.primary, fontSize = 10.sp, fontWeight = FontWeight.Bold, lineHeight = 11.sp)
 }
 
 @Composable

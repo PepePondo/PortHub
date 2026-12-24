@@ -15,7 +15,7 @@ recorded separately.
 | 6 Manual Steam Cloud | Committed 2026-12-16; uploads on for Enter the Gungeon only |
 | 7 Settings, drivers, mods and touch | Built 2026-12-16; drivers and touch still need the maintainer's test |
 | 8 Recipe migration | In progress: 25 recipes changed, 8 set up on the Retroid (7 run, saves checked in 6), 75 not started |
-| 9 Supporter Preview | Not started |
+| 9 Supporter Preview | PortHub's side built 2026-12-24, switched off ([supporter-preview.md](supporter-preview.md)). Waits for a Ko-fi page and the legal review |
 
 ## Phase 0: baseline (2026-12-15)
 

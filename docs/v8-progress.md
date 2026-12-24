@@ -776,3 +776,11 @@ Both versions were installed side by side on the Retroid with a copy of the same
     one while the service was switched off, then taken back; one without a connection, which arrived by itself 47 seconds after it was back. The normal APK has no address in it.
   - The service grouped crashes in a game's own library wrongly after PortHub's cleaning (it read the path only up to its first space); fixed, with a test.
 - **Next:** step 3, the trial online. What the maintainer sets up first is in [tools/gateway/README.md](../tools/gateway/README.md#setting-up-the-trial).
+
+### Supporter Preview (2026-12-24)
+
+- **Lean, as the V7 plan asks:** a Ko-fi page with posts for supporters, no server, no lock. The plan, the steps for a preview, a post's text and the open decisions are in [supporter-preview.md](supporter-preview.md).
+- **In PortHub, switched off** until there's a Ko-fi address (`-Pporthub.supportUrl`): Settings > Support PortHub, with the page's button and the two release channels.
+- **Previews can be made:** a version like `0.5.0-preview.1` marks PortHub as PREVIEW and moves to the finished `0.5.0` by itself. Before, the updater ignored the suffix, so a preview would never have been offered it.
+- `tools/check_release.py` knows previews: version codes above every earlier preview's, and the source public under its tag.
+- **Not done:** the server for checking supporters, and choosing the channel in PortHub. **Not tested:** a real preview with its tag, and updating from one to a published release.

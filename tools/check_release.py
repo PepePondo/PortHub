@@ -5,12 +5,15 @@ Checks an APK before it's published as a PortHub release:
   - it's signed with PortHub's release key, and with nothing else (another key can't update anyone's PortHub)
   - it's PortHub, not debuggable, for arm64 only, with the version in app/build.gradle.kts
   - that version is newer than the latest release on GitHub, in both name and code
+  - its version code is above every preview's too, so that a preview can move to it
+  - for a preview ("0.5.0-preview.1"): its exact source is on GitHub under its tag, as the GPL asks (docs/supporter-preview.md)
   - it has the Hades runner, which a build without -Pporthub.hadesAssets leaves out
 
 Usage: python3 tools/check_release.py dist/PortHub-X-arm64.apk
 Needs the Android SDK (ANDROID_HOME) and Java (JAVA_HOME or on the path). Exits 1 if anything is wrong.
 Standard library only.
 """
+import hashlib
 import json
 import os
 import re
@@ -37,7 +40,29 @@ def version_in(gradle):
 
 
 def parts(version):
-    return [int(p) for p in version.split("-")[0].split(".")]
+    """For comparing: a preview comes before the version it's for."""
+    main, _, preview = version.partition("-")
+    m = re.fullmatch(r"preview\.(\d+)", preview)
+    if preview and not m:
+        sys.exit(f"FAILED: {version} isn't like 0.5.0 or 0.5.0-preview.1")
+    return [int(p) for p in main.split(".")], (0, int(m[1])) if m else (1, 0)
+
+
+def git(*cmd):
+    return run("git", "-C", ROOT, *cmd)
+
+
+def source_problem(tag):
+    """Why somebody with this preview can't get its source yet, or None. [tag] has to be what's checked out here."""
+    if git("status", "--porcelain", "--untracked-files=no")[1].strip():
+        return "there are changes that aren't committed"
+    here = git("rev-parse", "HEAD")[1].strip()
+    code, out = git("ls-remote", "--tags", f"https://github.com/{REPO}", f"refs/tags/{tag}", f"refs/tags/{tag}^{{}}")
+    if code != 0:
+        return f"can't ask GitHub for its tags: {out.strip()[:200]}"
+    if here not in re.findall(r"^([0-9a-f]{40})", out, re.M):
+        return f"the tag {tag} isn't on GitHub, or isn't this commit"
+    return None
 
 
 def get(url):
@@ -85,10 +110,22 @@ def main(apk):
     if parts(vname) <= parts(tag.removeprefix("v")) or vcode <= old_code:
         problems.append(f"{vname} ({vcode}) isn't newer than the latest release, {tag} ({old_code})")
 
+    for t in json.loads(get(f"https://api.github.com/repos/{REPO}/tags?per_page=50")):
+        t = t["name"]
+        if "-preview." in t and t != f"v{vname}":
+            code, _ = version_in(get(f"https://raw.githubusercontent.com/{REPO}/{t}/app/build.gradle.kts"))
+            if vcode <= code:
+                problems.append(f"the version code {vcode} isn't above {t}'s ({code}), so that preview can't move to it")
+    if "-" in vname:
+        why = source_problem(f"v{vname}")
+        if why:
+            problems.append(f"its source isn't public: {why}")
+
     for p in problems:
         print(f"FAILED: {p}")
     if not problems:
         print(f"PortHub {vname} ({vcode}) is ready to release over {tag} ({old_code})")
+        print(f"SHA-256: {hashlib.sha256(Path(apk).read_bytes()).hexdigest()}")
     return 1 if problems else 0
 
 

@@ -229,9 +229,12 @@ private fun Collection(icon: ImageVector, label: String, modifier: Modifier, lat
     later?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = PanelColors.subtle.copy(alpha = 0.6f)) }
 }
 
+/** The Ko-fi page's address. Empty until there is one. */
+private val support get() = dev.porthub.BuildConfig.SUPPORT_URL
+
 internal enum class SettingsPage(val title: String) {
     MAIN("Settings"), DEVICE("Your device"), LIBRARY("Appearance & library"), COMPATIBILITY("Device compatibility"), STORAGE("Storage & downloads"),
-    UPDATES("Updates & release channel"), ABOUT("About & diagnostics")
+    UPDATES("Updates & release channel"), SUPPORT("Support PortHub"), ABOUT("About & diagnostics")
 }
 
 @Composable
@@ -263,8 +266,11 @@ internal fun SettingsScreen(rail: Boolean, menu: () -> Unit, back: () -> Unit, a
                     }
                     SettingsPage.UPDATES -> {
                         UpdatesCard()
-                        FlatRow("Release channel", later = "Stable. Preview versions aren't ready yet")
+                        val channel = if (PortHubApp.services.updater.preview) "Supporter Preview" else "Stable"
+                        if (support.isEmpty()) FlatRow("Release channel", later = if (channel == "Stable") "Stable. Preview versions aren't ready yet" else channel)
+                        else FlatRow("Release channel", channel) { page = SettingsPage.SUPPORT }
                     }
+                    SettingsPage.SUPPORT -> SupportPage(support) { page = SettingsPage.UPDATES }
                     SettingsPage.ABOUT -> {
                         val uri = androidx.compose.ui.platform.LocalUriHandler.current
                         FlatRow("PortHub ${PortHubApp.services.updater.currentVersion}", "Free and open source, GPL-3.0")
@@ -313,7 +319,8 @@ private fun SettingsList(accounts: () -> Unit, focus: (SettingsPage) -> Modifier
     line()
     label("PortHub")
     IconRow(Icons.Outlined.People, "Connected accounts", "Steam, GOG, Epic and console files", tint = purple, onClick = accounts)
-    IconRow(Icons.Outlined.FavoriteBorder, "Support PortHub", "", tint = purple, later = "Not ready yet") {}
+    if (support.isEmpty()) IconRow(Icons.Outlined.FavoriteBorder, "Support PortHub", "", tint = purple, later = "Not ready yet") {}
+    else IconRow(Icons.Outlined.FavoriteBorder, "Support PortHub", "Help fund it, and get early builds", focus(SettingsPage.SUPPORT), purple) { go(SettingsPage.SUPPORT) }
     IconRow(Icons.Outlined.Inventory2, "Updates & release channel", "Version ${PortHubApp.services.updater.currentVersion}", focus(SettingsPage.UPDATES), purple) { go(SettingsPage.UPDATES) }
     IconRow(Icons.Outlined.Info, "About & diagnostics", "Version, reports and credits", focus(SettingsPage.ABOUT), purple) { go(SettingsPage.ABOUT) }
 }

@@ -71,6 +71,9 @@ class AppUpdater(
 
     val currentVersion: String = BuildConfig.VERSION_NAME
 
+    /** This is an early build for supporters. It only ever updates to a Stable release that's newer than itself. */
+    val preview: Boolean = isPreview(currentVersion)
+
     /** Check for updates when PortHub starts. On by default. */
     var autoCheck: Boolean
         get() = prefs.getBoolean(KEY_AUTO, true)
@@ -103,7 +106,7 @@ class AppUpdater(
     fun openWhatsNew() {
         scope.launch {
             runCatching { newIn(releases(), null, currentVersion) }
-                .onSuccess { if (it.isEmpty()) _state.value = State.Failed("PortHub $currentVersion has no release notes on GitHub.") else _whatsNew.value = it }
+                .onSuccess { if (it.isEmpty()) _state.value = State.Failed(if (preview) "The notes for this preview are in its post on Ko-fi." else "PortHub $currentVersion has no release notes on GitHub.") else _whatsNew.value = it }
                 .onFailure { _state.value = State.Failed("Couldn't get the release notes: ${it.message ?: it.javaClass.simpleName}") }
         }
     }
@@ -244,17 +247,18 @@ class AppUpdater(
             else -> null
         }
 
-        /** Compares dotted versions ("0.2.0" > "0.1.10"); any suffix after '-' is ignored. */
+        fun isPreview(version: String) = '-' in version
+
+        /** Compares versions: "0.2.0" is newer than "0.1.10", and "0.2.0" than "0.2.0-preview.10", which is newer than "0.2.0-preview.9". */
         fun isNewer(candidate: String, current: String): Boolean {
-            fun parts(v: String) = v.substringBefore('-').split('.').map { it.toIntOrNull() ?: 0 }
-            val a = parts(candidate)
-            val b = parts(current)
-            for (i in 0 until maxOf(a.size, b.size)) {
-                val x = a.getOrElse(i) { 0 }
-                val y = b.getOrElse(i) { 0 }
-                if (x != y) return x > y
+            fun parts(v: String) = v.split('.').map { it.toIntOrNull() ?: 0 }
+            fun compare(a: List<Int>, b: List<Int>) = (0 until maxOf(a.size, b.size)).map { a.getOrElse(it) { 0 }.compareTo(b.getOrElse(it) { 0 }) }.firstOrNull { it != 0 } ?: 0
+            val main = compare(parts(candidate.substringBefore('-')), parts(current.substringBefore('-')))
+            return when {
+                main != 0 -> main > 0
+                !isPreview(candidate) || !isPreview(current) -> !isPreview(candidate) && isPreview(current)
+                else -> compare(parts(candidate.substringAfter('-')), parts(current.substringAfter('-'))) > 0
             }
-            return false
         }
     }
 }

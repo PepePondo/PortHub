@@ -18,6 +18,21 @@ class AppUpdaterTest {
         assertFalse(AppUpdater.isNewer("0.1.1-beta", "0.1.1"))
     }
 
+    @Test fun aPreviewMovesToTheFinishedVersion() {
+        assertTrue(AppUpdater.isNewer("0.5.0", "0.5.0-preview.3"))
+        assertTrue(AppUpdater.isNewer("0.5.1", "0.5.0-preview.3"))
+        assertFalse("a fix for the older Stable would take the preview back", AppUpdater.isNewer("0.4.3", "0.5.0-preview.3"))
+        assertFalse(AppUpdater.isNewer("0.5.0-preview.3", "0.5.0"))
+        assertTrue(AppUpdater.isNewer("0.5.0-preview.10", "0.5.0-preview.9"))
+        assertFalse(AppUpdater.isNewer("0.5.0-preview.1", "0.5.0-preview.1"))
+        assertTrue(AppUpdater.isPreview("0.5.0-preview.1")); assertFalse(AppUpdater.isPreview("0.5.0"))
+        val all = listOf(release("0.5.0"), release("0.4.3"), release("0.4.2"))
+        fun versions(seen: String?, now: String) = AppUpdater.newIn(all, seen, now).map { it.version }
+        assertEquals(listOf("0.5.0"), versions("0.5.0-preview.2", "0.5.0"))
+        assertEquals(listOf("0.4.3"), versions("0.4.2", "0.5.0-preview.1"))
+        assertEquals("its own notes aren't on GitHub", emptyList<String>(), versions(null, "0.5.0-preview.1"))
+    }
+
     private val own = ApkIdentity("dev.porthub", 46, setOf("aa"))
 
     @Test fun acceptsOnlyANewerPortHubWithTheSameKey() {
