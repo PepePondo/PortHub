@@ -5,7 +5,10 @@ import java.io.IOException
 import java.security.MessageDigest
 
 /** The download isn't the build a recipe needs. The files are kept; [message] says what differs. */
-class WrongBuildException(message: String) : IOException(message)
+open class WrongBuildException(message: String) : IOException(message)
+
+/** Not a wrong build of the game, but another game. */
+class OtherGameException(message: String) : WrongBuildException(message)
 
 /** Decides whether files on the device are the build a recipe needs. No Android types, so it's all unit tested. */
 object BuildCheck {

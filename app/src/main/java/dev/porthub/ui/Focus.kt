@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -113,6 +114,18 @@ fun Modifier.dpadEntry(requester: FocusRequester, onEnter: () -> Unit): Modifier
             if (self && e.type == KeyEventType.KeyDown && e.key in entryKeys) { onEnter(); true } else false
         }
         .focusable()
+}
+
+/**
+ * [dpadEntry] for a page that starts at [first]: a controller lands there as the page opens. After a touch the page waits,
+ * and the first press goes there.
+ */
+@Composable
+fun rememberPageEntry(first: () -> FocusRequester): Modifier {
+    val page = remember { FocusRequester() }
+    val mode = androidx.compose.ui.platform.LocalInputModeManager.current.inputMode
+    LaunchedEffect(mode) { if (mode == androidx.compose.ui.input.InputMode.Touch) runCatching { page.requestFocus() } }
+    return Modifier.dpadEntry(page) { runCatching { first().requestFocus() } }
 }
 
 private val entryKeys = setOf(Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight, Key.DirectionCenter, Key.ButtonA, Key.Enter)

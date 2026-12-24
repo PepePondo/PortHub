@@ -39,8 +39,12 @@ data class LibraryGame(
     val isPlaceholder: Boolean get() = meta["placeholder"] == "true"
     /** A game PortHub has an installer for that isn't in the player's libraries (shown greyed out, see Services.unowned). */
     val isUnowned: Boolean get() = meta["unowned"] == "true"
-    /** Card badge: the store, or the console for backups. */
-    val badge: String get() = if (store == Store.BACKUP) Systems.label(meta["system"]) else store.label
+    /** In no library, but the player chose their own folder or zip of it. */
+    val isFromFiles: Boolean get() = isUnowned && meta["files"] == "true"
+    /** The player's own game, from a library or from their files. */
+    val isMine: Boolean get() = !isUnowned || isFromFiles
+    /** Card badge: the store, the console for backups, or the player's own files. */
+    val badge: String get() = if (isFromFiles) "Your files" else if (store == Store.BACKUP) Systems.label(meta["system"]) else store.label
     val branches: List<String> get() = meta["branches"]?.split(',')?.filter { it.isNotBlank() }.orEmpty()
 }
 

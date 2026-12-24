@@ -86,21 +86,24 @@ class Vault(private val context: Context) {
 
     fun source(game: LibraryGame): LocalSource? = _sources.value[game.key]
 
-    /** Sets [game] up from the folder [tree] from now on, also after a restart. */
-    fun choose(game: LibraryGame, tree: Uri) {
+    /** The folder [tree], not yet any game's. */
+    fun folder(tree: Uri): LocalSource {
         keepAccess(tree)
         val name = DocumentsContract.getTreeDocumentId(tree).trimEnd('/').substringAfterLast('/').substringAfterLast(':').ifEmpty { "your folder" }
-        save(_sources.value + (game.key to LocalSource(tree.toString(), name)))
+        return LocalSource(tree.toString(), name)
     }
 
-    /** Sets [game] up from the zip [file] from now on, also after a restart. */
-    fun chooseZip(game: LibraryGame, file: Uri) {
+    /** The zip [file], not yet any game's. */
+    fun zip(file: Uri): LocalSource {
         keepAccess(file)
         val name = runCatching {
             context.contentResolver.query(file, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
         }.getOrNull() ?: "your zip"
-        save(_sources.value + (game.key to LocalSource(file.toString(), name, zip = true)))
+        return LocalSource(file.toString(), name, zip = true)
     }
+
+    /** Sets [game] up from [source] from now on, also after a restart. */
+    fun choose(game: LibraryGame, source: LocalSource) = save(_sources.value + (game.key to source))
 
     /** A provider that doesn't offer lasting access still works until PortHub is closed. */
     private fun keepAccess(uri: Uri) {
@@ -108,7 +111,9 @@ class Vault(private val context: Context) {
     }
 
     /** Goes back to [game]'s store. */
-    fun clear(game: LibraryGame) = save(_sources.value - game.key)
+    fun clear(game: LibraryGame) = clear(game.key)
+
+    fun clear(gameKey: String) = save(_sources.value - gameKey)
 
     private fun save(sources: Map<String, LocalSource>) {
         _sources.value = sources

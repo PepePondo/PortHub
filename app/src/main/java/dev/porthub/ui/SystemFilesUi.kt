@@ -119,7 +119,7 @@ internal fun SystemRequirements(requires: List<String>) {
                 kind == null -> "Also needs: $label" to MaterialTheme.colorScheme.onSurfaceVariant
                 have?.verified == true -> "✓ $label found (${have.detail})" to MaterialTheme.colorScheme.primary
                 have != null -> "? $label found, but its checksum isn't one PortHub knows (${have.file.name})" to MaterialTheme.colorScheme.tertiary
-                else -> "✗ Needs $label: ${kind.howTo}, then add it to your system files folder (Accounts)" to MaterialTheme.colorScheme.error
+                else -> "✗ Needs $label: ${kind.howTo}, then add it to your system files (Settings, System files and keys)" to MaterialTheme.colorScheme.error
             }
             Text(text, style = MaterialTheme.typography.bodySmall, color = color)
         }

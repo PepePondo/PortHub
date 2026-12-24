@@ -26,7 +26,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.porthub.PortHubApp
 import dev.porthub.StepOverlay
 import dev.porthub.ports.SetupLevel
-import dev.porthub.vault.LocalCheck
+import dev.porthub.store.Ownership
 import kotlinx.coroutines.launch
 
 @Composable
@@ -41,22 +41,33 @@ internal fun PageTitle(title: String, rail: Boolean, menu: () -> Unit, back: (()
 
 private enum class Shelf(val label: String) {
     ALL("All ports"), EASY("1-Click"), TESTED("Tested by PortHub"), UNTESTED("Not tested yet"), NEW("New"), PAD("Handheld friendly"), NATIVE("Native games"), TOUCH("Touch friendly"),
-    OWNED("In library"), MORE("Not owned"), LATER("Can't be set up")
+    OWNED("In library"), MORE(Ownership.ELSEWHERE), LATER("Can't be set up");
+
+    companion object {
+        /** Without a connected store PortHub doesn't know what the player owns, so it doesn't sort by it. */
+        fun shown(connected: Boolean, ownFiles: Boolean) = entries.filter { connected || it != MORE && it != NEW && (ownFiles || it != OWNED) }
+    }
 }
+
+/** How sure PortHub is about a port, in the words of its card. */
+private fun Shown.testing() = if (row.installable.any { it.verified }) "Tested by PortHub" else "Not tested yet"
 
 /** Ports known to work with a controller, or with touch. Most ports don't say, and aren't listed under either. */
 private fun dev.porthub.ports.Recipe.padReady() = unity != null || macos != null || hadesAudio != null
 private fun dev.porthub.ports.Recipe.touchReady() = touch || ownTouch
 
 @Composable
-internal fun DiscoverScreen(games: List<Shown>, rail: Boolean, menu: () -> Unit, open: (String) -> Unit) {
+internal fun DiscoverScreen(games: List<Shown>, rail: Boolean, menu: () -> Unit, open: (String) -> Unit, add: () -> Unit, connect: () -> Unit) {
     var shelf by rememberSaveable { mutableStateOf(Shelf.ALL) }
     // The front page first; a collection, See all or a search opens the list.
     var listing by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var searching by rememberSaveable { mutableStateOf(false) }
     var last by rememberSaveable { mutableStateOf<String?>(null) }
-    var guide by rememberSaveable { mutableStateOf(false) }
+    val s = PortHubApp.services
+    val connected by s.storeConnected.collectAsStateWithLifecycle()
+    val sources by s.vault.sources.collectAsStateWithLifecycle()
+    val shelves = Shelf.shown(connected, sources.isNotEmpty())
     val grid = rememberLazyGridState()
     val scope = rememberCoroutineScope()
     val search = remember { FocusRequester() }
@@ -72,14 +83,14 @@ internal fun DiscoverScreen(games: List<Shown>, rail: Boolean, menu: () -> Unit,
                     Shelf.UNTESTED -> it.row.installable.none { r -> r.verified }
                     Shelf.LATER -> true
                     // When PortHub first saw a port for a game in the library. It doesn't know this for other games.
-                    Shelf.NEW -> !it.game.isUnowned && System.currentTimeMillis() - it.added < 30L * 86_400_000
+                    Shelf.NEW -> it.game.isMine && System.currentTimeMillis() - it.added < 30L * 86_400_000
                     Shelf.PAD -> it.row.installable.any { r -> r.padReady() }
                     Shelf.NATIVE -> it.row.installable.any { r -> runsOn(r) == "Android port" }
                     Shelf.TOUCH -> it.row.installable.any { r -> r.touchReady() }
-                    Shelf.OWNED -> !it.game.isUnowned
-                    Shelf.MORE -> it.game.isUnowned
+                    Shelf.OWNED -> it.game.isMine
+                    Shelf.MORE -> !it.game.isMine
                 }
-        }.sortedWith(compareBy<Shown> { it.game.isUnowned }.thenBy { it.game.name.lowercase() })
+        }.sortedWith(compareBy<Shown> { !it.game.isMine }.thenBy { it.game.name.lowercase() })
     }
     fun select(next: Shelf) {
         shelf = next
@@ -87,8 +98,8 @@ internal fun DiscoverScreen(games: List<Shown>, rail: Boolean, menu: () -> Unit,
         scope.launch { grid.scrollToItem(0) }
     }
     fun close() { searching = false; query = ""; select(shelf) }
-    if (guide) return OwnFilesGuide(games, rail, menu, { guide = false }, open)
-    if (!listing) return DiscoverFront(games, rail, menu, open, search = { listing = true; searching = true }, guide = { guide = true }) { shelf = it; listing = true }
+    LaunchedEffect(shelves) { if (shelf !in shelves) shelf = Shelf.ALL }
+    if (!listing) return DiscoverFront(games, connected, sources.keys, rail, menu, open, search = { listing = true; searching = true }, add, connect) { shelf = it; listing = true }
     BackHandler { if (searching) close() else listing = false }
     LaunchedEffect(searching, shelf) {
         if (searching) search.requestFocus() else current.requestFocus()
@@ -105,14 +116,14 @@ internal fun DiscoverScreen(games: List<Shown>, rail: Boolean, menu: () -> Unit,
     Column(Modifier.fillMaxSize().onPreviewKeyEvent {
         when (Gamepad.button(it)) {
             Gamepad.Button.Y -> { searching = true; true }
-            Gamepad.Button.L1 -> { select(Shelf.entries[(shelf.ordinal + Shelf.entries.size - 1) % Shelf.entries.size]); true }
-            Gamepad.Button.R1 -> { select(Shelf.entries[(shelf.ordinal + 1) % Shelf.entries.size]); true }
+            Gamepad.Button.L1 -> { select(shelves[(shelves.indexOf(shelf) + shelves.size - 1) % shelves.size]); true }
+            Gamepad.Button.R1 -> { select(shelves[(shelves.indexOf(shelf) + 1) % shelves.size]); true }
             else -> false
         }
-    }) {
+    }.then(if (searching) Modifier else rememberPageEntry { current })) {
         Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
             PageTitle("Discover", rail, menu, { listing = false }) {
-                Text("${results.size} games", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(if (results.size == 1) "1 game" else "${results.size} games", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 IconButton(onClick = { searching = true }, modifier = Modifier.focusRing()) {
                     Icon(Icons.Outlined.Search, "Search ports")
                 }
@@ -120,7 +131,7 @@ internal fun DiscoverScreen(games: List<Shown>, rail: Boolean, menu: () -> Unit,
             if (searching) SearchField(query, { query = it; scope.launch { grid.scrollToItem(0) } },
                 search, ::close, Modifier.fillMaxWidth())
             Row(Modifier.sideScroll()) {
-                Shelf.entries.forEach { item ->
+                shelves.forEach { item ->
                     FilterChip(selected = shelf == item, onClick = { select(item) }, label = { Text(item.label) },
                         colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primary,
                             selectedLabelColor = MaterialTheme.colorScheme.onPrimary),
@@ -140,8 +151,8 @@ internal fun DiscoverScreen(games: List<Shown>, rail: Boolean, menu: () -> Unit,
                         Cover(game, Modifier.fillMaxWidth().aspectRatio(2.14f))
                         Column(Modifier.padding(9.dp)) {
                             Text(game.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
-                            Text(if (game.isUnowned) "Not owned" else game.store.label,
-                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(if (item.row.unavailable != null) "Can't be set up" else listOfNotNull(Ownership.label(game, connected, game.key in sources), item.testing()).joinToString(" · "),
+                                maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(if (item.row.unavailable != null) "See why" else item.row.level?.label ?: "View details", style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.primary)
                         }
@@ -153,149 +164,141 @@ internal fun DiscoverScreen(games: List<Shown>, rail: Boolean, menu: () -> Unit,
     }
 }
 
-/** Discover's front page: something new, easy ports and ways to browse. */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+/** What Discover's front page leads with. */
+private data class FrontRow(val title: String, val games: List<Shown>, val link: String, val all: Shelf)
+
+/**
+ * Discover's front page. Without a store it leads with adding games and ways to browse; with one, with the player's own games that
+ * are ready to set up. Adding games and searching never scroll away.
+ */
 @Composable
-private fun DiscoverFront(games: List<Shown>, rail: Boolean, menu: () -> Unit, open: (String) -> Unit, search: () -> Unit, guide: () -> Unit, browse: (Shelf) -> Unit) {
+private fun DiscoverFront(
+    games: List<Shown>, connected: Boolean, ownFiles: Set<String>, rail: Boolean, menu: () -> Unit, open: (String) -> Unit, search: () -> Unit,
+    add: () -> Unit, connect: () -> Unit, browse: (Shelf) -> Unit,
+) {
     val month = System.currentTimeMillis() - 30L * 86_400_000
     val ports = remember(games) { games.filter { it.row.ports > 0 && !it.game.isPlaceholder } }
-    // Newest first, where PortHub knows; then the ones it has tested.
-    val easy = remember(ports) {
-        ports.filter { it.row.level == SetupLevel.ONE_CLICK && !it.installed }
-            .sortedWith(compareBy<Shown> { it.game.isUnowned }.thenByDescending { g -> g.row.installable.any { it.verified } }.thenByDescending { it.added }.thenBy { it.game.name.lowercase() })
+    val mine = remember(ports, ownFiles) {
+        ports.filter { !it.installed && (!it.game.isUnowned || it.game.key in ownFiles) }
+            .sortedWith(compareBy<Shown> { it.game.key !in ownFiles }.thenBy { it.row.level?.ordinal ?: 9 }.thenByDescending { g -> g.row.installable.any { it.verified } }.thenByDescending { it.added })
     }
-    val fresh = remember(ports) { ports.filter { !it.game.isUnowned && !it.installed && it.added > month }.sortedWith(compareBy<Shown> { it.row.level?.ordinal ?: 9 }.thenByDescending { it.added }) }
-    val hero = fresh.firstOrNull() ?: easy.firstOrNull() ?: ports.firstOrNull()
+    val others = remember(ports, mine) { ports.filter { !it.installed && it !in mine } }
+    // The ones PortHub has tested first.
+    val easy = remember(others) {
+        others.filter { it.row.level == SetupLevel.ONE_CLICK }
+            .sortedWith(compareByDescending<Shown> { g -> g.row.installable.any { it.verified } }.thenByDescending { it.added }.thenBy { it.game.name.lowercase() })
+    }
+    val more = remember(others) { others.filter { it.row.level != SetupLevel.ONE_CLICK }.sortedWith(compareBy<Shown> { it.row.level?.ordinal ?: 9 }.thenBy { it.game.name.lowercase() }) }
+    val hero = easy.firstOrNull() ?: more.firstOrNull() ?: mine.firstOrNull()
+    val rows = listOf(
+        FrontRow("Ready to set up", mine, "In your library", Shelf.OWNED),
+        FrontRow("One-click ports", easy, "See all", Shelf.EASY),
+        FrontRow("More ports you can set up", more, "All ${ports.size} games", Shelf.ALL),
+    )
+    // The thing that was opened, so coming back lands on it instead of at the top.
+    var last by rememberSaveable { mutableStateOf<String?>(null) }
     val first = remember { FocusRequester() }
-    LaunchedEffect(hero == null) { runCatching { first.requestFocus() } }
-    Column(Modifier.fillMaxSize().onPreviewKeyEvent { if (Gamepad.button(it) == Gamepad.Button.Y) { search(); true } else false }) {
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = if (rail) Dim.gutter else 16.dp).padding(bottom = 16.dp), Arrangement.spacedBy(8.dp)) {
-            PageTitle("Discover", rail, menu) { IconButton(onClick = search, modifier = Modifier.focusRing()) { Icon(Icons.Outlined.Search, "Search ports") } }
-            if (hero == null) Text("No ports to show yet. Sign in to a store, or check your connection.")
-            if (hero != null) {
-                GroupLabel(if (hero in fresh) "New to PortHub" else "Worth a look", Modifier.padding(horizontal = 4.dp))
-                val recipe = hero.row.installable.firstOrNull()
-                val about = listOfNotNull(recipe?.let(::runsOn), hero.row.level?.label, "Not owned".takeIf { hero.game.isUnowned }).joinToString(" · ")
-                val words: @Composable (Modifier) -> Unit = { m ->
-                    Column(m, Arrangement.spacedBy(6.dp)) {
-                        Text(hero.game.name, Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                        Text(about, Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle)
-                        PrimaryButton("Explore port", Modifier.focusRequester(first)) { open(hero.game.key) }
-                    }
-                }
-                if (rail) Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
-                    StoreArt(hero.game, Modifier.weight(0.5f).aspectRatio(616f / 353f).clip(Corner))
-                    words(Modifier.weight(0.5f))
-                } else {
-                    StoreArt(hero.game, Modifier.fillMaxWidth().aspectRatio(616f / 353f).clip(Corner))
-                    words(Modifier.fillMaxWidth())
+    val back = remember { FocusRequester() }
+    val scroll = rememberScrollState()
+    val target = last?.takeIf { l -> l == "hero" && hero != null || rows.any { r -> r.games.take(12).any { "${r.title}|${it.game.key}" == l } } }
+    LaunchedEffect(ports.isEmpty()) { runCatching { (if (target != null) back else first).requestFocus() } }
+    fun Modifier.returns(id: String) = if (id == target) focusRequester(back) else this
+    val welcome = !connected && mine.isEmpty() && !rail
+    Column(Modifier.fillMaxSize().onPreviewKeyEvent { if (Gamepad.button(it) == Gamepad.Button.Y) { search(); true } else false }.then(rememberPageEntry { if (target != null) back else first })) {
+        val side = Modifier.padding(horizontal = if (rail) Dim.gutter else 16.dp)
+        Box(side) {
+            PageTitle("Discover", rail, menu) {
+                if (!welcome) AddGamesButton(Modifier.focusRequester(first), add)
+                IconButton(onClick = search, modifier = Modifier.focusRing()) { Icon(Icons.Outlined.Search, "Search ports") }
+            }
+        }
+        Column(Modifier.weight(1f).verticalScroll(scroll).then(side).padding(bottom = 16.dp), Arrangement.spacedBy(8.dp)) {
+            if (welcome) Column(Modifier.fillMaxWidth().background(PanelColors.panel, Corner).padding(14.dp), Arrangement.spacedBy(8.dp)) {
+                Text("Bring your games to Android", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text("From a store, or from files you already have.", style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle)
+                StartButtons(Modifier.fillMaxWidth(), add, connect, browseLabel = "Connect a store", first = Modifier.focusRequester(first))
+            }
+            val ways: @Composable () -> Unit = {
+                Row(Modifier.sideScroll(), Arrangement.spacedBy(8.dp)) {
+                    Way(Icons.Outlined.TouchApp, "One-click") { browse(Shelf.EASY) }
+                    Way(Icons.Outlined.Verified, "Tested") { browse(Shelf.TESTED) }
+                    Way(Icons.Outlined.SportsEsports, "Handheld friendly") { browse(Shelf.PAD) }
+                    Way(Icons.Outlined.PhoneAndroid, "Touch friendly") { browse(Shelf.TOUCH) }
+                    Way(Icons.Outlined.Bolt, "Native") { browse(Shelf.NATIVE) }
                 }
             }
-            val more = remember(ports) {
-                ports.filter { it.row.level != SetupLevel.ONE_CLICK && !it.installed }
-                    .sortedWith(compareBy<Shown> { it.game.isUnowned }.thenBy { it.row.level?.ordinal ?: 9 }.thenBy { it.game.name.lowercase() })
-            }
-            for ((title, list, all) in listOf(Triple("One-click ports", easy, Shelf.EASY), Triple("More ports you can set up", more, Shelf.ALL))) {
-                val row = list.filter { it != hero }.take(12)
-                if (row.isEmpty()) continue
+            val row: @Composable (FrontRow) -> Unit = row@{ r ->
+                val list = r.games.filter { it != hero }.take(12)
+                if (list.isEmpty()) return@row
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(title, Modifier.weight(1f).padding(horizontal = 4.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    LinkText(if (all == Shelf.ALL) "All ${ports.size} ports" else "See all", arrow = false, color = PanelColors.subtle) { browse(all) }
+                    Text(r.title, Modifier.weight(1f).padding(horizontal = 4.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    LinkText(r.link, arrow = false) { browse(r.all) }
                 }
                 val width = coverWidth(rail)
-                Row(Modifier.sideScroll(), Arrangement.spacedBy(8.dp)) { row.forEach { r -> ShelfCover(r.game, width, true, Modifier) { open(r.game.key) } } }
+                Row(Modifier.sideScroll(), Arrangement.spacedBy(8.dp)) {
+                    list.forEach { g -> "${r.title}|${g.game.key}".let { id -> ShelfCover(g.game, width, true, Modifier.returns(id)) { last = id; open(g.game.key) } } }
+                }
             }
-            RowCard(listOf({ IconRow(Icons.Outlined.FolderOpen, "Add your own game files", "Step by step, with the files each port needs", tint = MaterialTheme.colorScheme.primary, onClick = guide) }))
-            Text("Browse collections", Modifier.padding(start = 4.dp, top = 8.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            val tiles = listOf<@Composable (Modifier) -> Unit>(
-                { Collection(Icons.Outlined.SportsEsports, "Handheld friendly", it) { browse(Shelf.PAD) } },
-                { Collection(Icons.Outlined.Memory, "Lightweight ports", it, later = "Not ready yet") {} },
-                { Collection(Icons.Outlined.Bolt, "Native games", it) { browse(Shelf.NATIVE) } },
-                { Collection(Icons.Outlined.PhoneAndroid, "Touch friendly", it) { browse(Shelf.TOUCH) } },
-            )
-            tiles.chunked(if (rail) 4 else 2).forEach { line -> Row(Modifier.height(IntrinsicSize.Max), Arrangement.spacedBy(8.dp)) { line.forEach { it(Modifier.weight(1f).fillMaxHeight()) } } }
-            // How sure PortHub is about them.
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                LinkText("${ports.count { g -> g.row.installable.any { it.verified } }} tested by PortHub") { browse(Shelf.TESTED) }
-                LinkText("${ports.count { g -> g.row.installable.none { it.verified } }} not tested yet") { browse(Shelf.UNTESTED) }
+            if (ports.isEmpty()) Text("No ports to show yet. Check your connection, then refresh your libraries in Settings.")
+            // The player's own games come before everything else.
+            if (mine.isNotEmpty()) row(rows[0])
+            if (mine.isEmpty()) ways()
+            if (hero != null) Featured(hero, rail, Modifier.returns("hero")) { last = "hero"; open(hero.game.key) }
+            if (mine.isNotEmpty()) ways()
+            rows.drop(1).forEach { row(it) }
+            if (ports.isNotEmpty()) {
+                // The two numbers add up to the first; games that can't be set up are counted apart.
+                val tested = ports.count { g -> g.row.installable.any { it.verified } }
                 val later = games.count { it.row.unavailable != null && !it.game.isPlaceholder }
-                if (later > 0) LinkText("$later can't be set up") { browse(Shelf.LATER) }
+                Text("All ports", Modifier.padding(start = 4.dp, top = 8.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("PortHub can set up ${ports.size} games: $tested tested by PortHub and ${ports.size - tested} not tested yet.", Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LinkText("All ${ports.size}") { browse(Shelf.ALL) }
+                    LinkText("$tested tested") { browse(Shelf.TESTED) }
+                    LinkText("${ports.size - tested} not tested") { browse(Shelf.UNTESTED) }
+                    if (later > 0) LinkText("$later more can't be set up yet") { browse(Shelf.LATER) }
+                }
             }
         }
         HintBar(listOf("Start" to "Menu", "Y" to "Search", "A" to "Open"))
     }
 }
 
-/** How to set a game up from files the player already has, and which ones each port looks for. */
+/** One port worth a look: small art with its name beside it. */
 @Composable
-private fun OwnFilesGuide(games: List<Shown>, rail: Boolean, menu: () -> Unit, back: () -> Unit, open: (String) -> Unit) {
-    BackHandler(onBack = back)
-    val ports = remember(games) {
-        games.filter { !it.game.isPlaceholder }.mapNotNull { g -> g.row.installable.firstNotNullOfOrNull(LocalCheck::files)?.let { g to it } }
-            .distinctBy { it.first.game.name }.sortedBy { it.first.game.name.lowercase() }
-    }
-    val first = remember { FocusRequester() }
-    LaunchedEffect(ports.isEmpty()) { runCatching { first.requestFocus() } }
-    Column(Modifier.fillMaxSize()) {
-        Column(Modifier.weight(1f).padding(horizontal = if (rail) Dim.gutter else 16.dp)) {
-            PageTitle("Add your own game files", rail, menu, back)
-            androidx.compose.foundation.lazy.LazyColumn(Modifier.widthIn(max = Dim.column).fillMaxWidth(), contentPadding = PaddingValues(bottom = 16.dp)) {
-                item {
-                    Column(Modifier.focusRequester(first).focusRing(Corner).focusable().background(PanelColors.panel, Corner).padding(14.dp), Arrangement.spacedBy(12.dp)) {
-                        GUIDE.forEachIndexed { i, (title, text) ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Text("${i + 1}", Modifier.width(18.dp), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                                Column {
-                                    Text(title, fontWeight = FontWeight.SemiBold)
-                                    Text(text, style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle)
-                                }
-                            }
-                        }
-                    }
-                }
-                item {
-                    Text("Own the game on Steam, GOG or Epic? Sign in instead, and PortHub downloads the right files. Console games are added under Settings, Connected accounts.",
-                        Modifier.padding(horizontal = 8.dp, vertical = 12.dp), style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle)
-                }
-                item { GroupLabel("What each port looks for", Modifier.padding(start = 8.dp, top = 4.dp, bottom = 4.dp)) }
-                items(ports.size, key = { ports[it].first.game.key }) { i ->
-                    val (g, files) = ports[i]
-                    FlatRow(g.game.name, files) { open(g.game.key) }
-                }
-            }
-        }
-        HintBar(listOf("Start" to "Menu", "A" to "Open", "B" to "Back"))
+private fun Featured(hero: Shown, rail: Boolean, modifier: Modifier, open: () -> Unit) = Row(
+    modifier.fillMaxWidth().focusRing(Corner).clip(Corner).background(PanelColors.panel).clickable(onClickLabel = "Explore port", onClick = open).padding(10.dp),
+    Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
+) {
+    StoreArt(hero.game, (if (rail) Modifier.width(190.dp) else Modifier.weight(0.46f)).aspectRatio(616f / 353f).clip(Corner))
+    Column(Modifier.weight(if (rail) 1f else 0.54f), Arrangement.spacedBy(3.dp)) {
+        Text("Worth a look", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        Text(hero.game.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(listOfNotNull(hero.row.level?.label, hero.testing()).joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle)
+        Text("Explore port", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
     }
 }
 
-private val GUIDE = listOf(
-    "Find the game's folder on your computer" to "It's the folder the game is installed in. In Steam: right-click the game, Manage, Browse local files. Check below that you have the right system's version.",
-    "Copy it to this device" to "Copy the whole folder, or a zip of it, over USB or on an SD card. Any place on the device will do.",
-    "Open the game here in Discover" to "Press Choose your files on its page, then pick the folder or the zip.",
-    "Let PortHub check and set it up" to "It checks that it's the right game and copies what it needs. Your own files are only read, and nothing is uploaded.",
-)
-
+/** A way to browse: an icon and a name. */
 @Composable
-private fun Collection(icon: ImageVector, label: String, modifier: Modifier, later: String? = null, onClick: () -> Unit) = Column(
-    modifier.focusRing(Corner).clip(Corner).background(PanelColors.panel).then(if (later == null) Modifier.clickable(onClick = onClick) else Modifier.focusable())
-        .heightIn(min = 76.dp).padding(12.dp), Arrangement.spacedBy(8.dp),
+private fun Way(icon: ImageVector, label: String, onClick: () -> Unit) = Row(
+    Modifier.focusRing(Corner).clip(Corner).background(PanelColors.panel).clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick).heightIn(min = Dim.touch).padding(horizontal = 14.dp),
+    Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
 ) {
-    val faded = if (later == null) 1f else 0.4f
-    Icon(icon, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary.copy(alpha = faded))
-    Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = androidx.compose.ui.graphics.Color.White.copy(alpha = faded))
-    later?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = PanelColors.subtle.copy(alpha = 0.6f)) }
+    Icon(icon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+    Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
 }
 
 /** The Ko-fi page's address. Empty until there is one. */
 private val support get() = dev.porthub.BuildConfig.SUPPORT_URL
 
 internal enum class SettingsPage(val title: String) {
-    MAIN("Settings"), DEVICE("Your device"), LIBRARY("Appearance & library"), COMPATIBILITY("Device compatibility"), STORAGE("Storage & downloads"),
+    MAIN("Settings"), DEVICE("Your device"), SOURCES("Game sources"), SYSTEM("System files and keys"), LIBRARY("Appearance & library"), COMPATIBILITY("Device compatibility"), STORAGE("Storage & downloads"),
     UPDATES("Updates & release channel"), SUPPORT("Support PortHub"), ABOUT("About & diagnostics")
 }
 
 @Composable
-internal fun SettingsScreen(rail: Boolean, menu: () -> Unit, back: () -> Unit, accounts: () -> Unit, start: SettingsPage = SettingsPage.MAIN, open: (String) -> Unit = {}) {
+internal fun SettingsScreen(rail: Boolean, menu: () -> Unit, back: () -> Unit, accounts: () -> Unit, add: () -> Unit, start: SettingsPage = SettingsPage.MAIN, open: (String) -> Unit = {}) {
     var page by rememberSaveable { mutableStateOf(start) }
     var last by rememberSaveable { mutableStateOf(SettingsPage.DEVICE) }
     val entry = remember { FocusRequester() }
@@ -314,6 +317,8 @@ internal fun SettingsScreen(rail: Boolean, menu: () -> Unit, back: () -> Unit, a
                 when (page) {
                     SettingsPage.MAIN -> SettingsList(accounts, { if (it == last) Modifier.focusRequester(entry) else Modifier }) { last = it; page = it }
                     SettingsPage.DEVICE -> DevicePage()
+                    SettingsPage.SOURCES -> GameSources(add)
+                    SettingsPage.SYSTEM -> { SystemFilesCard(); SwitchKeysCard() }
                     SettingsPage.LIBRARY -> LibrarySettings()
                     SettingsPage.COMPATIBILITY -> { CompatibilityPage(); StepsSwitch() }
                     SettingsPage.STORAGE -> {
@@ -369,13 +374,15 @@ private fun SettingsList(accounts: () -> Unit, focus: (SettingsPage) -> Modifier
     IconRow(Icons.Outlined.SportsEsports, "Controller & touch", "", tint = purple, later = "Default profiles aren't ready yet. Each game's settings has its own") {}
     line()
     label("Game management")
+    IconRow(Icons.Outlined.People, "Accounts", "Steam, GOG and Epic", tint = purple, onClick = accounts)
+    IconRow(Icons.Outlined.FolderOpen, "Game sources", "Your own PC and console files", focus(SettingsPage.SOURCES), purple) { go(SettingsPage.SOURCES) }
+    IconRow(Icons.Outlined.VpnKey, "System files and keys", "For the few console ports that need them", focus(SettingsPage.SYSTEM), purple) { go(SettingsPage.SYSTEM) }
     IconRow(Icons.Outlined.Memory, "Device compatibility", "Warnings and help during setup", focus(SettingsPage.COMPATIBILITY), purple) { go(SettingsPage.COMPATIBILITY) }
     IconRow(Icons.Outlined.Layers, "Graphics drivers", driverLine(drivers), tint = purple) { drivers = true }
     IconRow(Icons.Outlined.Storage, "Storage & downloads", "What takes space, and where downloads go", focus(SettingsPage.STORAGE), purple) { go(SettingsPage.STORAGE) }
     IconRow(Icons.Outlined.Cloud, "Save management", "", tint = purple, later = "One place for every game isn't ready yet. Use the cloud on a game's page") {}
     line()
     label("PortHub")
-    IconRow(Icons.Outlined.People, "Connected accounts", "Steam, GOG, Epic and console files", tint = purple, onClick = accounts)
     if (support.isEmpty()) IconRow(Icons.Outlined.FavoriteBorder, "Support PortHub", "", tint = purple, later = "Not ready yet") {}
     else IconRow(Icons.Outlined.FavoriteBorder, "Support PortHub", "Help fund it, and get early builds", focus(SettingsPage.SUPPORT), purple) { go(SettingsPage.SUPPORT) }
     IconRow(Icons.Outlined.Inventory2, "Updates & release channel", "Version ${PortHubApp.services.updater.currentVersion}", focus(SettingsPage.UPDATES), purple) { go(SettingsPage.UPDATES) }
@@ -393,7 +400,7 @@ private fun LibrarySettings() {
     FlatRow("Theme", later = "Dark. Other themes aren't ready yet")
     Choice(Icons.Outlined.GridView, "Layout", view, LibView.entries, { it.label }) { view = it; LibraryFilters.save(context) }
     Choice(Icons.Outlined.Sort, "Sort by", sort, LibSort.entries, { it.label }) { sort = it; LibraryFilters.save(context) }
-    Setting(Icons.Outlined.Explore, "Include games you don’t own", { s.setShowUnowned(!unowned) }) { Switch(unowned, onCheckedChange = null) }
+    Setting(Icons.Outlined.Explore, "Include games outside your libraries", { s.setShowUnowned(!unowned) }) { Switch(unowned, onCheckedChange = null) }
     Setting(Icons.Outlined.Refresh, if (loading) "Refreshing libraries…" else "Refresh libraries", { if (!loading) s.refreshAll() }) {
         if (loading) CircularProgressIndicator(Modifier.size(22.dp))
     }

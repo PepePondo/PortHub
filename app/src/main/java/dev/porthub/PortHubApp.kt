@@ -137,11 +137,14 @@ class Services(app: Application) {
     /** The user's backups plus a placeholder for each supported console port they haven't added yet. */
     private val consoleGames = combine(backups.library, catalog.ports) { b, _ -> b + backups.placeholders(b) }
 
-    /** Every owned game across the signed-in stores, plus the user's own backups. */
+    /** Every owned game across the signed-in stores, the user's own backups, and the PC games they chose their own files of. */
     val library: StateFlow<List<LibraryGame>> =
         combine(steam.library, gog.library, epic.library, consoleGames) { s, g, e, b ->
             // Keys must be unique: the library grid crashes on duplicates.
-            (s.map { it.toLibraryGame() } + g + e + b).distinctBy { it.key }.sortedBy { it.name.lowercase() }
+            (s.map { it.toLibraryGame() } + g + e + b).distinctBy { it.key }
+        }.combine(vault.sources) { lib, files ->
+            val own = if (files.isEmpty()) emptyList() else unownedGames(lib).filter { it.key in files }.map { it.copy(meta = it.meta + ("files" to "true")) }
+            (lib + own).sortedBy { it.name.lowercase() }
         }.stateIn(appScope, SharingStarted.Eagerly, emptyList())
 
     /** Games owned in several stores: the keys of all copies, by the key of each ([dev.porthub.store.GameCopies]). */
@@ -223,6 +226,14 @@ class Services(app: Application) {
         combine(steam.state, gog.signedIn, epic.signedIn, backups.folders, backups.files) { st, g, e, f, files ->
             st is dev.porthub.steam.SteamState.SignedIn || g || e || f.isNotEmpty() || files.isNotEmpty()
         }.stateIn(appScope, SharingStarted.Eagerly, false)
+
+    /** A store is signed in, so PortHub knows what's in that library. */
+    val storeConnected: StateFlow<Boolean> = combine(steam.state, gog.signedIn, epic.signedIn) { st, g, e ->
+        st is dev.porthub.steam.SteamState.SignedIn || steam.hasSavedLogin || g || e
+    }.stateIn(appScope, SharingStarted.Eagerly, false)
+
+    /** Where [game] comes from, as far as PortHub knows; null when it doesn't. */
+    fun ownership(game: LibraryGame): String? = dev.porthub.store.Ownership.label(game, storeConnected.value, vault.source(game) != null)
 
     fun refreshAll() {
         appScope.launch { steam.refreshLibrary() }

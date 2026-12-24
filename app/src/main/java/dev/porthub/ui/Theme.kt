@@ -24,6 +24,9 @@ private val Colors = darkColorScheme(
     surface = Color(0xFF17171E),
     surfaceVariant = Color(0xFF26252F),
     onSurfaceVariant = Color(0xFFC0BDCF),
+    // Warnings are amber and failures red; blue ([PanelColors.notice]) only informs.
+    tertiary = Color(0xFFEFBD65),
+    error = Color(0xFFEF929F),
 )
 
 /**

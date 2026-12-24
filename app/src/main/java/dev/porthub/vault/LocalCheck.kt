@@ -7,6 +7,7 @@ import dev.porthub.builds.BuildPaths
 import dev.porthub.builds.BuildRequest
 import dev.porthub.builds.DotNetFile
 import dev.porthub.builds.GameMakerFile
+import dev.porthub.builds.OtherGameException
 import dev.porthub.builds.WrongBuildException
 import dev.porthub.ports.Catalog
 import dev.porthub.ports.DataPlacer
@@ -48,11 +49,20 @@ object LocalCheck {
     /** Which copy of the game [recipe] takes, for somebody who has to find theirs. Null when it takes none. */
     fun needs(recipe: Recipe): String? = names(recipe)?.let { "You need the game's ${recipe.platform.label} version. PortHub looks for $it in it." }
 
-    /** The same, as short as it goes. */
-    fun files(recipe: Recipe): String? = names(recipe)?.let { "${recipe.platform.label} version, with $it" }
+    /** The files that show it's the right game, by name alone. Empty when [recipe] takes none. */
+    fun files(recipe: Recipe): List<String> = if (!supports(recipe)) emptyList() else required(recipe).map { it.substringAfterLast('/') }.distinct()
 
-    private fun names(recipe: Recipe) = if (!supports(recipe)) null
-        else required(recipe).map { it.substringAfterLast('/') }.distinct().take(2).joinToString(" and ")
+    private fun names(recipe: Recipe) = files(recipe).take(2).joinToString(" and ").ifEmpty { null }
+
+    /**
+     * The [recipes] whose game may be among [paths], by file names alone: a quick look before [find], which reads the files.
+     * Files such as data.win are in many games, so this can name too many, never too few.
+     */
+    fun candidates(paths: List<String>, recipes: List<Recipe>): List<Recipe> {
+        val names = HashSet<String>()
+        for (path in paths) path.split('/').mapTo(names) { it.lowercase() }
+        return recipes.filter { r -> files(r).let { all -> all.isNotEmpty() && all.count { it.lowercase() in names } * 2 > all.size } }
+    }
 
     /** Globs of the files [recipe]'s setup reads. The .cab files are Microsoft's, some of which a game brings along. */
     fun wanted(recipe: Recipe): List<String> = recipe.steam.files.ifEmpty {
@@ -65,7 +75,7 @@ object LocalCheck {
      */
     fun find(all: List<SourceFile>, recipe: Recipe, request: BuildRequest, game: String, read: (SourceFile, Long, Int) -> ByteArray): LocalBuild {
         val required = required(recipe)
-        fun other(why: String) = WrongBuildException("This doesn't look like $game, or it's another version: $why. Choose the folder the game is installed in, or a zip of it.")
+        fun other(why: String) = OtherGameException("This doesn't look like $game, or it's another version: $why. Choose the folder the game is installed in, or a zip of it.")
         val wanted = wanted(recipe)
         val globs = wanted.map(DataPlacer::globToRegex)
         val root = findRoot(all.map { it.path }, required.map { placed(it, wanted, globs) }, recipe.data.rootMarker, game)
@@ -87,7 +97,7 @@ object LocalCheck {
         }
         maker?.title.let { title ->
             if (title != null && (listOfNotNull(game, recipe.game) + recipe.aliases).none { Catalog.sameGame(it, title) }) {
-                throw WrongBuildException("This isn't $game: its files say it's $title. Choose the folder $game is installed in.")
+                throw OtherGameException("This isn't $game: its files say it's $title. Choose the folder $game is installed in.")
             }
         }
         val found = inspect(below, recipe.unity?.dataDir) { f, n -> read(inPicked(f), 0, n) }.copy(

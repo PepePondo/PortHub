@@ -150,7 +150,7 @@ internal fun rememberTasks(games: List<Shown>): Tasks {
     val jobs by s.jobs.state.collectAsStateWithLifecycle()
     val records by s.journal.records.collectAsStateWithLifecycle()
     val hold by s.work.hold.collectAsStateWithLifecycle()
-    val own = remember(games) { games.filter { !it.game.isUnowned }.map { it.game to (it.row.installable + it.row.selfBuilt) } }
+    val own = remember(games) { games.filter { it.game.isMine }.map { it.game to (it.row.installable + it.row.selfBuilt) } }
     return remember(jobs, records, hold, own) { tasks(jobs, records, hold, own, s.actions, s.actions::readiness) }
 }
 

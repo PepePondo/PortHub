@@ -44,6 +44,7 @@ import dev.porthub.store.Store
 import dev.porthub.steam.rootMessage
 import dev.porthub.vault.Listing
 import dev.porthub.vault.LocalCheck
+import dev.porthub.vault.LocalMatch
 import dev.porthub.vault.LocalSource
 import dev.porthub.vault.SourceGoneException
 import kotlinx.coroutines.CompletableDeferred
@@ -507,6 +508,31 @@ class Actions(private val ctx: Context) {
     fun requestFor(recipe: Recipe, game: LibraryGame): BuildRequest {
         val request = fitted(recipe).buildRequest(game, branchFor(recipe, game))
         return if (ownFolder(recipe, game) == null) request else request.copy(files = LocalCheck.wanted(recipe), local = true)
+    }
+
+    /**
+     * Looks for the [games] in [source], a folder or zip that isn't any game's yet. A game that's there in a version its port
+     * can't use comes along with why. Only reads.
+     */
+    suspend fun identify(source: LocalSource, games: List<LibraryGame>, onFound: (Int) -> Unit): List<LocalMatch> = s.vault.list(source, onFound).use { listing ->
+        withContext(Dispatchers.IO) {
+            val paths = listing.files.map { it.path }
+            games.mapNotNull { game ->
+                val tries = LocalCheck.candidates(paths, s.recipes.forGame(game)).sortedByDescending { it.verified }.mapNotNull { recipe ->
+                    ensureActive()
+                    val request = fitted(recipe).buildRequest(game, "public").copy(files = LocalCheck.wanted(recipe), local = true)
+                    try {
+                        val build = LocalCheck.find(listing.files, recipe, request, game.name, listing::read)
+                        LocalMatch(game, recipe, build.bytes, if (build.missing.isEmpty()) null else "Some files are missing: ${build.missing.joinToString()}", true)
+                    } catch (e: dev.porthub.builds.OtherGameException) {
+                        null
+                    } catch (e: java.io.IOException) {
+                        LocalMatch(game, recipe, 0, e.message, false)
+                    }
+                }
+                tries.firstOrNull { it.usable && it.problem == null } ?: tries.firstOrNull { it.usable } ?: tries.firstOrNull()
+            }.sortedWith(compareBy({ !it.usable }, { it.problem != null }, { it.game.name.lowercase() }))
+        }
     }
 
     /** The player's own folder or zip [recipe] is set up from; null: [game]'s store. */

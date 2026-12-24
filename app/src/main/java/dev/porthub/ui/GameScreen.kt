@@ -51,6 +51,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.material.icons.outlined.FolderZip
+import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ExpandLess
@@ -136,16 +139,15 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
     var pendingRefresh by rememberSaveable { mutableStateOf(false) }
     // Converting an .nsp/.xci: asks whether to apply a title update too (answered by the dialog below).
     var updatePrompt by remember { mutableStateOf<CompletableDeferred<Boolean>?>(null) }
+    /** A conversion that's waiting for the player's Switch keys: its port, and whether the whole setup follows. */
+    var needsKeys by remember { mutableStateOf<Pair<Recipe, Boolean>?>(null) }
     /**
      * Step 1 for a console port with no backup yet: pick the file, check it's this game, then open the
      * backup's own page and import it (or run the whole setup when [setUp] is set).
      */
     fun pickBackup(r: Recipe, setUp: Boolean, folder: Boolean = false, fromIso: Boolean = false, convert: Boolean = false) {
+        if (convert && !s.switchConvert.hasKeys()) { needsKeys = r to setUp; return }
         scope.launch {
-            if (convert && !s.switchConvert.hasKeys()) {
-                Toast.makeText(ctx, "Add your Switch's prod.keys in Settings, Accounts first.", Toast.LENGTH_LONG).show()
-                return@launch
-            }
             if ((folder || fromIso || convert) && !s.placer.hasAllFilesAccess()) {
                 Toast.makeText(ctx, "Turn on ${dev.porthub.ports.FileAccess.label}, then try again.", Toast.LENGTH_LONG).show()
                 ctx.startActivity(dev.porthub.ports.FileAccess.settingsIntent(ctx))
@@ -248,21 +250,34 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
     /** The recipe the player is choosing their own files for. */
     var ownFilesFor by remember { mutableStateOf<Recipe?>(null) }
     fun pickOwnFiles(r: Recipe, zip: Boolean) {
-        ownFilesFor = null
         scope.launch {
-            if (zip) s.vault.chooseZip(game, actions.pickFile() ?: return@launch)
-            else s.vault.choose(game, actions.pickFolder("Your ${game.name} folder") ?: return@launch)
+            // Leaving Android's picker without a choice comes back to the question.
+            val source = if (zip) s.vault.zip(actions.pickFile() ?: return@launch) else s.vault.folder(actions.pickFolder("Your ${game.name} folder") ?: return@launch)
+            ownFilesFor = null
+            s.vault.choose(game, source)
             startSetup(r)
         }
     }
-    ownFilesFor?.let { r ->
+    needsKeys?.let { (r, setUp) ->
         AlertDialog(
-            onDismissRequest = { ownFilesFor = null },
-            title = { Text("Use your own copy of ${game.name}") },
-            text = { Text("Choose the folder the game is installed in, or a zip of it. ${LocalCheck.needs(r).orEmpty()} PortHub checks that it's the right game, then copies what it needs. Your own files are only read, and nothing is uploaded.") },
-            confirmButton = { TextButton({ pickOwnFiles(r, zip = false) }) { Text("Choose a folder") } },
-            dismissButton = { TextButton({ pickOwnFiles(r, zip = true) }) { Text("Choose a zip") } },
+            onDismissRequest = { needsKeys = null },
+            title = { Text("Add your Switch's keys") },
+            text = { Text("Converting this game needs prod.keys from your own Switch. They stay on this device. You can also manage them in Settings, System files and keys.") },
+            confirmButton = {
+                TextButton({
+                    scope.launch {
+                        val uri = actions.pickFile() ?: return@launch
+                        runCatching { s.switchConvert.importKeys(uri) }
+                            .onSuccess { needsKeys = null; pickBackup(r, setUp, convert = true) }
+                            .onFailure { Toast.makeText(ctx, it.message ?: "PortHub couldn't read that file.", Toast.LENGTH_LONG).show() }
+                    }
+                }) { Text("Choose prod.keys") }
+            },
+            dismissButton = { TextButton({ needsKeys = null }) { Text("Cancel") } },
         )
+    }
+    ownFilesFor?.let { r ->
+        OwnFilesDialog(game.name, r, { pickOwnFiles(r, zip = false) }, { pickOwnFiles(r, zip = true) }) { ownFilesFor = null }
     }
 
     // Bumped on resume so permission and "installed" checks refresh after visiting Settings or the installer.
@@ -384,7 +399,10 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
             Row(Modifier.padding(horizontal = 4.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
                 SetupLevel.of(p, if (game.store == dev.porthub.store.Store.BACKUP) s.backups.inputFor(p) else null)?.let { LevelPill(it) }
                 if (!p.verified) UnverifiedPill()
+                if (takesFolder(p)) FilesPill(p)
             }
+            // Before the button, so nobody sets up something that can't run here.
+            if (page == GamePage.LAUNCH) RowCard(listOf({ CompatibilityRow(p) }))
         }
         when {
             view != null -> SetupStageContent(view, first, onChecklist = { page = GamePage.PROGRESS }, onPause = { actions.pause(settingUp) },
@@ -392,13 +410,12 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
             game.isUnowned && (port == null || !takesFolder(port) || selected == null && gameKey !in ownFolders) -> {
                 val store = { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://store.steampowered.com/app/${game.id}/"))) }
                 val own = port?.takeIf { takesFolder(it) && s.device.check(it).blocks.isEmpty() }
-                StatusLine(
-                    if (own == null) "Not in your library. Once you own it on Steam, GOG or Epic you can set it up here."
-                    else "Not in your library. If you have the game's files, you can set it up from those. ${LocalCheck.needs(own).orEmpty()}",
-                )
-                if (own == null) PrimaryButton("Open the Steam store page", first, onClick = store) else {
-                    PrimaryButton("Choose your files", first) { ownFilesFor = own }
-                    LinkText("Open the Steam store page", onClick = store)
+                val blocked = port?.let { p -> p.unavailable ?: s.device.check(p).blocks.joinToString(" ").ifEmpty { null } }
+                if (blocked != null) StatusLine(blocked, error)
+                else StatusLine(if (own == null) "Connect the store you have it on, and you can set it up here." else "Use your existing PC copy to set up this port.")
+                if (own == null) PrimaryButton("Get the game on Steam", first, onClick = store) else {
+                    PrimaryButton("Choose game files", first) { ownFilesFor = own }
+                    LinkText("Get the game on Steam", onClick = store)
                 }
             }
             port == null -> {
@@ -435,6 +452,7 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                     stopped != null -> StatusLine("Setup stopped while ${stopped.step.doing}. Files that are right are kept.", warn)
                     game.isPlaceholder && input != null && input.needs.isNotBlank() -> StatusLine("Needs: ${input.needs}")
                     fit.advice.isNotEmpty() -> StatusLine(fit.advice.joinToString(" "), warn)
+                    ownFolders[gameKey] != null && actions.ownFolder(port, game) != null -> StatusLine("From your own files in \"${ownFolders.getValue(gameKey).name}\".")
                     s.files.isDownloaded(game) -> StatusLine("The game files are already downloaded.")
                 }
                 if (port.noSource) StatusLine("The port's author hasn't shared its code.", warn)
@@ -443,7 +461,7 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                     first, enabled = blocked == null && !gone && !deleting,
                 ) { startSetup(port) }
                 if (failed != null && blocked == null) LinkText("Report this problem", arrow = false) { actions.reviewReport(game, port) }
-                if (failed != null && blocked == null && actions.ownFolder(port, game) != null) LinkText("Choose other files", arrow = false) { ownFilesFor = port }
+                if (blocked == null && ownFolders[gameKey] != null && actions.ownFolder(port, game) != null) LinkText("Choose other files", arrow = false) { ownFilesFor = port }
                 if (recipes.size > 1 && page != GamePage.DETAILS) LinkText("${recipes.size} installers available", onClick = toDetails)
             }
         }
@@ -458,7 +476,8 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
     if (cloud) CloudSavesPanel(game, recipes) { cloud = false }
     val overview: @Composable () -> Unit = {
         RowCard(buildList<@Composable () -> Unit> {
-            port?.let { p -> add { CompatibilityRow(p, if (p == selected) { { telling = p } } else null) } }
+            // Until it's set up, this is above the button.
+            port?.takeIf { selected != null || view != null }?.let { p -> add { CompatibilityRow(p, if (p == selected) { { telling = p } } else null) } }
             if (saveStatus != null && game.store != dev.porthub.store.Store.BACKUP) add {
                 val syncing = jobs[actions.cloudKey(game)]?.running == true
                 IconRow(
@@ -466,9 +485,10 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                     later = saveStatus.line().takeIf { saveStatus.kind == dev.porthub.saves.SaveStatus.Kind.UNSUPPORTED },
                 ) { cloud = true }
             }
+            port?.takeIf(::takesFolder)?.let { p -> add { FileRequirements(p) } }
             port?.let { p -> add {
-                val level = SetupLevel.of(p, if (game.store == dev.porthub.store.Store.BACKUP) s.backups.inputFor(p) else null)
-                IconRow(Icons.Outlined.Inventory2, if (selected != null) "Installed port" else "Port", listOfNotNull(dev.porthub.ports.PortNames.short(p.name, game.name, repoOf(p)), level?.label).joinToString(" · ")) { page = GamePage.DETAILS }
+                val by = developerOf(p, catalogOf(p, catalogPorts))
+                IconRow(Icons.Outlined.Inventory2, "Port and credits", listOfNotNull(dev.porthub.ports.PortNames.short(p.name, game.name, repoOf(p)), by?.let { "by $it" }).joinToString(", ")) { page = GamePage.DETAILS }
             } }
             if (isEmpty()) add { Text("No Android port for this game yet.", Modifier.padding(12.dp)) }
         })
@@ -791,6 +811,48 @@ internal fun ModsPill() = Text(
 
 internal val ModsInk = Color(0xFF7CC4F5)
 
+/** Which computer's version of the game a port takes. */
+@Composable
+private fun FilesPill(recipe: Recipe) = Text(
+    "${recipe.platform.label} files", Modifier.background(PanelColors.item, RoundedCornerShape(50)).padding(horizontal = 9.dp, vertical = 3.dp),
+    style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = PanelColors.subtle, maxLines = 1,
+)
+
+/** What a copy of the game must hold: the version in view, the file names on a press. */
+@Composable
+private fun FileRequirements(recipe: Recipe) {
+    var open by rememberSaveable(recipe.id) { mutableStateOf(false) }
+    Column {
+        IconRow(Icons.Outlined.FolderOpen, "File requirements", "The game's ${recipe.platform.label} version, complete") { open = !open }
+        if (open) Column(Modifier.padding(start = 42.dp, end = 12.dp, bottom = 12.dp), Arrangement.spacedBy(4.dp)) {
+            Text("PortHub knows the game by:", style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle)
+            LocalCheck.files(recipe).forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
+        }
+    }
+}
+
+/** Which of the player's own files [recipe] is set up from. */
+@Composable
+private fun OwnFilesDialog(name: String, recipe: Recipe, folder: () -> Unit, zip: () -> Unit, cancel: () -> Unit) = PanelDialog(cancel) {
+    val first = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+    val os = recipe.platform.label
+    Text("Choose game files", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+    Text("$name · $os version", color = PanelColors.subtle)
+    val wide = androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenWidthDp >= 600 && it.screenWidthDp > it.screenHeightDp }
+    val cards = listOf<@Composable (Modifier) -> Unit>(
+        { RouteCard(Icons.Outlined.FolderOpen, "Game folder", "Select the installed game's folder.", it, Modifier.focusRequester(first), color = PanelColors.item, onClick = folder) },
+        { RouteCard(Icons.Outlined.FolderZip, "ZIP archive", "Select a compressed copy.", it, color = PanelColors.item, onClick = zip) },
+    )
+    if (wide) Row(Modifier.height(IntrinsicSize.Max), Arrangement.spacedBy(10.dp)) { cards.forEach { it(Modifier.weight(1f).fillMaxHeight()) } } else cards.forEach { it(Modifier.fillMaxWidth()) }
+    Column(Modifier.padding(horizontal = 4.dp), Arrangement.spacedBy(2.dp)) {
+        Text("What you need", fontWeight = FontWeight.SemiBold)
+        Text("The complete $os game files, including ${LocalCheck.files(recipe).take(2).joinToString(" and ")}.", style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle)
+    }
+    InfoPanel("Your original files are not modified or uploaded", null)
+    PanelButton("Cancel", cancel)
+}
+
 /** "Unverified" as a grey pill: nobody at PortHub has set this port up and played it yet. */
 @Composable
 internal fun UnverifiedPill() {
@@ -972,7 +1034,7 @@ private fun RecipeCard(
                             },
                             detail = (input?.needs?.takeIf { it.isNotBlank() }?.let { needs ->
                                 if (convertible) needs + (if (s.switchConvert.hasKeys()) " Have an .nsp/.xci? Convert it below."
-                                else " Have an .nsp/.xci? Add your prod.keys in Settings, Accounts to convert it.") else needs
+                                else " Have an .nsp/.xci? PortHub can convert it with your prod.keys.") else needs
                             }) ?: when (system) {
                                 "n64" -> "Your cartridge dump (.z64, .v64 or .n64)"
                                 "switch" -> "Your dump: .nsp/.xci with keys, or exefs and romfs folders. See the port's README"

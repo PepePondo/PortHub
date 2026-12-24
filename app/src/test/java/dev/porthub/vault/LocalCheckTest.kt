@@ -4,6 +4,7 @@ import dev.porthub.builds.BuildRequest
 import dev.porthub.builds.Platform
 import dev.porthub.builds.StoreProductRef
 import dev.porthub.builds.GameMakerFileTest
+import dev.porthub.builds.OtherGameException
 import dev.porthub.builds.WrongBuildException
 import dev.porthub.ports.ApkSource
 import dev.porthub.ports.DataPlacer
@@ -62,6 +63,26 @@ class LocalCheckTest {
     @Test fun `doesn't guess between two copies, but takes the outer one of nested ones`() {
         assertThrows(WrongBuildException::class.java) { find(port, files("a/game.dat", "b/game.dat")) }
         assertEquals("", find(port, files("game.dat", "backup/game.dat")).root)
+    }
+
+    @Test fun `names the games a folder may hold, before reading anything`() {
+        fun among(vararg paths: String) = LocalCheck.candidates(paths.toList(), recipes).map { it.id }.toSet()
+        assertTrue("tunic-unity" in among("TUNIC/Tunic_Data/globalgamemanagers", "TUNIC/TUNIC.exe"))
+        // Whatever the case, and with everything that shares the file's name.
+        assertTrue(among("DATA.WIN").containsAll(listOf("boneraiser-minions-butterscotch", "va-11-hall-a-butterscotch")))
+        assertEquals(emptySet<String>(), among("holiday/photo.jpg", "notes.txt"))
+        // Less than half of what tells this game: not worth a look.
+        assertFalse("oblivion-android" in among("other/binkw32.dll"))
+    }
+
+    @Test fun `every port that takes own files is found by the files it asks for`() {
+        for (r in recipes.filter(LocalCheck::supports)) assertTrue(r.id, r in LocalCheck.candidates(LocalCheck.files(r).map { "Game/$it" }, recipes))
+    }
+
+    @Test fun `tells another game from a wrong build of this one`() {
+        assertThrows(OtherGameException::class.java) { find(port, files("other.exe")) }
+        val two = assertThrows(WrongBuildException::class.java) { find(port, files("a/game.dat", "b/game.dat")) }
+        assertFalse(two is OtherGameException)
     }
 
     @Test fun `refuses another game's folder`() {

@@ -79,7 +79,7 @@ data class CompatibilityRules(
 )
 
 enum class Fit(val label: String) {
-    TESTED("Tested on this model"),
+    TESTED("Played on this model"),
     MEETS("Meets the port's requirements"),
     LIMITED("May not work on this device"),
     UNKNOWN("Not known if it runs on this device"),

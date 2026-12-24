@@ -1,9 +1,8 @@
 package dev.porthub.ui
 
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.Icons
-import android.content.Intent
-import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -23,10 +22,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.Icon
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -42,17 +41,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.porthub.PortHubApp
+import dev.porthub.StartScreen
 import dev.porthub.device.CompatibilityResolver
 import dev.porthub.device.DeviceProfile
 import dev.porthub.device.Fit
-import dev.porthub.ports.FileAccess
 import dev.porthub.ports.Recipe
 import kotlinx.coroutines.launch
 
@@ -145,13 +142,15 @@ internal fun CompatibilityRow(recipe: Recipe, onTell: (() -> Unit)? = null) {
     val fit = remember(recipe, profile) { device.check(recipe) }
     var open by remember { mutableStateOf(false) }
     IconRow(
-        Icons.Outlined.VerifiedUser, "Compatibility", fit.fit.label,
-        tint = when (fit.fit) {
-            Fit.TESTED, Fit.MEETS -> PanelColors.good
-            Fit.LIMITED -> MaterialTheme.colorScheme.tertiary
-            Fit.BLOCKED -> MaterialTheme.colorScheme.error
-            Fit.UNKNOWN -> PanelColors.subtle
+        if (fit.fit == Fit.LIMITED || fit.fit == Fit.BLOCKED) Icons.Outlined.ErrorOutline else Icons.Outlined.VerifiedUser, fit.fit.label,
+        // Meeting the requirements isn't the same as somebody having played it.
+        when (fit.fit) {
+            Fit.TESTED -> "PortHub set it up and played it"
+            Fit.MEETS -> "Not played on this model yet"
+            Fit.LIMITED, Fit.BLOCKED -> "See why"
+            Fit.UNKNOWN -> "Its port doesn't say what it needs"
         },
+        tint = fit.fit.color(),
     ) { open = true }
     if (open) PanelDialog({ open = false }) {
         Text("Compatibility", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -163,6 +162,37 @@ internal fun CompatibilityRow(recipe: Recipe, onTell: (() -> Unit)? = null) {
         PanelButton("Close", { open = false })
     }
 }
+
+@Composable
+internal fun Fit.color() = when (this) {
+    Fit.TESTED, Fit.MEETS -> PanelColors.good
+    Fit.LIMITED -> MaterialTheme.colorScheme.tertiary
+    Fit.BLOCKED -> MaterialTheme.colorScheme.error
+    Fit.UNKNOWN -> PanelColors.subtle
+}
+
+/** The first-run guide's answer in plain words, with the hardware behind it folded away. */
+@Composable
+private fun Assessment(profile: DeviceProfile) {
+    val s = PortHubApp.services
+    val verdict = remember(profile) {
+        s.recipes.all.filter { it.unavailable == null && it.backup == null && it.steamAppIds.isNotEmpty() }.groupBy { it.steamAppIds.first() }.values
+            // The games Discover lists. One with several ports counts once, with the port that fits best.
+            .map { ports -> ports.map { s.device.check(it).fit }.minBy { BEST.indexOf(it) } }.let(dev.porthub.device.DeviceVerdict::of)
+    }
+    var details by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().background(PanelColors.panel, Corner).padding(16.dp), Arrangement.spacedBy(12.dp)) {
+        Icon(if (verdict.good) Icons.Outlined.VerifiedUser else Icons.Outlined.ErrorOutline, null, tint = if (verdict.good) PanelColors.good else MaterialTheme.colorScheme.tertiary)
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(if (profile.probed) verdict.title else "Checking your device", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(verdict.text, style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle)
+        }
+    }
+    LinkText(if (details) "Hide technical details" else "Show technical details", arrow = false) { details = !details }
+    if (details) DeviceRows(profile)
+}
+
+private val BEST = listOf(Fit.TESTED, Fit.MEETS, Fit.UNKNOWN, Fit.LIMITED, Fit.BLOCKED)
 
 /** Home, once, for players who used PortHub before it had the first-run guide. */
 @Composable
@@ -187,20 +217,14 @@ internal fun DeviceBanner() {
 
 /** The first-run guide: four pages, each skippable. Closing PortHub part-way carries on from the same page next time. */
 @Composable
-internal fun DeviceSetupScreen(onDone: (addGames: Boolean) -> Unit) {
-    val s = PortHubApp.services
-    val device = s.device
-    val ctx = LocalContext.current
+internal fun DeviceSetupScreen(onDone: (StartScreen.After) -> Unit) {
+    val device = PortHubApp.services.device
     val profile by device.profile.collectAsStateWithLifecycle()
     var page by remember { mutableIntStateOf(device.setupPage.coerceIn(0, LAST_PAGE)) }
     val next = remember { FocusRequester() }
-    // Permissions are granted on Android's own screens: look again when the player comes back.
-    var tick by remember { mutableIntStateOf(0) }
-    LifecycleResumeEffect(Unit) { tick++; onPauseOrDispose {} }
-
     val again = remember { device.setupDone }
     fun go(to: Int) { page = to; device.setupPage = to }
-    fun finish(addGames: Boolean = false) { device.setupDone = true; device.setupPage = 0; onDone(addGames) }
+    fun finish(how: StartScreen.After = StartScreen.After.SKIP) { device.setupDone = true; device.setupPage = 0; onDone(how) }
     BackHandler(enabled = page > 0) { go(page - 1) }
     LaunchedEffect(page) { runCatching { next.requestFocus() } }
 
@@ -213,7 +237,7 @@ internal fun DeviceSetupScreen(onDone: (addGames: Boolean) -> Unit) {
                 ThinBar((page + 1f) / (LAST_PAGE + 1))
                 Text("Step ${page + 1} of ${LAST_PAGE + 1}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                 Text(
-                    listOf("Welcome to PortHub", "Your device", "Recommended settings", "Ready to play")[page],
+                    listOf("Welcome to PortHub", "Your device", "Recommended settings", if (again) "All done" else "Where to start?")[page],
                     style = MaterialTheme.typography.headlineMedium,
                 )
                 when (page) {
@@ -222,7 +246,7 @@ internal fun DeviceSetupScreen(onDone: (addGames: Boolean) -> Unit) {
                             "you before you download a game that won't work. The results stay on this device.",
                     )
                     1 -> {
-                        DeviceRows(profile)
+                        Assessment(profile)
                         Text(
                             "You can see this again in Settings. PortHub checks again after a system update.",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -231,24 +255,23 @@ internal fun DeviceSetupScreen(onDone: (addGames: Boolean) -> Unit) {
                     2 -> {
                         Text("Graphics driver: Android's own. It's the safe choice, and the one ports are tested with.")
                         WarningsSwitch()
-                        val storage = remember(tick) { FileAccess.granted(ctx) }
-                        val installs = remember(tick) { s.installer.canInstall() }
-                        Permission("Copy game files where ports read them", storage) {
-                            ctx.startActivity(FileAccess.settingsIntent(ctx))
-                        }
-                        Permission("Install ports", installs) {
-                            ctx.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${ctx.packageName}")))
-                        }
+                        InfoPanel("Nothing to allow yet", "Android asks before PortHub may install a port or reach a game's folder. PortHub only asks for that when a game you set up needs it.")
                     }
-                    else -> Text(if (again) "Nothing about your games or accounts has changed." else "Next, sign in to a store or add your own console backups, and PortHub lists the games that have a port. You can also look around first and do this later from Home.")
+                    else -> Text(if (again) "Nothing about your games or accounts has changed." else "Add games from a store, or from PC and console files you already have. Or look at the ports first: no account is needed.")
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (page == LAST_PAGE && !again) {
+                    StartButtons(Modifier.fillMaxWidth(), { finish(StartScreen.After.ADD) }, { finish(StartScreen.After.BROWSE) }, first = Modifier.focusRequester(next))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = { go(page - 1) }, modifier = Modifier.focusRing(RoundedCornerShape(20.dp))) { Text("Back") }
+                        TextButton(onClick = { finish() }, modifier = Modifier.focusRing(RoundedCornerShape(20.dp))) { Text("Skip for now") }
+                    }
+                } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Button(
-                        onClick = { if (page < LAST_PAGE) go(page + 1) else finish(addGames = !again) },
+                        onClick = { if (page < LAST_PAGE) go(page + 1) else finish() },
                         modifier = Modifier.focusRequester(next).focusRing(RoundedCornerShape(24.dp)),
-                    ) { Text(listOf("Get started", "Continue", "Continue", if (again) "Done" else "Add my games")[page]) }
+                    ) { Text(listOf("Get started", "Continue", "Continue", "Done")[page]) }
                     if (page > 0) TextButton(onClick = { go(page - 1) }, modifier = Modifier.focusRing(RoundedCornerShape(20.dp))) { Text("Back") }
-                    if (page < LAST_PAGE || !again) TextButton(onClick = { finish() }, modifier = Modifier.focusRing(RoundedCornerShape(20.dp))) { Text(if (page < LAST_PAGE) "Skip" else "Not now") }
+                    if (page < LAST_PAGE) TextButton(onClick = { finish() }, modifier = Modifier.focusRing(RoundedCornerShape(20.dp))) { Text("Skip") }
                 }
             }
         }
@@ -256,17 +279,3 @@ internal fun DeviceSetupScreen(onDone: (addGames: Boolean) -> Unit) {
 }
 
 private const val LAST_PAGE = 3
-
-@Composable
-private fun Permission(what: String, granted: Boolean, ask: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(Modifier.weight(1f)) {
-            Text(what, style = MaterialTheme.typography.bodyMedium)
-            Text(
-                if (granted) "Allowed" else "Not allowed yet. PortHub asks again when a game needs it.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        if (!granted) OutlinedButton(onClick = ask, modifier = Modifier.focusRing(RoundedCornerShape(24.dp))) { Text("Allow") }
-    }
-}

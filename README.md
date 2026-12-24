@@ -255,11 +255,11 @@ the 345 whose README needs are recorded, by system and by what they want (regene
 - **Xbox / Xbox 360 discs**: ports marked `iso` get **Extract from ISO** (`backup/Xiso.kt`, plain XDVDFS, no
   decryption). Ports with `extractTo` read a fixed folder (Most Wanted, Carbon, Underground 2, Black, Def Jam, DW5,
   …), so **Set up** asks for your ISO, extracts it there, installs the port and opens it: 1-Click.
-- **Switch .nsp/.xci → exefs/romfs** (optional): import the `prod.keys` from your own Switch in Accounts, and ports
+- **Switch .nsp/.xci → exefs/romfs** (optional): import the `prod.keys` from your own Switch (Settings, System files and keys), and ports
   that only take extracted folders offer **Convert .nsp/.xci** (bundled hactool, `backup/SwitchConvert.kt`; built by
   `tools/build-hactool.sh`). Not supported: compressed NCAs, .nsz/.xcz.
 - **Identifying backups**: N64 ROMs by header id and SHA-1 (imported as big-endian `.z64`); Switch dumps by title id
-  (used in place, never copied); other ROMs by file name. Add whole backup folders in Accounts.
+  (used in place, never copied); other ROMs by file name. Add whole backup folders under Add games.
 
 PortHub never downloads console games, ROMs or keys. You bring dumps of games you own.
 
@@ -329,7 +329,7 @@ Releases are signed with the same key as earlier builds so they install over the
 Before publishing, run `python3 tools/check_release.py <apk>`: it checks the key, version and contents.
 
 PortHub updates itself (`AppUpdater.kt`): on start it checks this repo's latest full release (at most every 6 hours,
-switchable in Accounts) and offers to install it. For each release, raise `versionCode` and `versionName` in
+switchable in Settings) and offers to install it. For each release, raise `versionCode` and `versionName` in
 `app/build.gradle.kts`, tag it `v<versionName>` and attach the APK with `arm64` in its name
 (`PortHub-<version>-arm64.apk`). Drafts and pre-releases aren't offered.
 Release builds also need `-Pporthub.hadesAssets=<folder>` (see `tools/hades-runner`), or Hades I is left out of the APK.

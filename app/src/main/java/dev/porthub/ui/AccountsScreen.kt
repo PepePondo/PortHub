@@ -11,6 +11,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -67,10 +68,10 @@ fun AccountsScreen(onSignIn: (Store) -> Unit, onDone: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                "Sign in to your stores to find games with Android ports. You can also browse ports and add console backups without an account.",
+                "Sign in to a store and PortHub finds the games you own that have an Android port. It works without an account too: Add games takes your own files.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            fun count(st: Store) = library.count { it.store == st }
+            fun count(st: Store) = library.count { it.store == st && !it.isUnowned }
             AccountRow(
                 Store.STEAM,
                 status = (steam as? SteamState.SignedIn)?.let { "Signed in as ${it.account} · ${count(Store.STEAM)} games" },
@@ -91,9 +92,6 @@ fun AccountsScreen(onSignIn: (Store) -> Unit, onDone: () -> Unit) {
                 onRetryLibrary = if (epic && epicLibraryError) ({ scope.launch { s.epic.refreshLibrary() } }) else null,
                 onSignOut = s.epic::logout,
             )
-            BackupsCard()
-            SystemFilesCard()
-            SwitchKeysCard()
             Button(onClick = onDone, modifier = Modifier.align(Alignment.End)) { Text("Done") }
         }
     }
@@ -207,7 +205,7 @@ internal fun LastCrashReportCard() {
  * the extracted exefs/romfs folders many ports want (see backup/SwitchConvert.kt). Kept in private storage.
  */
 @Composable
-private fun SwitchKeysCard() {
+internal fun SwitchKeysCard() {
     val s = PortHubApp.services
     val scope = rememberCoroutineScope()
     var has by remember { mutableStateOf(s.switchConvert.hasKeys()) }
@@ -244,7 +242,7 @@ private fun SwitchKeysCard() {
 
 /** Folders holding the user's own game dumps (ROMs, Switch dumps) for console ports. */
 @Composable
-private fun BackupsCard() {
+internal fun BackupsCard() {
     val s = PortHubApp.services
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -254,22 +252,18 @@ private fun BackupsCard() {
     val library by s.library.collectAsStateWithLifecycle()
     var error by remember { mutableStateOf<String?>(null) }
     val count = library.count { it.store == Store.BACKUP && !it.isPlaceholder }
+    var wantsFolder by remember { mutableStateOf(false) }
+    var granted by remember { mutableStateOf(FileAccess.granted(ctx)) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { granted = FileAccess.granted(ctx); onPauseOrDispose {} }
 
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             StoreBadge(Store.BACKUP)
             Text(
-                "Your own console backups (N64, Switch and more). Pick a file or folder and PortHub finds the matching port. " +
-                    "PortHub never downloads games or ROMs.",
+                "Your own console backups (N64, Switch and more). Pick a file or folder and PortHub finds the matching port.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall,
             )
-            if (!FileAccess.granted(ctx)) {
-                Text("Reading backup folders needs ${FileAccess.label}.", color = MaterialTheme.colorScheme.tertiary)
-                OutlinedButton(onClick = {
-                    ctx.startActivity(FileAccess.settingsIntent(ctx))
-                }) { Text("Allow file access") }
-            }
             files.forEach { f ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(f.substringAfterLast('/'), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
@@ -287,7 +281,12 @@ private fun BackupsCard() {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Only folders need it, so it's only asked for once there's one to read.
+            if (!granted && (wantsFolder || folders.isNotEmpty())) InfoPanel(
+                "Allow file access to read a folder", "Android asks for \"${FileAccess.label}\". Single game files work without it.", icon = Icons.Outlined.Folder,
+                action = "Allow file access" to { ctx.startActivity(FileAccess.settingsIntent(ctx)) },
+            )
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = {
                     scope.launch {
                         val uri = s.actions.pickFile() ?: return@launch
@@ -297,6 +296,7 @@ private fun BackupsCard() {
                     }
                 }) { Text("Add game file") }
                 OutlinedButton(onClick = {
+                    if (!granted) { wantsFolder = true; return@OutlinedButton }
                     scope.launch {
                         val tree = s.actions.pickFolder("Backup folder") ?: return@launch
                         if (s.backups.addFolder(tree) == null) {

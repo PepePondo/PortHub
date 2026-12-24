@@ -8,6 +8,8 @@ import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -36,7 +38,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ViewList
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.outlined.GridView as GridOutline
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FilterList
@@ -205,12 +209,21 @@ internal object LibraryFilters {
 }
 
 @Composable
-fun LibraryScreen(home: Boolean, setHome: (Boolean) -> Unit, onOpen: (String) -> Unit, onAccounts: () -> Unit) {
+fun LibraryScreen(home: Boolean, setHome: (Boolean) -> Unit, onOpen: (String) -> Unit, onAccounts: () -> Unit, onAdd: () -> Unit) {
     val s = PortHubApp.services
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     LibraryFilters.load(ctx)
     var extra by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    var settingsAt by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(SettingsPage.MAIN) }
+    LaunchedEffect(HubGo.next.value) {
+        when (HubGo.next.value ?: return@LaunchedEffect) {
+            HubGo.To.DISCOVER -> extra = "Discover"
+            HubGo.To.SYSTEM_FILES -> { settingsAt = SettingsPage.SYSTEM; extra = "Settings" }
+            HubGo.To.STORAGE -> { settingsAt = SettingsPage.STORAGE; extra = "Settings" }
+        }
+        HubGo.next.value = null
+    }
     val owned by s.library.collectAsStateWithLifecycle()
     val unowned by (if (extra == "Discover") s.discover else s.unowned).collectAsStateWithLifecycle()
     val library = remember(owned, unowned) { if (unowned.isEmpty()) owned else owned + unowned }
@@ -259,7 +272,7 @@ fun LibraryScreen(home: Boolean, setHome: (Boolean) -> Unit, onOpen: (String) ->
     // Stamp games and ports seen for the first time (for "Recently added" and the New row), once loading settles.
     LaunchedEffect(rows, loading) {
         if (!loading && rows.isNotEmpty()) withContext(Dispatchers.IO) {
-            s.history.noticeLibrary(rows.filter { !it.game.isUnowned && (!it.game.isPlaceholder || it.ports > 0) }.map { it.game },
+            s.history.noticeLibrary(rows.filter { it.game.isMine && (!it.game.isPlaceholder || it.ports > 0) }.map { it.game },
                 rows.filter { it.ports > 0 }.map { it.game.key }.toSet())
         }
     }
@@ -279,7 +292,7 @@ fun LibraryScreen(home: Boolean, setHome: (Boolean) -> Unit, onOpen: (String) ->
             )
         }
     }
-    val stores = remember(library) { library.map { it.store }.distinct().sorted() }
+    val stores = remember(library) { library.filter { !it.isFromFiles }.map { it.store }.distinct().sorted() }
     val tabs: List<Store?> = listOf(null) + (stores + Store.BACKUP).distinct()
     val systems = remember(library) {
         val present = library.filter { it.store == Store.BACKUP }.mapNotNull { it.meta["system"] }.toSet()
@@ -290,7 +303,7 @@ fun LibraryScreen(home: Boolean, setHome: (Boolean) -> Unit, onOpen: (String) ->
         val setupOrder = compareBy<Shown> { it.row.level?.ordinal ?: Int.MAX_VALUE }
             .thenByDescending { it.row.recipes }.thenByDescending { it.row.ports }.thenBy { it.game.name.lowercase() }
         val filtered = withState
-            .filter { if (storeFilter == null) !it.spare else it.game.store == storeFilter }
+            .filter { if (storeFilter == null) !it.spare else it.game.store == storeFilter && !it.game.isFromFiles }
             // Ports without a backup yet only show in the Consoles tab.
             .filter { !it.game.isPlaceholder || storeFilter == Store.BACKUP }
             .filter { storeFilter != Store.BACKUP || systemFilter == null || it.game.meta["system"] == systemFilter }
@@ -337,6 +350,7 @@ fun LibraryScreen(home: Boolean, setHome: (Boolean) -> Unit, onOpen: (String) ->
     HubLayout(rail, menu, selected, tasks.count, navFocus, ::menuAction, { menu = false }, { destination ->
         menu = false
         extra = null
+        settingsAt = SettingsPage.MAIN
         when (destination) {
             "Settings", "Discover", "Activity" -> extra = destination
             "Home" -> setHome(true)
@@ -344,16 +358,16 @@ fun LibraryScreen(home: Boolean, setHome: (Boolean) -> Unit, onOpen: (String) ->
         }
     }) {
         if (extra == "Discover") {
-            DiscoverScreen(withState.filter { !it.spare }, rail, ::menuAction, onOpen)
+            DiscoverScreen(withState.filter { !it.spare }, rail, ::menuAction, onOpen, onAdd, onAccounts)
         } else if (extra == "Settings") {
-            SettingsScreen(rail, ::menuAction, { extra = null }, onAccounts, open = onOpen)
+            androidx.compose.runtime.key(settingsAt) { SettingsScreen(rail, ::menuAction, { extra = null }, onAccounts, onAdd, settingsAt, onOpen) }
         } else if (extra == "Activity") {
             ActivityScreen(tasks, rail, ::menuAction, { extra = null }, onOpen)
         } else if (home) {
-            HomeScreen(withState, loading, rail, ::menuAction, tasks, { extra = "Activity" }, onOpen, { browse(it, false) }, { browse(null, true) }, onAccounts)
+            HomeScreen(withState, loading, rail, ::menuAction, tasks, { extra = "Activity" }, onOpen, { browse(it, false) }, { browse(null, true) }, onAccounts, onAdd) { extra = "Discover" }
         } else {
             androidx.compose.runtime.key(destinationId) {
-                LibraryContent(narrow, rail, ::menuAction, selected, shown, tabs, systems, loading, rows, catalogPorts.size, onOpen, onAccounts)
+                LibraryContent(narrow, rail, ::menuAction, selected, shown, tabs, systems, loading, rows, onOpen, onAdd) { extra = "Discover" }
             }
         }
     }
@@ -363,7 +377,7 @@ fun LibraryScreen(home: Boolean, setHome: (Boolean) -> Unit, onOpen: (String) ->
 private fun LibraryContent(
     narrow: Boolean, rail: Boolean, menuAction: () -> Unit, selected: String,
     shown: List<Shown>, tabs: List<Store?>, systems: List<String>, loading: Boolean,
-    rows: List<LibRow>, catalogCount: Int, onOpen: (String) -> Unit, onAccounts: () -> Unit,
+    rows: List<LibRow>, onOpen: (String) -> Unit, onAdd: () -> Unit, onDiscover: () -> Unit,
 ) {
     val s = PortHubApp.services
     val ctx = LocalContext.current
@@ -462,6 +476,9 @@ private fun LibraryContent(
     BackHandler(searching) { closeSearch() }
     LaunchedEffect(searching) { if (searching) runCatching { searchFocus.requestFocus() } }
 
+    // Nothing of the player's own yet: say what comes here, and leave out the filters.
+    if (!loading && query.isBlank() && storeFilter != Store.BACKUP && rows.all { it.game.isPlaceholder }) return EmptyLibrary(rail, menuAction, selected, onAdd, onDiscover) { storeFilter = Store.BACKUP }
+
     Surface(color = MaterialTheme.colorScheme.background) {
         Column(
             Modifier.fillMaxSize().dpadEntry(rootFocus) {
@@ -495,6 +512,7 @@ private fun LibraryContent(
                     IconButton(onClick = { searching = true }, modifier = Modifier.focusRing(CircleShape)) {
                         Icon(Icons.Default.Search, "Search (Y)")
                     }
+                    IconButton(onClick = onAdd, modifier = Modifier.focusRing(CircleShape)) { Icon(Icons.Default.Add, "Add games", tint = MaterialTheme.colorScheme.primary) }
                 }
                 Box {
                     TextButton(onClick = { viewMenu = true }, modifier = Modifier.focusRing(RoundedCornerShape(20.dp))) {
@@ -535,7 +553,7 @@ private fun LibraryContent(
                         CheckItem("Installed", onlyInstalled) { onlyInstalled = !onlyInstalled }
                         CheckItem("Favourites", onlyFavourites) { onlyFavourites = !onlyFavourites }
                         CheckItem("Mod support", onlyMods) { onlyMods = !onlyMods }
-                        CheckItem("Games you don't own", showUnowned) { s.setShowUnowned(!showUnowned) }
+                        CheckItem("Games outside your libraries", showUnowned) { s.setShowUnowned(!showUnowned) }
                         HorizontalDivider()
                         MenuTitle("Setup")
                         CheckItem("Any", levelFilter == null) { levelFilter = null }
@@ -577,7 +595,7 @@ private fun LibraryContent(
                 levelFilter?.let { append(" · ${it.label}") }
                 if (query.isNotBlank()) append(" matching \"$query\"")
                 if (storeFilter == null && !onlyInstalled && levelFilter == null && query.isBlank()) {
-                    append(" · ${rows.count { !it.game.isPlaceholder && !it.game.isUnowned }} owned · ${catalogCount} ports in catalog")
+                    append(" · ${rows.count { !it.game.isPlaceholder && !it.game.isUnowned }} in your libraries")
                 }
             }
 
@@ -591,14 +609,11 @@ private fun LibraryContent(
                 return@Column
             }
             if (shown.isEmpty()) {
-                val none = query.isBlank() && storeFilter != Store.BACKUP && rows.all { it.game.isPlaceholder }
                 Column(Modifier.fillMaxSize().padding(horizontal = 24.dp), Arrangement.spacedBy(12.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
                     Text(
-                        if (none) "No games yet. Sign in to a store or add your own console backups. Discover has the games PortHub can set up."
-                        else if (query.isNotBlank()) "No games match \"$query\"." else "No games with these filters.",
+                        if (query.isNotBlank()) "No games match \"$query\"." else "No games with these filters.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     )
-                    if (none) androidx.compose.material3.Button(onClick = onAccounts, modifier = Modifier.focusRing()) { Text("Add my games") }
                 }
                 return@Column
             }
@@ -716,8 +731,31 @@ private fun ActiveFilter(label: String, on: Boolean, onClick: () -> Unit) {
     }
 }
 
+/** The Library before there's anything in it. */
 @Composable
-internal fun SearchField(value: String, onChange: (String) -> Unit, focus: FocusRequester, onClose: () -> Unit, modifier: Modifier) {
+private fun EmptyLibrary(rail: Boolean, menu: () -> Unit, title: String, add: () -> Unit, discover: () -> Unit, consoles: () -> Unit) {
+    val first = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.padding(horizontal = if (rail) Dim.gutter else 16.dp)) { PageTitle(title, rail, menu) }
+        Column(
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp), Arrangement.spacedBy(12.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
+        ) {
+            Icon(Icons.Outlined.GridOutline, null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.primary)
+            Text("Your games show up here", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text(
+                "Games from the stores you connect, and the PC and console files you add. Then PortHub marks the ones that have a port.",
+                Modifier.widthIn(max = 460.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
+            StartButtons(Modifier.widthIn(max = 460.dp), add, discover, first = Modifier.focusRequester(first))
+            LinkText("See the console games with a port", onClick = consoles)
+        }
+        HintBar(listOf("Start" to "Menu", "A" to "Select"))
+    }
+}
+
+@Composable
+internal fun SearchField(value: String, onChange: (String) -> Unit, focus: FocusRequester, onClose: () -> Unit, modifier: Modifier, stays: Boolean = false) {
     Row(
         modifier.height(38.dp).focusRing(RoundedCornerShape(19.dp), width = 2.dp)
             .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(19.dp)).padding(start = 12.dp),
@@ -733,7 +771,8 @@ internal fun SearchField(value: String, onChange: (String) -> Unit, focus: Focus
                 modifier = Modifier.fillMaxWidth().focusRequester(focus),
             )
         }
-        IconButton(onClick = onClose, modifier = Modifier.size(36.dp)) { Icon(Icons.Default.Close, "Close search", Modifier.size(18.dp)) }
+        // A search that stays on its page only has something to clear.
+        if (!stays || value.isNotEmpty()) IconButton(onClick = onClose, modifier = Modifier.size(36.dp)) { Icon(Icons.Default.Close, if (stays) "Clear search" else "Close search", Modifier.size(18.dp)) }
     }
 }
 
@@ -824,7 +863,7 @@ private fun Modifier.gameFocus(id: String): Modifier {
 }
 
 private fun infoLine(r: Shown): String = listOfNotNull(
-    "Not owned".takeIf { r.game.isUnowned },
+    PortHubApp.services.ownership(r.game).takeIf { r.game.isUnowned },
     // Worked out from how the ports are set up, so it moves by itself when one is streamlined.
     r.row.level?.label,
     "Unverified".takeIf { r.row.installable.isNotEmpty() && r.row.installable.none { it.verified } },
@@ -874,7 +913,7 @@ private fun GridCard(r: Shown, id: String, modifier: Modifier, open: (String, St
     val saves = savesOf(r)
     Card(
         onClick = { open(id, r.game.key) },
-        modifier = modifier.gameFocus(id).focusRing(RoundedCornerShape(12.dp), scale = 1.03f).greyedOut(r.game.isUnowned),
+        modifier = modifier.gameFocus(id).focusRing(RoundedCornerShape(12.dp), scale = 1.03f).greyedOut(!r.game.isMine),
     ) {
         Box {
             Cover(r.game, Modifier.fillMaxWidth().aspectRatio(460f / 215f))
@@ -901,7 +940,7 @@ private fun ListCard(r: Shown, id: String, open: (String, String) -> Unit) {
     val saves = savesOf(r)
     Card(
         onClick = { open(id, r.game.key) },
-        modifier = Modifier.fillMaxWidth().gameFocus(id).focusRing(RoundedCornerShape(12.dp)).greyedOut(r.game.isUnowned),
+        modifier = Modifier.fillMaxWidth().gameFocus(id).focusRing(RoundedCornerShape(12.dp)).greyedOut(!r.game.isMine),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box {
@@ -930,7 +969,7 @@ private fun CompactCard(r: Shown, id: String, open: (String, String) -> Unit) {
     Row(
         Modifier.fillMaxWidth().height(40.dp).gameFocus(id).focusRing(RoundedCornerShape(8.dp), width = 2.dp)
             .clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surface)
-            .clickable { open(id, r.game.key) }.greyedOut(r.game.isUnowned).padding(horizontal = 10.dp),
+            .clickable { open(id, r.game.key) }.greyedOut(!r.game.isMine).padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -1021,7 +1060,7 @@ private fun CoverCard(r: Shown, id: String, open: (String, String) -> Unit) {
     val saves = savesOf(r)
     Column(
         Modifier.gameFocus(id).focusRing(RoundedCornerShape(10.dp), scale = 1.04f)
-            .clip(RoundedCornerShape(10.dp)).clickable { open(id, r.game.key) }.greyedOut(r.game.isUnowned),
+            .clip(RoundedCornerShape(10.dp)).clickable { open(id, r.game.key) }.greyedOut(!r.game.isMine),
     ) {
         Box {
             PortraitCover(r.game, Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)))
@@ -1037,7 +1076,7 @@ private fun CoverCard(r: Shown, id: String, open: (String, String) -> Unit) {
 }
 
 /**
- * The whole image, never cropped, whatever its shape. Where it doesn't fill the space, a blurred close-up of itself goes
+ * The whole image, never cropped, whatever its shape. Where it nearly fills the space, a blurred close-up of itself goes
  * behind it instead of empty bars.
  */
 @Composable
@@ -1046,7 +1085,9 @@ private fun FittedArt(model: String, bg: Color, modifier: Modifier, onError: () 
     val box = if (maxHeight.value > 0f) maxWidth / maxHeight else 0f
     // Within a few percent, filling the space trims a sliver nobody misses; bars that thin would look like a mistake.
     val fills = art > 0f && box > 0f && art / box in 0.96f..1.04f
-    if (art > 0f && !fills) AsyncImage(model, null, Modifier.fillMaxSize().blur(16.dp).alpha(0.55f), contentScale = ContentScale.Crop)
+    // A wide picture in a tall space, or the other way round, would be mostly blur: the dark card shows instead.
+    val near = art > 0f && box > 0f && art / box in 0.6f..1.7f
+    if (near && !fills) AsyncImage(model, null, Modifier.fillMaxSize().blur(16.dp).alpha(0.55f), contentScale = ContentScale.Crop)
     AsyncImage(
         model, null, Modifier.fillMaxSize(), contentScale = if (fills) ContentScale.Crop else ContentScale.Fit, onError = { onError() },
         onSuccess = { val d = it.result.drawable; if (d.intrinsicHeight > 0) art = d.intrinsicWidth.toFloat() / d.intrinsicHeight },
@@ -1081,7 +1122,11 @@ private fun GameArt(game: LibraryGame, urls: List<String>, modifier: Modifier) {
 
 /** Box art, 2:3. */
 @Composable
-fun PortraitCover(game: LibraryGame, modifier: Modifier = Modifier) = GameArt(game, artOf(game).tall, modifier)
+fun PortraitCover(game: LibraryGame, modifier: Modifier = Modifier) {
+    val art = artOf(game)
+    // Steam's stand-in for missing box art is the header between grey blurs. The header itself, on the dark card, looks better.
+    GameArt(game, art.tall.filterNot(Artwork::padded).ifEmpty { art.header }, modifier)
+}
 
 /** The store's 16:9 picture with the game's name in it. */
 @Composable
@@ -1106,7 +1151,7 @@ private fun Carousel(shown: List<Shown>, state: LazyListState, summary: String, 
             Box(Modifier.fillMaxWidth().weight(1f)) {
                 AsyncImage(
                     model = artOf(current.game).header.firstOrNull(), contentDescription = null, contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize().greyedOut(current.game.isUnowned),
+                    modifier = Modifier.fillMaxSize().greyedOut(!current.game.isMine),
                 )
                 Box(
                     Modifier.fillMaxSize().background(
@@ -1136,7 +1181,7 @@ private fun Carousel(shown: List<Shown>, state: LazyListState, summary: String, 
                     Card(
                         onClick = { open(id, r.game.key) },
                         modifier = Modifier.fillMaxHeight().aspectRatio(460f / 215f).gameFocus(id)
-                            .focusRing(RoundedCornerShape(12.dp), scale = 1.05f).greyedOut(r.game.isUnowned),
+                            .focusRing(RoundedCornerShape(12.dp), scale = 1.05f).greyedOut(!r.game.isMine),
                     ) {
                         Box(Modifier.fillMaxSize()) {
                             Cover(r.game, Modifier.fillMaxSize())

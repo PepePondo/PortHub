@@ -827,3 +827,18 @@ Both versions were installed side by side on the Retroid with a copy of the same
 - **Lint:** no errors left, and the CI build fails on new ones. It's still started by hand.
 - **Tested:** Megabonk on the Retroid without a Steam check, with the player's save and as a new player, whose save goes to the folder Steam uses. Updating from 0.4.2 on an Android 16 emulator, sideways and upright.
 - **Not tested:** a device that runs only 64-bit apps, Android 10, a Samsung phone.
+
+### UI review 003 (2026-12-24)
+
+- **Add games** (`ui/AddGames.kt`) is one page for three ways in: a store, PC game files, console files. It opens from the first-run guide, Home, the Library and Discover, and Back returns to where it was opened (`StartScreen` keeps the pages).
+- **Files first:** pick a folder or a zip and PortHub says which game it is (`Actions.identify`: file names first, then the same check a setup does). A copy its port can't use is shown with the reason. If PortHub can't tell, the player picks the game from the list. **Game first:** the same list, or the game's own page. Both end in the same setup, which checks the files again.
+- **Accounts** has only stores now. Settings got Game sources (the player's own PC and console files) and System files and keys. A Switch conversion asks for the keys where they're needed.
+- **Permissions:** the first-run guide no longer asks for any. File access is asked for when a console folder is added or a game needs it, on a blue card. Warnings are amber, failures red.
+- **Discover:** Add games and search stay at the top. Without a store the page leads with adding games and ways to browse; with one, or with chosen files, with the player's own games. "Not owned" is gone: without a store nothing is said, with one it's "Not in your libraries". The count of games is split into tested and not tested; games that can't be set up are counted apart. The unfinished collection is gone.
+- **Game page:** how the port fits the device is above the button, and meeting the requirements isn't called tested. File names moved into File requirements, and Port and credits names who made the port. The file question has Cancel, and leaving Android's picker returns to it.
+- **Pictures:** Steam's box-art stand-in with grey blurs isn't used; a wide picture in a tall space sits on the dark card.
+- **Home, Library:** empty ones lead with Add games and Browse ports. The space left in the menu opens Storage.
+- **The player's own files make a game theirs:** it's in the Library and on Home, tagged Your files, and counts for no store.
+- **Controller:** Discover and the add pages take the first press after a touch, as Home and the Library did.
+- **Tested:** an Android 16 emulator without accounts, upright and sideways: first start, a folder, a ZIP, a damaged ZIP and a folder that isn't a game (small made-up files), leaving Android's picker, and Back. The Retroid, signed in, with a controller.
+- **Not tested:** cancelling during a long search, a full disk while importing, enlarged text, and a setup from start to finish with a real game's files on this version.

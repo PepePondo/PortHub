@@ -163,9 +163,11 @@ internal fun AboutPort(game: LibraryGame, recipe: Recipe, entry: CatalogPort?, i
     val version = info?.versionName?.let { "$it, installed" }
         ?: entry?.release?.version?.takeIf { credit?.porthubBuild != true }
         ?: s.device.rules.ports[recipe.id]?.release
-    SectionCard("About this port", Icons.Outlined.Info) {
+    SectionCard("Port and credits", Icons.Outlined.Info) {
         Facts(listOfNotNull(
-            developerOf(recipe, entry)?.let { Fact("Developer", it) },
+            // The people who made the game and those who made its port are rarely the same.
+            developerOf(recipe, entry)?.let { Fact("Port by", it) },
+            entry?.publisher?.takeIf { it.isNotBlank() }?.let { Fact("Game from", it) },
             if (credit?.porthubBuild == true) Fact("Build", "PortHub's own, from their code") else null,
             version?.let { Fact("Version", it) },
             entry?.state?.let { Fact("Status", it) },

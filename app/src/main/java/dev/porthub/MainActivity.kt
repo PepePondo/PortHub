@@ -154,12 +154,19 @@ class MainActivity : ComponentActivity() {
                 if (pendingCrash == null) dev.porthub.ui.WhatsNewDialog()
                 val state by services.steam.state.collectAsStateWithLifecycle()
                 val anySignedIn by services.anySignedIn.collectAsStateWithLifecycle()
-                // "setup" | "library" | "accounts" | "login:STEAM|GOG|EPIC" | "game:<store>:<id>"
-                var screen by rememberSaveable {
+                // Of StartScreen, or "login:STEAM|GOG|EPIC" | "game:<store>:<id>". The last one shows.
+                var pages by rememberSaveable {
                     val hasAccount = services.steam.hasSavedLogin || services.gog.signedIn.value || services.epic.signedIn.value ||
                         services.backups.folders.value.isNotEmpty() || services.backups.files.value.isNotEmpty()
-                    mutableStateOf(debugLogin ?: StartScreen.first(services.device.setupDone, hasAccount))
+                    mutableStateOf<List<String>>(arrayListOf(debugLogin ?: StartScreen.first(services.device.setupDone, hasAccount)))
                 }
+                val screen = pages.last()
+                fun go(to: String) { pages = StartScreen.open(pages, to) }
+                // Android can report one press both as a key and as Back: a page leaves only while it's the one showing.
+                fun back() { if (pages.last() == screen) pages = StartScreen.back(pages) }
+                fun home() { pages = arrayListOf(StartScreen.LIBRARY) }
+                /** To the hub, at its page [to]. */
+                fun hub(to: dev.porthub.ui.HubGo.To) { dev.porthub.ui.HubGo.next.value = to; home() }
                 val hubState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
                 var home by rememberSaveable { mutableStateOf(true) }
                 val started = remember { mutableStateOf(false) }
@@ -245,7 +252,7 @@ class MainActivity : ComponentActivity() {
 
                 // Finishing Steam sign-in returns to wherever the user came from.
                 LaunchedEffect(state) {
-                    if (state is SteamState.SignedIn && screen == "login:STEAM") screen = "library"
+                    if (state is SteamState.SignedIn && screen == "login:STEAM") home()
                 }
                 val asked by openApp.collectAsStateWithLifecycle()
                 val owned by services.library.collectAsStateWithLifecycle()
@@ -253,35 +260,53 @@ class MainActivity : ComponentActivity() {
                     val recipe = asked?.let { pkg -> services.recipes.all.firstOrNull { it.bridgePackage == pkg } } ?: return@LaunchedEffect
                     val game = owned.firstOrNull { g -> services.recipes.forGame(g).any { it.id == recipe.id } } ?: return@LaunchedEffect
                     openApp.value = null
-                    screen = "game:${game.key}"
+                    pages = arrayListOf(StartScreen.LIBRARY, "game:${game.key}")
                 }
                 val guide by services.device.guideRequested.collectAsStateWithLifecycle()
-                LaunchedEffect(guide) { if (guide) { services.device.guideRequested.value = false; screen = "setup" } }
+                LaunchedEffect(guide) { if (guide) { services.device.guideRequested.value = false; pages = arrayListOf(StartScreen.SETUP) } }
 
                 when {
-                    screen == "setup" -> dev.porthub.ui.DeviceSetupScreen(onDone = { addGames -> screen = StartScreen.afterSetup(addGames) })
+                    screen == "setup" -> dev.porthub.ui.DeviceSetupScreen(onDone = { how ->
+                        if (how == StartScreen.After.BROWSE) dev.porthub.ui.HubGo.next.value = dev.porthub.ui.HubGo.To.DISCOVER
+                        pages = StartScreen.afterSetup(how)
+                    })
                     screen == "login:STEAM" -> {
-                        BackHandler { services.steam.cancelLogin(); screen = "accounts" }
+                        BackHandler { services.steam.cancelLogin(); back() }
                         LoginScreen(services.steam, state)
                     }
                     screen.startsWith("login:") -> {
                         val store = Store.valueOf(screen.removePrefix("login:"))
-                        BackHandler { screen = "accounts" }
-                        StoreLoginScreen(store, onDone = { screen = if (anySignedIn) "library" else "accounts" })
+                        BackHandler { back() }
+                        StoreLoginScreen(store, onDone = { if (anySignedIn) home() else back() })
                     }
-                    screen == "accounts" -> {
-                        BackHandler { screen = "library" }
-                        AccountsScreen(
-                            onSignIn = { st -> screen = "login:${st.name}" },
-                            onDone = { screen = "library" },
+                    screen == StartScreen.ACCOUNTS -> {
+                        BackHandler { back() }
+                        AccountsScreen(onSignIn = { st -> go("login:${st.name}") }, onDone = { back() })
+                    }
+                    screen == StartScreen.ADD -> {
+                        BackHandler { back() }
+                        dev.porthub.ui.AddGamesScreen(
+                            { back() }, stores = { go(StartScreen.ACCOUNTS) }, files = { go(StartScreen.ADD_FILES) }, list = { go(StartScreen.ADD_LIST) },
+                            console = { go(StartScreen.ADD_CONSOLE) }, browse = { hub(dev.porthub.ui.HubGo.To.DISCOVER) },
                         )
                     }
+                    screen == StartScreen.ADD_FILES || screen == StartScreen.ADD_LIST -> {
+                        BackHandler { back() }
+                        dev.porthub.ui.ImportFilesScreen(
+                            screen == StartScreen.ADD_LIST, { back() }, open = { go("game:$it") },
+                            chosen = { pages = arrayListOf(StartScreen.LIBRARY, "game:$it") },
+                        )
+                    }
+                    screen == StartScreen.ADD_CONSOLE -> {
+                        BackHandler { back() }
+                        dev.porthub.ui.ImportConsoleScreen({ back() }) { hub(dev.porthub.ui.HubGo.To.SYSTEM_FILES) }
+                    }
                     screen.startsWith("game:") -> {
-                        BackHandler { screen = "library" }
-                        GameScreen(gameKey = screen.removePrefix("game:"), actions = actions, onBack = { screen = "library" }, onOpen = { screen = "game:$it" })
+                        BackHandler { back() }
+                        GameScreen(gameKey = screen.removePrefix("game:"), actions = actions, onBack = { back() }, onOpen = { go("game:$it") })
                     }
                     else -> hubState.SaveableStateProvider("hub") {
-                        LibraryScreen(home, { home = it }, onOpen = { screen = "game:$it" }, onAccounts = { screen = "accounts" })
+                        LibraryScreen(home, { home = it }, onOpen = { go("game:$it") }, onAccounts = { go(StartScreen.ACCOUNTS) }, onAdd = { go(StartScreen.ADD) })
                     }
                 }
             }
