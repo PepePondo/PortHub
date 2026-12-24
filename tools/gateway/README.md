@@ -1,6 +1,6 @@
 # Report gateway
 
-The service behind "send" for reports: [docs/report-gateway.md](../../docs/report-gateway.md) says what it does and why. Two copies are online since 2026-12-24, both switched off: the **trial** (`--env trial`), and the **real one** (`--env live`) at `https://reports.needsome.space`, which has no keys yet. PortHub can send only in a build made with an address (below); released versions have none.
+The service behind "send" for reports: [docs/report-gateway.md](../../docs/report-gateway.md) says what it does and why. Two copies are online since 2026-12-24, both switched off: the **trial** (`--env trial`), and the **real one** (`--env live`) at `https://reports.needsome.space`. PortHub can send only in a build made with an address (below); released versions have none.
 
 | File | What it does |
 |---|---|

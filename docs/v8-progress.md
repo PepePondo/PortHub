@@ -799,4 +799,5 @@ Both versions were installed side by side on the Retroid with a copy of the same
 - It's at `https://reports.needsome.space`, the owner's own domain, with its own database and no other address. The rest of the domain wasn't changed.
 - **Runs that are cut off are noticed now.** After an hour of them, the next run that gets through opens the usual warning issue, and `/v1/status` says `stuck` in the meantime.
 - It uses the trial's GitHub App and private repository for now; the trial stays off, so the two don't mix. The plan gave each its own.
-- **Not done:** its two keys, a report through it, switching it on, and a PortHub release with the address.
+- **Passed:** with its keys set, a report from the Retroid became an issue at the next timer run and could be deleted from PortHub. Switched off again.
+- **Not done:** switching it on for players, and a PortHub release with the address (`-Pporthub.reportsUrl=https://reports.needsome.space`).
