@@ -120,6 +120,11 @@ Only the ones with a Retroid date have been set up on a device. They keep the Un
 | `broforce-android` | BLOCKED | Not available |  | Blocked |
 | `buckshot-roulette-godot` | PortHub's Godot runner | 1-Click | Retroid Pocket 5, 2026-12-23 | Replaces `buckshot-roulette-mobile`, which had the game inside |
 | `monomoon-godot` | PortHub's Godot runner | 1-Click | Retroid Pocket 5 and AYN Thor, 2026-12-24 | New; Steam Cloud both ways, a first upload not seen yet |
+| `digseum-godot` | PortHub's Godot runner | 1-Click | Retroid Pocket 5 and AYN Thor, 2026-12-24 | New |
+| `nodebuster-godot` | PortHub's Godot runner | 1-Click | Retroid Pocket 5 and AYN Thor, 2026-12-24 | New |
+| `funi-raccoon-game-godot` | PortHub's Godot runner | 1-Click | Retroid Pocket 5 and AYN Thor, 2026-12-24 | New |
+| `undertale-butterscotch` | Our Butterscotch build | 1-Click | AYN Thor, 2026-12-24 | New |
+| `deltarune-butterscotch` | Our Butterscotch build | 1-Click | Retroid Pocket 5, 2026-12-24 | New; only Chapter 1 played |
 | `vital-shell-godot` | PortHub's Godot runner | 1-Click | Retroid Pocket 5, 2026-12-23 | New |
 | `overlooting-godot` | PortHub's Godot runner | 1-Click | Retroid Pocket 5, 2026-12-23 | New |
 | `callofrecomp` | MANUAL | Manual (files made on a computer) |  | Not started |

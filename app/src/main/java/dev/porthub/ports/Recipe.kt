@@ -740,4 +740,10 @@ data class GodotSpec(
     val saves: String,
     /** The game closes unless Steam is running. PortHub asks Steam whether the player has it before each start ([PortBridge.steam]). */
     val needsSteam: Boolean = false,
+    /**
+     * What to load one by one before the game's first scene is ready, as "autoload/property/field": the autoload's list or dictionary of
+     * things, and which field of each names a scene. For games that ask for many at once and hang: Godot's loading threads can wait for each
+     * other's script and shader locks for good. What's loaded already is handed to the game without a thread.
+     */
+    val loadFirst: String = "",
 )

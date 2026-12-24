@@ -10,6 +10,9 @@ extends Node
 ##
 ## See-through things: Godot's mobile renderer ignores GeometryInstance3D.transparency and would draw what a game hides that way. In games
 ## made for the other renderer, a thing that's more than half see-through isn't drawn, and otherwise it's solid. The game's own settings stay as they are.
+##
+## Loading: some games ask for many scenes at once, and Godot's loading threads then wait for each other for good. Those that the recipe names
+## (GodotSpec.loadFirst) are loaded here one by one. This script comes last of the autoloads, so it's ready just before the first scene.
 
 const XBOX := ["35623965373264386238353433656138", "050000005e040000e0020000ffff3f80", "33356661323266333733373865656366", "050000005e040000e00200000ffe3f00",
 	"050000005e040000e0020000ffff3f00", "58626f7820576972656c65737320436f", "050000005e040000e00200000ffe3f80", "36616131643361333337396261666433",
@@ -22,7 +25,7 @@ const CHECK_EVERY := 0.5
 const RUNS_AFTER := 5.0  # seconds
 const SLOW_MS := 24.0  # about 40 frames a second
 
-var _known: Array[GeometryInstance3D] = []
+var _known := []  # of GeometryInstance3D, but untyped: Godot looks into what's put in a typed array, and crashes on a thing that's gone
 var _used := {}  # those that have been see-through at least once -> hidden now
 var _next := 0
 var _lights := {}  # light -> whether its shadows were switched off here
@@ -31,6 +34,7 @@ var _hide := true
 var _wait := 0.0
 var _ran := 0.0
 var _slow := 0  # checks in a row
+var _loaded := []  # kept until the game has them
 
 
 func _ready() -> void:
@@ -47,6 +51,28 @@ func _ready() -> void:
 	_hide = ProjectSettings.get_setting(RENDERER) == "forward_plus" and ProjectSettings.get_setting_with_override(RENDERER) != "forward_plus"
 	get_tree().node_added.connect(_added)
 	_find(get_tree().root)
+	_load_first()
+
+
+func _load_first() -> void:
+	var what: PackedStringArray = str(ProjectSettings.get_setting("porthub/load_first", "")).split("/")
+	var list = get_tree().root.get_node_or_null(what[0]) if what.size() == 3 else null
+	if list == null:
+		return
+	list = list.get(what[1])
+	var things: Array = list.values() if list is Dictionary else list if list is Array else []
+	var line := RenderingServer.canvas_item_create()
+	RenderingServer.canvas_item_set_parent(line, get_tree().root.world_2d.canvas)
+	RenderingServer.canvas_item_set_z_index(line, RenderingServer.CANVAS_ITEM_Z_MAX)
+	for i in things.size():
+		RenderingServer.canvas_item_clear(line)
+		ThemeDB.fallback_font.draw_string(line, Vector2(40, 80), "Loading %d of %d" % [i + 1, things.size()], HORIZONTAL_ALIGNMENT_LEFT, -1, 32)
+		RenderingServer.force_draw()
+		var path = things[i].get(what[2]) if things[i] is Object or things[i] is Dictionary else null
+		if path is String and ResourceLoader.exists(path):
+			_loaded.append(load(path))
+	RenderingServer.free_rid(line)
+	print("PortHub: loaded %d of %d first" % [_loaded.size(), things.size()])
 
 
 func _find(node: Node) -> void:
@@ -111,6 +137,7 @@ func _process(delta: float) -> void:
 	if _ran < RUNS_AFTER:
 		_ran += minf(delta, 0.1)
 		if _ran >= RUNS_AFTER:
+			_loaded.clear()
 			DirAccess.remove_absolute(OS.get_environment("PORTHUB_STARTING"))
 	_wait -= delta
 	if _wait <= 0.0:
@@ -127,10 +154,11 @@ func _process(delta: float) -> void:
 		_next = _next % _known.size()
 		var node = _known[_next]
 		if not is_instance_valid(node):
-			_known[_next] = _known[-1]
-			_known.pop_back()
+			var last = _known.pop_back()
 			if _known.is_empty():
 				return
+			if _next < _known.size():
+				_known[_next] = last  # looked at next: it may be gone too
 			continue
 		if node.transparency > 0.0 and not _used.has(node):
 			_used[node] = false

@@ -100,6 +100,13 @@ func isSubscribed() -> bool:
 func isSubscribedApp(app = null) -> bool:
 	return _app > 0 and int(app) == _app
 
+## The answer PortHub got covers both of these, without saying which it was.
+func isSubscribedFromFamilySharing() -> bool:
+	return false
+
+func isSubscribedFromFreeWeekend() -> bool:
+	return false
+
 func getCurrentGameLanguage() -> String:
 	return ""
 
@@ -117,6 +124,15 @@ func requestUserStats(_a = null) -> void:
 
 func setStatInt(_a = null, _b = null) -> bool:
 	return false
+
+func setStatFloat(_a = null, _b = null) -> bool:
+	return false
+
+func getStatInt(_a = null) -> int:
+	return 0
+
+func getStatFloat(_a = null) -> float:
+	return 0.0
 
 func indicateAchievementProgress(_a = null, _b = null, _c = null) -> bool:
 	return false
@@ -171,6 +187,9 @@ func findLeaderboard(_a = null) -> void:
 
 func findOrCreateLeaderboard(_a = null, _b = null, _c = null) -> void:
 	pass
+
+func getLeaderboardName(_a = null) -> String:
+	return ""
 
 func setLeaderboardDetailsMax(_a = null) -> int:
 	return 0

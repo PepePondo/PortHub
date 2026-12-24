@@ -45,6 +45,28 @@ The table shows launcher build 17 and porthub-4. Issues 4 and 6 to 8 are fixed i
   Bomb Rush Cyberfunk's title runs at 30 fps, its menu and opening scenes at 60. Neither was played. A lower render resolution for Unity games would help
   weaker chips.
 
+## More games before 0.5.0 (2026-12-24)
+
+Owned games PortHub hadn't run before, set up in PortHub with one tap and played for a few minutes on a Retroid Pocket 5 and an AYN Thor. "Plays" means that, not a whole game.
+
+| Game | Runner | Retroid | Thor | Notes |
+|---|---|---|---|---|
+| Digseum | Godot 4.2.2 | Plays, 60 fps, continues after a restart | Plays | Mouse game: a finger is the mouse |
+| Nodebuster | Godot 4.2.2 | Plays, 60 fps, continues after a restart | Plays | Crashed at first: its autoload expects the first scene before the first frame. `boot.gd` now adds it in time, for all games |
+| Funi Raccoon Game | Godot 4.6.3 | Plays, 60 fps | Plays | Two faults, below |
+| Undertale | GameMaker (porthub-5) | Not run | Plays by touch, saves | New on-screen buttons |
+| DELTARUNE (Chapters 1 to 4) | GameMaker (porthub-5) | Chapter 1 plays, 30 fps as designed | Not run | By controller; on-screen buttons tried in the menus and the intro |
+
+- **Funi Raccoon Game, crash when a raccoon was chosen:** our own fault. `mobile.gd` kept its list of things that can be see-through in a typed array, and Godot
+  crashes when a thing the game has deleted is put into one. It could have hit any 3D game made for Godot's desktop renderer.
+- **Funi Raccoon Game, hang while loading:** Godot's. The game asks for 73 scenes at once and Godot's loading threads then wait for each other. PortHub now loads
+  them one by one first (`loadFirst` in the recipe), which takes about as long. Only this game does it so far. Seven starts out of seven since, on both devices; before, it hung on both. Its progress being saved wasn't seen: it only saves at certain points, and none was reached. Its settings are saved.
+- **Left out: 12 is Better Than 6.** It starts for a keyboard and mouse, its fonts need functions the released runner lacks, and it wasn't got past its first lesson.
+  The font part (`font_add`) is written but not in a released runner.
+- **Not tried: Road to Vostok.** Heavy, and made for a mouse.
+- [Portify](https://github.com/Botchan-21/portify) (MIT), a set of notes for porting games, was read as a reference; no code was taken. It had nothing on these two faults. Worth
+  taking up: its short start-play-save script per game with a table of results, for step 4 below.
+
 ## Issues
 
 | # | Issue | Cause | State |

@@ -345,7 +345,10 @@ class ApkInstaller(private val context: Context, private val http: OkHttpClient)
         val (time, tag) = prefs.getString("release_$pkg", null)?.split(' ', limit = 2) ?: listOf("", "")
         val name = runCatching { context.packageManager.getPackageInfo(pkg, 0).versionName }.getOrNull()
         val installed = forkBuild(tag.takeIf { time == updatedAt(pkg).toString() }) ?: forkBuild(name) ?: return false
-        val newest = try { forkBuild(resolve(src).version) } catch (e: java.io.IOException) { null } catch (e: IllegalStateException) { null }
+        val newest = try { forkBuild(resolve(src).version) } catch (e: Exception) {
+            if (e !is java.io.IOException && e !is IllegalStateException) throw e
+            android.util.Log.w("PortHub", "Couldn't look for a newer $pkg than build $installed: ${e.message}"); null
+        }
         return newest != null && newest > installed
     }
 

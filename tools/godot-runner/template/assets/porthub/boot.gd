@@ -16,6 +16,13 @@ func _init() -> void:
 		ProjectSettings.set_setting(autoload, path)
 
 
-## With a script to run, Godot leaves the first scene to it.
+## With a script to run, Godot leaves the first scene to it. It has to be there before the first frame, as it is without a script: some games'
+## autoloads wait for that frame and then use the scene. change_scene_to_file would only add it afterwards.
 func _initialize() -> void:
-	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	var scene := load(ProjectSettings.get_setting("application/run/main_scene")) as PackedScene
+	var first := scene.instantiate() if scene else null
+	if first == null:
+		OS.alert("The game's first scene couldn't be loaded.")
+		return
+	root.add_child(first)
+	current_scene = first

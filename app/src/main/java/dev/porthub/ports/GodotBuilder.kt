@@ -52,9 +52,12 @@ class GodotBuilder(
         // From 4.6 on, Godot only starts with a pack inside the app. There the app gets the few files Godot starts with, and mount.gd opens the pack.
         val (major, minor) = spec.version.split('.').map { it.toInt() }
         val mount = major > 4 || major == 4 && minor >= 6
-        val inside = if (!mount) emptyMap() else GodotPack.files(pack, STARTS_WITH) + ("override.cfg" to MOUNT_OVERRIDE.toByteArray())
+        val inside = if (!mount) emptyMap() else {
+            val override = MOUNT_OVERRIDE + (if (GodotPack.files(pack, setOf(DISCORD)).isEmpty()) "" else DISCORD_OVERRIDE) + loadFirst(spec)
+            GodotPack.files(pack, STARTS_WITH) + ("override.cfg" to override.toByteArray())
+        }
         if (mount) check("project.binary" in inside) { "${pack.name} has no project settings, so PortHub can't run it" }
-        else File(pack.parentFile, "override.cfg").writeText(OVERRIDE)
+        else File(pack.parentFile, "override.cfg").writeText(OVERRIDE + loadFirst(spec))
         progress(null, "Getting the game's icon")
         val icon = recipe.steamAppIds.firstOrNull()?.let { icons.forSteamApp(it) }
         progress(null, "Building the game's app")
@@ -94,6 +97,16 @@ class GodotBuilder(
         /** The same inside the app, for a pack that mount.gd opens. Of the ones put in front of the game's autoloads, the last is the first. */
         const val MOUNT_OVERRIDE = "_custom_features=\"s3tc,bptc\"\n\n[autoload]\n\nPortHubMobile=\"*res://porthub/mobile.gd\"\n\n" +
             "[autoload_prepend]\n\nSteam=\"*res://porthub/steam.gd\"\nPortHubMount=\"*res://porthub/mount.gd\"\n"
+
+        /**
+         * The add-on that shows a game on Discord. Scripts that name it don't load at all without it, so these games get a stand-in that shows
+         * nothing. It goes last, into the [autoload_prepend] part. Only for packs that mount.gd opens so far.
+         */
+        const val DISCORD = "addons/discord-rpc-gd/bin/discord-rpc-gd.gdextension"
+        const val DISCORD_OVERRIDE = "DiscordRPC=\"*res://porthub/discord.gd\"\n"
+
+        /** Goes last: it starts a part of its own. Read by mobile.gd. */
+        fun loadFirst(spec: GodotSpec) = if (spec.loadFirst.isEmpty()) "" else "\n[porthub]\n\nload_first=\"${spec.loadFirst}\"\n"
 
         /** What Godot reads before the first script runs: the game's settings, its classes, and the names behind its uid:// paths. */
         val STARTS_WITH = setOf("project.binary", ".godot/global_script_class_cache.cfg", ".godot/uid_cache.bin")

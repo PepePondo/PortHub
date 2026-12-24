@@ -4,14 +4,19 @@ Runs the PC version of a Godot game on Godot's own Android player, from the play
 pack in `PortHub/<game>/Game` (on the SD card if the download was there), and builds a small app for it on the device (`GodotBuilder`).
 
 - **`template/`** is that app without a game: Godot's Java side from Maven Central (MIT) and PortHub's helpers. The Java side and the engine have to be
-  the same version, and the game has to be made with that version or another patch release of it (4.4.x), so each needs its own template. So far: 4.1.1, 4.4.1 and 4.6.3.
+  the same version, and the game has to be made with that version or another patch release of it (4.4.x), so each needs its own template. So far: 4.1.1, 4.2.2, 4.4.1 and 4.6.3.
 - **The engine** (`libgodot_android.so`, about 20 MB) isn't in PortHub. The device downloads it from Maven Central and checks its SHA-256 (`GodotSpec.engine`).
 - **`override.cfg`**, which PortHub writes next to the pack, is read by Godot over the game's own settings.
   - `_custom_features="s3tc,bptc"` makes it take the PC's textures. Godot unpacks them if the graphics chip can't use them, which costs memory.
   - `steam.gd` is a stand-in for GodotSteam that answers that Steam isn't there, except for games that need it (below). It has the names the games so far use; others will need more.
-  - `boot.gd` runs first and puts the stand-in ahead of the game's own autoloads, because some use Steam while they're being made.
+  - `boot.gd` runs first and puts the stand-in ahead of the game's own autoloads, because some use Steam while they're being made. It also adds the game's first scene
+    itself, so that scene is there before the first frame, as it is on a PC. Nodebuster's autoload counts on that and crashed without it.
+  - `discord.gd` is a stand-in that shows nothing, for games with the discord-rpc-gd add-on (4.6 on only). Scripts that name the add-on don't load without it.
+  - `"loadFirst"` in a recipe names scenes that `mobile.gd` loads one by one before the first scene is ready. Funi Raccoon Game asks for 73 at once, and Godot's loading
+    threads then wait for each other's script and shader locks for good: a thread that waits takes on another load while it holds a lock. Settings don't prevent that:
+    `max_threads` 1 hangs too, 0 crashes at the start, and a low `low_priority_thread_ratio` only makes it rarer.
   - `mobile.gd` keeps shadows to the few lights nearest to the camera, with fewer on slower graphics chips. It also hides what a game hides with
-    `transparency`, which the mobile renderer ignores. And it corrects Godot's entries for Xbox controllers, whose released triggers otherwise read -1, which
+    `transparency`, which the mobile renderer ignores. Its list may hold things the game has deleted, so nothing goes into a typed array there: Godot crashes on that. And it corrects Godot's entries for Xbox controllers, whose released triggers otherwise read -1, which
     many games take for held down. The Retroid's own controller is one of those. (Found by [monomoon-android-unofficial](https://github.com/clankerlicious/monomoon-android-unofficial); checked in Godot's source for 4.1 and 4.6.)
 - **From 4.6 on** Godot takes no pack from outside the app, and no script to run first. There the app holds the few small files Godot starts with (the game's settings, class list and
   uid list, copied on the device), and `mount.gd` opens the pack before the game's own autoloads. The errors about translations and the cursor in the log come before that; `mount.gd` loads them afterwards.

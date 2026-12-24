@@ -2800,6 +2800,481 @@
       }
     },
     {
+
+      "id": "funi-raccoon-game-godot",
+      "verified": true,
+
+      "tested": {
+
+        "Funi_Raccoon_Game.pck": [
+
+          "sha1:6c1013c62333f067adf42775715c415c34485eed"
+
+        ]
+
+      },
+
+      "name": "Funi Raccoon Game (PortHub Godot runner)",
+
+      "game": "Funi Raccoon Game",
+
+      "steamAppIds": [
+
+        3599690
+
+      ],
+
+      "steam": {
+
+        "os": "windows",
+
+        "branches": [
+
+          "public"
+
+        ],
+
+        "files": [
+
+          "Funi_Raccoon_Game.pck"
+
+        ]
+
+      },
+
+      "apk": {
+
+        "packageName": "dev.porthub.funiraccoongame"
+
+      },
+
+      "data": {
+
+        "mode": "shared",
+
+        "target": "PortHub/Funi Raccoon Game/Game",
+
+        "move": true,
+
+        "besideDownload": true,
+
+        "include": [
+
+          "Funi_Raccoon_Game.pck"
+
+        ],
+
+        "requiredFiles": [
+
+          "Funi_Raccoon_Game.pck"
+
+        ]
+
+      },
+
+      "godot": {
+
+        "packageName": "dev.porthub.funiraccoongame",
+
+        "version": "4.6.3",
+
+        "engine": {
+
+          "url": "https://repo1.maven.org/maven2/org/godotengine/godot/4.6.3.stable/godot-4.6.3.stable.aar",
+
+          "files": {
+
+            "jni/arm64-v8a/libgodot_android.so": "b4085c7f15575246530474b1fa4291c70e4a8177173d2d6fc597300208cac282",
+
+            "jni/arm64-v8a/libc++_shared.so": "c4c2fe5cbcb1fba0003a31fc7ab29a9bb12df6cc187ec45a806462540e83d93b"
+
+          }
+
+        },
+
+        "pack": "Funi_Raccoon_Game.pck",
+
+        "saves": "PortHub/Funi Raccoon Game/Saves",
+
+        "loadFirst": "LevelChanger/all_levels/level_container_uid"
+
+      },
+
+      "settings": {
+
+        "version": 1,
+
+        "options": [
+
+          {
+
+            "id": "resolution",
+
+            "tab": "graphics",
+
+            "name": "Resolution",
+
+            "default": "game",
+
+            "choices": [
+
+              {
+
+                "value": "game",
+
+                "label": "Game default"
+
+              },
+
+              {
+
+                "value": "720",
+
+                "label": "720p (faster)",
+
+                "runner": {
+
+                  "height": 720
+
+                }
+
+              },
+
+              {
+
+                "value": "900",
+
+                "label": "900p",
+
+                "runner": {
+
+                  "height": 900
+
+                }
+
+              }
+
+            ]
+
+          },
+
+          {
+
+            "id": "fps",
+
+            "tab": "graphics",
+
+            "name": "Frame rate limit",
+
+            "default": "game",
+
+            "choices": [
+
+              {
+
+                "value": "game",
+
+                "label": "Game default"
+
+              },
+
+              {
+
+                "value": "30",
+
+                "label": "30 FPS (saves battery)",
+
+                "runner": {
+
+                  "fps": 30
+
+                }
+
+              },
+
+              {
+
+                "value": "60",
+
+                "label": "60 FPS",
+
+                "runner": {
+
+                  "fps": 60
+
+                }
+
+              }
+
+            ]
+
+          }
+
+        ]
+
+      },
+
+      "notes": "Runs your own Steam copy on Godot's Android player. No Steam achievements or leaderboards, and nothing is shown on Discord. Needs a controller. Starting takes about 40 seconds. Saves are in PortHub/Funi Raccoon Game/Saves; Steam Cloud saves can be brought in. arm64.",
+
+      "saves": {
+
+        "cloud": "%WinAppDataRoaming%Godot/app_userdata/Funi Raccoon Game Redux/",
+
+        "target": "PortHub/Funi Raccoon Game/Saves",
+
+        "exclude": [
+
+          "logs/",
+
+          "shader_cache/",
+
+          "vulkan/"
+
+        ]
+
+      }
+
+    },
+
+    {
+      "id": "digseum-godot",
+      "verified": true,
+      "tested": {
+        "Digseum.pck": [
+          "sha1:4676bf579adb02321accf5165a7c499e1a7f9638"
+        ]
+      },
+      "name": "Digseum (PortHub Godot runner)",
+      "game": "Digseum",
+      "steamAppIds": [
+        3361470
+      ],
+      "steam": {
+        "os": "windows",
+        "branches": [
+          "public"
+        ],
+        "files": [
+          "Digseum.pck"
+        ]
+      },
+      "apk": {
+        "packageName": "dev.porthub.digseum"
+      },
+      "data": {
+        "mode": "shared",
+        "target": "PortHub/Digseum/Game",
+        "move": true,
+        "besideDownload": true,
+        "include": [
+          "Digseum.pck"
+        ],
+        "requiredFiles": [
+          "Digseum.pck"
+        ]
+      },
+      "godot": {
+        "packageName": "dev.porthub.digseum",
+        "version": "4.2.2",
+        "engine": {
+          "url": "https://repo1.maven.org/maven2/org/godotengine/godot/4.2.2.stable/godot-4.2.2.stable.aar",
+          "files": {
+            "jni/arm64-v8a/libgodot_android.so": "2a0763c8e3ff13f879c49513dcb9409d0ec06ed6dbeb575478841958d6196da8",
+            "jni/arm64-v8a/libc++_shared.so": "41447603146d9d2c88b70a053eca4f47a48d8018c1256ed5ac294ccd13e81396"
+          }
+        },
+        "pack": "Digseum.pck",
+        "saves": "PortHub/Digseum/Saves",
+        "needsSteam": true
+      },
+      "settings": {
+        "version": 1,
+        "options": [
+          {
+            "id": "resolution",
+            "tab": "graphics",
+            "name": "Resolution",
+            "default": "game",
+            "choices": [
+              {
+                "value": "game",
+                "label": "Game default"
+              },
+              {
+                "value": "720",
+                "label": "720p (faster)",
+                "runner": {
+                  "height": 720
+                }
+              },
+              {
+                "value": "900",
+                "label": "900p",
+                "runner": {
+                  "height": 900
+                }
+              }
+            ]
+          },
+          {
+            "id": "fps",
+            "tab": "graphics",
+            "name": "Frame rate limit",
+            "default": "game",
+            "choices": [
+              {
+                "value": "game",
+                "label": "Game default"
+              },
+              {
+                "value": "30",
+                "label": "30 FPS (saves battery)",
+                "runner": {
+                  "fps": 30
+                }
+              },
+              {
+                "value": "60",
+                "label": "60 FPS",
+                "runner": {
+                  "fps": 60
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "notes": "Runs your own Steam copy on Godot's Android player. The game only starts once Steam confirms that you have it: PortHub asks when you press Play, and the answer holds for 30 days offline. Played by touch or with a mouse. No Steam achievements. Saves are in PortHub/Digseum/Saves; Steam Cloud saves can be brought in. arm64.",
+      "saves": {
+        "cloud": "%WinAppDataRoaming%Digseum/",
+        "target": "PortHub/Digseum/Saves",
+        "exclude": [
+          "logs/",
+          "shader_cache/",
+          "vulkan/"
+        ]
+      }
+    },
+    {
+      "id": "nodebuster-godot",
+      "verified": true,
+      "tested": {
+        "Nodebuster.pck": [
+          "sha1:6abf87365eaa2f92c263ab203124f2b5a72eb9ac"
+        ]
+      },
+      "name": "Nodebuster (PortHub Godot runner)",
+      "game": "Nodebuster",
+      "steamAppIds": [
+        3107330
+      ],
+      "steam": {
+        "os": "windows",
+        "branches": [
+          "public"
+        ],
+        "files": [
+          "Nodebuster.pck"
+        ]
+      },
+      "apk": {
+        "packageName": "dev.porthub.nodebuster"
+      },
+      "data": {
+        "mode": "shared",
+        "target": "PortHub/Nodebuster/Game",
+        "move": true,
+        "besideDownload": true,
+        "include": [
+          "Nodebuster.pck"
+        ],
+        "requiredFiles": [
+          "Nodebuster.pck"
+        ]
+      },
+      "godot": {
+        "packageName": "dev.porthub.nodebuster",
+        "version": "4.2.2",
+        "engine": {
+          "url": "https://repo1.maven.org/maven2/org/godotengine/godot/4.2.2.stable/godot-4.2.2.stable.aar",
+          "files": {
+            "jni/arm64-v8a/libgodot_android.so": "2a0763c8e3ff13f879c49513dcb9409d0ec06ed6dbeb575478841958d6196da8",
+            "jni/arm64-v8a/libc++_shared.so": "41447603146d9d2c88b70a053eca4f47a48d8018c1256ed5ac294ccd13e81396"
+          }
+        },
+        "pack": "Nodebuster.pck",
+        "saves": "PortHub/Nodebuster/Saves",
+        "needsSteam": true
+      },
+      "settings": {
+        "version": 1,
+        "options": [
+          {
+            "id": "resolution",
+            "tab": "graphics",
+            "name": "Resolution",
+            "default": "game",
+            "choices": [
+              {
+                "value": "game",
+                "label": "Game default"
+              },
+              {
+                "value": "720",
+                "label": "720p (faster)",
+                "runner": {
+                  "height": 720
+                }
+              },
+              {
+                "value": "900",
+                "label": "900p",
+                "runner": {
+                  "height": 900
+                }
+              }
+            ]
+          },
+          {
+            "id": "fps",
+            "tab": "graphics",
+            "name": "Frame rate limit",
+            "default": "game",
+            "choices": [
+              {
+                "value": "game",
+                "label": "Game default"
+              },
+              {
+                "value": "30",
+                "label": "30 FPS (saves battery)",
+                "runner": {
+                  "fps": 30
+                }
+              },
+              {
+                "value": "60",
+                "label": "60 FPS",
+                "runner": {
+                  "fps": 60
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "notes": "Runs your own Steam copy on Godot's Android player. The game only starts once Steam confirms that you have it: PortHub asks when you press Play, and the answer holds for 30 days offline. Played by touch or with a mouse. No Steam achievements. Saves are in PortHub/Nodebuster/Saves; Steam Cloud saves can be brought in. arm64.",
+      "saves": {
+        "cloud": "%WinAppDataRoaming%Nodebuster/",
+        "target": "PortHub/Nodebuster/Saves",
+        "exclude": [
+          "logs/",
+          "shader_cache/",
+          "vulkan/"
+        ]
+      }
+    },
+    {
       "id": "callofrecomp",
       "needsComputer": true,
       "catalogId": "call-of-duty-1-5-android",
@@ -4571,6 +5046,115 @@
       },
       "experimental": true,
       "notes": "Runs natively on PortHub's build of Butterscotch, an open-source GameMaker runner. Allow All files access on first launch. Played with the mouse: the stick or d-pad moves the cursor, A clicks and B right-clicks. Touch works too: press a moment to click. Saves stay on the device in PortHub/VA-11 HALL-A/Saves. No Steam achievements. arm64."
+    },
+    {
+      "id": "undertale-butterscotch",
+      "verified": true,
+      "tested": {
+        "data.win": [
+          "sha1:cb394cdd8a663bd0e39a5cf1f1607c3d12da4b58"
+        ]
+      },
+      "gameMakerRunner": true,
+      "name": "Undertale (Butterscotch)",
+      "game": "Undertale",
+      "steamAppIds": [
+        391540
+      ],
+      "apk": {
+        "repo": "PepePondo/Butterscotch",
+        "tag": "latest",
+        "assetPattern": "^butterscotch-porthub\\.apk$",
+        "packageName": "net.perfectdreams.butterscotch.porthub"
+      },
+      "steam": {
+        "os": "windows",
+        "branches": [
+          "public"
+        ]
+      },
+      "data": {
+        "mode": "shared",
+        "target": "PortHub/Undertale",
+        "include": [
+          "data.win",
+          "*.ogg",
+          "options.ini"
+        ],
+        "requiredFiles": [
+          "data.win"
+        ]
+      },
+      "launch": {
+        "activity": "net.perfectdreams.butterscotch.android.PortHubLaunchActivity",
+        "gamePath": "PortHub/Undertale",
+        "title": "Undertale",
+        "layout": [{"type": "Joystick", "positionX": 0.105, "positionY": 0.72, "scale": 0.34, "up": {"type": "Keyboard", "vk": 38}, "down": {"type": "Keyboard", "vk": 40}, "left": {"type": "Keyboard", "vk": 37}, "right": {"type": "Keyboard", "vk": 39}}, {"type": "Key", "positionX": 0.94, "positionY": 0.5, "scale": 0.16, "binding": {"type": "Keyboard", "vk": 90}}, {"type": "Key", "positionX": 0.94, "positionY": 0.69, "scale": 0.16, "binding": {"type": "Keyboard", "vk": 88}}, {"type": "Key", "positionX": 0.94, "positionY": 0.88, "scale": 0.16, "binding": {"type": "Keyboard", "vk": 67}}, {"type": "Menu", "positionX": 0.95625, "positionY": 0.0625, "scale": 0.106}, {"type": "FastForward", "positionX": 0.9, "positionY": 0.0625, "scale": 0.107, "speed": 2.0, "toggle": true}]
+      },
+      "saves": {
+        "cloud": "",
+        "target": "PortHub/Undertale/Saves"
+      },
+      "experimental": true,
+      "notes": "Runs natively on PortHub's build of Butterscotch, an open-source GameMaker runner. Allow All files access on first launch. Plays with a controller, a keyboard, or the on-screen stick and buttons. Saves are in PortHub/Undertale/Saves. No Steam achievements. arm64."
+    },
+    {
+      "id": "deltarune-butterscotch",
+      "verified": true,
+      "tested": {
+        "data.win": [
+          "sha1:51f4f95c2fca0336627a60cbf64a5567dd9f2b48"
+        ],
+        "chapter1_windows/data.win": [
+          "sha1:8b3d4ed379e112204d284436e588037ba05cb3d1"
+        ]
+      },
+      "gameMakerRunner": true,
+      "name": "DELTARUNE (Butterscotch)",
+      "game": "DELTARUNE",
+      "steamAppIds": [
+        1671210
+      ],
+      "apk": {
+        "repo": "PepePondo/Butterscotch",
+        "tag": "latest",
+        "assetPattern": "^butterscotch-porthub\\.apk$",
+        "packageName": "net.perfectdreams.butterscotch.porthub"
+      },
+      "steam": {
+        "os": "windows",
+        "branches": [
+          "public"
+        ]
+      },
+      "data": {
+        "mode": "shared",
+        "target": "PortHub/DELTARUNE",
+        "include": [
+          "**"
+        ],
+        "exclude": [
+          "**/*.exe",
+          "*.exe",
+          "**/*.dll",
+          "*.dll"
+        ],
+        "requiredFiles": [
+          "data.win"
+        ]
+      },
+      "launch": {
+        "activity": "net.perfectdreams.butterscotch.android.PortHubLaunchActivity",
+        "gamePath": "PortHub/DELTARUNE",
+        "title": "DELTARUNE",
+        "layout": [{"type": "Joystick", "positionX": 0.105, "positionY": 0.72, "scale": 0.34, "up": {"type": "Keyboard", "vk": 38}, "down": {"type": "Keyboard", "vk": 40}, "left": {"type": "Keyboard", "vk": 37}, "right": {"type": "Keyboard", "vk": 39}}, {"type": "Key", "positionX": 0.94, "positionY": 0.5, "scale": 0.16, "binding": {"type": "Keyboard", "vk": 90}}, {"type": "Key", "positionX": 0.94, "positionY": 0.69, "scale": 0.16, "binding": {"type": "Keyboard", "vk": 88}}, {"type": "Key", "positionX": 0.94, "positionY": 0.88, "scale": 0.16, "binding": {"type": "Keyboard", "vk": 67}}, {"type": "Menu", "positionX": 0.95625, "positionY": 0.0625, "scale": 0.106}, {"type": "FastForward", "positionX": 0.9, "positionY": 0.0625, "scale": 0.107, "speed": 2.0, "toggle": true}]
+      },
+      "saves": {
+        "cloud": "%WinAppDataLocal%DELTARUNE/",
+        "target": "PortHub/DELTARUNE/Saves"
+      },
+      "experimental": true,
+      "notes": "Runs natively on PortHub's build of Butterscotch, an open-source GameMaker runner. Allow All files access on first launch. Plays with a controller, a keyboard, or the on-screen stick and buttons. Saves are in PortHub/DELTARUNE/Saves; Steam Cloud saves can be brought in. No Steam achievements. arm64."
     },
     {
       "id": "axiom-verge-ral",

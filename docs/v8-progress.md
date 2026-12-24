@@ -897,3 +897,11 @@ Both versions were installed side by side on the Retroid with a copy of the same
 - **Differs from the review:** a copy the port isn't made for can still be used after the warning, as decided on 2026-12-24, where the review has it blocked. A device the port can't run on is always refused.
 - **Tested** on an Android 16 emulator: 1080x2400, 1280x960, and 200% text upright and at 1280x720; on the Retroid with controller keys, with a real game from the folder to playing.
 - **Not tested:** Android 10, a Samsung phone, the Thor, a 64-bit-only device, a screen reader.
+
+### More games for the runners before 0.5.0 (2026-12-24)
+
+- **New, 1-Click:** Digseum and Nodebuster (Godot 4.2.2, a new template version), Funi Raccoon Game (4.6.3), Undertale and DELTARUNE (GameMaker). Results per device are in `docs/runner-report.md`.
+- **Fixed for every Godot game:** a crash in `mobile.gd` when a 3D game deletes things while it plays; the first scene is there before the first frame. Games built earlier get this when they're built again. MONOMOON was built again and reaches its menu; the other older Godot games weren't.
+- **Added:** scenes loaded before the game asks for them (`loadFirst`), a stand-in for the Discord add-on, and game icons kept on the device, because Steam doesn't send a game's details a second time and a rebuilt game then lost its icon.
+- **Left out:** 12 is Better Than 6 and Road to Vostok, see the report.
+- **Not tested:** Undertale on the Retroid, DELTARUNE on the Thor and past Chapter 1's start, progress saves of Funi Raccoon Game, Steam Cloud for the new games, other devices.
