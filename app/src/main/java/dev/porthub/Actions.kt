@@ -840,11 +840,12 @@ class Actions(private val ctx: Context) {
 
     /**
      * Steam's answer for a runner. The yes is a PendingIntent, never sent: Android tells the runner that PortHub made it, so no other app
-     * can say yes.
+     * can say yes. Terraria's has names of its own: launcher builds up to 20 take any other game's answer for one about Terraria.
      */
-    private fun steamExtras(intent: Intent, owned: Boolean?) {
-        if (owned == false) intent.putExtra("porthub_steam_no", true)
-        if (owned == true) intent.putExtra("porthub_steam_yes", android.app.PendingIntent.getBroadcast(ctx, 0,
+    private fun steamExtras(intent: Intent, app: Int, owned: Boolean?) {
+        val name = if (app == TERRARIA) "porthub_steam" else "porthub_steam_app".also { intent.putExtra(it, app) }
+        if (owned == false) intent.putExtra("${name}_no", true)
+        if (owned == true) intent.putExtra("${name}_yes", android.app.PendingIntent.getBroadcast(ctx, 0,
             Intent("dev.porthub.STEAM_YES").setPackage(ctx.packageName), android.app.PendingIntent.FLAG_IMMUTABLE))
     }
 
@@ -861,7 +862,7 @@ class Actions(private val ctx: Context) {
                     val (extras, flags) = if (safe) launchExtras(recipe, l) to launchFlags(l) else launchSettings(recipe, l)
                     extras.forEach { (k, v) -> putExtra(k, v) }
                     flags.forEach { (k, v) -> putExtra(k, v) }
-                    if (l.needsSteam) steamExtras(this, steam)
+                    if (l.needsSteam) recipe.steamCheck?.let { steamExtras(this, it, steam) }
                 }
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         } ?: waiting?.let { s.installer.launchIntent(it) }?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -2310,6 +2311,7 @@ class Actions(private val ctx: Context) {
 
     companion object {
         private const val STEAM_ANSWER_MS = 25_000L
+        private const val TERRARIA = 105600
         private const val NOT_MAPPED = "PortHub doesn't know this game's GOG saves yet."
         private const val SAVES_MOVED_ON = "The saves on this device changed meanwhile. Nothing was changed; try again."
 

@@ -745,7 +745,7 @@ Both versions were installed side by side on the Retroid with a copy of the same
 - **There's another port,** [monomoon-android-unofficial](https://github.com/clankerlicious/monomoon-android-unofficial) (GPL-3.0, source, 4 stars, 0.8.1, tested with 1.0.33). It replaces the game's Steam script with one that's
   always off, so it doesn't check who has the game. Not listed. Its notes showed the wrong trigger values, now fixed for every Godot game. It also has touch controls and a second-screen trackpad.
 - Godot 4.6 marks the window as full screen with `--fullscreen` but never hides Android's bars, so the game was drawn at 2x instead of 3x. `GameActivity` hides them.
-- **Open:** touch controls for playing (`VirtualPad`), Vital Shell and Overlooting not rebuilt with the last changes. The same Steam answer could settle Solar 2, which runs as the demo.
+- **Open:** touch controls for playing (`VirtualPad`), Vital Shell and Overlooting not rebuilt with the last changes. The same Steam answer settled Solar 2 on 2026-12-25 (see its section).
 
 ### Players' reports and Discover's groups (FGE-031, 2026-12-24)
 
@@ -928,6 +928,12 @@ Both versions were installed side by side on the Retroid with a copy of the same
 - **To look at next:** the ports of [XHYN-PH](https://github.com/XHYN-PH) (Resident Evil 7 and 2, The Forest, Watch_Dogs, Outlast and others), asked for by the maintainer. Each is checked first: source, license, what it needs, whether the maintainer owns the game.
 - **Compatibility:** the games played since 2026-12-24 say so on the device they were played on, and a recipe can name the graphics chips its author made it for (`gpu` in `compatibility.json`).
 - **Not tested:** the second round's games on the Thor, except 12 is Better Than 6, which the maintainer is trying; Steam Cloud for them.
+- **Prototype (2009), asked for by the maintainer:** PortHub already lists both ports found on 2026-12-25; neither has been played by us.
+  [proto-re](https://github.com/VinTeRuS/proto-re) comes first: 85 stars, source but no license, v0.3.0 of 2026-11-26 with cutscenes. Its page asks for Vulkan 1.3, or an Adreno chip with
+  the Turnip driver it brings. [ProtoDroid](https://github.com/Nazatric/ProtoDroid) (52 stars, v0.15) has its own launcher, mods and driver choice, but its repository
+  holds the game's own `prototypeenginef.dll` and `prototypef.exe`; whether it stays listed is the maintainer's decision. A test needs an owned copy (Steam 10150).
+- **Prototype 2, asked for too:** no port with a source was found on 2026-12-25, only APKs on download sites that point to pirated game files, so it isn't listed. Look again now and then,
+  first at the two projects above: static recompilation of one game doesn't carry over to the other by itself.
 
 ### Reports switched on, PortHub 0.5.1 (2026-12-25)
 
@@ -960,3 +966,14 @@ Both versions were installed side by side on the Retroid with a copy of the same
   warning, and one altered to name four that it has didn't. The message after a store download and the line under "About this port" weren't seen on a device.
 - **Found on the way:** the comparison with the store's original files was skipped without a word when Steam was still connecting, as it often is after the file picker, for games
   PortHub has no list of its own for. It now waits up to 10 seconds for Steam.
+
+### Solar 2 as the full game (2026-12-25)
+
+- **New port:** Solar 2 (Steam) on our Rotating Art Launcher, as 1-Click. The game asks Steam one question, whether the player's account has it, and is a demo otherwise.
+  PortHub asks Steam before each start and hands the true answer on. The launcher takes a yes only from PortHub itself, for this one game, and it lasts 30 days without internet.
+- **Checked on a Retroid Pocket 5** with the launcher's new code as a separate test app, since removed: Set up from Steam, full game at 60 fps, controller, save, quit, restart, and the
+  Steam Cloud download, which brought a PC save's star system into the game. After a no from Steam, and after a yes made up by another app, it was the demo.
+  Terraria's own check still passes with PortHub's change and the published launcher.
+- **Found on the way:** MonoGame games left their last picture on the screen after quitting. The launcher now closes the game's screen.
+- **Limits:** the game keeps its statistics on Steam, so they start at 0 each time. Upload to Steam Cloud stays off.
+- **Waits for launcher build 21.** With build 20, Solar 2 is a demo, so PortHub's next release has to come after that build.

@@ -109,7 +109,7 @@ its menus into the game. That is Undertale's first run on the Retroid.
 | 2 | The same game then crashes | It always picks SDL3 while the launcher had set up SDL2 | Fixed in build 17 |
 | 3 | MonoGame games that come as a folder aren't recognised; Steam missing for .NET games | Only games packed into one file were handled | Fixed in build 17 |
 | 4 | Solar 2 draws at 800x480 in a corner | It keeps its starting window size; the game never heard about the new size | Fixed in build 18 or porthub-5 |
-| 5 | Solar 2 runs as a demo | It asks Steam whether the game is owned and the stand-in says no (read from its function names, not traced) | Open, needs a decision |
+| 5 | Solar 2 runs as a demo | It asks Steam whether the game is owned and the stand-in says no (read from its function names, not traced) | Fixed on 2026-12-25 for launcher build 21, not published yet: the stand-in passes on Steam's own answer about the player's account, for this one game, up to 30 days old |
 | 6 | Void War: black screen | First a call to a function the runner couldn't find, then functions that did nothing (asset tags) or answered wrong | Fixed in build 18 or porthub-5 |
 | 7 | MINDWAVE: can't choose | 77 functions missing, 20 of them hit before that question. It was taps landing in the wrong place, then missing functions | Fixed in build 18 or porthub-5 |
 | 8 | `gamemaker_check.py` found nothing missing for Void War | Functions that do nothing counted as present | It now lists those too: 20 for Void War on the released runner. One that answers wrong still only shows in play |
@@ -141,7 +141,7 @@ names some that the player lacks and the tested version doesn't name either, Por
 - The list is `app/src/main/assets/gamemaker_functions.json`. **Make it again with every release of the GameMaker player and every new GameMaker recipe**:
   `python tools/gamemaker_check.py <recipe id>=<data.win> [...] --runner <source of that release> --write porthub-N`. A test fails while a recipe isn't on it.
 
-**Decision needed (5): owned or demo.** Proposal: PortHub passes on what the player's own Steam account says, so an owner gets the full game and everyone
+**Decided and built (5): owned or demo.** Approved and tested on 2026-12-25, waiting for launcher build 21. The proposal was: PortHub passes on what the player's own Steam account says, so an owner gets the full game and everyone
 else the demo. Never a fixed "yes".
 
 ## What may come up later
