@@ -926,6 +926,7 @@ Both versions were installed side by side on the Retroid with a copy of the same
 - **Activity** no longer lists a stopped setup while another installer of the same game is running, or after one finished. Play starts the installer that was set up last.
 - **Our builds of other ports** are updated by Set up even when PortHub didn't install them: the build number is read from the app's version code (1000 + build).
 - **To look at next:** the ports of [XHYN-PH](https://github.com/XHYN-PH) (Resident Evil 7 and 2, The Forest, Watch_Dogs, Outlast and others), asked for by the maintainer. Each is checked first: source, license, what it needs, whether the maintainer owns the game.
+- **Fallout 4, on the same list:** [f4decomp.com](https://f4decomp.com) has the game's code rebuilt as source since 2026-12-23. There is no Android port yet, so nothing to install; findings in `docs/windows-code-routes.md`.
 - **Compatibility:** the games played since 2026-12-24 say so on the device they were played on, and a recipe can name the graphics chips its author made it for (`gpu` in `compatibility.json`).
 - **Not tested:** the second round's games on the Thor, except 12 is Better Than 6, which the maintainer is trying; Steam Cloud for them.
 - **Prototype (2009), asked for by the maintainer:** PortHub already lists both ports found on 2026-12-25; neither has been played by us.
@@ -1017,7 +1018,7 @@ Compared with the code, not yet started. The order of the plan (port checks, the
 | Item | Where it stands |
 |---|---|
 | P0 Batman and other flagged ports | **Open.** Known and noted since they were added: linked, never hosted. A decision for the legal review, which is last in the plan |
-| P0 Saves copied before version changes | **Partly.** Copied before going back to a previous app, for Unity, Mac and Godot games. Not before an update, a change between Stable and Beta, or a port by others. Slay the Spire 2 has no save folder in its recipe, so its fork has to help |
+| P0 Saves copied before version changes | **Done in PortHub** (below), wherever it can reach the saves. Slay the Spire 2's own launcher copies them itself with the next build of our fork, which isn't published yet |
 | P1 Android 10 crash | **Fixed in 42533c5 and released,** not confirmed by the reporter (issue 5) |
 | P1 GOG sign-in on affected devices | **Open,** needs such a device |
 | P1 64-bit-only device | **Open,** no such device here (issue 23) |
@@ -1032,3 +1033,23 @@ Compared with the code, not yet started. The order of the plan (port checks, the
 | P2 Runner contract | **Partly:** `PortProvider` and the shared bridge inside PortHub. No written, versioned contract for others |
 | P2 Players' results in PortHub | **Open:** reports arrive, nothing is shown yet |
 | P3 Moving to and from the Supporter Preview | **Open,** the preview is off |
+
+### Saves are copied before PortHub changes a game (2026-12-25)
+
+- **When:** Set up again, an update, another version of the game, building or installing the app again, copying the files again, a newer Hades
+  runner, and going back to the previous app (`Actions.keepSaves`). Before the first change, after the download.
+- **What:** the save folder, without what the recipe leaves out, the game's own files and earlier backups (`saves/SaveKeeper.kt`). Each file is
+  compared after copying. If the newest backup already has the same saves, no other is made.
+- **Where:** with the backups a sync makes, in Saves, Backup history. They're put back there the same way. The last five of each kind are kept;
+  backups made by a sync or an import are never removed.
+- **When it fails** (no room, the game still open): the player is asked whether to go on without a copy. Saying no changes nothing.
+- **Not covered:** ports whose saves PortHub can't reach, which is most ports by others. Their Saves tab says so, and so does the question about switching versions.
+  Buckshot Roulette, Arctic Eggs and Hades II have no place for saves in their recipes: they're copied, but have to be put back by hand.
+- **Slay the Spire 2:** its launcher can copy and restore saves but never did so by itself. Our fork now asks it to before it imports another
+  version (local commit 94d7926, compiled, not run). Each version has its own list of copies there, so back on Stable the player finds the one from before the beta.
+- **Seen on the Retroid:** Backup history and Import / export were greyed out without a reason for games that can't say whether they're open.
+  Both now say why, with the "I've quit the game" button that only the cloud page had.
+- **Also fixed:** exporting the saves of a game that saves among its own files also packed the earlier backups.
+- **On the Retroid (Rakuen):** Set up again copied its two saves and none of the game's files. A save damaged on purpose came back from Backup history. Installing the player twice
+  made one copy, not two. Not tried there: a version switch, the question after a failed copy, going back to a previous app, Hades.
+- **Tests:** `SaveKeeperTest`, one more in `SaveSyncTest`.

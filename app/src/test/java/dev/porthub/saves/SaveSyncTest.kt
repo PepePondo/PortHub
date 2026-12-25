@@ -297,4 +297,11 @@ class SaveSyncTest {
         assertEquals(Side.CLOUD, handOver()!!.from)
         assertEquals("two", game["1.sav"]); assertEquals(0, asked)
     }
+
+    @Test fun `backups kept in the save folder aren't exported`() {
+        backups = File(root, "Save backups/port")
+        device("one.sav", "1"); device("Save backups/port/2020 device/one.sav", "old")
+        val zip = File(tmp.root, "out.zip")
+        assertEquals(1, runBlocking { engine().export(zip) {} })
+    }
 }

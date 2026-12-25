@@ -170,6 +170,7 @@ internal fun CloudSavesPanel(game: LibraryGame, recipes: List<Recipe>, start: Sa
         val r = picked
         val working = job?.running == true
         val busy = working || (r != null && !closed)
+        val why: @Composable () -> Unit = { if (!working) GateLine(gate, saidClosed) { saidClosed = true } }
         when {
             r == null -> {
                 PanelTitle(game.cloudName, game.name)
@@ -185,11 +186,12 @@ internal fun CloudSavesPanel(game: LibraryGame, recipes: List<Recipe>, start: Sa
             }
             page == SavesPage.BACKUPS -> {
                 val backups by produceState<List<File>?>(null, r.id, busy) { value = withContext(Dispatchers.IO) { actions.listSaveBackups(game, r) } }
-                BackupsContent(r.name, game.cloudName, backups, !busy, onRestore = { page = SavesPage.MAIN; actions.restoreSaves(game, r, it) }, onBack = { page = SavesPage.MAIN })
+                BackupsContent(r.name, game.cloudName, backups, !busy, gate = why, onRestore = { page = SavesPage.MAIN; actions.restoreSaves(game, r, it) }, onBack = { page = SavesPage.MAIN })
             }
             page == SavesPage.LOCAL -> {
                 PanelTitle("Import / export local save", r.name)
                 Text("Export makes a zip in the game's PortHub folder. Neither button touches ${game.cloudName}.", style = MaterialTheme.typography.bodySmall, color = PanelColors.subtle)
+                why()
                 PanelButton("Export saves", { page = SavesPage.MAIN; actions.exportSaves(game, r) }, enabled = !busy)
                 PanelButton("Import saves from a zip", { page = SavesPage.MAIN; actions.importSaves(game, r) }, enabled = !busy)
                 if (r.hadesAudio != null) {
@@ -201,7 +203,7 @@ internal fun CloudSavesPanel(game: LibraryGame, recipes: List<Recipe>, start: Sa
             }
             else -> SyncContent(
                 store = game.store.label, port = r.name, status = rememberSaveStatus(game, remember(r) { listOf(r) }, cloud = true), canUpload = r.canUploadSaves(game.store), busy = busy, job = job,
-                gate = { if (!working) GateLine(gate, saidClosed) { saidClosed = true } },
+                gate = why,
                 onSync = { actions.syncSaves(game, r, it) }, onBackups = { page = SavesPage.BACKUPS }, onLocal = { page = SavesPage.LOCAL }, onClose = onClose,
             )
         }
@@ -275,18 +277,20 @@ internal fun SyncContent(
 }
 
 @Composable
-internal fun BackupsContent(port: String, cloud: String, backups: List<File>?, enabled: Boolean, onRestore: (File) -> Unit, onBack: () -> Unit) {
+internal fun BackupsContent(port: String, cloud: String, backups: List<File>?, enabled: Boolean, gate: @Composable () -> Unit = {}, onRestore: (File) -> Unit, onBack: () -> Unit) {
     var asking by remember { mutableStateOf<File?>(null) }
     val b = asking
     if (b != null) {
         PanelTitle("Restore these saves?", b.name)
         Text("They replace the ones on this device, which are backed up first. $cloud stays as it is.")
+        gate()
         PanelButton("Restore", { onRestore(b) }, primary = true, enabled = enabled)
         PanelButton("Cancel", { asking = null })
         return
     }
     PanelTitle("Backup history", port)
-    if (backups?.isEmpty() == true) Text("No backups yet. PortHub makes one whenever a sync replaces saves.")
+    if (backups?.isEmpty() == true) Text("No backups yet. PortHub makes one before it updates the game, and when a sync replaces saves.")
+    if (!backups.isNullOrEmpty()) gate()
     for (f in backups.orEmpty().take(20)) PanelButton(f.name, { asking = f }, enabled = enabled)
     PanelButton("Back", onBack)
 }

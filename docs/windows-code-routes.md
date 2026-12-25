@@ -35,6 +35,24 @@ and PortHub only links to them. Ours would have to be built by each player from 
   which is already held back by it. The rule about shipping translated code (above) has to be settled first.
 - **First step, if wanted:** look at an owned copy on the PC: copy protection, functions used, drawing calls. That shows whether it's worth starting.
 
+## Fallout 4 (and New Vegas, Fallout 3): rebuilt source code
+
+Read on 2026-12-25: [f4decomp.com](https://f4decomp.com), [f4_decomp](https://github.com/momusdigital/f4_decomp) and
+[f4_decomp_exe](https://github.com/momusdigital/f4_decomp_exe). Nothing was downloaded or built.
+
+- **What it is:** a community rewrote the code of Fallout 4 for PC, version 1.10.163, as C++ that compiles to the same bytes: 273,058 of 273,101 functions, finished on 2026-12-23. No game files are in it.
+  The same people did [New Vegas](https://github.com/momusdigital/fnv_decomp) and [Fallout 3](https://github.com/momusdigital/f3_decomp) before.
+- **What it isn't:** a port. Their tool puts the rebuilt functions into a copy of the player's own `Fallout4.exe`. It's still a 64-bit Windows program with Direct3D 11, tried only on Linux under Proton, and
+  it crashed in three of their test runs while loading an area. No Android or ARM port of Fallout 4 was found.
+- **What a port would take:** most functions sit alone, named after their address, each with its own copy of the types, and rely on the game's data being at fixed addresses. That has to become ordinary source
+  that an ARM compiler accepts. Then Direct3D 11, sound, input, files and threads need Android versions, and the game has to fit a phone's memory and speed. Far more than Prototype 2 would take.
+- **Rights:** their own work is CC0, which can't cover the game's code or the libraries rebuilt with it (Havok, Scaleform, NVIDIA's). PortHub doesn't copy or host any of it; the legal review
+  has to come before any port of ours. They also need an executable without copy protection, which PortHub won't make.
+- **New Vegas is ahead:** it's a smaller 32-bit Direct3D 9 game, and PortHub already lists two ports of it, OpenNevada and Impulse-FONV. Two more were found, neither added:
+  [PopeyeP1ay's](https://github.com/PopeyeP1ay/Fallout-New-Vegas-Android) (6 stars, an APK based on Impulse-FONV, its changed source isn't public) and
+  [Ace707-dev's](https://github.com/Ace707-dev/fallout-new-vegas-android-port) (1 star, source without a license, no APK, built on a PC from an unpacked executable).
+- **Next:** look again for an ARM or Android port that grows out of f4_decomp. Until then, try the two New Vegas ports PortHub already lists.
+
 ## Recommendation
 
 - Keep route 3 shelved. Use route 2 only for 64-bit games that need few Windows functions.

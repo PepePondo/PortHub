@@ -69,7 +69,7 @@ object PanelShots {
                     }
                     "conflict" -> ConflictContent(plan, true, "Steam") {}
                     "conflictoff" -> ConflictContent(plan, false, "GOG") {}
-                    "backups" -> BackupsContent("SilksongAndroid", "Steam Cloud", listOf(File("2026-12-16 01-37-16 device")), true, {}, {})
+                    "backups" -> BackupsContent("SilksongAndroid", "Steam Cloud", listOf(File("2026-12-16 01-37-16 device")), true, onRestore = {}, onBack = {})
                     "open" -> SyncContent("Steam", "SilksongAndroid", synced, true, true, null, { GateLine(Actions.SaveGate.OPEN, false) {} }, {}, {}, {}, {})
                     "unknown" -> SyncContent("Steam", "SilksongAndroid", synced, true, true, null, { GateLine(Actions.SaveGate.UNKNOWN, false) {} }, {}, {}, {}, {})
                     else -> SyncContent("Steam", "SilksongAndroid", synced, true, false, null, {}, {}, {}, {}, {})

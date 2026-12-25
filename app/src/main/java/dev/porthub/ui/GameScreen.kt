@@ -1110,7 +1110,7 @@ private fun RecipeCard(
                 job = apkJob,
                 button = if (installed) "Reinstall / update" else "Install",
                 enabled = !gone && s.installer.canInstall(),
-                onClick = { actions.installApk(recipe) },
+                onClick = { actions.installApk(game, recipe) },
             )
             if (recipe.hadesAudio == null && recipe.unity == null && recipe.macos == null && recipe.godot == null && recipe.needsGameFiles && recipe.data.mode != "source" && !(game.isPlaceholder && input?.noPick == true)) Step(
                 done = placed,
