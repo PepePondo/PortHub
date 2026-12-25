@@ -62,8 +62,8 @@ Only the ones with a Retroid date have been set up on a device. They keep the Un
 
 | Recipe | Plan | Set up | Verified | Phase 8 |
 |---|---|---|---|---|
-| `xash3d-half-life` | RETAIN | 1-Click |  | Changed, needs a device test |
-| `celeste-android` | RETAIN | 1-Click | yes | Verified before V7, not rechecked |
+| `xash3d-half-life` | RETAIN | 1-Click | yes | Retroid 2026-12-26, Xash3D 0.21 (its rolling release has an Android app again since 2026-12-22): Set up from Steam with the download on the SD card, then file access; Play opens Half-Life directly. New game, tram ride, look, jump and crouch with simulated controller input, 60 fps; a save made in the menu loads after a restart; quitting returns to PortHub. Permission for nearby devices refused, and it plays. Its touch buttons stay on screen with a controller. Steam's `config.cfg` begins with `unbindall`, but Xash3D sets its controller buttons again. Not tested: shooting, a longer play, sound by ear, expansions |
+| `celeste-android` | RETAIN | 1-Click | yes | Rechecked on the Retroid 2026-12-26 with CelesteAndroid 1.1.0: Set up over an existing install in about 7 minutes, the save stays. 60 fps, walk, jump and Save and Quit with simulated controller input, the save is there after a restart, no crash in the log. Only the first screen of the Prologue played; sound, touch and Import PC saves not tested |
 | `shovel-knight-pc` | ADAPTER | Semi-auto or manual |  | Not started |
 | `stardew-cinderbox` | RETAIN | Semi-auto or manual |  | Plays on the Retroid |
 | `doukutsu-rs-cave-story` | ADAPTER | Semi-auto or manual |  | Set up tested, needs a longer play |
@@ -76,7 +76,7 @@ Only the ones with a Retroid date have been set up on a device. They keep the Un
 | `ut99-goty` | ADAPTER | Unavailable |  | Can't run Steam's or GOG's version |
 | `ftl-pocket-wormhole` | RETAIN | 1-Click |  | Set up tested, needs a longer play |
 | `osbm-starbound` | ADAPTER | Semi-auto or manual |  | Set up tested (2026-12-16): file import, new character, touch stick, character loads after a restart, 60 fps. v1.1's automatic interface size is too big for 1080p; the steps say how to change it. The author's source has a fix that isn't released |
-| `dual-souls-hollow-knight` | ADAPTER | Semi-auto |  | Replaces `dualsouls-hollow-knight`, whose patch ships the game's content. Set up on the Retroid (2026-12-17) gets as far as the port's own build: folder on the SD card chosen and copied. The build stopped because packages.termux.dev, where it gets its compiler, was down. Not played yet |
+| `dual-souls-hollow-knight` | ADAPTER | Semi-auto |  | Retroid 2026-12-26, Dual Souls 2.0.89: built and played, from files on the SD card. The first try took 54 minutes, mostly a slow download of the compiler, and stopped at the end because the device's own storage was full (4 GB free at the start); with more room the second went on from there and took 8 minutes. About 13 GB of internal storage is needed whatever the SD card has; 6.5 GB comes back. New game, opening, walk, jump, attack and pause with simulated controller input; the save is there after a restart, no crash in the log. 30 fps until Frame Rate Cap is set to 60, then 60 in play. Still starts and loads the save after PortHub's copy of the game was deleted. Sound plays, not listened to. Not tested: a longer play, its Steam and GOG save sync, mods and skins, touch. Replaces `dualsouls-hollow-knight`, whose patch ships the game's content |
 | `system-shock-ee` | RETAIN | 1-Click |  | Changed, needs a device test |
 | `rimdroid` | UPSTREAM | Semi-auto |  | Set up tested (2026-12-17) with RimWorld 1.6.4871 and all five expansions: PortHub puts the Linux version straight into RimDroid, no Steam sign-in there. 60 fps in the menu and on the first map, new colony, controller (cursor, pan, pause, build menu), save there after a restart. 1.7 isn't offered: 1.7.5041 (Steam's, 2026-12-16) starts but RimDroid 0.3.4v5 shows its pictures scrambled; try it again after a RimDroid update. Needs a longer play; sound not heard yet |
 | `valdroid` | UPSTREAM | Semi-auto |  | Set up tested (2026-12-17) with Valheim 1.0.32: PortHub puts the Linux version straight into ValDroid, no Steam sign-in there. 60 fps in the menu and the first area, new world, controller (move, look, menu, inventory, save), character and world there after a restart. Needs a longer play; sound not heard yet |
@@ -103,14 +103,14 @@ Only the ones with a Retroid date have been set up on a device. They keep the Un
 | `fallout1-ce` | RETAIN | 1-Click |  | Set up tested, needs a longer play |
 | `fallout2-ce` | RETAIN | 1-Click |  | Set up tested, needs a longer play |
 | `openrct2` | RETAIN | 1-Click |  | Changed, needs a device test |
-| `vcmi-homm3` | ADAPTER | Semi-auto or manual |  | Played on the Retroid 2026-12-17, an update left |
+| `vcmi-homm3` | ADAPTER | Semi-auto or manual |  | Played on the Retroid 2026-12-17. Update from 1.7.5 to 1.8.0 through PortHub 2026-12-26: the 1.7.5 save loads and plays on; 1.8.0 writes its own saves in a folder per playthrough and leaves the old one alone. 1.8.0's first start has other buttons: the steps now say Select game folder, taken from its source, not tapped through on a device |
 | `open-amalur` | ADAPTER | Semi-auto or manual |  | Recipe updated from the source 2026-12-17: the game is staged on the storage downloads use, and the steps match the app. On the Thor (v0.1.46, 2026-12-17) the menu, opening, controller, 60 fps and saving all work with the files copied on from a PC. PortHub's own download hasn't finished on a device: see the note below |
 | `openomsi` | RETAIN | Semi-auto or manual |  | Changed, needs a device test |
 | `openxray-stalker` | ADAPTER | Semi-auto or manual |  | Not started |
 | `syxdroid` | UPSTREAM | Semi-auto or manual |  | Not started |
 | `spore-re` | RETAIN | 1-Click |  | Changed, needs a GOG copy to test |
 | `spore-re-steam` | BLOCKED | Not available |  | Blocked |
-| `ff7recomp` | ADAPTER | Semi-auto |  | Set up tested (2026-12-17) with FF7Recomp 2.0.55: PortHub downloads Steam's current edition (3837340), no Steam sign-in in the port. Files on the SD card; built in 17 minutes. New game, first battle, controller, 60 fps; a save state loads after a restart. The game's own save points, sound and a longer play not tested |
+| `ff7recomp` | ADAPTER | Semi-auto |  | Set up tested (2026-12-17) with FF7Recomp 2.0.55: PortHub downloads Steam's current edition (3837340), no Steam sign-in in the port. Files on the SD card; built in 17 minutes. New game, first battle, controller, 60 fps; a save state loads after a restart. Update to 2.0.74 through PortHub 2026-12-26: Update the game took 3 seconds and needed no files; new game at 60 fps, a new save state loads after a restart. There was no save left from 2.0.55, so old saves weren't checked; the port says states from another version may be refused. The game's own save points, sound and a longer play not tested |
 | `proto-re` | RETAIN | Semi-auto or manual |  | Changed, needs a device test |
 | `skyrim-androidborn` | UPSTREAM | Semi-auto or manual |  | Not run (2026-12-17). Its README says the APK holds the image of the unpacked `TESV.exe` and three DLLs. Whether to keep listing it is open |
 | `ra2-engine` | RETAIN | 1-Click |  | Not started |
@@ -155,7 +155,7 @@ Only the ones with a Retroid date have been set up on a device. They keep the Un
 | `noitadroid-gog` | ADAPTER | Semi-auto or manual |  | Not started |
 | `noitadroid-steam` | BLOCKED | Not available |  | Blocked |
 | `oni-mobile` | ADAPTER | Semi-auto or manual |  | Not started |
-| `pvz-portable` | RETAIN | 1-Click | yes | Verified before V7, not rechecked |
+| `pvz-portable` | RETAIN | 1-Click | yes | Verified before V7. Rechecked in part on the Retroid 2026-12-26 (porthub-2): Set up from Steam downloads, installs and places the files, and the port opens and asks for All files access. Not played again: that access wasn't given yet |
 | `pvz-dlc-edition` | BLOCKED | Not available |  | Blocked |
 | `pvz-fusion` | BLOCKED | Not available |  | Blocked |
 | `postal-2-android` | BLOCKED | Not available |  | Blocked |
@@ -182,18 +182,18 @@ Only the ones with a Retroid date have been set up on a device. They keep the Un
 | `sts2-mobile-launcher` | RETAIN | 1-Click |  | Plays on the Retroid, stable and beta |
 | `zomdroid-etonedemid` | UPSTREAM | Semi-auto or manual |  | Not started |
 | `zomdroid-liamelui` | UPSTREAM | Semi-auto or manual |  | Not started |
-| `gravity-circuit-love` | RETAIN | 1-Click | yes | Verified before V7, not rechecked |
-| `boneraiser-minions-butterscotch` | RETAIN | 1-Click | yes | Verified before V7, not rechecked |
-| `va-11-hall-a-butterscotch` | RETAIN | 1-Click | yes | Verified before V7, not rechecked |
-| `axiom-verge-ral` | RETAIN | 1-Click | yes | Verified before V7, not rechecked |
-| `cobalt-core-ral` | RETAIN | 1-Click | yes | Verified before V7, not rechecked |
-| `etg-unity` | RETAIN | 1-Click | yes | Verified before V7, not rechecked |
-| `tunic-unity` | RETAIN | 1-Click | yes | Verified before V7, not rechecked |
+| `gravity-circuit-love` | RETAIN | 1-Click | yes | Tested again 2026-12-25 on the Thor (LÖVE player build 4: tilt fixed); a level with that build not played |
+| `boneraiser-minions-butterscotch` | RETAIN | 1-Click | yes | Played again 2026-12-23, started again 2026-12-25 (porthub-6) on the Retroid |
+| `va-11-hall-a-butterscotch` | RETAIN | 1-Click | yes | Started again 2026-12-25 (porthub-6) on the Retroid, up to its intro |
+| `axiom-verge-ral` | RETAIN | 1-Click | yes | Played again 2026-12-23 and 2026-12-25 (launcher build 20) on the Retroid |
+| `cobalt-core-ral` | RETAIN | 1-Click | yes | Played again 2026-12-23 and 2026-12-25 (launcher build 20) on the Retroid |
+| `etg-unity` | RETAIN | 1-Click | yes | Set up again 2026-12-23 on the 64-bit player (Retroid, Mali phone) |
+| `tunic-unity` | RETAIN | 1-Click | yes | Set up again and played 2026-12-24 on the Retroid |
 | `hades2-macos` | RETAIN | 1-Click | yes | Verified before V7, not rechecked |
-| `megabonk-unity` | RETAIN | 1-Click | yes | Verified before V7, not rechecked |
-| `stacklands-unity` | RETAIN | 1-Click | yes | Verified before V7, not rechecked |
-| `bomb-rush-cyberfunk-unity` | RETAIN | 1-Click | yes | Verified before V7, not rechecked |
-| `darkwood-unity` | MISSING | 1-Click | yes | Verified before V7, not rechecked |
+| `megabonk-unity` | RETAIN | 1-Click | yes | Built again and played 2026-12-24 on the Retroid |
+| `stacklands-unity` | RETAIN | 1-Click | yes | Set up again 2026-12-23 on the 64-bit player (Thor) |
+| `bomb-rush-cyberfunk-unity` | RETAIN | 1-Click | yes | Set up again 2026-12-23 on the 64-bit player (Retroid, Mali phone) |
+| `darkwood-unity` | MISSING | 1-Click | yes | Set up again 2026-12-23 on the 64-bit player (Retroid) |
 | `ori-de-unity` | RETAIN | 1-Click | yes | Verified before V7, not rechecked |
 | `ff9recomp` | UPSTREAM | Semi-auto or manual |  | Not started |
 | `ff8recomp` | UPSTREAM | Semi-auto or manual |  | Not started |
@@ -203,13 +203,13 @@ Only the ones with a Retroid date have been set up on a device. They keep the Un
 | `singularity-recomp` | RETAIN | Semi-auto or manual |  | Changed, not set up |
 | `snap64recomp` | IMPORT | Semi-auto or manual |  | Not started |
 | `srw64-marchwind` | IMPORT | Semi-auto or manual |  | Not started |
-| `risk-of-rain-2-unity` | RETAIN | 1-Click | yes | Verified before V7, not rechecked |
+| `risk-of-rain-2-unity` | RETAIN | 1-Click | yes | Set up again 2026-12-23 on the 64-bit player (Thor) |
 | `slime-rancher-unity` | New | 1-Click | yes | Retroid 2026-12-22: clean Set up from Steam (7 minutes), then file access, menu, a ranch started, saved and continued after a restart; 60 fps at 1080p. Move, look, vacpack, jump and pause work with simulated controller input. Sound plays, not listened to. Still to do: a longer session, Steam Cloud saves, the Thor, touch buttons |
 
 ## Checks still open (2026-12-25)
 
 - **Links:** `tools/check_recipes.py` finds a matching release for all 117 recipes that have one on GitHub.
-- **Can be played here next**, because the games are in the maintainer's Steam libraries: Project Zomboid (`zomdroid-etonedemid`, `zomdroid-liamelui`; on hold since 2026-12-25, hard to play with a controller), Half-Life (`xash3d-half-life`),
+- **Can be played here next**, because the games are in the maintainer's Steam libraries: Project Zomboid (`zomdroid-etonedemid`, `zomdroid-liamelui`; on hold since 2026-12-25, hard to play with a controller),
   Slay the Spire 2 (`sts2-launcher`). Fallout: New Vegas and Mount & Blade: Warband show up in Steam's settings on the PC, but aren't installed there.
 - **Kept until our own ports exist:** Oxygen Not Included, R.E.P.O.
 - **No copy found on the PC:** the other PC games marked "Not started" or "needs a device test". They need a tester with the game.

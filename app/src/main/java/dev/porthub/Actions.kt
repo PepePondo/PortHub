@@ -1661,7 +1661,7 @@ class Actions(private val ctx: Context) {
                 } finally {
                     apk.delete()
                 }
-                return afterPlaced(game)
+                return afterPlaced(game, key(SetupPart.APP))
             }
         }
 
@@ -2204,7 +2204,7 @@ class Actions(private val ctx: Context) {
                 )
             }
             s.placer.copyToTree(plan, recipe.data, tree) { p, f -> s.jobs.update(key) { it.copy(progress = p, message = f) } }
-            return warn(plan.missing) + "Copied ${plan.files.size} files" + afterPlaced(game)
+            return warn(plan.missing) + "Copied ${plan.files.size} files" + afterPlaced(game, key)
         }
 
         val directX = directXFiles(game, recipe, key)
@@ -2227,7 +2227,7 @@ class Actions(private val ctx: Context) {
             s.installer.download(extra, destDir = dest) { p -> s.jobs.update(key) { it.copy(progress = p) } }
         }
         val extraNote = if (extras.isEmpty()) "" else " plus ${extras.joinToString { it.fileName }}"
-        return warn(plan.missing) + "Copied ${plan.files.size} files$extraNote to ${dest.path}" + dlc?.problem.orEmpty() + afterPlaced(game)
+        return warn(plan.missing) + "Copied ${plan.files.size} files$extraNote to ${dest.path}" + dlc?.problem.orEmpty() + afterPlaced(game, key)
     }
 
     /**
@@ -2297,12 +2297,14 @@ class Actions(private val ctx: Context) {
      * The port now has its own copy, so PortHub's download is only needed to set up again: remember that,
      * and delete it at once when the player asked for that (Accounts screen).
      */
-    private fun afterPlaced(game: LibraryGame): String {
+    private suspend fun afterPlaced(game: LibraryGame, key: String): String {
         s.files.markPlaced(game)
         // The player still has their own folder, so PortHub's copy of it has nothing left to do.
         if (s.files.record(game)?.request?.local == true) { s.files.delete(game); return "" }
         if (!s.files.deleteAfterSetup) return ""
-        s.files.delete(game)
+        // Thousands of small files take minutes on an SD card.
+        s.jobs.update(key) { it.copy(progress = null, message = "Deleting PortHub's download…") }
+        withContext(Dispatchers.IO) { s.files.delete(game) }
         return ". Deleted PortHub's download to free space"
     }
 

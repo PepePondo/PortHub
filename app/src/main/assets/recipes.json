@@ -3,6 +3,7 @@
   "recipes": [
     {
       "id": "xash3d-half-life",
+      "verified": true,
       "catalogId": "xash3d-fwgs",
       "name": "Half-Life via Xash3D FWGS",
       "game": "Half-Life",
@@ -31,7 +32,7 @@
           "valve/halflife.wad"
         ]
       },
-      "notes": "Base game only. Expansions need their own folders. The first start opens Xash3D to ask for file access; later ones open Half-Life.",
+      "notes": "Base game only. Expansions need their own folders. The first start opens Xash3D to ask for file access; later ones open Half-Life. It also asks for nearby devices, which the game plays without.",
       "start": {
         "activity": "su.xash.engine.XashActivity",
         "extras": {
@@ -569,12 +570,12 @@
           "hollow_knight_Data/globalgamemanagers"
         ]
       },
-      "notes": "The port builds Hollow Knight on your device from your own Linux files. It needs about 13 GB free while it builds, an internet connection for its tools, and roughly 20 to 40 minutes. The folder it copied the game from can be deleted afterwards.",
+      "notes": "The port builds Hollow Knight on your device from your own Linux files. It needs about 13 GB free on the device itself while it builds, even when the game is on an SD card, and gives about half of that back at the end. It also needs internet for its tools. Plan for 20 minutes to an hour: how fast its tools download decides most of it. It starts at 30 fps: in the game, Options, Video, set Frame Rate Cap to 60.",
       "experimental": true,
       "portSteps": [
         "Open Dual Souls with Launch below. Tap the Hollow Knight picture (Silksong is chosen at first), then Prepare Hollow Knight.",
         "Tap Supply manually, not Sign in to Steam. It asks for access to your files, which it needs to read the folder. Then choose PortHub/Hollow Knight/Game. It's on your SD card if PortHub downloads go there.",
-        "Tap Start porting. It takes 20 to 30 minutes and needs internet. Keep the app open and the device charging.",
+        "Tap Start porting. It takes 20 minutes to an hour and needs internet and about 13 GB free on the device itself. Keep the app open and the device charging. If it stops because storage is full, free some space and start it again: it continues with what it already built.",
         "When the game runs, you can delete PortHub/Hollow Knight/Game to free space."
       ]
     },
@@ -1439,12 +1440,12 @@
         ]
       },
       "verified": true,
-      "notes": "Needs the Complete edition (GOG), not the Steam HD Edition. In VCMI, use Copy existing data on Internal storage/PortHub/Heroes III. VCMI keeps its own copy, so the game takes about 1 GB twice.",
+      "notes": "Needs the Complete edition (GOG), not the Steam HD Edition. In VCMI, use Select game folder on Internal storage/PortHub/Heroes III. VCMI keeps its own copy, so the game takes about 1 GB twice.",
       "portSteps": [
         "Open VCMI with Launch below.",
-        "Choose your language, then Copy existing data.",
+        "Choose your language and tap Next until it asks for the game files. Under Existing game installation, tap Select game folder.",
         "Pick Internal storage/PortHub/Heroes III.",
-        "Choose which VCMI mods to add, if any, then Finish and Play."
+        "Tap Next, choose which VCMI mods to add, if any, then Finish and Play."
       ]
     },
     {
@@ -1763,7 +1764,7 @@
           "ff7/resources/ff7_1.02/ff7_en"
         ]
       },
-      "notes": "Uses Steam's current Final Fantasy VII, which owners of the 2013 Edition have for free. The port copies the files and builds the game on your device once.",
+      "notes": "Uses Steam's current Final Fantasy VII, which owners of the 2013 Edition have for free. The port copies the files and builds the game on your device once. After an update of the port, open it and tap Update the game, which takes seconds. Save at a save point before updating: save states may not load in another version.",
       "portSteps": [
         "Open FF7Recomp with Launch below. Short on internal storage? Choose SD card under Settings, Storage first; the port copies 3.5 GB.",
         "Under Game files, tap Find my FF7 folder, not Download from Steam, and choose PortHub/Final Fantasy VII/Game. It's on your SD card if PortHub downloads go there.",
