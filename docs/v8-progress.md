@@ -928,3 +928,8 @@ Both versions were installed side by side on the Retroid with a copy of the same
 - **To look at next:** the ports of [XHYN-PH](https://github.com/XHYN-PH) (Resident Evil 7 and 2, The Forest, Watch_Dogs, Outlast and others), asked for by the maintainer. Each is checked first: source, license, what it needs, whether the maintainer owns the game.
 - **Compatibility:** the games played since 2026-12-24 say so on the device they were played on, and a recipe can name the graphics chips its author made it for (`gpu` in `compatibility.json`).
 - **Not tested:** the second round's games on the Thor, except 12 is Better Than 6, which the maintainer is trying; Steam Cloud for them.
+
+### Reports switched on, PortHub 0.5.1 (2026-12-25)
+
+- 0.5.0 went out without the report server's address, so it could only share reports. 0.5.1 has it, and `tools/check_release.py` now refuses an APK without it.
+- The real server got the fixes from the pre-merge review first (it still ran the code from before them), then was switched on. No database changes were needed.

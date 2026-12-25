@@ -336,7 +336,8 @@ PortHub updates itself (`AppUpdater.kt`): on start it checks this repo's latest 
 switchable in Settings) and offers to install it. For each release, raise `versionCode` and `versionName` in
 `app/build.gradle.kts`, tag it `v<versionName>` and attach the APK with `arm64` in its name
 (`PortHub-<version>-arm64.apk`). Drafts and pre-releases aren't offered.
-Release builds also need `-Pporthub.hadesAssets=<folder>` (see `tools/hades-runner`), or Hades I is left out of the APK.
+Release builds also need `-Pporthub.hadesAssets=<folder>` (see `tools/hades-runner`), or Hades I is left out of the APK,
+and `-Pporthub.reportsUrl=https://reports.needsome.space`, or PortHub can't send reports.
 
 | Path | What it does |
 | --- | --- |
@@ -353,7 +354,7 @@ PortHub has no analytics or tracking, and it never sends a report by itself. It 
 
 When you add your own copy of a game, PortHub compares it with the store's own list of files. For that it asks GOG for the game's public list, and Steam or Epic if you're signed in there and own the game. Your files and their checksums stay on your device.
 
-**Sending straight from PortHub is being tested and isn't in a released version yet.** Until then, you can share a report yourself or open a GitHub issue with it. This is how it works once it's in:
+Since version 0.5.1 you can send a report straight from PortHub: on a game's page, open the ⋮ menu, choose **Report a problem** or **Say how it runs**, then **Send it to PortHub**. You can also share the report yourself or open a GitHub issue with it. This is how sending works:
 
 <img src="docs/screenshots/send.webp" alt="The page before sending, which says what happens with the report and asks what it's about" width="640">
 
