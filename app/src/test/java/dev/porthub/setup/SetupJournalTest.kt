@@ -34,6 +34,15 @@ class SetupJournalTest {
         assertEquals(SetupStatus.DONE, reopened()["b"]!!.status)
     }
 
+    @Test fun onlyASetupThatGotNoFurtherThanItsDownloadIsNothingWithoutIt() {
+        val r = SetupRecord("r", "g", "Game", step = SetupStep.ACQUIRE, status = SetupStatus.PAUSED)
+        assertTrue(r.nothingWithoutDownload)
+        assertTrue(r.copy(step = SetupStep.PREFLIGHT, status = SetupStatus.STOPPED).nothingWithoutDownload)
+        assertEquals(false, r.copy(step = SetupStep.PREPARE).nothingWithoutDownload)
+        assertEquals(false, r.copy(built = app).nothingWithoutDownload)
+        assertEquals(false, r.copy(status = SetupStatus.DONE).nothingWithoutDownload)
+    }
+
     @Test fun aStoppedSetupIsForgottenOnceAnotherInstallerOfTheGameTakesOver() {
         val old = SetupRecord("plain", "STEAM:1", "Game", status = SetupStatus.INTERRUPTED, updatedAt = 5)
         val other = SetupRecord("modded", "STEAM:1", "Game", updatedAt = 9)

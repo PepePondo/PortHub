@@ -100,6 +100,7 @@ class UnityBuilder(
             val streaming = streamingDir(folder)
             val saves = savesDir(folder)
 
+            if (spec.dataZips) makeRoom(game.walkTopDown().filter { it.isFile }.sumOf { it.length() }, work, dataDir(folder))
             progress(null, "Preparing the game for Android")
             run(
                 "prepare", game.path, player.path, assets.path, *listOfNotNull(libs?.path).toTypedArray(),
@@ -553,6 +554,20 @@ class UnityBuilder(
     }
 
     /**
+     * The game's data is copied to [work] whole before it's stored. When a build's [total] bytes don't fit there, the data
+     * of the last build in [dest] goes first: this build replaces it, and the download it came from stays.
+     */
+    private fun makeRoom(total: Long, work: File, dest: File) {
+        if (roomToBuild(total, work.usableSpace) == null) return
+        val last = dest.listFiles().orEmpty().filter(::isDataZip)
+        val freed = if (dest.totalSpace == work.totalSpace) last.sumOf { it.length() } else 0
+        roomToBuild(total, work.usableSpace + freed)?.let { error(it) }
+        last.forEach { it.delete() }
+    }
+
+    private fun isDataZip(f: File) = f.name.startsWith("data") && (f.name.endsWith(".zip") || f.name.endsWith(".part"))
+
+    /**
      * Moves the game's data (all of [data] but the player's own settings.xml and splash.png, which stay for the APK)
      * into uncompressed zips in [dest], entries under assets/bin/Data/ and each zip under 2 GB, as Unity 5's player
      * mounts them. Each file is deleted once zipped, so the work folder shrinks as the zips grow. Returns the zips in
@@ -566,7 +581,7 @@ class UnityBuilder(
             .sortedBy { it.relativeTo(data).invariantSeparatorsPath }.toList()
         val total = files.sumOf { it.length() }
         dest.mkdirs()
-        dest.listFiles()?.filter { it.name.startsWith("data") && (it.name.endsWith(".zip") || it.name.endsWith(".part")) }?.forEach { it.delete() }
+        dest.listFiles()?.filter(::isDataZip)?.forEach { it.delete() }
         val free = dest.usableSpace
         val sameStorage = dest.totalSpace == data.totalSpace
         val need = roomToStore(total, files.maxOfOrNull { it.length() } ?: 0, sameStorage)

@@ -54,6 +54,9 @@ data class SetupRecord(
     /** How often it was started again without the player. */
     val restarts: Int = 0,
 ) {
+    /** It stopped before the files were put in place, and no built app waits to be installed. */
+    val nothingWithoutDownload get() = status != SetupStatus.DONE && step <= SetupStep.ACQUIRE && built == null
+
     /** Another installer of the same game is being set up now, or was finished after this one stopped: this one is no longer the player's concern. */
     fun overtakenBy(others: Collection<SetupRecord>, running: (String) -> Boolean): Boolean =
         others.any { it.recipe != recipe && it.game == game && (running(it.recipe) || it.status == SetupStatus.DONE && it.updatedAt > updatedAt) }

@@ -5994,6 +5994,10 @@
           "sdkencryptedappticket"
         ],
         "settings": [
+          "BuildSettings.m_GraphicsAPIs=11,8",
+          "defaultScreenOrientation=4",
+          "allowedAutorotateToPortrait=false",
+          "allowedAutorotateToPortraitUpsideDown=false",
           "use32BitDisplayBuffer=true"
         ],
         "gles3": [
@@ -6007,6 +6011,7 @@
         "replace": [
           "J2i.Net.XInputWrapper.dll"
         ],
+        "noPadFallbackKeys": true,
         "dataZips": true,
         "streaming": false
       },

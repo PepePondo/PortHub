@@ -546,7 +546,7 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                     }
                 }
                 // After setup the port has its own copy: offer to free the space PortHub's download takes.
-                if (hasDownload && s.files.isPlaced(game) && !s.files.isKept(game) && !busy && !deleting) {
+                if (!half && hasDownload && s.files.isDownloaded(game) && s.files.isPlaced(game) && !s.files.isKept(game) && !busy && !deleting) {
                     val size by androidx.compose.runtime.produceState<Long?>(null, game.key, tick) {
                         value = withContext(Dispatchers.IO) { s.files.sizeBytes(game) }
                     }

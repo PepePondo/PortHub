@@ -2089,6 +2089,12 @@ class Actions(private val ctx: Context) {
             }
         }
         s.files.delete(game)
+        // A setup that only got as far as the download has nothing left to carry on with.
+        for (r in recipes) {
+            val record = s.journal[r.id]
+            if (record?.nothingWithoutDownload == true && s.installer.signer(s.installer.knownPackage(r)) == null) s.journal.forget(r.id)
+            if (s.journal[r.id] == null && s.jobs.state.value[setupKey(r)]?.running != true) s.jobs.clear(setupKey(r))
+        }
     }
 
     /** Deletes [folder], a download of a game that isn't in the library. */

@@ -1057,3 +1057,22 @@ Compared with the code, not yet started. The order of the plan (port checks, the
 - **On the Retroid (Rakuen):** Set up again copied its two saves and none of the game's files. A save damaged on purpose came back from Backup history. Installing the player twice
   made one copy, not two. Not tried there: a version switch, the question after a failed copy, going back to a previous app, Hades.
 - **Tests:** `SaveKeeperTest`, one more in `SaveSyncTest`.
+
+### Deleting what a stopped setup left behind (2026-12-26)
+
+- **The problem:** a setup that stopped halfway, often for want of space, left its download and copied files with no way to remove them in PortHub.
+- **Now:** a paused, stopped or failed setup offers "Delete what's downloaded". The game's Storage tab deletes the download, and the files PortHub copied for
+  the game if there are any; saves and mods stay (`store/PlacedFiles.kt`). Settings, Storage does the same for downloads of games that are no longer in the library.
+- After that the page goes back to "Set up game", unless files are in place already or a built app waits to be installed.
+- "Free up space" is offered only once the game is set up. It also appeared next to an unfinished download and said the files weren't needed.
+- **Working files** are in PortHub's own files, not in Android's cache. Android empties the cache when space gets short, and that broke Ori's build.
+- **On the Retroid:** paused Hades II's download and deleted it; the folder was gone. Not tried there: files copied halfway, a game that has left the library.
+
+### Ori and the Blind Forest had a black screen (2026-12-26)
+
+- **Every version of PortHub up to 0.5.1 builds an Ori that stays black.** In December the game was played from an app put together by hand, whose settings had been
+  edited; the recipe never got those edits, and its Set up was never tried before the recipe was marked as verified.
+- **Cause:** the settings list Direct3D 11 and 9 as the graphics systems, so Unity never uses the OpenGL ES 3 shaders PortHub adds. The screen was also set to portrait.
+- **Fix:** the patcher can set lists of numbers in the settings of Unity 5 and 2017 games, and the recipe sets the graphics systems and the orientation. The rebuilt
+  `libunityprep.so` comes from the workflow run 51830923802. Players who already have Ori need "Build again" on its Installers tab after updating PortHub.
+- Building again needed the game's 9 GB twice. When space is short, the last build's data now goes first; the download stays. Without enough room the build stops at once and says what it needs.
