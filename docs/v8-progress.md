@@ -996,8 +996,12 @@ Both versions were installed side by side on the Retroid with a copy of the same
 - **Rakuen and Steam:** on Windows the game stops without Steam. Under mkxp its own scripts skip that and the achievements, so nothing had to be changed.
 - **Changed in the player:** a start screen for PortHub; games whose files aren't named `Game.*` (Rakuen's are `Engine.*`); the old `mkxp.conf` and the function names it needs; controller buttons, which the app
   swallowed; always full screen, because Rakuen's switch at start brought Android's bars back.
-- **Not checked:** sound by ear, more than the first room, MIDI music (needs a sound font), other games, 32-bit, Android other than 13, a download through PortHub, Steam Cloud.
-- **Where it is:** only on the maintainer's PC. To become a 1-Click Setup it has to be published as PortHub's fork, then get a recipe and a Set up test.
+- **Not checked:** sound by ear, more than the first room, MIDI music (needs a sound font), other games, 32-bit, Android other than 13, Steam Cloud.
+- **Published:** as PortHub's fork, [mkxp-z-android-reworked](https://github.com/PepePondo/mkxp-z-android-reworked). One job, started by hand, builds it for arm64 and signs it with PortHub's key; each release lists the exact
+  library sources. GitHub's build was tried on the Retroid before the first release: the save loads and the menu opens.
+- **Set up tested:** on the Retroid, from Steam to a save that loads again. `porthub-2` lets a game start when its folder can only be listed; on phones that hide the files it would then fail without asking for file access.
+  The player now reads each file and writes one first. That's committed and waits for the next release of the player.
+- **In PortHub:** recipe `rakuen-mkxp`. Steam Cloud keeps the game's `*.rxdata` from its own folder, which is where the player on Android has them too, so saves can be downloaded. Uploading stays off until a download was tried.
 
 ### Sea of Stars (asked for 2026-12-25)
 
@@ -1005,3 +1009,26 @@ Both versions were installed side by side on the Retroid with a copy of the same
 - **The PC version** (Steam 1244090): Windows only, Unity with IL2CPP, Direct3D 11. The route would be the one TUNIC and Megabonk use: the game's x86-64 code through Box64 inside Unity's Android player.
 - **Not known until its files are here:** the exact Unity version, whether the shaders have a Vulkan or OpenGL form, and which sound system it uses. It isn't installed on the PC.
 - **What a port would add:** the player's own PC copy and saves, and the expansion.
+
+### The review of 0.5.1 and its 16-item backlog (2026-12-25)
+
+Compared with the code, not yet started. The order of the plan (port checks, then the legal review) stays until the maintainer changes it.
+
+| Item | Where it stands |
+|---|---|
+| P0 Batman and other flagged ports | **Open.** Known and noted since they were added: linked, never hosted. A decision for the legal review, which is last in the plan |
+| P0 Saves copied before version changes | **Partly.** Copied before going back to a previous app, for Unity, Mac and Godot games. Not before an update, a change between Stable and Beta, or a port by others. Slay the Spire 2 has no save folder in its recipe, so its fork has to help |
+| P1 Android 10 crash | **Fixed in 42533c5 and released,** not confirmed by the reporter (issue 5) |
+| P1 GOG sign-in on affected devices | **Open,** needs such a device |
+| P1 64-bit-only device | **Open,** no such device here (issue 23) |
+| P1 Samsung install dialog | **Built,** waits for a check on the Samsung phone |
+| P1 Repeatable runner tests | **Done:** `tools/runner_check.py`, run before each runner release. New runners have to be added to it |
+| P1 CrossCode text fix | **Done:** released as `porthub-2` of our RadicalFishPorts build |
+| P1 Report limits with many at once | **Done:** checked and counted in one transaction; the gateway's tests send 20 to 30 reports at the same moment |
+| P1 Setup that survives closing PortHub | **Done:** `SetupJournal`, with queue, pause and resume in Activity |
+| P2 Importing without signing in | **Done:** Add games and Discover, which also has a group for controller games. That group lists only what PortHub builds itself, so games of other runners are missing |
+| P2 Classes of compatibility | **Partly:** Verified or not, device requirements, and what was tested in `docs/recipe-migration.md`. Not shown per game as passed or not tested |
+| P2 Storage and SD card | **Mostly:** the list of what takes space, clearing, and downloads to the SD card. No choice per game |
+| P2 Runner contract | **Partly:** `PortProvider` and the shared bridge inside PortHub. No written, versioned contract for others |
+| P2 Players' results in PortHub | **Open:** reports arrive, nothing is shown yet |
+| P3 Moving to and from the Supporter Preview | **Open,** the preview is off |

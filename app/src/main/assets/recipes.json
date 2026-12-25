@@ -4955,6 +4955,67 @@
       "notes": "Runs natively on LÖVE. Allow All files access on first launch. On-screen controls until you use a controller. No Steam achievements. arm64/armv7."
     },
     {
+      "id": "rakuen-mkxp",
+      "verified": true,
+      "name": "Rakuen (mkxp-z)",
+      "game": "Rakuen",
+      "steamAppIds": [
+        559210
+      ],
+      "tested": {
+        "Engine.rgssad": [
+          "sha1:b66629610be524103b33c5ed8aee719d446277a0"
+        ]
+      },
+      "apk": {
+        "repo": "PepePondo/mkxp-z-android-reworked",
+        "tag": "latest",
+        "assetPattern": "^mkxp-z-porthub\\.apk$",
+        "packageName": "com.hatkid.mkxpz.porthub"
+      },
+      "steam": {
+        "os": "windows",
+        "branches": [
+          "public"
+        ]
+      },
+      "data": {
+        "mode": "shared",
+        "target": "PortHub/Rakuen",
+        "include": [
+          "Engine.ini",
+          "Engine.rgssad",
+          "mkxp.conf",
+          "Audio/**",
+          "Fonts/**",
+          "mkxp/**"
+        ],
+        "requiredFiles": [
+          "Engine.rgssad",
+          "Engine.ini",
+          "mkxp.conf"
+        ]
+      },
+      "launch": {
+        "activity": "com.hatkid.mkxpz.PortHubLaunchActivity",
+        "gamePath": "PortHub/Rakuen"
+      },
+      "saves": {
+        "cloud": "%GameInstall%",
+        "target": "PortHub/Rakuen",
+        "exclude": [
+          "Engine.",
+          "Launcher.",
+          "mkxp.conf",
+          "Audio/",
+          "Fonts/",
+          "mkxp/"
+        ]
+      },
+      "experimental": true,
+      "notes": "Runs natively on PortHub's build of mkxp-z, an open-source player for RPG Maker XP, VX and VX Ace games. If it asks for All files access on first launch, allow it. Plays with a controller or the on-screen buttons: A confirms, B opens the menu and goes back. Runs at 40 frames per second, as on a PC. Saves are in PortHub/Rakuen. No Steam achievements. arm64."
+    },
+    {
       "id": "boneraiser-minions-butterscotch",
       "tested": { "data.win": ["sha1:b3ec1d719f9382e1c1b276247abb9c1a27794163", "sha1:60b0bfd371cd384d70fb150744758a2fe6e86b15"] },
       "gameMakerRunner": true,

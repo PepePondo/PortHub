@@ -679,6 +679,12 @@
     },
     "pepepondo/butterscotch": {
       "forkOf": "ButterscotchRunner/Butterscotch"
+    },
+    "pepepondo/love-android": {
+      "forkOf": "love2d/love-android"
+    },
+    "pepepondo/mkxp-z-android-reworked": {
+      "forkOf": "BookerRues9/mkxp-z-android-reworked"
     }
   }
 }
