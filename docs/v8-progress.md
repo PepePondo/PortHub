@@ -938,3 +938,15 @@ Both versions were installed side by side on the Retroid with a copy of the same
 
 - Android's tilt sensor was offered to LÖVE games as a joystick, and Gravity Circuit reads any joystick it doesn't know as a controller: tilting the device moved its sticks. Reported on an AYN Thor and measured there: tilted about 26 degrees or more, the game held down while the real sticks were at rest. With the new build it doesn't.
 - LÖVE player build 4 (love-android `porthub-4`) no longer offers the sensor, for every LÖVE game. The controller's d-pad and stick still work.
+
+### A check before each runner release (2026-12-25)
+
+- **Gate 3, runner plan step 4:** `tools/runner_check.py` plays 15 set-up games on a connected device, at least one per runner, and compares them with the last good run. How to use it and what
+  it can't tell: `docs/runner-report.md`. First run on a Retroid Pocket 5, published builds.
+- **It found a fault:** Axiom Verge on launcher build 19 is drawn at 800x480 in a corner. The game asks for a small window, and nothing told it that the screen is bigger. Whether
+  earlier builds had this wasn't checked.
+- **Fixed, not published:** for games on the launcher's Mono engine, the screen's size is now sent again every second. In a test build Axiom Verge fills the screen at 60 fps, up to
+  the opening scene. Not tested: returning after a pause, and the other games on Mono (Salt and Sanctuary, Celeste). It would go out as launcher build 20.
+- **Repeated on the same builds:** 14 of the 15 games pass against the good run, and only Axiom Verge fails.
+- **Checked against a broken game:** with Gravity Circuit's game file taken away, the check fails it.
+- **Starts right after a forced stop:** Android sometimes swallowed them in the check. Players don't force a stop first, so the check waits and asks again; the launcher wasn't changed.

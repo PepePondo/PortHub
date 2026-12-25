@@ -330,6 +330,9 @@ The `Build and test` workflow does both from a clean checkout. It runs on every 
 ```
 
 Releases are signed with the same key as earlier builds so they install over them; keep using that key.
+
+Before a runner release, run `python3 tools/runner_check.py` on a device with the test games: see [docs/runner-report.md](docs/runner-report.md#the-check-before-a-runner-release).
+
 Before publishing, run `python3 tools/check_release.py <apk>`: it checks the key, version and contents.
 
 PortHub updates itself (`AppUpdater.kt`): on start it checks this repo's latest full release (at most every 6 hours,
