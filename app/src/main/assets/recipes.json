@@ -3906,7 +3906,7 @@
           "main.pak"
         ]
       },
-      "notes": "PortHub's build imports the game and starts it. Allow All files access on first launch. Installs alongside the original app. Steam GOTY works. arm64.",
+      "notes": "PortHub's build imports the game and starts it. Allow All files access on first launch. Played by touch only: controller buttons do nothing. Installs alongside the original app. Steam GOTY works, but the Restart button shows a wrong, cut-off label. arm64.",
       "saves": {
         "cloud": "",
         "target": "PortHub/Plants vs Zombies/Saves/userdata"
