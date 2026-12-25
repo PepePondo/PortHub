@@ -28,6 +28,7 @@ import dev.porthub.PortHubApp
 import dev.porthub.StepOverlay
 import dev.porthub.ports.SetupLevel
 import dev.porthub.store.Ownership
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
@@ -299,7 +300,10 @@ private val support get() = dev.porthub.BuildConfig.SUPPORT_URL
 
 internal enum class SettingsPage(val title: String) {
     MAIN("Settings"), DEVICE("Your device"), SOURCES("Game sources"), SYSTEM("System files and keys"), LIBRARY("Appearance & library"), COMPATIBILITY("Device compatibility"), STORAGE("Storage & downloads"),
-    UPDATES("Updates & release channel"), SUPPORT("Support PortHub"), ABOUT("About & diagnostics")
+    UPDATES("Updates & release channel"), SUPPORT("Support PortHub"), ABOUT("About & diagnostics"), LICENCES("Licences");
+
+    /** Where Back goes. */
+    val parent get() = if (this == LICENCES) ABOUT else MAIN
 }
 
 @Composable
@@ -307,16 +311,24 @@ internal fun SettingsScreen(rail: Boolean, menu: () -> Unit, back: () -> Unit, a
     var page by rememberSaveable { mutableStateOf(start) }
     var last by rememberSaveable { mutableStateOf(SettingsPage.DEVICE) }
     val entry = remember { FocusRequester() }
+    val inner = remember { FocusRequester() }
+    val pad = rememberPageEntry { if (page == SettingsPage.MAIN) entry else inner }
     val scroll = rememberScrollState()
     val sub = rememberScrollState()
-    fun leave() { if (page == SettingsPage.MAIN) back() else page = SettingsPage.MAIN }
-    BackHandler(page != SettingsPage.MAIN) { page = SettingsPage.MAIN }
-    LaunchedEffect(page) { if (page == SettingsPage.MAIN) runCatching { entry.requestFocus() } else sub.scrollTo(0) }
-    Column(Modifier.fillMaxSize()) {
+    fun leave() { if (page == SettingsPage.MAIN) back() else page = page.parent }
+    BackHandler(page != SettingsPage.MAIN) { page = page.parent }
+    LaunchedEffect(page) {
+        if (page == SettingsPage.MAIN) { runCatching { entry.requestFocus() }; return@LaunchedEffect }
+        sub.scrollTo(0)
+        // Some pages read their rows first, so there may be nothing to land on yet.
+        repeat(20) { if (runCatching { inner.requestFocus() }.getOrDefault(false)) return@LaunchedEffect; delay(50) }
+    }
+    Column(Modifier.fillMaxSize().then(pad)) {
         Column(Modifier.weight(1f).padding(horizontal = if (rail) Dim.gutter else 16.dp)) {
             PageTitle(page.title, rail, menu, ::leave)
             Column(
-                Modifier.widthIn(max = Dim.column).fillMaxWidth().verticalScroll(if (page == SettingsPage.MAIN) scroll else sub).padding(bottom = 16.dp),
+                Modifier.widthIn(max = Dim.column).fillMaxWidth().verticalScroll(if (page == SettingsPage.MAIN) scroll else sub).padding(bottom = 16.dp)
+                    .then(if (page == SettingsPage.MAIN) Modifier else Modifier.focusRequester(inner).focusGroup()),
                 Arrangement.spacedBy(if (page == SettingsPage.MAIN) 4.dp else 10.dp),
             ) {
                 when (page) {
@@ -338,10 +350,12 @@ internal fun SettingsScreen(rail: Boolean, menu: () -> Unit, back: () -> Unit, a
                         else FlatRow("Release channel", channel) { page = SettingsPage.SUPPORT }
                     }
                     SettingsPage.SUPPORT -> SupportPage(support) { page = SettingsPage.UPDATES }
+                    SettingsPage.LICENCES -> LicencesPage()
                     SettingsPage.ABOUT -> {
                         val uri = androidx.compose.ui.platform.LocalUriHandler.current
                         FlatRow("PortHub ${PortHubApp.services.updater.currentVersion}", "Free and open source, GPL-3.0")
                         FlatRow("Source code and credits", "On GitHub") { uri.openUri("https://github.com/PepePondo/PortHub") }
+                        FlatRow("Licences", "PortHub's own, and of everything it's made with") { page = SettingsPage.LICENCES }
                         ReportRows()
                         LogRow()
                         LastCrashReportCard()

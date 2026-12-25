@@ -5544,7 +5544,7 @@
           "PortHub/Hades II/Home/Library/Application Support/Supergiant Games/Hades II/GlobalSettingsmacOS.sjson"
         ]
       },
-      "notes": "Runs the game's own Mac (Apple silicon) version: PortHub downloads about 5.6 GB of it (the 720p assets) and builds a small app that runs it with PortHub's macOS runner, which stands in for macOS's libraries and draws with Vulkan. Needs a Vulkan 1.1 GPU and about 6 GB free. Saves aren't kept between runs yet."
+      "notes": "Runs the game's own Mac (Apple silicon) version: PortHub downloads about 5.6 GB of it (the 720p assets) and builds a small app that runs it with PortHub's macOS runner, which stands in for macOS's libraries and draws with Vulkan. Needs a Vulkan 1.1 GPU and about 6 GB free. Saves are in PortHub/Hades II/Home and stay between runs; they don't sync with Steam Cloud yet."
     },
     {
       "id": "megabonk-unity",

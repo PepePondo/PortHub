@@ -1078,3 +1078,17 @@ Compared with the code, not yet started. The order of the plan (port checks, the
 - **Fix:** the patcher can set lists of numbers in the settings of Unity 5 and 2017 games, and the recipe sets the graphics systems and the orientation. The rebuilt
   `libunityprep.so` comes from the workflow run 51830923802. Players who already have Ori need "Build again" on its Installers tab after updating PortHub.
 - Building again needed the game's 9 GB twice. When space is short, the last build's data now goes first; the download stays. Without enough room the build stops at once and says what it needs.
+
+### Licences in the app (2026-12-26)
+
+- Settings, About, Licences lists everything PortHub is made with, each with its full licence text. Before, the texts were only on GitHub.
+- The texts are the projects' own files, fetched by `tools/licences.py` into `app/src/main/assets/legal`. Run it, and update `THIRD_PARTY_NOTICES.md`, whenever PortHub ships something new.
+- Added to the notices: Box64 (in `libporthub_il2cpp.so` and the Hades runner), Zstandard, the Public Suffix List. Tomlyn is BSD-2-Clause, not MIT.
+- `LicencesTest` fails when a native library isn't in the notices or a text is missing.
+- On the Retroid, a page inside Settings opened with nothing selected, and the next press went to the side menu. Now it starts on its first control.
+
+### Hades II rechecked (2026-12-26)
+
+- Set up from nothing on the Retroid: 5.6 GB downloaded, copied into place, built and installed. Menu, first rooms and the Crossroads run at 60 fps with a controller.
+- **Saves do stay between runs:** a run in progress and the Crossroads both came back after a restart. The page said they didn't, which is corrected. No Steam Cloud yet.
+- Not checked: sound by ear, touch, a longer play.

@@ -452,6 +452,7 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                 when {
                     blocked != null -> StatusLine(blocked, error)
                     gone -> StatusLine("This port was taken down and can't be installed.", error)
+                    deleting -> StatusLine("Deleting the downloaded files…")
                     failed != null -> StatusLine("Setup stopped: $failed", error)
                     paused -> StatusLine(if (s.journal[port.id]?.step == SetupStep.PREFLIGHT) "Setup is paused before its download." else "Setup is paused. What's downloaded is kept.", warn)
                     stopped != null -> StatusLine("Setup stopped while ${stopped.step.doing}. Files that are right are kept.", warn)
