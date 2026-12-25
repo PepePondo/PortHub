@@ -34,7 +34,7 @@ Unchanged from the addendum: originals are only read, imported programs are neve
 is uploaded, and a match says nothing about ownership.
 
 ## Needs a decision before it starts
-- **Windows translation (FEX, Wine, DXVK):** V8.1 lists it as research. The standing rule is native ports first, with this shelved.
+- **Windows translation (FEX, Wine, DXVK):** V8.1 lists it as research. The standing rule is native ports first, with this shelved. Researched on 2026-12-25 by reading: `docs/windows-code-routes.md`. Building any of it still needs a decision.
 - **PortHub's own cloud saves:** whether to offer them, where saves are stored, what it costs, and what supporters get (`docs/backlog.md`).
 - **Report gateway:** hosting, a GitHub App and a retention policy.
 - **Hades I performance and mods:** on hold until asked for.
@@ -977,3 +977,9 @@ Both versions were installed side by side on the Retroid with a copy of the same
 - **Found on the way:** MonoGame games left their last picture on the screen after quitting. The launcher now closes the game's screen.
 - **Limits:** the game keeps its statistics on Steam, so they start at 0 each time. Upload to Steam Cloud stays off.
 - **Waits for launcher build 21.** With build 20, Solar 2 is a demo, so PortHub's next release has to come after that build.
+
+### What Gate 3 still has open (2026-12-25)
+
+- **x86 and FEX research:** done as reading, see `docs/windows-code-routes.md`. Nothing was tried on a device.
+- **Waits for something:** the 64-bit Unity games on a 64-bit-only device (none here); device advice from players' reports (FGE-034), once there are enough reports.
+- **Waits for the maintainer:** PortHub's own cloud saves, HoloCure through Box64, opening the Supporter Preview, launcher build 21.
