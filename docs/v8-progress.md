@@ -945,8 +945,9 @@ Both versions were installed side by side on the Retroid with a copy of the same
   it can't tell: `docs/runner-report.md`. First run on a Retroid Pocket 5, published builds.
 - **It found a fault:** Axiom Verge on launcher build 19 is drawn at 800x480 in a corner. The game asks for a small window, and nothing told it that the screen is bigger. Whether
   earlier builds had this wasn't checked.
-- **Fixed, not published:** for games on the launcher's Mono engine, the screen's size is now sent again every second. In a test build Axiom Verge fills the screen at 60 fps, up to
-  the opening scene. Not tested: returning after a pause, and the other games on Mono (Salt and Sanctuary, Celeste). It would go out as launcher build 20.
-- **Repeated on the same builds:** 14 of the 15 games pass against the good run, and only Axiom Verge fails.
+- **Fixed in launcher build 20** (`porthub-20`, published 2026-12-25): for games on the launcher's Mono engine, the screen's size is now sent again every second. Axiom Verge
+  fills the screen at 60 fps, also after the device slept and after going Home and starting it again. On the published build, Axiom Verge, Cobalt Core and Terraria pass the check.
+  Not tested: Salt and Sanctuary and Celeste, the other known games on Mono.
+- **Repeated on the builds before the fix:** 14 of the 15 games pass against the good run, and only Axiom Verge fails.
 - **Checked against a broken game:** with Gravity Circuit's game file taken away, the check fails it.
 - **Starts right after a forced stop:** Android sometimes swallowed them in the check. Players don't force a stop first, so the check waits and asks again; the launcher wasn't changed.
