@@ -458,13 +458,14 @@ internal fun OptionEditor(o: ModOption, name: String = o.name, onSet: (String) -
 @Composable
 internal fun SavesTab(store: dev.porthub.store.Store, can: Boolean, upload: Boolean, status: dev.porthub.saves.SaveStatus?, onSync: () -> Unit, onBackups: () -> Unit, onLocal: () -> Unit, ownBackups: String? = null) {
     val later = if (ownBackups == null) "PortHub can't reach this port's saves yet, so it can't copy them either." else "PortHub can't reach this port's saves yet."
+    // Above the rows: a controller can't scroll past the last one.
+    if (!can && ownBackups != null) Text(ownBackups, style = MaterialTheme.typography.bodyMedium)
     FlatRows(buildList {
         add { FlatRow("${store.label} Cloud", status?.line() ?: "Compare and sync. Manual only", later = later.takeIf { !can }, onClick = onSync) }
         if (!upload) add { FlatRow("Upload to ${store.label} Cloud", later = "Not ready for this game yet. Downloading works.".takeIf { can } ?: "Not ready for this game yet.") }
         add { FlatRow("Backup history", "From before updates and syncs", later = later.takeIf { !can }, onClick = onBackups) }
         add { FlatRow("Import and export", "Saves on this device only", later = later.takeIf { !can }, onClick = onLocal) }
     })
-    if (!can && ownBackups != null) Text(ownBackups, style = MaterialTheme.typography.bodyMedium)
     Text("PortHub never syncs by itself.", style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle)
 }
 

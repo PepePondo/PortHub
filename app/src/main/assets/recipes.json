@@ -4841,7 +4841,7 @@
       },
       "primary": true,
       "experimental": true,
-      "ownBackups": "The port's launcher copies your saves before every start and before another version takes over, and keeps the last 5 for each version. They're in its settings, under Local save snapshots.",
+      "ownBackups": "The port's launcher copies your saves before every start and before another version takes over, and keeps the last 5 for each version. To get one back, quit the game from its menu. The launcher opens: pick the version the copy belongs to under Versions, then go to Settings, Save, Restore snapshot. Pick your own version again afterwards.",
       "mods": {
         "dir": "PortHub/Slay the Spire 2/Mods"
       },

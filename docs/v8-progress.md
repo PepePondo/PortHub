@@ -1047,7 +1047,10 @@ Compared with the code, not yet started. The order of the plan (port checks, the
   Buckshot Roulette, Arctic Eggs and Hades II have no place for saves in their recipes: they're copied, but have to be put back by hand.
 - **Slay the Spire 2:** its launcher copies the saves before every start, which includes the first start after a version switch, and keeps five copies for each version. An earlier note here said it never did so by
   itself; that was wrong. Build 3 of our fork (porthub-3, 2026-12-25) adds one more copy right before another version is imported, in the list of the version being left. A recipe can now say that a
-  port keeps its own copies (`ownBackups`); the version switch and the Saves tab show it. The test on the Retroid is under way.
+  port keeps its own copies (`ownBackups`); the version switch and the Saves tab show it. Tested on the Retroid (2026-12-25): with a run started on
+  Stable, switching to Beta in PortHub made the copy before the new version was brought in, with the same run save in it. The Beta offered to continue the run. After deleting the run save, Restore snapshot in the
+  launcher brought it back unchanged, and Stable continued the run in the same fight. The copies are listed per version, so the older version has to be picked first; the launcher then stays on it until
+  the other one is picked again, whatever PortHub shows. The text in PortHub now says how to get there. Not tried: a copy that fails (the import should stop and the old version stay).
 - **Seen on the Retroid:** Backup history and Import / export were greyed out without a reason for games that can't say whether they're open.
   Both now say why, with the "I've quit the game" button that only the cloud page had.
 - **Also fixed:** exporting the saves of a game that saves among its own files also packed the earlier backups.
