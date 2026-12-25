@@ -2,6 +2,10 @@
 """Tells whether a GameMaker game could run on an open-source runner, from its own data.win.
 
     python tools/gamemaker_check.py <data.win, or a folder with games> [...] [--runner <Butterscotch source>] [--json]
+    python tools/gamemaker_check.py <recipe id>=<data.win> [...] --runner <Butterscotch source> --write porthub-6
+
+The second form writes the list PortHub warns with, app/src/main/assets/gamemaker_functions.json: what that release of the runner has,
+and what the tested version of each recipe's game names all the same. Name every data.win of a game, each with the recipe's id.
 
 For each game: the oldest GameMaker it can be from (versions after 2.0 often still write 2.0), its data format, whether the code is bytecode (VM, which a runner can play) or
 compiled into the program (YYC, which it can't), and the extensions that come with a native library. With --runner, also the
@@ -126,12 +130,30 @@ def placeholders(source):
     return {name for name, function in re.findall(r'VM_registerBuiltin\w*\(\s*\w+\s*,\s*"([^"]+)"\s*,\s*(\w+)', text) if function in empty}
 
 
+def write(a):
+    """PortHub's list. A tested game names functions the runner lacks and plays all the same, so those are kept per recipe."""
+    has = runner_functions(a.runner) - placeholders(a.runner)
+    if len(has) < 500:
+        sys.exit(f"Only {len(has)} functions found in {a.runner}: not a Butterscotch source folder?")
+    fine = {}
+    for q in a.paths:
+        recipe, _, path = str(q).partition("=")
+        fine[recipe] = fine.get(recipe, set()) | set(read(pathlib.Path(path))["functions"]) - has
+    out = pathlib.Path(__file__).parent.parent / "app/src/main/assets/gamemaker_functions.json"
+    out.write_text(json.dumps({"release": a.write, "has": " ".join(sorted(has)), "fine": {r: " ".join(sorted(f)) for r, f in sorted(fine.items())}}, indent=1) + "\n",
+                   encoding="utf8", newline="\n")
+    print(f"{out.name}: {len(has)} functions, " + ", ".join(f"{r} {len(f)}" for r, f in sorted(fine.items())))
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("paths", nargs="+", type=pathlib.Path)
     p.add_argument("--runner", type=pathlib.Path)
     p.add_argument("--json", action="store_true")
+    p.add_argument("--write", metavar="RELEASE", help="write PortHub's list for this release of the runner")
     a = p.parse_args()
+    if a.write:
+        return write(a)
     known = runner_functions(a.runner) if a.runner else None
     empty = placeholders(a.runner) if a.runner else set()
     if known is not None and len(known) < 500:

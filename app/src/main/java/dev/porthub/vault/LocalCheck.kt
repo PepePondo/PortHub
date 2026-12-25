@@ -134,6 +134,14 @@ object LocalCheck {
         }
     }
 
+    /** What [build], a version that isn't tested, needs of the GameMaker player that it lacks; see [dev.porthub.builds.GameMakerRunner]. */
+    fun lacking(recipe: Recipe, build: LocalBuild, runner: dev.porthub.builds.GameMakerRunner, read: (SourceFile, Long, Int) -> ByteArray): List<String> {
+        if (!recipe.gameMakerRunner) return emptyList()
+        val named = build.files.filter { it.path.substringAfterLast('/').equals(GameMakerFile.NAME, ignoreCase = true) }
+            .mapNotNull { f -> GameMakerFile.functions { at, size -> read(f.copy(path = build.source(f)), at, size) } }
+        return runner.lacking(recipe.id, named.flatten().toSet())
+    }
+
     /**
      * Where [required] is in the game's folder. Some recipes name a file without the folder their globs take it from:
      * "stage.tbl" with "data/&#42;&#42;" is data/stage.tbl.

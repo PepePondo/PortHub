@@ -99,6 +99,8 @@ class Services(app: Application) {
     val epic = EpicClient(app, http, appScope)
     val files = GameFiles(app)
     val vault = dev.porthub.vault.Vault(app)
+    /** What our GameMaker player supports. */
+    val gameMaker by lazy { dev.porthub.builds.GameMakerRunner.parse(app.assets.open("gamemaker_functions.json").bufferedReader().use { it.readText() }) }
     val originals = dev.porthub.vault.OriginalLists(app, steam, gog, epic)
     val storeLinks by lazy {
         runCatching { dev.porthub.store.StoreLinks.parse(app.assets.open("store_links.json").use { it.readBytes().decodeToString() }) }

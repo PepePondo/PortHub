@@ -128,6 +128,19 @@ class GameFiles(private val context: Context) {
         return check().also { prefs.edit().putString("tested_${game.key}_$recipe", "${record.fingerprint} $it").apply() }
     }
 
+    /** What the last download needs of the GameMaker player [recipe] uses, and that lacks. Empty: nothing, or not looked at. */
+    fun lacking(game: LibraryGame, recipe: String): List<String> =
+        if (tested(game, recipe) != false) emptyList() else prefs.getString("lacking_${game.key}_$recipe", null)?.substringAfter(' ')?.split(',')?.filter { it.isNotEmpty() }.orEmpty()
+
+    /** [lacking], worked out by [check] unless [record]'s files were compared with this [release] of the player before. */
+    fun lacking(game: LibraryGame, recipe: String, record: BuildRecord, release: String, check: () -> List<String>): List<String> {
+        val key = "lacking_${game.key}_$recipe"
+        val id = "${record.fingerprint}@$release"
+        val kept = prefs.getString(key, null)
+        if (kept != null && kept.substringBefore(' ') == id) return kept.substringAfter(' ').split(',').filter { it.isNotEmpty() }
+        return check().also { prefs.edit().putString(key, "$id ${it.joinToString(",")}").apply() }
+    }
+
     /** The build last copied in full to [target], a folder in shared storage. Null: none, or before PortHub kept this. */
     fun placedBuild(target: String): BuildRecord? = records.read("placed:$target")
 

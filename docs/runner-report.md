@@ -131,8 +131,15 @@ Look at Butterscotch's newest code and YoYo Games' HTML5 runner before writing a
 test game on a connected device and records whether it draws, reacts, holds its frame rate, keeps its saves and starts again, then compares that with
 the last good run. Run it before every runner release, so one game's fix can't quietly break another. See [below](#the-check-before-a-runner-release).
 
-**Step 5: say what to expect.** PortHub already refuses games that can't run. Add "might not work" when functions are missing, and mark a game verified only
-after it has been played.
+**Step 5: say what to expect. Done 2026-12-25, for GameMaker games:** a recipe is "verified" only after the game was played, which was already so. New: when
+the player's version of a GameMaker game isn't a tested one, PortHub reads which functions its code names and compares them with what our player app has. If it
+names some that the player lacks and the tested version doesn't name either, PortHub says "This version might not work" and names a few. It never stops a setup.
+
+- Every game that plays also names functions the player lacks or answers with nothing (14 to 66 per game), mostly for other systems or code that never runs. Only what's new against the
+  tested version is told, so a tested game can't get the warning.
+- It's a hint: a named function may never be called, and one that answers wrong isn't noticed. Godot and .NET games aren't covered.
+- The list is `app/src/main/assets/gamemaker_functions.json`. **Make it again with every release of the GameMaker player and every new GameMaker recipe**:
+  `python tools/gamemaker_check.py <recipe id>=<data.win> [...] --runner <source of that release> --write porthub-N`. A test fails while a recipe isn't on it.
 
 **Decision needed (5): owned or demo.** Proposal: PortHub passes on what the player's own Steam account says, so an owner gets the full game and everyone
 else the demo. Never a fixed "yes".

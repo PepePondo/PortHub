@@ -175,6 +175,9 @@ internal fun AboutPort(game: LibraryGame, recipe: Recipe, entry: CatalogPort?, i
             if (recipe.verified) Fact("Tested", "Not with your version of the game").takeIf { s.files.tested(game, recipe.id) == false } else Fact("Tested", if (game.store == Store.BACKUP) "Not yet" else "Not with the ${game.store.label} version"),
             info?.let { Fact("App", it.packageName) },
         ))
+        s.files.lacking(game, recipe.id).takeIf { it.isNotEmpty() }?.let {
+            FitText("Your version of the game might not work. ${dev.porthub.builds.GameMakerRunner.explain(it)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.tertiary)
+        }
         if (recipe.noSource) FitText(
             "This port's code isn't public, so PortHub can't check what's in the app.",
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.tertiary,

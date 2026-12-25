@@ -42,7 +42,7 @@ class OriginalLists(private val context: Context, private val steam: SteamManage
             async { trying("GOG") { gogId?.let { gog.originals(it, recipe.platform) }.orEmpty() } },
             async {
                 trying("Steam") {
-                    steamId?.takeIf { steam.online }?.let { listOfNotNull(steam.originals(it, recipe.platform)) }.orEmpty()
+                    steamId?.takeIf { steam.onlineWithin(STEAM_MS) }?.let { listOfNotNull(steam.originals(it, recipe.platform)) }.orEmpty()
                 }
             },
             async {
@@ -62,6 +62,8 @@ class OriginalLists(private val context: Context, private val steam: SteamManage
 
     companion object {
         private const val WAIT_MS = 45_000L
+        /** Coming back from the file picker, Steam is often still connecting. */
+        private const val STEAM_MS = 10_000L
 
         /** A list by path, as [Originals.compare] looks it up. The same path twice is the same file for another language or system. */
         fun <T> byPath(files: List<T>, path: (T) -> String, original: (T) -> dev.porthub.builds.Original) =

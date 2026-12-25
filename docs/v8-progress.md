@@ -951,3 +951,12 @@ Both versions were installed side by side on the Retroid with a copy of the same
 - **Repeated on the builds before the fix:** 14 of the 15 games pass against the good run, and only Axiom Verge fails.
 - **Checked against a broken game:** with Gravity Circuit's game file taken away, the check fails it.
 - **Starts right after a forced stop:** Android sometimes swallowed them in the check. Players don't force a stop first, so the check waits and asks again; the launcher wasn't changed.
+
+### "This version might not work" (2026-12-25)
+
+- **Gate 3, runner plan step 5:** for a version of a GameMaker game that isn't a tested one, PortHub compares the functions the game's code names with those of our player
+  app and the tested version, and says so if some are missing: when importing own files, after a store download and under "About this port". What it can't tell: `docs/runner-report.md`.
+- **Checked:** PortHub reads the same function names as the PC tool in 17 data files. On a Retroid Pocket 5, a DEADBOLT copy altered to name five functions the player lacks got the
+  warning, and one altered to name four that it has didn't. The message after a store download and the line under "About this port" weren't seen on a device.
+- **Found on the way:** the comparison with the store's original files was skipped without a word when Steam was still connecting, as it often is after the file picker, for games
+  PortHub has no list of its own for. It now waits up to 10 seconds for Steam.

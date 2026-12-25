@@ -539,7 +539,11 @@ class Actions(private val ctx: Context) {
                     }
                 }
                 // Reading the code takes a while for a big file, so only for the port that's offered.
-                tries.minByOrNull { it.verdict }?.let { m -> builds[m.recipe.id]?.let { m.copy(tested = LocalCheck.tested(m.recipe, it, listing::open) { ensureActive() }) } ?: m }
+                tries.minByOrNull { it.verdict }?.let { m ->
+                    val build = builds[m.recipe.id] ?: return@let m
+                    val tested = LocalCheck.tested(m.recipe, build, listing::open) { ensureActive() }
+                    m.copy(tested = tested, lacking = if (tested == false && m.recipe.gameMakerRunner) LocalCheck.lacking(m.recipe, build, s.gameMaker, listing::read) else emptyList())
+                }
             }.sortedWith(compareBy({ it.verdict }, { it.game.name.lowercase() }))
         }
     }
@@ -1534,7 +1538,15 @@ class Actions(private val ctx: Context) {
         val tested = s.files.tested(game, recipe.id, record) { BuildCheck.tested(recipe.tested, record.build.files) { locate(game, recipe, record, it) } }
         if (tested == null) return ""
         dev.porthub.diagnostics.Log.i("PortHub", "${recipe.id}: ${game.store.label} copy, " + if (tested) "same code as a tested version" else "a version that isn't tested")
-        return if (tested) "" else ". PortHub hasn't tested this version of ${game.name}, so it may not work"
+        if (tested) return ""
+        val lacking = if (!recipe.gameMakerRunner) emptyList() else s.files.lacking(game, recipe.id, record, s.gameMaker.release) {
+            val named = record.build.files.map { it.path }.filter { it.substringAfterLast('/').equals(dev.porthub.builds.GameMakerFile.NAME, ignoreCase = true) }
+                .mapNotNull { path -> locate(game, recipe, record, path)?.let(dev.porthub.builds.GameMakerFile::functions) }
+            s.gameMaker.lacking(recipe.id, named.flatten().toSet())
+        }
+        if (lacking.isEmpty()) return ". PortHub hasn't tested this version of ${game.name}, so it may not work"
+        dev.porthub.diagnostics.Log.i("PortHub", "${recipe.id}: ${s.gameMaker.release} lacks ${lacking.joinToString()}")
+        return ". PortHub hasn't tested this version of ${game.name}. " + dev.porthub.builds.GameMakerRunner.explain(lacking).removeSuffix(".")
     }
 
     /**
