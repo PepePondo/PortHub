@@ -202,7 +202,7 @@ PortHub's folder by itself (asking once for All files access):
 | Alabaster Dawn, CrossCode | [alabaster-android](https://github.com/PepePondo/alabaster-android) | |
 | Jedi Knight: Dark Forces II | [OpenJKDF2](https://github.com/PepePondo/OpenJKDF2) | |
 | SimGolf (GOG) | [opensgolf](https://github.com/PepePondo/opensgolf) | |
-| Plants vs. Zombies | [PvZ-Portable](https://github.com/PepePondo/PvZ-Portable) | |
+| Plants vs. Zombies | [PvZ-Portable](https://github.com/PepePondo/PvZ-Portable) | Imports the game by itself; plays with a controller; the Steam version's button and almanac texts are right |
 | Kingdoms of Amalur | [open-amalur-android](https://github.com/PepePondo/open-amalur-android) | Plays the game in place, and takes the engine from the official Open Amalur release on first start, so the fork never ships it. |
 | Slay the Spire 2 | [Sts2MobileLauncher](https://github.com/PepePondo/Sts2MobileLauncher) | Imports the files PortHub copied and starts straight into the game. Includes an optional mod, off at first, that keeps the Early Access notice inside its panel (`tools/sts2-disclaimer-fit`). |
 | Axiom Verge, Cobalt Core, Celeste (alternative), Solar 2, Terraria with tModLoader | [RotatingartLauncher](https://github.com/PepePondo/RotatingartLauncher) | Takes the game from PortHub's ZIP and starts it straight away, skipping the launcher's own screens. Runs FNA games on Mono with a stand-in Steam API and a controller touch layout. Cobalt Core gets FMOD fetched on first launch, plus our own stand-ins for the parts it needs. Celeste doesn't start on some devices. |

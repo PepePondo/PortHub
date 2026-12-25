@@ -935,7 +935,7 @@
    "vulkan": "1.1"
   },
   "pvz-portable": {
-   "release": "porthub-2",
+   "release": "porthub-3",
    "apk": "pvz-portable-porthub-arm64-v8a.apk",
    "abis": [
     "arm64-v8a"

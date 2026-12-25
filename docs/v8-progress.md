@@ -1092,3 +1092,8 @@ Compared with the code, not yet started. The order of the plan (port checks, the
 - Set up from nothing on the Retroid: 5.6 GB downloaded, copied into place, built and installed. Menu, first rooms and the Crossroads run at 60 fps with a controller.
 - **Saves do stay between runs:** a run in progress and the Crossroads both came back after a restart. The page said they didn't, which is corrected. No Steam Cloud yet.
 - Not checked: sound by ear, touch, a longer play.
+
+### PvZ Portable porthub-3 (2026-12-26)
+
+- Published from our fork: a controller pointer, the Steam version's texts, and the original project's 0.3.3. Its button list is in the game's notes.
+- The port checks that could be done here are done; what needs a tester is listed in `recipe-migration.md`.

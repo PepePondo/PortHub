@@ -155,7 +155,7 @@ Only the ones with a Retroid date have been set up on a device. They keep the Un
 | `noitadroid-gog` | ADAPTER | Semi-auto or manual |  | Not started |
 | `noitadroid-steam` | BLOCKED | Not available |  | Blocked |
 | `oni-mobile` | ADAPTER | Semi-auto or manual |  | Not started |
-| `pvz-portable` | RETAIN | 1-Click | yes | Rechecked on the Retroid 2026-12-26 (porthub-2): Set up from Steam downloads, installs and places the files, and with All files access the port imports them by itself. 60 fps; level 1-1 started by touch, a plant placed; Main Menu saves, and the level goes on after a restart; no crash in the log. The left stick, D-pad, A and Start do nothing: touch only. The Restart button's label is wrong with Steam's 1.2.0.1096, which the port's README lists with three other text differences and a script that fixes them (`make-compat-overrides.py`); our build doesn't run it. The original project is at 0.3.3 (2026-12-24). Sound, a finished level and Import saves not tested |
+| `pvz-portable` | RETAIN | 1-Click | yes | Rechecked on the Retroid 2026-12-26 with porthub-3: imports the game by itself, 60 fps. A controller moves a pointer (left stick; D-pad or right stick for slow moves), A clicks, B puts back a held plant, Y pauses, Start opens the menu. The texts that were wrong with Steam's 1.2.0.1096 are right, a save from porthub-2 goes on. Built on the original project's 0.3.3. Sound, a finished level and Import saves not tested |
 | `pvz-dlc-edition` | BLOCKED | Not available |  | Blocked |
 | `pvz-fusion` | BLOCKED | Not available |  | Blocked |
 | `postal-2-android` | BLOCKED | Not available |  | Blocked |
