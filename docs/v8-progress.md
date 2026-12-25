@@ -933,3 +933,8 @@ Both versions were installed side by side on the Retroid with a copy of the same
 
 - 0.5.0 went out without the report server's address, so it could only share reports. 0.5.1 has it, and `tools/check_release.py` now refuses an APK without it.
 - The real server got the fixes from the pre-merge review first (it still ran the code from before them), then was switched on. No database changes were needed.
+
+### Gravity Circuit pressed down by itself (2026-12-25)
+
+- Android's tilt sensor was offered to LÖVE games as a joystick, and Gravity Circuit reads any joystick it doesn't know as a controller: tilting the device moved its sticks. Seen on the Retroid Pocket 5 in the game itself; the report came from an AYN Thor.
+- LÖVE player build 4 (love-android `porthub-4`) no longer offers the sensor, for every LÖVE game. The controller's d-pad and stick still work.
