@@ -147,14 +147,31 @@ class GameFiles(private val context: Context) {
     /** The build being copied to [target] now, or when the last copy was interrupted. */
     fun placing(target: String): String? = prefs.getString("placing_$target", null)
 
-    fun markPlacing(target: String, record: BuildRecord) = prefs.edit().putString("placing_$target", record.fingerprint).apply()
+    fun markPlacing(target: String, record: BuildRecord) {
+        records.write("placing:$target", record)
+        prefs.edit().putString("placing_$target", record.fingerprint).apply()
+    }
+
+    /** The build [placing] is about. Null for one that was interrupted before PortHub kept this. */
+    fun placingBuild(target: String): BuildRecord? = placing(target)?.let { id -> records.read("placing:$target")?.takeIf { it.fingerprint == id } }
+
     fun markPlacedBuild(target: String, record: BuildRecord) {
         records.write("placed:$target", record)
+        records.write("placing:$target", null)
+        prefs.edit().remove("placing_$target").apply()
+    }
+
+    /** Forgets what's in [target], after its files were deleted. */
+    fun forgetPlaced(target: String) {
+        records.write("placed:$target", null)
+        records.write("placing:$target", null)
         prefs.edit().remove("placing_$target").apply()
     }
 
     fun delete(game: LibraryGame) {
         dir(game).deleteRecursively()
+        // One from before downloads went to the other storage would never be used again.
+        stores().filter { it.name == game.id && it.parentFile?.name == game.store.name.lowercase() }.forEach { it.deleteRecursively() }
         records.write(game.key, null)
         prefs.edit().remove("done_${game.key}").remove("branch_${game.key}").remove("kept_${game.key}")
             .remove("home_${game.key}").apply()

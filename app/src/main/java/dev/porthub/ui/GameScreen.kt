@@ -331,7 +331,8 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
     val firstAction = remember { FocusRequester() }
     val rootFocus = remember { FocusRequester() }
     var manage by remember { mutableStateOf(false) }
-    var page by rememberSaveable(gameKey) { mutableStateOf(GamePage.LAUNCH) }
+    var page by rememberSaveable(gameKey) { mutableStateOf(GamePage.next ?: GamePage.LAUNCH) }
+    LaunchedEffect(gameKey) { GamePage.next = null }
     val pageEntry = remember { FocusRequester() }
     // Changing tabs leaves the D-pad where it is.
     LaunchedEffect(gameKey, if (page in GamePage.tabs) GamePage.LAUNCH else page) {
@@ -434,6 +435,7 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                     PrimaryButton(if (paused) "Resume setup" else "Continue setup", first, enabled = !deleting && !saving) { startSetup(selected) }
                     if (actions.ownFolder(selected, game) != null) LinkText("Choose other files", arrow = false) { ownFilesId = selected.id }
                     LinkText("Play anyway", arrow = false) { if (canPlay) play(selected) }
+                    if (s.files.dir(game).exists()) LinkText("Free up its space", arrow = false) { page = GamePage.STORAGE }
                 } else PrimaryButton("Play", first, enabled = canPlay, icon = Icons.Outlined.PlayCircle) { play(selected) }
                 check.FailedStartCard(game, selected)
                 if (installedRecipes.size > 1 && page != GamePage.DETAILS) LinkText("${dev.porthub.ports.PortNames.short(selected.name, game.name, repoOf(selected))} / ${installedRecipes.size} installed", onClick = toDetails)
@@ -462,6 +464,7 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                     if (paused) "Resume setup" else if (stopped != null) "Continue setup" else if (failed != null) "Try again" else "Set up game",
                     first, enabled = blocked == null && !gone && !deleting,
                 ) { startSetup(port) }
+                if ((stopped != null || failed != null) && s.files.dir(game).exists()) LinkText("Delete what's downloaded", arrow = false) { page = GamePage.STORAGE }
                 if (failed != null && blocked == null) LinkText("Report this problem", arrow = false) { actions.reviewReport(game, port) }
                 if (blocked == null && ownFolders[gameKey] != null && actions.ownFolder(port, game) != null) LinkText("Choose other files", arrow = false) { ownFilesId = port.id }
                 if (recipes.size > 1 && page != GamePage.DETAILS) LinkText("${recipes.size} installers available", onClick = toDetails)
@@ -510,16 +513,21 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                 ) { actions.removeEmbeddedCopy(r) }
             }
 
-            // A Unity game's bundles, copied to shared storage by its build (hundreds of MB to gigabytes).
-            val bundles = if (recipes.any { it.unity != null }) s.unityBuilder.streamingDir(actions.folderName(game)) else null
+            // What setup copied or moved to shared storage: all of the game for some ports, and part of it when setup stopped half-way.
+            val copied by androidx.compose.runtime.produceState<dev.porthub.Actions.Copied?>(null, game.key, tick, settingUp) {
+                value = if (settingUp != null) null else withContext(Dispatchers.IO) { actions.copied(game, recipes) }
+            }
             val hasDownload = s.files.dir(game).exists()
-            val hasBundles = bundles?.exists() == true
-            if ((hasDownload || hasBundles) && settingUp == null) {
+            val hasBundles = copied?.files?.isNotEmpty() == true
+            if (settingUp != null) StatusLine("To delete this game's files, cancel its setup first.", PanelColors.subtle)
+            else if (hasDownload || hasBundles) {
                 // A download or build still using the files: deleting under it would break both.
                 val busy = jobs[actions.downloadKey(game)]?.running == true ||
                     recipes.any { r -> listOf(actions.setupKey(r), actions.apkKey(r)).any { jobs[it]?.running == true } }
                 val isBackup = game.store == dev.porthub.store.Store.BACKUP
-                var alsoBundles by remember { mutableStateOf(false) }
+                // A setup that never finished has nothing to lose.
+                val half = selected == null
+                var alsoBundles by remember(half) { mutableStateOf(half) }
                 // Cancelled, failed or out of space part-way: say what's taking the space and offer it back.
                 if (hasDownload && !s.files.isDownloaded(game) && !busy && !deleting) {
                     val size by androidx.compose.runtime.produceState<Long?>(null, game.key, tick) {
@@ -566,7 +574,7 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                     Text(
                         when {
                             deleting -> "Deleting…"
-                            !hasDownload -> "Delete the game's copied files"
+                            !hasDownload -> "Delete the game's files"
                             isBackup -> "Delete PortHub's copy (keeps your original)"
                             else -> "Delete downloaded files"
                         }
@@ -577,7 +585,7 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                     title = {
                         Text(
                             when {
-                                !hasDownload -> "Delete the game's copied files?"
+                                !hasDownload -> "Delete the game's files?"
                                 isBackup -> "Delete PortHub's copy?"
                                 else -> "Delete the downloaded files?"
                             }
@@ -590,14 +598,15 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                                 else "Installed ports and their game files stay. You can download again later."
                             )
                             if (hasBundles) {
-                                val path = "Internal storage/PortHub/${actions.folderName(game)}/StreamingAssets"
+                                val path = copied?.roots.orEmpty().joinToString(" and ") { actions.shownPath(it) }
+                                val size = formatSize(copied?.bytes ?: 0)
                                 if (hasDownload) Row(verticalAlignment = Alignment.CenterVertically) {
                                     androidx.compose.material3.Checkbox(checked = alsoBundles, onCheckedChange = { alsoBundles = it }, modifier = Modifier.buttonRing())
-                                    Text("Also delete the files the game app reads, in $path", style = MaterialTheme.typography.bodySmall)
+                                    Text("Also delete the game's files in $path ($size)", style = MaterialTheme.typography.bodySmall)
                                 }
-                                else Text("Deletes $path.", style = MaterialTheme.typography.bodySmall)
+                                else Text("Deletes the game's files in $path ($size).", style = MaterialTheme.typography.bodySmall)
                                 if (alsoBundles || !hasDownload) Text(
-                                    "Saves stay. The game won't start until you set it up again.",
+                                    "Saves and mods stay." + if (half) "" else " The game won't start until you set it up again.",
                                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
                                 )
                             }
@@ -610,12 +619,9 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                             val dropBundles = hasBundles && (alsoBundles || !hasDownload)
                             // Gigabytes of files: never on the main thread, which Android would kill as unresponsive.
                             scope.launch {
-                                withContext(Dispatchers.IO) {
-                                    if (hasDownload) s.files.delete(game)
-                                    if (dropBundles) bundles?.deleteRecursively()
-                                }
+                                actions.deleteFiles(game, recipes, copies = dropBundles)
                                 deleting = false
-                                alsoBundles = false
+                                alsoBundles = half
                                 tick++
                             }
                         }) { Text("Delete") }

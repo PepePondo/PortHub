@@ -51,7 +51,11 @@ import dev.porthub.store.LibraryGame
 internal enum class GamePage(val title: String) {
     LAUNCH("Overview"), DETAILS("Installers"), STORAGE("Storage"), PROGRESS("Installation progress"), SETTINGS("Game settings");
 
-    companion object { val tabs = listOf(LAUNCH, DETAILS, STORAGE) }
+    companion object {
+        val tabs = listOf(LAUNCH, DETAILS, STORAGE)
+        /** The tab the next game page starts on, when it isn't the first (the list of what takes space opens Storage). */
+        var next: GamePage? = null
+    }
 }
 
 /** Square at the bottom, so the underline keeps its ends. */

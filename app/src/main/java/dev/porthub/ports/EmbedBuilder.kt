@@ -1,6 +1,7 @@
 package dev.porthub.ports
 
 import android.content.Context
+import dev.porthub.work.workFiles
 import java.io.BufferedOutputStream
 import java.io.File
 import java.util.zip.CRC32
@@ -22,7 +23,7 @@ import kotlinx.coroutines.withContext
  * big one as an update and the port keeps its data (the imported game and saves).
  */
 class EmbedBuilder(private val context: Context, private val signer: UnityBuilder) {
-    private val work get() = File(context.cacheDir, "embed").apply { mkdirs() }
+    private val work get() = File(context.workFiles, "embed").apply { mkdirs() }
 
     /** Where the port's release APK is kept, for the slim rebuild later (a few tens of MB). */
     fun baseApk(recipe: Recipe): File = File(File(context.filesDir, "embed").apply { mkdirs() }, "${recipe.id}-base.apk")

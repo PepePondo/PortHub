@@ -7,9 +7,12 @@ enum class StorageKind(val label: String) {
     APP("App"), PREVIOUS("Previous version"), DOWNLOAD("Download"), FILES("Game files"), SAVES("Saves, backups and mods"),
 }
 
-/** What one game takes, by [StorageKind]. [key]: its library entry; null when it isn't in the library now. */
-class GameUse(val key: String?, val name: String, val bytes: Map<StorageKind, Long>) {
-    fun with(kind: StorageKind, more: Long) = GameUse(key, name, bytes + (kind to (bytes[kind] ?: 0) + more))
+/**
+ * What one game takes, by [StorageKind]. [key]: its library entry; null when it isn't in the library now.
+ * [download]: the folder of a download that no game in the library has.
+ */
+class GameUse(val key: String?, val name: String, val bytes: Map<StorageKind, Long>, val download: File? = null) {
+    fun with(kind: StorageKind, more: Long) = GameUse(key, name, bytes + (kind to (bytes[kind] ?: 0) + more), download)
     val total: Long get() = bytes.values.sum()
 }
 
@@ -43,14 +46,20 @@ object Measure {
      * nothing about which are which, so those count as game files.
      */
     fun folder(root: File, saves: List<File> = emptyList(), size: (File) -> Long = ::size): Map<StorageKind, Long> {
-        val inside = saves.filter { it.startsWith(root) && it != root }
         val out = HashMap<StorageKind, Long>()
-        for (f in root.walkTopDown()) {
-            if (!f.isFile) continue
-            val top = f.relativeTo(root).invariantSeparatorsPath.substringBefore('/').lowercase()
-            val own = (top in OWN && f.parentFile != root) || inside.any { f.startsWith(it) }
-            out.merge(if (own) StorageKind.SAVES else StorageKind.FILES, size(f), Long::plus)
-        }
+        for ((f, own) in split(root, saves)) out.merge(if (own) StorageKind.SAVES else StorageKind.FILES, size(f), Long::plus)
         return out
+    }
+
+    /** The files that [folder] counts as game files. */
+    fun gameFiles(root: File, saves: List<File> = emptyList()): List<File> = split(root, saves).filter { !it.second }.map { it.first }.toList()
+
+    /** Each file, and whether it's the player's own. */
+    private fun split(root: File, saves: List<File>): Sequence<Pair<File, Boolean>> {
+        val inside = saves.filter { it.startsWith(root) && it != root }
+        return root.walkTopDown().filter { it.isFile }.map { f ->
+            val top = f.relativeTo(root).invariantSeparatorsPath.substringBefore('/').lowercase()
+            f to ((top in OWN && f.parentFile != root) || inside.any { f.startsWith(it) })
+        }
     }
 }

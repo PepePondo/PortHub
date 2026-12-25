@@ -3,6 +3,7 @@ package dev.porthub.ports
 import android.content.Context
 import android.net.Uri
 import androidx.core.content.FileProvider
+import dev.porthub.work.workFiles
 import java.io.DataOutputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -120,9 +121,9 @@ object HadesSetup {
             "Hades needs room for a private copy of the Steam download"
         }
         copyRunner(ctx, builder.baseApk(recipe))
-        val index = File.createTempFile("hades", ".bin", ctx.cacheDir)
-        val host = File.createTempFile("host", ".txt", ctx.cacheDir)
-        val runner = File.createTempFile("runner", ".txt", ctx.cacheDir)
+        val index = File.createTempFile("hades", ".bin", ctx.workFiles)
+        val host = File.createTempFile("host", ".txt", ctx.workFiles)
+        val runner = File.createTempFile("runner", ".txt", ctx.workFiles)
         try {
             // Overlap FMOD network latency with the full Steam file scan.
             val audioTask = async {
@@ -219,7 +220,7 @@ object HadesSetup {
     /** The installed Hades with this PortHub's runner. The game files and saves stay in the app, so nothing is downloaded. */
     suspend fun rebuild(ctx: Context, recipe: Recipe, builder: EmbedBuilder, progress: (String) -> Unit): File = withContext(Dispatchers.IO) {
         val apk = checkNotNull(installedApk(ctx)) { "Hades isn't installed" }
-        val dir = File(ctx.cacheDir, "hades-update").apply { deleteRecursively(); mkdirs() }
+        val dir = File(ctx.workFiles, "hades-update").apply { deleteRecursively(); mkdirs() }
         try {
             progress("Building the Android app")
             val files = carriedBy(apk, dir)

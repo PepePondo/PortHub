@@ -47,6 +47,7 @@ import dev.porthub.vault.LocalCheck
 import dev.porthub.vault.LocalMatch
 import dev.porthub.vault.LocalSource
 import dev.porthub.vault.SourceGoneException
+import dev.porthub.work.workFiles
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -178,7 +179,7 @@ class Actions(private val ctx: Context) {
             root = copy?.dir ?: if (hades) hadesCopy else requireNotNull(s.placer.savesDir(recipe)),
             backups = saveBackups(game, recipe),
             state = java.io.File(ctx.filesDir, "save-sync/$scope.json"),
-            staging = java.io.File(ctx.cacheDir, "save-sync/$scope"),
+            staging = java.io.File(ctx.workFiles, "save-sync/$scope"),
             place = if (hades) HadesSaves::slot else { path -> dev.porthub.steam.SteamCloudSaves.localPath(path, mapped ?: spec) },
             deliver = { names -> if (copy != null) copy.deliver(names) else if (hades) hadesSaves().install(hadesCopy, names) },
             unchanged = { if (copy != null) copy.unchanged() else if (hades) requireSameHades() },
@@ -192,10 +193,10 @@ class Actions(private val ctx: Context) {
     }
 
     /** Hades keeps its saves in its own storage, so a sync works on this copy of them. */
-    private val hadesCopy get() = java.io.File(ctx.cacheDir, "hades-copy")
+    private val hadesCopy get() = java.io.File(ctx.workFiles, "hades-copy")
 
     private suspend fun requireSameHades() {
-        val again = java.io.File(ctx.cacheDir, "hades-again")
+        val again = java.io.File(ctx.workFiles, "hades-again")
         try {
             hadesSaves().snapshot(again)
             fun java.io.File.content() = listFiles().orEmpty().associate { it.name to dev.porthub.saves.SaveSync.sha1(it) }
@@ -1641,7 +1642,7 @@ class Actions(private val ctx: Context) {
                 val files = s.embedBuilder.embedded(plan, requireNotNull(recipe.embed))
                 bytes = files.sumOf { it.first.length() }
                 // The unsigned build and the signed copy exist together for a moment.
-                val free = ctx.cacheDir.usableSpace
+                val free = ctx.workFiles.usableSpace
                 check(free > bytes * 2 + (200L shl 20)) {
                     "Needs about ${(bytes * 2) shr 30} GB free to build ${recipe.name}; there's ${free shr 30} GB"
                 }
@@ -1842,7 +1843,7 @@ class Actions(private val ctx: Context) {
         val ours = s.unityBuilder.signingCertificate()?.let(PortBridge::sha256)
         check(ours != null && s.installer.signer(pkg) == ours) { "The installed app isn't the one PortHub set up" }
         val kept = s.previousApps.file(recipe.id)
-        val out = java.io.File(java.io.File(ctx.cacheDir, "restore").apply { mkdirs() }, "${recipe.id}.apk")
+        val out = java.io.File(java.io.File(ctx.workFiles, "restore").apply { mkdirs() }, "${recipe.id}.apk")
         var saves: java.io.File? = null
         var back = false
         try {
@@ -1889,7 +1890,7 @@ class Actions(private val ctx: Context) {
         if (!s.placer.hasAllFilesAccess()) return null
         if (recipe.hadesAudio != null) {
             if (!s.installer.isInstalled(HadesSetup.PACKAGE)) return emptyMap()
-            val copy = java.io.File(ctx.cacheDir, "hades-keep")
+            val copy = java.io.File(ctx.workFiles, "hades-keep")
             hadesSaves().snapshot(copy)
             return copy.listFiles().orEmpty().filter { it.isFile }.associateBy { it.name }
         }
@@ -1941,10 +1942,10 @@ class Actions(private val ctx: Context) {
     /** What PortHub downloads again when a build needs it. */
     private fun toolFolders() = listOf("unity", "embed", "directx", "fmod", "godot").map { java.io.File(ctx.filesDir, it) }
 
-    /** What builds, downloads and updates leave in the cache. The rest of it belongs to parts of PortHub that have it open. */
+    /** What builds, downloads and updates leave behind (in the cache too: that's where versions up to 0.5.1 had it). */
     private fun temporaryFiles(): List<java.io.File> {
-        val names = setOf("apks", "unitybuild", "macbuild", "godotbuild", "embed", "home-apps", "update", "hades-update", "hades-copy", "hades-keep", "directx", "restore", "driver.zip")
-        return ctx.cacheDir.listFiles().orEmpty().filter { it.name in names || (it.name.startsWith("unity-") && it.name.endsWith(".pkg")) }
+        val names = setOf("apks", "unitybuild", "macbuild", "godotbuild", "embed", "home-apps", "update", "hades-update", "hades-copy", "hades-keep", "directx", "restore", "driver.zip", "left-over")
+        return listOf(ctx.workFiles, ctx.cacheDir).flatMap { it.listFiles().orEmpty().toList() }.filter { it.name in names || (it.name.startsWith("unity-") && it.name.endsWith(".pkg")) }
     }
 
     /**
@@ -1995,7 +1996,7 @@ class Actions(private val ctx: Context) {
             val size = measure.of(folder)
             val at = byKey["${folder.parentFile?.name}/${folder.name}"]?.let { g -> games.indexOfFirst { it.key == g.key } } ?: -1
             if (at >= 0) games[at] = games[at].with(dev.porthub.store.StorageKind.DOWNLOAD, size)
-            else games += dev.porthub.store.GameUse(null, "A download not in your library (${folder.parentFile?.name} ${folder.name})", mapOf(dev.porthub.store.StorageKind.DOWNLOAD to size))
+            else games += dev.porthub.store.GameUse(null, "A download not in your library (${folder.parentFile?.name} ${folder.name})", mapOf(dev.porthub.store.StorageKind.DOWNLOAD to size), folder)
             tell(i == downloads.lastIndex)
         }
     }
@@ -2023,6 +2024,80 @@ class Actions(private val ctx: Context) {
             if (seen.add(java.io.File("/previous/${r.id}"))) add(dev.porthub.store.StorageKind.PREVIOUS, s.previousApps.bytes(r.id))
         }
         return out
+    }
+
+    /** What setups put in shared storage for a game's ports to read. [roots]: the folders the [files] are in. */
+    class Copied(val files: List<java.io.File>, val roots: List<java.io.File>, val bytes: Long)
+
+    /**
+     * The game files that PortHub copied or moved into shared storage for [recipes], all or part of them. Saves, mods and
+     * what the ports made themselves aren't in it. Walks folders: call it off the main thread.
+     */
+    fun copied(game: LibraryGame, recipes: List<Recipe>): Copied {
+        val measure = dev.porthub.store.Measure
+        val storage = listOf(s.placer.sharedRoot()) + s.placer.cards()
+        val files = LinkedHashSet<java.io.File>()
+        val roots = LinkedHashSet<java.io.File>()
+        val saves = recipes.mapNotNull { s.placer.savesDir(it) }
+        for (r in recipes) {
+            if (r.data.mode == "saf") continue
+            if (r.unity != null || r.godot != null || r.macos != null) {
+                // Only the folders PortHub fills itself: some games write their saves next to those (Risk of Rain 2).
+                val folder = folderName(game)
+                val filled = r.macos?.let { listOf(s.macBuilder.rootDir(it)) }
+                    ?: if (r.godot != null) storage.map { java.io.File(it, requireNotNull(r.data.target)) }
+                    else listOf(s.unityBuilder.streamingDir(folder), s.unityBuilder.dataDir(folder), s.unityBuilder.il2cppGameDir(folder))
+                for (root in filled.filter { it.isDirectory }) {
+                    files += measure.gameFiles(root, saves + listOfNotNull(ownSaves(game, r)))
+                    roots += root
+                }
+                continue
+            }
+            val target = sharedTarget(game, r) ?: continue
+            val placing = s.files.placing(target)
+            val builds = listOfNotNull(s.files.placedBuild(target), s.files.placingBuild(target), s.files.record(game)?.takeIf { placing == it.fingerprint })
+            // The first setup stopped half-way and its list is gone: nobody has played from this folder yet, so it's all the game's.
+            val neverPlayed = builds.isEmpty() && placing != null && s.journal[r.id]?.let { it.signer == null } == true &&
+                s.installer.signer(s.installer.knownPackage(r)) == null
+            if (builds.isEmpty() && !neverPlayed) continue
+            val names = dev.porthub.store.PlacedFiles.names(builds.flatMap { b -> b.build.files.map { it.path } }, r.data)
+            for (root in storage.map { java.io.File(it, target) }.filter { it.isDirectory }) {
+                val found = if (neverPlayed) measure.gameFiles(root, saves) else dev.porthub.store.PlacedFiles.find(root, names, saves)
+                if (found.isNotEmpty()) { files += found; roots += root }
+            }
+        }
+        return Copied(files.toList(), roots.toList(), files.sumOf { measure.size(it) })
+    }
+
+    /** "Internal storage/PortHub/Hades II" */
+    fun shownPath(folder: java.io.File): String {
+        val card = s.placer.cards().firstOrNull { folder.startsWith(it) }
+        return (if (card != null) "SD card/" else "Internal storage/") + folder.relativeTo(card ?: s.placer.sharedRoot()).invariantSeparatorsPath
+    }
+
+    /** Deletes a game's download, and with [copies] also what's in [copied], so its ports need setting up again. */
+    suspend fun deleteFiles(game: LibraryGame, recipes: List<Recipe>, copies: Boolean) = withContext(Dispatchers.IO) {
+        if (copies) {
+            val copied = copied(game, recipes)
+            dev.porthub.store.PlacedFiles.delete(copied.files, copied.roots)
+            for (r in recipes) {
+                sharedTarget(game, r)?.let(s.files::forgetPlaced)
+                if (s.journal[r.id] == null) continue
+                // An app that's installed is there without its files, which is an unfinished setup.
+                if (s.installer.signer(s.installer.knownPackage(r)) == null) s.journal.forget(r.id)
+                else { s.journal.step(r.id, SetupStep.ACQUIRE); s.journal.stop(r.id, null) }
+            }
+        }
+        s.files.delete(game)
+    }
+
+    /** Deletes [folder], a download of a game that isn't in the library. */
+    fun deleteDownload(folder: java.io.File) = launchJob(storageKey, "Freeing up space") {
+        withContext(Dispatchers.IO) {
+            check(folder in s.files.stores()) { "That download is gone already" }
+            folder.deleteRecursively()
+        }
+        "Freed up the space"
     }
 
     val storageKey = "storage"
@@ -2253,7 +2328,7 @@ class Actions(private val ctx: Context) {
                 "${recipe.name} needs ${missing.joinToString { it.file }} from Microsoft's DirectX package, which PortHub gets from Steam. " +
                     "Sign in to Steam (any account) and set up again."
             }
-            val dir = java.io.File(ctx.cacheDir, "directx")
+            val dir = java.io.File(ctx.workFiles, "directx")
             try {
                 s.steamDownloads.download(
                     DIRECTX_APP, dir, os = "windows", branch = "public", osArch = null, depots = listOf(DIRECTX_DEPOT),
