@@ -949,7 +949,7 @@
    "gles": "2.0"
   },
   "rakuen-mkxp": {
-   "release": "porthub-2",
+   "release": "porthub-3",
    "apk": "mkxp-z-porthub.apk",
    "abis": [
     "arm64-v8a"

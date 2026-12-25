@@ -1000,7 +1000,7 @@ Both versions were installed side by side on the Retroid with a copy of the same
 - **Published:** as PortHub's fork, [mkxp-z-android-reworked](https://github.com/PepePondo/mkxp-z-android-reworked). One job, started by hand, builds it for arm64 and signs it with PortHub's key; each release lists the exact
   library sources. GitHub's build was tried on the Retroid before the first release: the save loads and the menu opens.
 - **Set up tested:** on the Retroid, from Steam to a save that loads again. `porthub-2` lets a game start when its folder can only be listed; on phones that hide the files it would then fail without asking for file access.
-  The player now reads each file and writes one first. That's committed and waits for the next release of the player.
+  The player now reads each file and writes one first. Released as `porthub-3` (2026-12-25) and checked on the Retroid.
 - **In PortHub:** recipe `rakuen-mkxp`. Steam Cloud keeps the game's `*.rxdata` from its own folder, which is where the player on Android has them too, so saves can be downloaded. Uploading stays off until a download was tried.
 
 ### Sea of Stars (asked for 2026-12-25)
