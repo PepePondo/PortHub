@@ -115,6 +115,16 @@
    "date": "2026-12-25"
   },
   {
+   "recipe": "mewgenics-mewdroid-duo",
+   "model": "Retroid Pocket 5",
+   "date": "2026-12-25"
+  },
+  {
+   "recipe": "daggerfall-unity-android",
+   "model": "Retroid Pocket 5",
+   "date": "2026-12-25"
+  },
+  {
    "recipe": "12-is-better-than-6-butterscotch",
    "model": "Retroid Pocket 5",
    "date": "2026-12-25"
@@ -363,6 +373,15 @@
    ],
    "minSdk": 21
   },
+  "daggerfall-unity-android": {
+   "release": "v1.1.1.9",
+   "apk": "dfu_il2cpp-64bit-v1.1.1.9_mods-not-supported.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 23,
+   "gles": "3.0"
+  },
   "deadbolt-butterscotch": {
    "release": "porthub-6",
    "apk": "butterscotch-porthub.apk",
@@ -571,6 +590,15 @@
    ],
    "minSdk": 30,
    "vulkan": "1.1"
+  },
+  "mewgenics-mewdroid-duo": {
+   "release": "v0.6.1",
+   "apk": "MewDroidDuo-0.6.1.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 29,
+   "gles": "3.1"
   },
   "mhgu-recomp": {
    "release": "0.22.4",
