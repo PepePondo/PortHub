@@ -983,3 +983,19 @@ Both versions were installed side by side on the Retroid with a copy of the same
 - **x86 and FEX research:** done as reading, see `docs/windows-code-routes.md`. Nothing was tried on a device.
 - **Waits for something:** the 64-bit Unity games on a 64-bit-only device (none here); device advice from players' reports (FGE-034), once there are enough reports.
 - **Waits for the maintainer:** PortHub's own cloud saves, HoloCure through Box64, opening the Supporter Preview, launcher build 21.
+
+### RPG Maker XP, VX and VX Ace games (2026-12-25, looked at, nothing built)
+
+- **Test game:** Rakuen (RPG Maker XP, Steam 559210), owned and installed on the PC, 172 MB. It comes with scripts and settings for mkxp, the open player, and Steam lists Linux and Mac versions.
+- **Player:** [mkxp-z-android-reworked](https://github.com/BookerRues9/mkxp-z-android-reworked) (13 stars, GPL-3.0, last change 2026-12-04, no built libraries in the source), based on mkxp-z. It has touch
+  buttons, controller support and 32- and 64-bit builds. Its author has played OneShot on it; Rakuen isn't mentioned.
+- **What a 1-Click Setup needs:** a fork, because the screen that runs a game can't be started from another app. Then the game's folder and saves under `PortHub/<Game>`, and a check of Rakuen's own
+  Windows calls (`UtilsSteam.dll`) and controller buttons.
+- **Next:** the maintainer's OK to fetch the source and build it.
+
+### Sea of Stars (asked for 2026-12-25)
+
+- **No port** was found on GitHub. **An official Android version** exists (Playdigious, 2026-04-07), without the Throes of the Watchmaker expansion at launch.
+- **The PC version** (Steam 1244090): Windows only, Unity with IL2CPP, Direct3D 11. The route would be the one TUNIC and Megabonk use: the game's x86-64 code through Box64 inside Unity's Android player.
+- **Not known until its files are here:** the exact Unity version, whether the shaders have a Vulkan or OpenGL form, and which sound system it uses. It isn't installed on the PC.
+- **What a port would add:** the player's own PC copy and saves, and the expansion.

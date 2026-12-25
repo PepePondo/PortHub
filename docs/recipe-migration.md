@@ -208,7 +208,7 @@ Only the ones with a Retroid date have been set up on a device. They keep the Un
 ## Checks still open (2026-12-25)
 
 - **Links:** `tools/check_recipes.py` finds a matching release for all 117 recipes that have one on GitHub.
-- **Can be played here next**, because the games are in the maintainer's Steam libraries: Project Zomboid (`zomdroid-etonedemid`, `zomdroid-liamelui`), Half-Life (`xash3d-half-life`),
+- **Can be played here next**, because the games are in the maintainer's Steam libraries: Project Zomboid (`zomdroid-etonedemid`, `zomdroid-liamelui`; on hold since 2026-12-25, hard to play with a controller), Half-Life (`xash3d-half-life`),
   Slay the Spire 2 (`sts2-launcher`). Fallout: New Vegas and Mount & Blade: Warband show up in Steam's settings on the PC, but aren't installed there.
 - **Kept until our own ports exist:** Oxygen Not Included, R.E.P.O.
 - **No copy found on the PC:** the other PC games marked "Not started" or "needs a device test". They need a tester with the game.
