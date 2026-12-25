@@ -194,7 +194,7 @@ Only the ones with a Retroid date have been set up on a device. They keep the Un
 | `stacklands-unity` | RETAIN | 1-Click | yes | Set up again 2026-12-23 on the 64-bit player (Thor) |
 | `bomb-rush-cyberfunk-unity` | RETAIN | 1-Click | yes | Set up again 2026-12-23 on the 64-bit player (Retroid, Mali phone) |
 | `darkwood-unity` | MISSING | 1-Click | yes | Set up again 2026-12-23 on the 64-bit player (Retroid) |
-| `ori-de-unity` | RETAIN | 1-Click | yes | Verified before V7, not rechecked |
+| `ori-de-unity` | RETAIN | 1-Click | yes | Rechecked 2026-12-26: black screen with every PortHub up to 0.5.1, fixed in the recipe and the patcher; built again on the Retroid and played with its save at 60 fps |
 | `ff9recomp` | UPSTREAM | Semi-auto or manual |  | Not started |
 | `ff8recomp` | UPSTREAM | Semi-auto or manual |  | Not started |
 | `acb-android` | ADAPTER | Semi-auto or manual |  | Not started |
@@ -206,9 +206,9 @@ Only the ones with a Retroid date have been set up on a device. They keep the Un
 | `risk-of-rain-2-unity` | RETAIN | 1-Click | yes | Set up again 2026-12-23 on the 64-bit player (Thor) |
 | `slime-rancher-unity` | New | 1-Click | yes | Retroid 2026-12-22: clean Set up from Steam (7 minutes), then file access, menu, a ranch started, saved and continued after a restart; 60 fps at 1080p. Move, look, vacpack, jump and pause work with simulated controller input. Sound plays, not listened to. Still to do: a longer session, Steam Cloud saves, the Thor, touch buttons |
 
-## Checks still open (2026-12-25)
+## Checks still open (2026-12-26)
 
-- **Links:** `tools/check_recipes.py` finds a matching release for all 117 recipes that have one on GitHub.
+- **Links:** `tools/check_recipes.py` finds a matching release for all 118 recipes that have one on GitHub.
 - **Can be played here next**, because the games are in the maintainer's Steam libraries: Project Zomboid (`zomdroid-etonedemid`, `zomdroid-liamelui`; on hold since 2026-12-25, hard to play with a controller),
   Slay the Spire 2 (`sts2-launcher`). Fallout: New Vegas and Mount & Blade: Warband show up in Steam's settings on the PC, but aren't installed there.
 - **Kept until our own ports exist:** Oxygen Not Included, R.E.P.O.

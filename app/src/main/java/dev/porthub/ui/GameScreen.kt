@@ -127,7 +127,6 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
     // Fully automatic installers lead; the others fold away as alternatives.
     val (primaryRecipes, alternativeRecipes) = remember(recipes) { Offers.primaryAndAlternatives(recipes) }
     var confirmDelete by remember { mutableStateOf(false) }
-    var deleting by remember { mutableStateOf(false) }
     // Ports of a console release that share this store game's name: they need your console copy instead.
     val consolePorts = offers.consolePorts
     val listed = remember(game, catalogPorts) { s.catalog.matchesFor(game.name) }
@@ -315,6 +314,8 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
     // Ports installed for this game, for the Play buttons up top (re-checked on resume via tick). A port PortHub can't
     // install ("unavailable": the player builds the APK themselves) counts once its app is there.
     val jobs by s.jobs.state.collectAsStateWithLifecycle()
+    val deleting = jobs[actions.deleteKey(game)]?.running == true
+    LaunchedEffect(deleting) { if (!deleting) tick++ }
     val hades = recipes.singleOrNull()?.takeIf { it.hadesAudio != null && it.unavailable == null && !game.isUnowned }
     val setup = hades?.let { jobs[actions.setupKey(it)] }
     val journal by s.journal.records.collectAsStateWithLifecycle()
@@ -566,6 +567,7 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                         }
                     }
                 }
+                jobs[actions.deleteKey(game)]?.error?.let { StatusLine("Couldn't delete everything: $it", MaterialTheme.colorScheme.error) }
                 HorizontalDivider()
                 TextButton(enabled = !busy && !deleting, onClick = { confirmDelete = true }, modifier = Modifier.focusRing(RoundedCornerShape(20.dp)),
                     colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
@@ -595,6 +597,7 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (hasDownload) Text(
                                 if (isBackup) "Your original backup and installed ports stay."
+                                else if (hasBundles && alsoBundles) "You can download them again later."
                                 else "Installed ports and their game files stay. You can download again later."
                             )
                             if (hasBundles) {
@@ -615,15 +618,8 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                     confirmButton = {
                         TextButton(modifier = Modifier.buttonRing(), onClick = {
                             confirmDelete = false
-                            deleting = true
-                            val dropBundles = hasBundles && (alsoBundles || !hasDownload)
-                            // Gigabytes of files: never on the main thread, which Android would kill as unresponsive.
-                            scope.launch {
-                                actions.deleteFiles(game, recipes, copies = dropBundles)
-                                deleting = false
-                                alsoBundles = half
-                                tick++
-                            }
+                            actions.deleteFiles(game, recipes, copies = hasBundles && (alsoBundles || !hasDownload))
+                            alsoBundles = half
                         }) { Text("Delete") }
                     },
                     dismissButton = { TextButton(modifier = Modifier.buttonRing(), onClick = { confirmDelete = false }) { Text("Cancel") } },

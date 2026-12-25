@@ -1063,6 +1063,8 @@ Compared with the code, not yet started. The order of the plan (port checks, the
 - **The problem:** a setup that stopped halfway, often for want of space, left its download and copied files with no way to remove them in PortHub.
 - **Now:** a paused, stopped or failed setup offers "Delete what's downloaded". The game's Storage tab deletes the download, and the files PortHub copied for
   the game if there are any; saves and mods stay (`store/PlacedFiles.kt`). Settings, Storage does the same for downloads of games that are no longer in the library.
+- Deleting is a job of its own, so it carries on and stays visible when the player leaves the page. Setups wait for it: deleting Ori's 10 GB kept the
+  Retroid's SD card so busy that the next game's download timed out.
 - After that the page goes back to "Set up game", unless files are in place already or a built app waits to be installed.
 - "Free up space" is offered only once the game is set up. It also appeared next to an unfinished download and said the files weren't needed.
 - **Working files** are in PortHub's own files, not in Android's cache. Android empties the cache when space gets short, and that broke Ori's build.

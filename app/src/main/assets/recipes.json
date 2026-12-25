@@ -6011,7 +6011,6 @@
         "replace": [
           "J2i.Net.XInputWrapper.dll"
         ],
-        "noPadFallbackKeys": true,
         "dataZips": true,
         "streaming": false
       },

@@ -111,6 +111,8 @@ class Actions(private val ctx: Context) {
     fun homeKey(recipe: Recipe) = "home:${recipe.id}"
     fun isoKey(recipe: Recipe) = "iso:${recipe.id}"
     fun cloudKey(game: LibraryGame) = "cloud:${game.key}"
+    fun deleteKey(game: LibraryGame) = "delete:${game.key}"
+    private fun deleting(jobs: Map<String, JobState>) = jobs.any { (key, job) -> job.running && key.startsWith("delete:") }
 
     private fun hadesSaves() = HadesSaves(ctx, s.bridge, s.unityBuilder.signingCertificate())
 
@@ -703,6 +705,11 @@ class Actions(private val ctx: Context) {
         game: LibraryGame, recipe: Recipe, refreshSteam: Boolean, key: String, provider: dev.porthub.providers.PortProvider, journal: dev.porthub.setup.SetupJournal,
     ): String {
             unqueue(recipe, key)
+            // Deleting gigabytes from an SD card takes minutes and leaves it too busy for a download, which then times out.
+            if (deleting(s.jobs.state.value)) {
+                s.jobs.update(key) { it.copy(message = "Waiting until files are deleted") }
+                s.jobs.state.first { !deleting(it) }
+            }
             val ready = provider.ready(Host(game, recipe, key), refreshSteam)
             if (recipe.needsGameFiles && !ready) {
                 val own = ownFolder(recipe, game)
@@ -2076,7 +2083,12 @@ class Actions(private val ctx: Context) {
     }
 
     /** Deletes a game's download, and with [copies] also what's in [copied], so its ports need setting up again. */
-    suspend fun deleteFiles(game: LibraryGame, recipes: List<Recipe>, copies: Boolean) = withContext(Dispatchers.IO) {
+    fun deleteFiles(game: LibraryGame, recipes: List<Recipe>, copies: Boolean) = launchJob(deleteKey(game), "Deleting ${game.name}'s files") {
+        withContext(Dispatchers.IO) { deleteNow(game, recipes, copies) }
+        "Freed up the space"
+    }
+
+    private fun deleteNow(game: LibraryGame, recipes: List<Recipe>, copies: Boolean) {
         if (copies) {
             val copied = copied(game, recipes)
             dev.porthub.store.PlacedFiles.delete(copied.files, copied.roots)
@@ -2091,9 +2103,10 @@ class Actions(private val ctx: Context) {
         s.files.delete(game)
         // A setup that only got as far as the download has nothing left to carry on with.
         for (r in recipes) {
+            if (s.jobs.isRunning(setupKey(r))) continue
             val record = s.journal[r.id]
             if (record?.nothingWithoutDownload == true && s.installer.signer(s.installer.knownPackage(r)) == null) s.journal.forget(r.id)
-            if (s.journal[r.id] == null && s.jobs.state.value[setupKey(r)]?.running != true) s.jobs.clear(setupKey(r))
+            if (s.journal[r.id] == null) s.jobs.clear(setupKey(r))
         }
     }
 

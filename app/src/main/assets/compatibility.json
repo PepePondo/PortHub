@@ -243,6 +243,11 @@
    "recipe": "boneraiser-minions-butterscotch",
    "model": "Retroid Pocket 5",
    "date": "2026-12-24"
+  },
+  {
+   "recipe": "ori-de-unity",
+   "model": "Retroid Pocket 5",
+   "date": "2026-12-26"
   }
  ],
  "ports": {
