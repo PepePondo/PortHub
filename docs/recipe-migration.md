@@ -9,6 +9,13 @@ A change here counts as done only after its device test.
 
 | Recipe | Change | Evidence | Still to test or do |
 |---|---|---|---|
+| `batman-arkham-city` | New: Plastiquewind's port, linked and installed unchanged. Semi-auto, because the port only takes its folder from its own picker. Only `BmGame` and `Engine` are downloaded. A warning on devices without an Adreno chip | Retroid 2026-12-25: Set up from Steam (17 GB to the SD card), file access, folder chosen, first fight won by controller at 54 to 60 fps with sound going out, story up to the first autosave, which loads after a restart | Play further into the open city; the Thor; GOG and Epic copies aren't offered. Saves stay in the port's app folder, out of PortHub's reach. For the legal review: its APK holds code and pictures made from the game, and it tells the game that Steam says yes |
+| `mewgenics-mewdroid-duo` | New: MewDroid Duo, linked and installed unchanged. 1-Click: the port reads the game from its own folder | Retroid 2026-12-25: Set up from Steam (5 GB, internal storage), starts from Play, 30 fps | A whole fight, the second screen on the Thor. The port has 8 stars; added at the maintainer's request |
+| `daggerfall-unity-android` | New: Daggerfall Unity's Android build. Semi-auto, because the port imports a ZIP through its own picker. Only `ARENA2` is downloaded | Retroid 2026-12-25: Set up from Steam (176 MB), import, character, first dungeon at 30 fps, touch controls, a save that loads after a restart. By default a controller only walks and moves the menu pointer: the port expects Windows' numbering for the right stick. With the buttons assigned, camera, attack and menu work | Long sessions; the 32-bit build with mods |
+| `batman-arkham-asylum` | New: Plastiquewind's port, the same route as Arkham City | Retroid 2026-12-25: Set up from Steam (8 GB to the SD card), file access, folder chosen, the whole walk to the first fight, and the fight, by controller at 50 to 60 fps, scenes at 30, autosaves, and one that loads after a restart. It froze once (all threads waiting) while another game was downloading; 18 minutes on a quiet device had no freeze | Beyond the first fights; the Thor. For the legal review: as Arkham City |
+| `batman-arkham-origins` | New: Plastiquewind's port, the same route as Arkham City. Only the single-player `BmGame` and `Engine` folders are downloaded | Retroid 2026-12-25: Set up from Steam (19.6 GB to the SD card), file access, folder chosen, the walk through Blackgate to the first fight, and the fight, by controller at mostly 53 to 60 fps (41 to 50 in thick smoke), and the autosave, which loads after a restart. No crash or audio error in the port's log | Beyond the first fight; the Thor. For the legal review: as Arkham City |
+| `terraria-tmodloader` | New: Terraria's Linux version with tModLoader's newest stable release, on our launcher (`porthub-19`). PortHub asks Steam before each start. Its download goes to internal storage: 16,000 small files | Retroid 2026-12-25: Set up from Steam (10 minutes), starts at 60 fps, world, save and restart (with the same launcher code before its release), menus by controller and by touch. Mods page: a ZIP with four versions (newest taken), a `.tmod`, single switch, all off, back on; the mod that was on loaded, the other didn't | The on-screen buttons in play; bigger mods; a GOG copy. Hosting multiplayer: the launcher's part for it doesn't know this tModLoader yet |
+| `crosscode` | New: CrossCode on our build of RadicalFishPorts. The download goes to internal storage: 5,000 small files | Retroid 2026-12-25: Set up from Steam, the whole prologue and the first training by controller (fights, aiming, a charged throw off two walls) at 58 to 60 fps, saved in a slot, and the save loads after a restart | Past the first save; the on-screen buttons in play. Small texts come out one letter late ("Dbshp" for "Cargo"): the Adreno 650 reads an empty pixel back as almost empty, so the game measures two letters as one. Fixed in our fork and seen working on the device; the next build of the fork brings it |
 | `xash3d-half-life` | File check; opens Half-Life directly once Xash3D has file access | Check matches the maintainer's Steam copy; start read in Xash3D's source | Set up and play; expansions |
 | `unreal-gold` | File check | Same files the port looks for | Switched off 2026-12-16, see below |
 | `ut99-goty` | File check | Same files the port looks for | Switched off 2026-12-16, see below |
@@ -118,7 +125,15 @@ Only the ones with a Retroid date have been set up on a device. They keep the Un
 | `bioshock-classic-gog` | ADAPTER | Semi-auto or manual |  | Not started |
 | `bioshock-classic-steam` | BLOCKED | Not available |  | Blocked |
 | `broforce-android` | BLOCKED | Not available |  | Blocked |
-| `buckshot-roulette-mobile` | UPSTREAM | Semi-auto or manual |  | Not started |
+| `buckshot-roulette-godot` | PortHub's Godot runner | 1-Click | Retroid Pocket 5, 2026-12-23 | Replaces `buckshot-roulette-mobile`, which had the game inside |
+| `monomoon-godot` | PortHub's Godot runner | 1-Click | Retroid Pocket 5 and AYN Thor, 2026-12-24 | New; Steam Cloud both ways, a first upload not seen yet |
+| `digseum-godot` | PortHub's Godot runner | 1-Click | Retroid Pocket 5 and AYN Thor, 2026-12-24 | New |
+| `nodebuster-godot` | PortHub's Godot runner | 1-Click | Retroid Pocket 5 and AYN Thor, 2026-12-24 | New |
+| `funi-raccoon-game-godot` | PortHub's Godot runner | 1-Click | Retroid Pocket 5 and AYN Thor, 2026-12-24 | New |
+| `undertale-butterscotch` | Our Butterscotch build | 1-Click | AYN Thor, 2026-12-24 | New |
+| `deltarune-butterscotch` | Our Butterscotch build | 1-Click | Retroid Pocket 5, 2026-12-24 | New; only Chapter 1 played |
+| `vital-shell-godot` | PortHub's Godot runner | 1-Click | Retroid Pocket 5, 2026-12-23 | New |
+| `overlooting-godot` | PortHub's Godot runner | 1-Click | Retroid Pocket 5, 2026-12-23 | New |
 | `callofrecomp` | MANUAL | Manual (files made on a computer) |  | Not started |
 | `cs16-client` | ADAPTER | Semi-auto or manual |  | Changed, needs a device test |
 | `tf15-client` | ADAPTER | Semi-auto or manual |  | Changed, needs a device test |
@@ -187,6 +202,7 @@ Only the ones with a Retroid date have been set up on a device. They keep the Un
 | `snap64recomp` | IMPORT | Semi-auto or manual |  | Not started |
 | `srw64-marchwind` | IMPORT | Semi-auto or manual |  | Not started |
 | `risk-of-rain-2-unity` | RETAIN | 1-Click | yes | Verified before V7, not rechecked |
+| `slime-rancher-unity` | New | 1-Click | yes | Retroid 2026-12-22: clean Set up from Steam (7 minutes), then file access, menu, a ranch started, saved and continued after a restart; 60 fps at 1080p. Move, look, vacpack, jump and pause work with simulated controller input. Sound plays, not listened to. Still to do: a longer session, Steam Cloud saves, the Thor, touch buttons |
 
 ## Ports without source (2026-12-16)
 
@@ -230,7 +246,7 @@ Read from GitHub and from the APKs' file tables (range requests; none of these A
 Three contain the game itself, so they install without owning it. The maintainer keeps them listed until our own ports, built from the player's Steam files, are ready (2026-12-16). Not set up or tested:
 
 - `oni-mobile` (VitorCdSouza, 1 star): 1,146 MB. Holds `data.unity3d` (649 MB) and every sound bank. Its release notes call it complete.
-- `buckshot-roulette-mobile` (officialmelon, 49 stars): 350 MB. Holds the game's scenes, music and textures; so does its repository.
+- `buckshot-roulette-mobile` (officialmelon, 49 stars): 350 MB. Holds the game's scenes, music and textures; so does its repository. Replaced by our own Godot runner on 2026-12-23.
 - `repo-evr` (Zhes-20, 45 stars, no source): 602 MB. Holds `data.unity3d` (327 MB), sound data and the game's compiled code.
 
 The others:

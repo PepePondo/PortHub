@@ -98,7 +98,7 @@ class UnityPlayerFiles(private val context: Context, private val http: OkHttpCli
         val DEFAULT_RESOURCES = listOf("Data/unity default resources", "Data/Resources/unity default resources")
 
         /** What the build uses, as paths inside the package's payload (a folder ends with "/"). */
-        fun keep(spec: UnityPlayerSpec) = spec.libs + listOf(
+        fun keep(spec: UnityPlayerSpec) = spec.libs + spec.alsoKeep + listOf(
             spec.classes,
             "Variations/mono/Managed/",
             *DEFAULT_RESOURCES.toTypedArray(),

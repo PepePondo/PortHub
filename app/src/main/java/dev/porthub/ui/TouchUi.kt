@@ -72,7 +72,6 @@ internal fun TouchSetting(recipe: Recipe, installed: Boolean, status: Result<Por
     val ready = status?.getOrNull()?.touch == true
     LaunchedEffect(recipe.id, ready) { if (ready) kept = Result.success(s.actions.touch(recipe)) }
     when {
-        !recipe.touch -> FlatRow("Touch controls", later = "Not ready for this game yet. Use a controller.")
         !installed -> Text("Set the game up first. Its touch controls can be changed here after that.", color = PanelColors.subtle)
         status == null || ready && kept == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
         !ready -> {
@@ -135,7 +134,7 @@ internal fun TouchEditor(saved: TouchSettings, onSave: suspend (TouchSettings) -
 
     if (naming) PanelDialog({ naming = false }) {
         var name by remember { mutableStateOf(profile.name) }
-        Text("Name this layout", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text("Name this layout", style = MaterialTheme.typography.titleLarge)
         OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), singleLine = true)
         PanelButton("Save name", { TouchSettings.text(name, 30).takeIf { it.isNotEmpty() }?.let { edit.begin(); edit.profile().name = it; touched() }; naming = false }, primary = true)
         PanelButton("Cancel", { naming = false })

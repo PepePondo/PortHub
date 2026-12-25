@@ -24,6 +24,10 @@ data class Recipe(
     val apk: ApkSource,
     val data: DataSpec,
     val notes: String = "",
+    /** The game's official Android version on Google Play, by package name. Its page links to it. */
+    val androidApp: String? = null,
+    /** Shop pages PortHub can't work out from [steamAppIds] and [androidApp], each opened and checked by hand (see StoreLinks). */
+    val storeLinks: List<dev.porthub.store.StoreLink> = emptyList(),
     /**
      * What the player does inside the port to finish a semi-automatic setup, one short step each
      * ("Tap 'Select game files'.", "Pick Internal storage/PortHub/Celeste."). Shown on the game page.
@@ -59,7 +63,7 @@ data class Recipe(
      * Shown instead of the setup steps; a hand-written entry also keeps the generic recipe from being offered.
      */
     val unavailable: String? = null,
-    /** Where the port keeps the game's Steam Cloud saves (download only for now). */
+    /** Where the port keeps the game's Steam Cloud saves. */
     val saves: SaveSpec? = null,
     /** How to start the port when it's a runner that needs the game's path; null: its launcher icon. */
     val launch: LaunchSpec? = null,
@@ -73,14 +77,28 @@ data class Recipe(
     val embed: EmbedSpec? = null,
     /** Set for macOS games run by PortHub's macOS runner (tools/macos-runner): PortHub builds the game's app on the device. */
     val macos: MacosSpec? = null,
+    /** Set for games run on Godot's own Android player (tools/godot-runner): PortHub builds the game's app on the device. */
+    val godot: GodotSpec? = null,
+    /** The port is a GameMaker runner: it plays bytecode, so a game compiled into its own program (YYC) is refused. */
+    val gameMakerRunner: Boolean = false,
+    /** The port runs the game's own .NET programs, so one made with a framework only Windows has (XNA, or MonoGame for DirectX) is refused. */
+    val dotNetRunner: Boolean = false,
     /** What the game's Settings page can change about the port. */
     val settings: SettingsSpec? = null,
     /** Where the port's mod loader keeps its mods, for ports PortHub doesn't build itself. */
     val mods: ModsSpec? = null,
+    /** Config files PortHub can't find by itself, and settings in them for the Settings page. */
+    val config: ConfigSpec? = null,
     /** Android audio libraries for the optional Steam Hades runner. */
-    val hadesAudio: FmodSpec? = null,
+    val hadesAudio: LibsSpec? = null,
     /** Names the game across stores; null: its first Steam app id stands for it. Never proof of owning a store's copy. */
     val canonicalGameId: String? = null,
+    /**
+     * The game's code in the versions this setup was tested with: file -> its hashes ("sha1:…"). A copy with the same code works the same,
+     * whichever store it's from; another version is still set up, but the player is told. Hashes come from files that were played, never
+     * from guesses.
+     */
+    val tested: Map<String, List<String>> = emptyMap(),
     /**
      * The builds this recipe is known to work with; a download must be exactly one of them. Empty: any build that has what
      * the other fields ask for.
@@ -103,19 +121,27 @@ data class Recipe(
     val needsGameFiles: Boolean get() = data.mode != "none"
 
     /** The game's app, when PortHub builds it: those answer over the bridge ([PortBridge]). */
-    val bridgePackage: String? get() = unity?.packageName ?: macos?.packageName
+    val bridgePackage: String? get() = unity?.packageName ?: macos?.packageName ?: godot?.packageName
+
+    /** The game's number on Steam, when it only runs once Steam has confirmed that the player has it ([GodotSpec.needsSteam], [Il2cppSpec.needsSteam], [LaunchSpec.needsSteam]). */
+    val steamCheck: Int? get() = steamAppIds.firstOrNull()?.takeIf { godot?.needsSteam == true || unity?.il2cpp?.needsSteam == true || launch?.needsSteam == true }
+
+    /** PortHub can reach the port's saves. Hades hands them over itself (HadesSaves), so it has no [saves] folder. */
+    val syncsSaves: Boolean get() = saves != null || hadesAudio != null
+    /** The save folder also holds the game itself, such as "PortHub/Risk of Rain 2". */
+    val savesAmongGame: Boolean get() = saves != null && saves.target.count { it == '/' } < 2
+    fun canUploadSaves(store: dev.porthub.store.Store): Boolean =
+        if (store == dev.porthub.store.Store.GOG) saves?.gogUpload == true else saves?.upload == true || hadesAudio != null
 
     /** The game can load a graphics driver other than Android's own. So far only the macOS runner's games. */
     val drivers: Boolean get() = macos != null
 
-    /** PortHub's touch controls work in this game. Each runner needs its own way to get them to the game; so far only the macOS runner has. */
-    val touch: Boolean get() = macos != null
+    /** PortHub's touch controls work in this game: the macOS and Unity runners have them. Stacklands is played by touch, with its own buttons as a mod. */
+    val touch: Boolean get() = macos != null || unity != null && !ownTouch
+    val ownTouch: Boolean get() = unity?.mods.orEmpty().any { "touch" in it }
 
-    /** PortHub built the game, but has no touch controls for it. Stacklands' own come as a mod. */
     /** Whether the game's Settings page lists its mods: what the "Mod support" badge stands for. */
     val supportsMods: Boolean get() = mods != null || unity?.mods.orEmpty().isNotEmpty()
-
-    val needsController: Boolean get() = unity != null && unity.mods.none { "touch" in it }
 
     /**
      * PortHub sets the game up all the way: the port finds the copied files by itself (PortHub's own
@@ -123,7 +149,7 @@ data class Recipe(
      * A shared-folder port that still lists [portSteps] (a notice to accept, a tap to add the game) isn't.
      */
     val automatic: Boolean get() =
-        (data.mode == "shared" || gameIncluded || unity != null || embed != null || macos != null) && unavailable == null && portSteps.isEmpty()
+        (data.mode == "shared" || gameIncluded || unity != null || embed != null || macos != null || godot != null) && unavailable == null && portSteps.isEmpty()
 
     /** The steps to finish inside the port: [portSteps], or generic ones for a staged or picked folder. */
     fun stepsInPort(): List<String> = portSteps.ifEmpty {
@@ -209,11 +235,28 @@ data class SaveSpec(
     val target: String,
     val exclude: List<String> = emptyList(),
     /**
-     * Sync may also send the device's saves to Steam. Only after a round trip was tested: saves made here load on a PC,
-     * and the game doesn't sync with Steam by itself at the same time. Files the cloud doesn't have yet are never sent.
+     * Sync may also send the device's saves to Steam. Only for games whose port writes the PC version's own saves, and
+     * doesn't sync with Steam by itself at the same time. Files the cloud doesn't have yet are only sent when [new] names them.
      */
     val upload: Boolean = false,
-)
+    /**
+     * The game's own rule for which files Steam Cloud keeps ("savefiles" in Steam's data about the game), as paths in the save folder.
+     * "*" stands for any part of a name. Such files are also sent when the cloud doesn't have them yet. GOG has rules of its own.
+     */
+    val new: List<String> = emptyList(),
+    /** Like [cloud], for GOG's copy, where that can't be told from [cloud]. GOG's folders are written the way Steam writes them (GogCloudSaves). */
+    val gog: String? = null,
+    /** [upload], for GOG. */
+    val gogUpload: Boolean = false,
+) {
+    private val newPaths by lazy { new.map { p -> Regex(p.split('*').joinToString("[^/]*") { Regex.escape(it) }, RegexOption.IGNORE_CASE) } }
+
+    /** Whether [path], in the save folder, may be new in Steam Cloud. */
+    fun mayBeNew(path: String) = newPaths.any { it.matches(path) }
+
+    /** The same for the player's GOG copy. Null: PortHub doesn't know which of GOG's files belong here. */
+    fun forGog(): SaveSpec? = (gog ?: cloud.takeIf { it.startsWith('%') })?.let { copy(cloud = it, upload = gogUpload) }
+}
 
 @Serializable
 data class SteamSpec(
@@ -317,8 +360,10 @@ data class DataSpec(
      * The download is left without them, so setting up again downloads them again.
      */
     val move: Boolean = false,
-    /** "stage": put [target] on the SD card when the download is there, for ports whose picker can read the card. */
+    /** Put [target] on the SD card when the download is there, for ports that can read the card. */
     val besideDownload: Boolean = false,
+    /** Thousands of tiny files, which Android makes very slowly on an SD card: the download goes to internal storage when there's room. */
+    val manyFiles: Boolean = false,
     /**
      * "shared" and "stage": text files to add to [target] after the copy, path to lines, such as settings the port
      * reads. One that's already there is left alone, so the player's own settings stay.
@@ -392,16 +437,34 @@ data class LaunchSpec(
     /** The controller drives the mouse ("porthub_pad_mouse"), for games played with the mouse. */
     val padMouse: Boolean = false,
     /**
+     * The controller as keyboard and mouse ("porthub_pad_keys"), for GameMaker games that don't read one: `move` lists the key codes for
+     * up, left, down and right on the left stick and d-pad, `buttons` gives a key code (or -1, -2, -3 for the mouse buttons) by button
+     * number, and the right stick points the mouse (PadKeys in PortHub's Butterscotch build).
+     */
+    val padKeys: kotlinx.serialization.json.JsonObject? = null,
+    /** The mod loader to play with ("porthub_mod_loader"; "tmodloader" in PortHub's Rotating Art Launcher build, which downloads it). */
+    val modLoader: String? = null,
+    /** What runs the game asks whether the player owns it on Steam: as [GodotSpec.needsSteam], with the answer sent along with the start. */
+    val needsSteam: Boolean = false,
+    /** The game is told the device's real screen size ("porthub_display"), for ones that fit their window to it. Others see their own window's. */
+    val display: Boolean = false,
+    /**
      * On-screen controls for PortHub's Butterscotch build ("porthub_layout"): a list of Butterscotch layout
      * elements (Key, AnalogJoystick, Joystick, Menu, FastForward, MouseButton). id, opacity, label and trigger may
      * be left out. Without it the game gets Butterscotch's default arrows + Z/X/C layout.
      */
     val layout: kotlinx.serialization.json.JsonArray? = null,
-)
+) {
+    /** Whether the game itself is in the shared storage at [root]: one runner's app is there for all of its games. */
+    fun placed(root: java.io.File, required: List<String>): Boolean {
+        val game = java.io.File(root, gamePath)
+        return game.isFile || game.isDirectory && required.all { java.io.File(game, it).exists() }
+    }
+}
 
 /**
  * A Unity Mono game run on Unity's Android player ([dev.porthub.ports.UnityBuilder]): Linux builds of Unity 2017.4, or
- * Windows builds of Unity 2021 and 2022 with Direct3D 11 shaders ([classLibs], [gles3], [gles3Bundles]). PortHub downloads Unity's Android
+ * Windows builds of Unity 2019.4, 2021 and 2022 with Direct3D 11 shaders ([classLibs], [gles3], [gles3Bundles]). PortHub downloads Unity's Android
  * player from Unity's server ([player]), patches the game with the bundled unity-runner tools and builds and signs an
  * APK for it on the device. Nothing of Unity's or the game's ships with PortHub.
  */
@@ -494,6 +557,25 @@ data class UnitySpec(
      * PortHub's IL2CPP loader (tools/unity-runner/il2cpp) instead of being patched for Mono.
      */
     val il2cpp: Il2cppSpec? = null,
+    /** Other players the game can run on, such as a 64-bit one ([dev.porthub.device.RuntimeResolver]). The best comes first. */
+    val others: List<UnityRuntime> = emptyList(),
+    /** Which of [others] this is set up with. Not for recipes.json: PortHub fills it in. */
+    val runtime: String? = null,
+)
+
+/** Another Unity player for the same game and saves. Its app replaces the one built with the recipe's own player. */
+@Serializable
+data class UnityRuntime(
+    val id: String,
+    /** "Unity 2021.3, 64-bit" */
+    val name: String,
+    /** Still being tried: only used when the player picks it. */
+    val experimental: Boolean = true,
+    val player: UnityPlayerSpec,
+    /** Null: the recipe's own. */
+    val classLibs: UnityClassLibsSpec? = null,
+    /** Set up and played on a device by us, as [Recipe.verified]. */
+    val verified: Boolean = false,
 )
 
 /**
@@ -507,12 +589,14 @@ data class Il2cppSpec(
     /** The Retroid's D-pad reports a hat axis: also send it as D-pad keys (GameActivity hatDpad=on). */
     val hatDpad: Boolean = true,
     /** FMOD's arm64 libraries, for games that use FMOD (fetched on the device, pinned). */
-    val fmod: FmodSpec? = null,
+    val fmod: LibsSpec? = null,
     /**
      * Give the Steam stand-in the signed-in account's SteamID64 (loader steamid=), for games that name their save folder
      * after it, so Steam Cloud downloads land where the game looks.
      */
     val steamId: Boolean = false,
+    /** The game closes unless Steam is running: as [GodotSpec.needsSteam]. A copy from another store is told that Steam isn't there. */
+    val needsSteam: Boolean = false,
     /** Loader computeBuffers=: "cpu" keeps ComputeBuffers in memory and draws indirect instancing from a texture (GLES 3.0). */
     val computeBuffers: String? = null,
     /** Loader patch=: byte patches to GameAssembly.dll ("rva:old hex:new hex;..."), applied only where the old bytes match. */
@@ -524,9 +608,9 @@ data class Il2cppSpec(
     val dataZips: Boolean = true,
 )
 
-/** FMOD's Android libraries inside a public zip ([url]): entry -> SHA-256. Read by HTTP range requests, not downloaded whole. */
+/** Android libraries inside a public zip ([url]): entry -> SHA-256. Read by HTTP range requests, not downloaded whole ([RemoteLibs]). */
 @Serializable
-data class FmodSpec(val url: String, val files: Map<String, String>)
+data class LibsSpec(val url: String, val files: Map<String, String>)
 
 /** Unity's Android Support package for one Unity version (the macOS .pkg: xar + gzip cpio). */
 @Serializable
@@ -547,6 +631,10 @@ data class UnityPlayerSpec(
     val classes: String = "Variations/mono/Release/Classes/classes.jar",
     /** The APK folder the engine libraries go to: armeabi-v7a (Mono players) or arm64-v8a (IL2CPP). */
     val abi: String = "armeabi-v7a",
+    /** Unity's 64-bit player on PortHub's own Mono (tools/unity-runner/mono64): it runs the same C# files as the 32-bit one. */
+    val mono64: Boolean = false,
+    /** Files another player of the same game uses from this package, kept so that switching doesn't download it again. */
+    val alsoKeep: List<String> = emptyList(),
 )
 
 /**
@@ -582,14 +670,26 @@ class RecipeRepository(val all: List<Recipe>) {
         fun parse(text: String): List<Recipe> = PortJson.decodeFromString(RecipeFile.serializer(), text).recipes
     }
 
+    /** Catalog ports with a recipe of our own. */
+    val covered: Set<String> by lazy { all.mapNotNullTo(HashSet()) { it.catalogId } }
+
+    /** Each recipe's titles, ready to compare. */
+    private val titles: Map<String, List<String>> by lazy { all.groupBy({ it.id }) { r -> (listOfNotNull(r.game) + r.aliases).map(Catalog::normalize) }.mapValues { it.value.flatten() } }
+
     /** Why this device can't run a recipe ([dev.porthub.device.DeviceProfiles.blocked]); null: it can, or that isn't certain. */
     var blocked: (Recipe) -> String? = { null }
+
+    /** Whether this copy of the game was found to have the same code as a version the recipe was tested with ([Recipe.tested]). */
+    var testedCode: (dev.porthub.store.LibraryGame, Recipe) -> Boolean = { _, _ -> false }
+
+    /** The recipe with what this device runs it on ([dev.porthub.device.RuntimeResolver]). */
+    var runtime: (Recipe) -> Recipe = { it }
 
     fun forApp(appId: Int): List<Recipe> = all.filter { appId in it.steamAppIds }
 
     /** Steam games match by app id; GOG/Epic games by title against [Recipe.game]. */
-    fun forGame(g: dev.porthub.store.LibraryGame): List<Recipe> = matching(g).map { r ->
-        if (r.verified && g.store != dev.porthub.store.Store.BACKUP && g.store !in r.verifiedStores) r.copy(verified = false) else r
+    fun forGame(g: dev.porthub.store.LibraryGame): List<Recipe> = matching(g).map(runtime).map { r ->
+        if (r.verified && g.store != dev.porthub.store.Store.BACKUP && g.store !in r.verifiedStores && !testedCode(g, r)) r.copy(verified = false) else r
     }.map { r ->
         val systems = g.store.platforms
         // Said before gigabytes of the wrong files are downloaded.
@@ -609,7 +709,7 @@ class RecipeRepository(val all: List<Recipe>) {
         else if (appId != null) appId in r.steamAppIds
         // Launcher-only recipes with Steam app ids fetch the game from Steam themselves, so they only fit Steam
         // copies; one without (a launcher that signs in to GOG, say) matches GOG/Epic copies by title.
-        else (r.needsGameFiles || r.steamAppIds.isEmpty()) && (listOfNotNull(r.game) + r.aliases).any { Catalog.sameGame(g.name, it) }
+        else (r.needsGameFiles || r.steamAppIds.isEmpty()) && titles.getValue(r.id).any { Catalog.sameKey(Catalog.normalize(g.name), it) }
     }
 
     /**
@@ -638,4 +738,52 @@ data class MacosSpec(
     val exe: String,
     /** The game's home folder (its saves and settings), relative to shared storage. */
     val home: String,
+)
+
+/**
+ * A desktop build of a Godot game, run by Godot's own Android player. The game file goes to [DataSpec.target] as it is; PortHub builds a
+ * small app for the game on the device (GodotBuilder) that runs it from there.
+ */
+@Serializable
+data class GodotSpec(
+    /** Package of the game's app; one per game. */
+    val packageName: String,
+    /** The version of Godot's player that runs the game: the one it was made with, or another patch release of it (4.4.x). PortHub needs a template for it (tools/godot-runner/template). */
+    val version: String,
+    /** Godot's engine for Android, of the same version. */
+    val engine: LibsSpec,
+    /** The .pck, or the .exe with the pack inside, relative to [DataSpec.target]. */
+    val pack: String,
+    /** The game's user:// folder (its saves and settings), relative to shared storage. */
+    val saves: String,
+    /** The game closes unless Steam is running. PortHub asks Steam whether the player has it before each start ([PortBridge.steam]). */
+    val needsSteam: Boolean = false,
+    /**
+     * What to load one by one before the game's first scene is ready, as "autoload/property/field": the autoload's list or dictionary of
+     * things, and which field of each names a scene. For games that ask for many at once and hang: Godot's loading threads can wait for each
+     * other's script and shader locks for good. What's loaded already is handed to the game without a thread.
+     */
+    val loadFirst: String = "",
+    /** Run with Godot's OpenGL renderer: for games that crash a graphics chip's Vulkan driver. Looks plainer, so only where it's needed. */
+    val opengl: Boolean = false,
+    /** For games written in C#. [engine] is then Godot's build with C# support, from its GitHub release. */
+    val dotnet: DotnetSpec? = null,
+    /**
+     * Android libraries of add-ons the game is made with, from their makers' own releases. The game's pack says how to start them; its PC
+     * copy just doesn't bring them.
+     */
+    val addons: List<LibsSpec> = emptyList(),
+)
+
+/** The code of a Godot game written in C#, and the .NET that runs it ([GodotDotnet]). */
+@Serializable
+data class DotnetSpec(
+    /** The game's assembly, without .dll. */
+    val name: String,
+    /** The folder with it, next to the game's .exe, relative to [DataSpec.target]. */
+    val folder: String,
+    /** Microsoft's .NET for Android (Microsoft.NETCore.App.Runtime.linux-bionic-arm64), of the same main version as the game's. */
+    val version: String,
+    val url: String,
+    val sha256: String,
 )

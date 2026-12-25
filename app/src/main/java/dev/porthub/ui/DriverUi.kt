@@ -58,7 +58,7 @@ internal fun DriverLibrary(onDismiss: () -> Unit) {
         val gone = removing
         when {
             adding -> {
-                Text("Add a graphics driver", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text("Add a graphics driver", style = MaterialTheme.typography.titleLarge)
                 Text("Pick a driver package (.zip) made for AdrenoTools, like the ones emulators use. PortHub tests it on this device before adding it.")
                 Text("A driver is a program that runs inside your game. Only add one from a source you trust.", color = PanelColors.subtle)
                 PanelButton("Choose a package", {
@@ -69,7 +69,7 @@ internal fun DriverLibrary(onDismiss: () -> Unit) {
             }
             gone != null -> {
                 val users = s.actions.driverGames().filter { drivers.chosen(it)?.id == gone.id }
-                Text("Remove ${gone.name}?", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text("Remove ${gone.name}?", style = MaterialTheme.typography.titleLarge)
                 Text(if (users.isEmpty()) "No installed game uses it." else "${users.joinToString { it.game ?: it.name }} will go back to ${if (global == gone.id) "Android's own driver" else "the default"}.")
                 PanelButton("Remove", {
                     removing = null
@@ -95,7 +95,7 @@ internal fun LibraryContent(
     installed: List<InstalledDriver>, global: String, usable: (InstalledDriver) -> Boolean, supported: Boolean, games: List<String>,
     busy: String?, said: String?, onGlobal: (String) -> Unit, onAdd: () -> Unit, onRemove: (InstalledDriver) -> Unit, onDone: () -> Unit,
 ) {
-    Text("Graphics drivers", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+    Text("Graphics drivers", style = MaterialTheme.typography.titleLarge)
     Text(
         if (supported) "The default for games that can use another driver: ${games.joinToString()}. Everything else keeps Android's own."
         else "Other drivers only work on 64-bit Qualcomm devices (Adreno), so games here use Android's own.",

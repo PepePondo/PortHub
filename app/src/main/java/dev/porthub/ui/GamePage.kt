@@ -76,12 +76,12 @@ private fun GameTabs(page: GamePage, onPage: (GamePage) -> Unit) = Row(Modifier.
 /**
  * The game's first screen: art, its name with the [status] beside it, the one thing to do next ([action]), then the tabs and
  * the open tab's [content]. Held sideways the art goes beside the name, so the tabs are in view without scrolling.
- * [compact]: small art, which leaves the room to the tab. [marks]: logos before [meta].
+ * [compact]: small art, which leaves the room to the tab. [marks]: logos before [meta]. [stores]: the line below them.
  */
 @Composable
 internal fun LaunchLayout(
     art: @Composable (Modifier) -> Unit, title: String, status: Pair<String, Color>?, meta: String, page: GamePage, onPage: (GamePage) -> Unit, compact: Boolean,
-    action: @Composable ColumnScope.() -> Unit, marks: @Composable () -> Unit = {}, content: @Composable () -> Unit,
+    action: @Composable ColumnScope.() -> Unit, marks: @Composable () -> Unit = {}, stores: @Composable () -> Unit = {}, content: @Composable () -> Unit,
 ) = BoxWithConstraints(Modifier.fillMaxSize(), Alignment.TopCenter) {
     val wide = maxWidth >= 600.dp && maxWidth > maxHeight
     val big = if (compact) 22.sp else 26.sp
@@ -95,6 +95,7 @@ internal fun LaunchLayout(
                 marks()
                 if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle)
             }
+            stores()
             if (withAction) action()
         }
     }
@@ -135,15 +136,17 @@ internal fun ThinBar(progress: Float, modifier: Modifier = Modifier) =
 
 /** In Play's place while a setup runs (V4 design, page 6). */
 @Composable
-internal fun SetupStageContent(view: SetupView, modifier: Modifier = Modifier, onChecklist: () -> Unit, onCancel: () -> Unit) {
-    Text(view.now.label, Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-    StatusLine(view.count + if (view.waiting) " / waiting for you" else "", if (view.waiting) MaterialTheme.colorScheme.tertiary else Color.White)
+internal fun SetupStageContent(view: SetupView, modifier: Modifier = Modifier, onChecklist: () -> Unit, onPause: () -> Unit, onMobile: (() -> Unit)?, onCancel: () -> Unit) {
+    Text(view.now.label, Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+    StatusLine(view.count + if (view.waiting) " / waiting for you" else if (view.now.state == StageState.QUEUED) " / in the queue" else "", if (view.waiting) MaterialTheme.colorScheme.tertiary else Color.White)
     ThinBar(view.progress, Modifier.padding(horizontal = 4.dp))
     Text(
         view.message.ifBlank { view.now.about } + (view.part?.let { "  ${(it * 100).toInt()}%" } ?: ""),
         Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle,
     )
     LinkCard("View progress", "Full checklist", modifier, onClick = onChecklist)
+    onMobile?.let { LinkText("Use mobile data this time", arrow = false, onClick = it) }
+    if (view.pausable) LinkText("Pause", arrow = false, color = Color.White, onClick = onPause)
     if (view.cancellable) LinkText("Cancel setup", arrow = false, color = Color.White, onClick = onCancel)
 }
 
@@ -181,7 +184,8 @@ internal fun SetupChecklist(view: SetupView, name: String) = Column(Modifier.fil
 /** What runs the game, after the store's name: "Steam / Unity player". */
 internal fun runsOn(recipe: Recipe): String = when {
     recipe.macos != null -> "macOS runner"
-    recipe.unity != null -> "Unity player"
+    recipe.godot != null -> "Godot player"
+    recipe.unity != null -> "Unity player, ${dev.porthub.device.RuntimeResolver.bits(recipe.unity.player.abi)}"
     recipe.hadesAudio != null -> "Hades runner"
     else -> "Android port"
 }
@@ -190,23 +194,27 @@ internal fun runsOn(recipe: Recipe): String = when {
 @Composable
 internal fun ManageGame(
     favourite: Boolean, home: String?, uninstall: String?, updates: String?, report: dev.porthub.JobState?,
-    onFavourite: () -> Unit, onHome: () -> Unit, onReport: (() -> Unit)?, onUninstall: () -> Unit, onClose: () -> Unit,
+    /** The stores the player has other copies from, and what to do to use one. */
+    otherCopies: List<Pair<String, () -> Unit>> = emptyList(),
+    onFavourite: () -> Unit, onHome: () -> Unit, onReport: (() -> Unit)?, onTell: (() -> Unit)?, onUninstall: () -> Unit, onClose: () -> Unit,
 ) {
     var asking by remember { mutableStateOf(false) }
     if (asking && uninstall != null) {
-        Text("Uninstall this game?", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text("Uninstall this game?", style = MaterialTheme.typography.titleLarge)
         Text(uninstall)
         PanelButton("Keep it", { asking = false }, primary = true)
         PanelButton("Uninstall", { onUninstall(); onClose() })
         return
     }
-    Text("Manage game", Modifier.padding(horizontal = 8.dp), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+    Text("Manage game", Modifier.padding(horizontal = 8.dp), style = MaterialTheme.typography.titleLarge)
     Column {
         FlatRow(if (favourite) "Remove from favourites" else "Add to favourites", onClick = onFavourite)
+        otherCopies.forEach { (store, use) -> FlatRow("Use your $store copy", onClick = { onClose(); use() }) }
         if (home != null) FlatRow(home, onClick = { onHome(); onClose() })
         if (updates != null) FlatRow("Check for game updates", later = updates)
+        if (onTell != null) FlatRow("Say how it runs", "Helps players with the same device", onClick = onTell)
         if (onReport != null) FlatRow(
-            "Share diagnostics", report?.let { it.error ?: it.message.ifBlank { it.label } } ?: "Saves a report you can send",
+            "Report a problem", report?.let { it.error ?: it.message.ifBlank { if (it.running) it.label else null } } ?: "You see the report before anything is shared",
             enabled = report?.running != true, onClick = onReport,
         )
         if (uninstall != null) FlatRow("Uninstall game", ink = MaterialTheme.colorScheme.error, onClick = { asking = true })

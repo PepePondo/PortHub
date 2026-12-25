@@ -91,6 +91,14 @@ static void find_root(void)
 //   trace=icalls[:filter],api,input,fmod,mb   debug logging
 static struct { char key[32], val[480]; } cfg[16]; static int ncfg;
 const char* loader_root(void) { return root; }
+// The Steam app that PortHub's GameActivity says Steam confirmed (files/il2cpp_steam), or 0. A file for the reason in find_root.
+unsigned loader_steam(void)
+{
+    char file[300], b[16] = ""; snprintf(file, sizeof file, "/data/data/%s/files/il2cpp_steam", pkg);
+    int f = open(file, O_RDONLY); if (f < 0) return 0;
+    ssize_t n = read(f, b, sizeof b - 1); close(f);
+    return n > 0 ? (unsigned)strtoul(b, NULL, 10) : 0;
+}
 const char* loader_cfg(const char* key)
 {
     for (int i = 0; i < ncfg; i++) if (!strcmp(cfg[i].key, key)) return cfg[i].val;

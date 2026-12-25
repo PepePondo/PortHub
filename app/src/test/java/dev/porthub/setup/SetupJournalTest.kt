@@ -34,6 +34,16 @@ class SetupJournalTest {
         assertEquals(SetupStatus.DONE, reopened()["b"]!!.status)
     }
 
+    @Test fun aStoppedSetupIsForgottenOnceAnotherInstallerOfTheGameTakesOver() {
+        val old = SetupRecord("plain", "STEAM:1", "Game", status = SetupStatus.INTERRUPTED, updatedAt = 5)
+        val other = SetupRecord("modded", "STEAM:1", "Game", updatedAt = 9)
+        assertTrue(old.overtakenBy(listOf(old, other)) { it == "modded" })
+        assertTrue(old.overtakenBy(listOf(old, other.copy(status = SetupStatus.DONE))) { false })
+        assertEquals(false, old.overtakenBy(listOf(old, other.copy(status = SetupStatus.STOPPED))) { false })
+        assertEquals(false, old.overtakenBy(listOf(old, other.copy(status = SetupStatus.DONE, updatedAt = 2))) { false })
+        assertEquals(false, old.overtakenBy(listOf(old, other.copy(game = "STEAM:2"))) { true })
+    }
+
     @Test fun settingUpAgainKeepsAnUnconfirmedBuildAndDropsTheError() {
         val j = SetupJournal(dir)
         j.begin("r", "g", "G"); j.update("r") { it.copy(built = app) }; j.stop("r", "The install wasn't confirmed")
@@ -55,6 +65,33 @@ class SetupJournalTest {
         SetupJournal(dir).begin("r", "g", "G")
         dir.listFiles()!!.single().writeText("{\"recipe\":")
         assertNull(reopened()["r"])
+    }
+
+    @Test fun whatWasWaitingOrDownloadingCarriesOnInOrder() {
+        var t = 0L
+        SetupJournal(dir) { ++t }.apply {
+            begin("late", "g1", "L"); queued("late", true)
+            begin("first", "g2", "F", refresh = true); queued("first", true); queued("first", false); step("first", SetupStep.ACQUIRE)
+            begin("last", "g3", "Z"); queued("last", true)
+            begin("built", "g4", "B"); step("built", SetupStep.BUILD)
+            begin("paused", "g5", "P"); queued("paused", true); pause("paused")
+            begin("gone", "g6", "G"); queued("gone", true); stop("gone", null)
+        }
+        val j = reopened()
+        assertEquals(listOf("late", "first", "last"), j.cutOff.map { it.recipe })
+        assertTrue(j.cutOff[1].refresh)
+        assertEquals(SetupStatus.INTERRUPTED, j["late"]!!.status)
+        assertEquals(SetupStatus.PAUSED, j["paused"]!!.status)
+        assertEquals("a paused one in the queue hasn't changed the game", Readiness.READY, of(j["paused"]!!.copy(signer = "me")))
+    }
+
+    @Test fun oneThatKeepsTakingPortHubDownStops() {
+        SetupJournal(dir).apply { begin("r", "g", "G"); queued("r", true) }
+        var times = 0
+        while (true) { val j = reopened(); if (j.cutOff.isEmpty()) break; times++; j.begin("r", "g", "G", again = true) }
+        assertEquals(3, times)
+        reopened().apply { begin("r", "g", "G"); queued("r", true) }
+        assertEquals("the player's own try starts counting again", 1, reopened().cutOff.size)
     }
 
     // --------------------------------------------------------------- readiness

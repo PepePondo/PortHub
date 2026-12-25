@@ -29,6 +29,7 @@ following third-party software, each under its own licence. All of them are comp
 | `libporthub_macos.so` | `tools/macos-runner`; its shader translator uses dxil-spirv (https://github.com/HansKristian-Work/dxil-spirv) with the bc-decoder, glslang SPIR-V builder and SPIRV-Headers code it bundles | MIT (dxil-spirv, bc-decoder, SPIRV-Headers), BSD-3-Clause (glslang SPIR-V builder) |
 | `libc++_shared.so` | The Android NDK's LLVM libc++, used by `libporthub_macos.so` | Apache-2.0 with LLVM exception |
 | `libgpuprobe.so`, `libhook_impl.so`, `libmain_hook.so` | `tools/gpu-probe` and AdrenoTools (https://github.com/bylaws/libadrenotools, commit `8fae8ce`, with linkernsbypass), which is also part of `libporthub_macos.so`; full licence in `app/src/main/assets/adrenotools-LICENSE.txt` | BSD-2-Clause (AdrenoTools, linkernsbypass) |
+| `libporthub_mono64.so`, `libporthub_monoboehm.so`, `libporthub_mononative.so`, `libporthub_monoposix.so` | `tools/unity-runner/mono64`: Unity's Mono (https://github.com/Unity-Technologies/mono, `327211d`) with its garbage collector (https://github.com/Unity-Technologies/bdwgc, `f0abb33`) and native helpers from corefx (https://github.com/mono/corefx, `5b4edb9`); full licences in `app/src/main/assets/mono64-LICENSE.txt` | MIT, with BSD parts, the collector's own permissive licence and zlib |
 | `libunityprep.so` | `tools/unity-runner/patcher`, compiled with .NET Native AOT; uses Mono.Cecil (https://github.com/jbevain/cecil) and K4os.Compression.LZ4 (https://github.com/MiloszKrajewski/K4os.Compression.LZ4) | MIT (.NET runtime, Mono.Cecil, K4os LZ4) |
 | `libmistriamods.so` | `tools/mistria-mods`, compiled with .NET Native AOT from Mods of Mistria Installer (https://github.com/Garethp/Mods-of-Mistria-Installer, v0.19.0-beta-1); uses Tomlyn, Newtonsoft.Json, SharpCompress, Esprima and SixLabors.ImageSharp | GPL-3.0 (Mods of Mistria Installer), MIT (.NET runtime, Tomlyn, Newtonsoft.Json, SharpCompress), BSD-3-Clause (Esprima), Apache-2.0 under the Six Labors Split License (ImageSharp, for open source) |
 
@@ -37,6 +38,8 @@ No graphics driver is part of PortHub. The player adds driver packages themselve
 ## Other
 
 - `app/src/main/assets/ports/pop-*-controls.dex` are each two classes of pop-sot-android and pop-ww-android (https://github.com/Cleverdee, MIT, Copyright (c) 2026 Dhaiwat Pandya) with the changes in `tools/pop-controls/controls.patch`; full licence in `app/src/main/assets/ports/pop-sot-LICENSE.txt`.
+- `godot/godot-*.apk` in PortHub's assets (`tools/godot-runner/template`) has the Java side of Godot Engine (https://godotengine.org, MIT, Copyright (c) 2014-present Godot Engine contributors, Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur), the Kotlin standard library and AndroidX (Apache-2.0). Godot's engine library is downloaded to the device from Maven Central.
+- For games that need them, the device also downloads Godot Jolt (https://github.com/godot-jolt/godot-jolt, MIT, Copyright (c) Mikael Hermansson and Godot Jolt contributors) from its own releases, and for Godot games written in C# the .NET 8 runtime for Android (https://github.com/dotnet/runtime, MIT, Copyright (c) .NET Foundation and Contributors) from NuGet. Neither is in PortHub.
 - `tools/unity-runner/patcher/layouts-*.json` are Unity type layouts taken from UnityPy (https://github.com/K0lb3/UnityPy, MIT).
 - The Gradle wrapper (`gradlew`, `gradle-wrapper.jar`) is Apache-2.0.
 - Catalog data © OpenPortsGames contributors, CC BY 4.0 (https://openportsgames.com), loaded at runtime.
@@ -45,5 +48,5 @@ No graphics driver is part of PortHub. The player adds driver packages themselve
 - Console covers are loaded at runtime from libretro-thumbnails and the Nintendo eShop CDN; none are bundled.
 
 PortHub contains no game code or game data. Ports it installs are separate apps under their own licences. PortHub
-forks keep their upstream licences, and so do runners that PortHub downloads to the device (such as Unity's Android
-player).
+forks keep their upstream licences, and so do runners that PortHub downloads to the device (such as Unity's and
+Godot's Android players).

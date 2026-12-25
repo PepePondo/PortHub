@@ -25,6 +25,9 @@ import com.unity3d.player.UnityPlayer;
 
 import dev.porthub.bridge.BridgeProvider;
 import dev.porthub.bridge.Starts;
+import dev.porthub.bridge.SteamAnswer;
+import dev.porthub.touch.TouchOverlay;
+import dev.porthub.touch.VirtualPad;
 
 /**
  * PortHub's activity for a game run on Unity's Android player. It hosts Unity's UnityPlayer view and passes it the
@@ -49,12 +52,30 @@ public class GameActivity extends Activity {
     /** Unity 2023's player (UnityPlayerForActivityOrService), or null; [view] is its frame layout. */
     private Object player23;
     private android.view.View view;
+    /** "touch=on": PortHub's touch controls. The game gets them as a controller; null without them. */
+    private TouchOverlay touch;
+    private VirtualPad pad;
+    /** The controls' menu is open: the game gets no input. */
+    private boolean suspended;
 
     @Override protected void onCreate(Bundle state) {
         requestWindowFeature(Window.FEATURE_NO_TITLE);
         super.onCreate(state);
-        if (granted()) startPlayer();
+        // Desktop games don't ask for this, and a cutscene may outlast Android's screen timeout. On the view, because
+        // Unity clears the window's own flag when it starts.
+        getWindow().getDecorView().setKeepScreenOn(true);
+        // A game that needs Steam closes right away without it, so this says what to do instead.
+        if (SteamAnswer.needed(this) != 0 && SteamAnswer.confirmed(this) == 0) say(SteamAnswer.why(this));
+        else if (granted()) startPlayer();
         else requestPermissions(STORAGE, REQUEST_STORAGE);
+    }
+
+    private void say(String what) {
+        TextView t = new TextView(this);
+        t.setPadding(48, 48, 48, 48);
+        t.setTextSize(18);
+        t.setText(what);
+        setContentView(t);
     }
 
     @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
@@ -67,17 +88,23 @@ public class GameActivity extends Activity {
             startActivity(new Intent(getIntent()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
             android.os.Process.killProcess(android.os.Process.myPid());
         } else {
-            TextView t = new TextView(this);
-            t.setPadding(48, 48, 48, 48);
-            t.setTextSize(18);
-            t.setText(getString(R.string.storage_needed));
-            setContentView(t);
+            say(getString(R.string.storage_needed));
         }
     }
 
     private boolean granted() {
         for (String p : STORAGE) if (checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) return false;
         return true;
+    }
+
+    /** Writes a file the IL2CPP loader reads. When it can't be written, an older answer mustn't stay. */
+    private void tellLoader(String file, String text) {
+        java.io.File f = new java.io.File(getFilesDir(), file);
+        try (java.io.FileOutputStream out = new java.io.FileOutputStream(f)) {
+            out.write(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        } catch (java.io.IOException e) {
+            f.delete();
+        }
     }
 
     private void startPlayer() {
@@ -87,11 +114,14 @@ public class GameActivity extends Activity {
         // Unity's player reads its command-line options (e.g. -force-gles30) from the "unity" extra.
         String args = property("args");
         if (args != null && !args.isEmpty() && getIntent().getStringExtra("unity") == null) getIntent().putExtra("unity", args);
-        // "il2cppRoot=/path": the game folder for PortHub's IL2CPP loader, which reads it from files/il2cpp_root.
+        // "il2cppRoot=/path": the game folder for PortHub's IL2CPP loader, which reads it from files/il2cpp_root, and the app Steam
+        // confirmed (or 0) from files/il2cpp_steam. Never setenv for these games: it moves the environment to where the player's own
+        // changes to it race with Box64 reading it, and the game crashes at some starts.
         String il2cppRoot = property("il2cppRoot");
-        if (il2cppRoot != null) try (java.io.FileOutputStream out = new java.io.FileOutputStream(new java.io.File(getFilesDir(), "il2cpp_root"))) {
-            out.write(il2cppRoot.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        } catch (java.io.IOException ignored) { }
+        if (il2cppRoot != null) {
+            tellLoader("il2cpp_root", il2cppRoot);
+            tellLoader("il2cpp_steam", Integer.toString(SteamAnswer.confirmed(this)));
+        }
         // "env=NAME=value;NAME=value": set before the player loads Mono, which reads e.g. its GC settings at start.
         String env = property("env");
         if (env != null) for (String kv : env.split(";")) {
@@ -101,12 +131,13 @@ public class GameActivity extends Activity {
         // The player's settings in PortHub (BridgeProvider keeps them): the patched game reads these when it sets its display.
         // In safe mode it starts as if none were set.
         boolean safe = Starts.begin(this).safe;
-        if (!safe) for (String name : BridgeProvider.SETTINGS) {
+        if (!safe && il2cppRoot == null) for (String name : BridgeProvider.SETTINGS) {
             int value = BridgeProvider.setting(this, name);
             if (value > 0) try { android.system.Os.setenv("PORTHUB_" + name.toUpperCase(java.util.Locale.ROOT), Integer.toString(value), true); } catch (Exception ignored) { }
         }
         seedPlayerPrefs(property("prefs"));
         if ("on".equals(property("fmod"))) loadFmod();
+        if ("on".equals(property("touch"))) startTouch();
         player23 = newPlayer2023();
         if (player23 != null) {
             modern = true;
@@ -121,6 +152,16 @@ public class GameActivity extends Activity {
         }
         setContentView(view);
         view.requestFocus();
+    }
+
+    private void startTouch() {
+        touch = new TouchOverlay(this, BridgeProvider.property(this, "host"), new TouchOverlay.Backend() {
+            @Override public void pad(int buttons, float[] axes) { pad.pad(buttons, axes); }
+            @Override public void touch(float x, float y, boolean down) { if (!suspended || !down) pad.touch(x, y, down); }
+            @Override public void suspend(boolean on) { suspended = on; pad.use(touch.on()); }
+            @Override public void exit() { Starts.ok(GameActivity.this); finishAndRemoveTask(); }
+        });
+        pad = new VirtualPad(this, touch.on());
     }
 
     /** Unity 2023's player, built with a lifecycle listener that sends the app to the background when Unity unloads. */
@@ -261,18 +302,31 @@ public class GameActivity extends Activity {
      * Writes this run's log (the game's, the player's, and a crash report if it crashes) to last-run.log next to the
      * saves folder (Internal storage/PortHub/<game>/last-run.log), so a crash can be looked into without a computer.
      * An app's logcat only shows the app's own lines (with what is still in the buffer from the run before, so a
-     * crash shows up on the next start too); the file is replaced on each start.
+     * crash shows up on the next start too). The log of the run before is kept as previous-run.log, so opening the game
+     * again after a crash doesn't lose it. Neither grows past MOST_LOG: when it's reached, only the end is kept.
      */
+    private static final int MOST_LOG = 4 << 20, KEPT_LOG = 1 << 20;
     private void keepLog(String saves) {
         if (saves == null || saves.isEmpty()) return;
         final File log = new File(new File(saves).getParentFile(), "last-run.log");
+        log.renameTo(new File(log.getParentFile(), "previous-run.log"));
         Thread t = new Thread(() -> {
             try {
                 Process p = new ProcessBuilder("logcat", "-v", "time", "-b", "main", "-b", "system", "-b", "crash")
                     .redirectErrorStream(true).start();
-                try (InputStream in = p.getInputStream(); OutputStream out = new FileOutputStream(log)) {
+                try (InputStream in = p.getInputStream(); java.io.RandomAccessFile out = new java.io.RandomAccessFile(log, "rw")) {
+                    out.setLength(0);
                     byte[] buf = new byte[8192];
-                    for (int n; (n = in.read(buf)) > 0; ) { out.write(buf, 0, n); out.flush(); }
+                    for (int n; (n = in.read(buf)) > 0; ) {
+                        out.write(buf, 0, n);
+                        if (out.length() < MOST_LOG) continue;
+                        byte[] end = new byte[KEPT_LOG];
+                        out.seek(out.length() - end.length);
+                        out.readFully(end);
+                        out.seek(0);
+                        out.write(end);
+                        out.setLength(end.length);
+                    }
                 }
             } catch (Exception ignored) { }
         }, "porthub-log");
@@ -294,6 +348,7 @@ public class GameActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if (touch != null) { touch.destroy(); pad.destroy(); }
         if (player23 != null) call23("destroy", new Class<?>[0]);
         else if (player != null) { if (modern) player.destroy(); else player.quit(); }
         super.onDestroy();
@@ -307,6 +362,7 @@ public class GameActivity extends Activity {
 
     @Override protected void onPause() {
         super.onPause(); resumed = false;
+        if (touch != null) touch.pause();
         getWindow().getDecorView().removeCallbacks(ran);
         getWindow().getDecorView().removeCallbacks(started);
         if (player != null || player23 != null) Starts.ok(this);
@@ -314,6 +370,7 @@ public class GameActivity extends Activity {
     }
     @Override protected void onResume() {
         super.onResume(); resumed = true;
+        if (touch != null) { touch.resume(); pad.use(touch.on()); }
         if (player != null || player23 != null) {
             getWindow().getDecorView().postDelayed(ran, RAN_AFTER_MS);
             getWindow().getDecorView().postDelayed(started, STARTED_AFTER_MS);
@@ -344,6 +401,7 @@ public class GameActivity extends Activity {
 
     @Override public void onWindowFocusChanged(boolean focus) {
         super.onWindowFocusChanged(focus);
+        if (focus && touch != null) touch.show();
         if (player23 != null) call23("windowFocusChanged", new Class<?>[] { boolean.class }, focus);
         else if (player != null) player.windowFocusChanged(focus);
     }
@@ -357,6 +415,8 @@ public class GameActivity extends Activity {
     private Boolean noPadFallback;
 
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
+        // Letting go still counts, so nothing stays pressed; the volume keys are Android's.
+        if (suspended && e.getAction() != KeyEvent.ACTION_UP && e.getKeyCode() != KeyEvent.KEYCODE_VOLUME_UP && e.getKeyCode() != KeyEvent.KEYCODE_VOLUME_DOWN) return true;
         if ((e.getFlags() & KeyEvent.FLAG_FALLBACK) != 0 && (e.getSource() & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD) {
             if (noPadFallback == null) noPadFallback = "off".equals(property("padFallback"));
             if (noPadFallback) return true;
@@ -375,6 +435,7 @@ public class GameActivity extends Activity {
     private Boolean hatDpad;
     private int hatX, hatY;
     @Override public boolean dispatchGenericMotionEvent(MotionEvent e) {
+        if (suspended) return true;
         if (hatDpad == null) hatDpad = "on".equals(property("hatDpad"));
         if (hatDpad && (e.getSource() & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK && e.getAction() == MotionEvent.ACTION_MOVE) {
             int x = Math.round(e.getAxisValue(MotionEvent.AXIS_HAT_X)), y = Math.round(e.getAxisValue(MotionEvent.AXIS_HAT_Y));
