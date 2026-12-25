@@ -936,5 +936,5 @@ Both versions were installed side by side on the Retroid with a copy of the same
 
 ### Gravity Circuit pressed down by itself (2026-12-25)
 
-- Android's tilt sensor was offered to LÖVE games as a joystick, and Gravity Circuit reads any joystick it doesn't know as a controller: tilting the device moved its sticks. Seen on the Retroid Pocket 5 in the game itself; the report came from an AYN Thor.
+- Android's tilt sensor was offered to LÖVE games as a joystick, and Gravity Circuit reads any joystick it doesn't know as a controller: tilting the device moved its sticks. Reported on an AYN Thor and measured there: tilted about 26 degrees or more, the game held down while the real sticks were at rest. With the new build it doesn't.
 - LÖVE player build 4 (love-android `porthub-4`) no longer offers the sensor, for every LÖVE game. The controller's d-pad and stick still work.
