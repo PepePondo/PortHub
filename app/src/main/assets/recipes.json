@@ -4841,10 +4841,11 @@
       },
       "primary": true,
       "experimental": true,
+      "ownBackups": "The port's launcher copies your saves before every start and before another version takes over, and keeps the last 5 for each version. They're in its settings, under Local save snapshots.",
       "mods": {
         "dir": "PortHub/Slay the Spire 2/Mods"
       },
-      "notes": "Allow All files access when asked; the game then imports and starts by itself. Needs about 4.6 GB free while importing. Has the stable and beta game versions (its settings, Advanced). arm64. Before another version of the game takes over, the launcher copies your saves (build 3 or newer). You find the copies in its settings, under Local save snapshots."
+      "notes": "Allow All files access when asked; the game then imports and starts by itself. Needs about 4.6 GB free while importing. Has the stable and beta game versions (its settings, Advanced). arm64."
     },
     {
       "id": "zomdroid-etonedemid",
