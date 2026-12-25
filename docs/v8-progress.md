@@ -984,14 +984,20 @@ Both versions were installed side by side on the Retroid with a copy of the same
 - **Waits for something:** the 64-bit Unity games on a 64-bit-only device (none here); device advice from players' reports (FGE-034), once there are enough reports.
 - **Waits for the maintainer:** PortHub's own cloud saves, HoloCure through Box64, opening the Supporter Preview, launcher build 21.
 
-### RPG Maker XP, VX and VX Ace games (2026-12-25, looked at, nothing built)
+### RPG Maker XP, VX and VX Ace games (2026-12-25, first game plays)
 
-- **Test game:** Rakuen (RPG Maker XP, Steam 559210), owned and installed on the PC, 172 MB. It comes with scripts and settings for mkxp, the open player, and Steam lists Linux and Mac versions.
+- **Test game:** Rakuen (RPG Maker XP, Steam 559210), installed on the PC (the copy belongs to another account, probably through Steam Families), 172 MB. It comes with scripts and settings for mkxp, the open player, and Steam lists Linux and Mac versions.
 - **Player:** [mkxp-z-android-reworked](https://github.com/BookerRues9/mkxp-z-android-reworked) (13 stars, GPL-3.0, last change 2026-12-04, no built libraries in the source), based on mkxp-z. It has touch
   buttons, controller support and 32- and 64-bit builds. Its author has played OneShot on it; Rakuen isn't mentioned.
 - **What a 1-Click Setup needs:** a fork, because the screen that runs a game can't be started from another app. Then the game's folder and saves under `PortHub/<Game>`, and a check of Rakuen's own
   Windows calls (`UtilsSteam.dll`) and controller buttons.
-- **Next:** the maintainer's OK to fetch the source and build it.
+- **Built and tried on a Retroid Pocket 5:** Rakuen plays at 40 fps, the speed RPG Maker XP games run at. Tested: title, opening, dialogue, walking, menu, saving, loading after a restart, quitting, coming back
+  from the home screen, controller (buttons, d-pad, left stick) and on-screen buttons. The save is `Save1.rxdata` in the game's folder.
+- **Rakuen and Steam:** on Windows the game stops without Steam. Under mkxp its own scripts skip that and the achievements, so nothing had to be changed.
+- **Changed in the player:** a start screen for PortHub; games whose files aren't named `Game.*` (Rakuen's are `Engine.*`); the old `mkxp.conf` and the function names it needs; controller buttons, which the app
+  swallowed; always full screen, because Rakuen's switch at start brought Android's bars back.
+- **Not checked:** sound by ear, more than the first room, MIDI music (needs a sound font), other games, 32-bit, Android other than 13, a download through PortHub, Steam Cloud.
+- **Where it is:** only on the maintainer's PC. To become a 1-Click Setup it has to be published as PortHub's fork, then get a recipe and a Set up test.
 
 ### Sea of Stars (asked for 2026-12-25)
 
