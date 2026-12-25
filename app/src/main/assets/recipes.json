@@ -4844,7 +4844,7 @@
       "mods": {
         "dir": "PortHub/Slay the Spire 2/Mods"
       },
-      "notes": "Allow All files access when asked; the game then imports and starts by itself. Needs about 4.6 GB free while importing. Has the stable and beta game versions (its settings, Advanced). arm64."
+      "notes": "Allow All files access when asked; the game then imports and starts by itself. Needs about 4.6 GB free while importing. Has the stable and beta game versions (its settings, Advanced). arm64. Before another version of the game takes over, the launcher copies your saves (build 3 or newer). You find the copies in its settings, under Local save snapshots."
     },
     {
       "id": "zomdroid-etonedemid",

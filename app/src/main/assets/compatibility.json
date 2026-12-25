@@ -1191,7 +1191,7 @@
    "gles": "3.0"
   },
   "sts2-mobile-launcher": {
-   "release": "porthub-1",
+   "release": "porthub-3",
    "apk": "sts2-mobile-porthub.apk",
    "abis": [
     "arm64-v8a"

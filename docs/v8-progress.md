@@ -1018,7 +1018,7 @@ Compared with the code, not yet started. The order of the plan (port checks, the
 | Item | Where it stands |
 |---|---|
 | P0 Batman and other flagged ports | **Open.** Known and noted since they were added: linked, never hosted. A decision for the legal review, which is last in the plan |
-| P0 Saves copied before version changes | **Done in PortHub** (below), wherever it can reach the saves. Slay the Spire 2's own launcher copies them itself with the next build of our fork, which isn't published yet |
+| P0 Saves copied before version changes | **Done in PortHub** (below), wherever it can reach the saves. Slay the Spire 2's own launcher copies them itself since build 3 of our fork |
 | P1 Android 10 crash | **Fixed in 42533c5 and released,** not confirmed by the reporter (issue 5) |
 | P1 GOG sign-in on affected devices | **Open,** needs such a device |
 | P1 64-bit-only device | **Open,** no such device here (issue 23) |
@@ -1046,7 +1046,7 @@ Compared with the code, not yet started. The order of the plan (port checks, the
 - **Not covered:** ports whose saves PortHub can't reach, which is most ports by others. Their Saves tab says so, and so does the question about switching versions.
   Buckshot Roulette, Arctic Eggs and Hades II have no place for saves in their recipes: they're copied, but have to be put back by hand.
 - **Slay the Spire 2:** its launcher can copy and restore saves but never did so by itself. Our fork now asks it to before it imports another
-  version (local commit 94d7926, compiled, not run). Each version has its own list of copies there, so back on Stable the player finds the one from before the beta.
+  version (published as porthub-3 on 2026-12-25; compared with porthub-2: only the start screen and the version number differ; not run on a device). Each version has its own list of copies there, so back on Stable the player finds the one from before the beta.
 - **Seen on the Retroid:** Backup history and Import / export were greyed out without a reason for games that can't say whether they're open.
   Both now say why, with the "I've quit the game" button that only the cloud page had.
 - **Also fixed:** exporting the saves of a game that saves among its own files also packed the earlier backups.
