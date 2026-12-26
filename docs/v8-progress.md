@@ -1129,4 +1129,5 @@ Compared with the code, not yet started. The order of the plan (port checks, the
 ### PortHub 0.5.3 (2026-12-26)
 
 - Goes out for Noita from Steam, on our build of noitadroid, with the save sync fix that keeps two runs from mixing (`saves.whole`).
-- Made from `main`: HoloCure and OTXO on `claude/v7`, and the setup fixes in PepePondo/PortHub#35, are not in it.
+- With HoloCure and OTXO, the first games on the Windows runner, and the fix that keeps PortHub open during Build again.
+- The setup fixes in PepePondo/PortHub#35 are not in it.
