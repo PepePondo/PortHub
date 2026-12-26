@@ -187,6 +187,7 @@ into one tap.
 | Risk of Rain 2 | Unity runner: the Windows build with sound, tuned to fix garbage-collection stutter. |
 | Slime Rancher | Unity runner: the Windows build, with its Direct3D shaders converted to OpenGL ES and controllers recognized as on Android. |
 | MONOMOON, Buckshot Roulette, Vital Shell, Overlooting, Digseum, Nodebuster, Funi Raccoon Game, Outhold, Ballionaire, Arctic Eggs, Magic Archery, A Game About Feeding A Black Hole | Godot runner: the game's own pack on Godot's Android player, with touch as the mouse, stand-ins for desktop add-ons, and C# games on Microsoft's .NET for Android. |
+| HoloCure, OTXO | Windows runner: the game's own Windows version through Box64 and DXVK, without Wine. Built on [santigt11](https://github.com/santigt11)'s runner. |
 | Celeste | Embed build: your Steam files go inside CelesteAndroid's APK, which imports them on first launch. |
 
 ### PortHub forks

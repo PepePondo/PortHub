@@ -7,7 +7,7 @@ Read on the projects' own pages and in our notes. Nothing was downloaded, built 
 | Route | Fits | What stands in the way |
 |---|---|---|
 | **1. Static recompilation:** the game's x86 code is turned into C ahead of time and built for ARM | 32-bit and some 64-bit games that draw with Direct3D 9 | A port per game. The finished app holds the game's own code in translated form (see below). Direct3D 11 isn't covered by the public tools |
-| **2. Box64 with our own Windows functions, no Wine** (`tools/hades-runner`) | 64-bit games that use few Windows functions | Each game needs its missing functions written. 32-bit games need Box32, which its author still calls experimental. Direct3D 11 needs DXVK on top |
+| **2. Box64 with our own Windows functions, no Wine** (`tools/hades-runner`; `tools/windows-runner` for GameMaker games with Direct3D 11) | 64-bit games that use few Windows functions | Each game needs its missing functions written. 32-bit games need Box32, which its author still calls experimental. Direct3D 11 needs DXVK on top: done for the Windows runner, with 1.10.3 |
 | **3. Wine for ARM with FEX** | The most games, 32-bit too | A whole Windows layer to ship and keep up. GameNative builds Proton 11 for Android, marked for testing only. Without a container it still needs a screen, sound and controller link of our own. Shelved: native only |
 
 Current versions: FEX 2612.1 (MIT), Box64 0.4.4 (MIT), Hangover 12.0-rc3 (LGPL-2.1), DXVK 3.2.1 (zlib). New DXVK needs Vulkan 1.3, so Adreno devices need Turnip and many Mali devices are out.

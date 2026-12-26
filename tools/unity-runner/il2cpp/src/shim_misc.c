@@ -17,6 +17,27 @@
 static char g_root[512] = "/data/local/tmp/m1/game";
 void shim_set_root(const char* r) { strncpy(g_root, r, sizeof g_root - 1); }
 const char* shim_root(void) { return g_root; }
+// Windows folders that aren't below the root: "C:/Game" -> where the game's files are.
+static struct { char from[64], to[512]; } g_folders[4];
+void shim_set_folder(const char* from, const char* to)
+{
+    for (int i = 0; i < 4; i++) if (!g_folders[i].from[0]) {
+        snprintf(g_folders[i].from, sizeof g_folders[i].from, "%s", from);
+        snprintf(g_folders[i].to, sizeof g_folders[i].to, "%s", to);
+        return;
+    }
+}
+static char* in_folder(const char* p)
+{
+    for (int i = 0; i < 4 && g_folders[i].from[0]; i++) {
+        size_t n = strlen(g_folders[i].from);
+        if (strncasecmp(p, g_folders[i].from, n) || (p[n] && p[n] != '/')) continue;
+        char* out = malloc(strlen(g_folders[i].to) + strlen(p + n) + 1);
+        sprintf(out, "%s%s", g_folders[i].to, p + n);
+        return out;
+    }
+    return NULL;
+}
 static uint8_t* g_img; static size_t g_imgsz;
 void shim_note_image(uint8_t* b, size_t s) { g_img = b; g_imgsz = s; }
 
@@ -64,7 +85,8 @@ char* map_path(const WCHAR16* wp)
     for (char* c = u; *c; c++) if (*c == '\\') *c = '/';
     const char* p = u;
     if (!strncmp(p, "//?/", 4)) p += 4;
-    char* out;
+    char* out = in_folder(p);
+    if (out) { free(u); return out; }
     // .NET's Windows path rules turn an Android path from the engine (persistentDataPath: /storage/emulated/0/...)
     // into C:\storage\...; those stay real Android paths instead of landing under the game folder.
     if (isalpha((unsigned char)p[0]) && p[1] == ':' &&
@@ -557,7 +579,11 @@ W(MultiByteToWideChar)(u64 cp, u64 fl, u64 src, u64 n, u64 dst, u64 cap)
     size_t need = u2w_n((const char*)src, len, NULL, 0);
     if (shim_trace_mb) fprintf(stderr, "[shim] MultiByteToWideChar(cp %u fl %x src '%.40s' n %ld dst %llx cap %llu) -> %zu\n", (unsigned)cp, (unsigned)fl, (const char*)src, len, (unsigned long long)dst, (unsigned long long)cap, need);
     if (!cap) return need;
-    if (cap < need) { set_last_error(ERROR_INSUFFICIENT_BUFFER); return 0; }
+    if (cap < need) {   // Windows still fills what fits, and DXVK 1.10 relies on it
+        WCHAR16* t = malloc(need * 2);
+        if (t) { u2w_n((const char*)src, len, t, need); memcpy((void*)dst, t, cap * 2); free(t); }
+        set_last_error(ERROR_INSUFFICIENT_BUFFER); return 0;
+    }
     u2w_n((const char*)src, len, (WCHAR16*)dst, cap);
     return need;
 }
@@ -570,7 +596,7 @@ W(WideCharToMultiByte)(u64 cp, u64 fl, u64 src, u64 n, u64 dst, u64 cap, u64 def
     size_t need = strlen(s) + (len < 0 ? 1 : 0);
     if (used) *(u32*)used = 0;
     if (!cap) { free(s); return need; }
-    if (cap < need) { free(s); set_last_error(ERROR_INSUFFICIENT_BUFFER); return 0; }
+    if (cap < need) { memcpy((void*)dst, s, cap); free(s); set_last_error(ERROR_INSUFFICIENT_BUFFER); return 0; }
     memcpy((void*)dst, s, need); free(s);
     return need;
 }

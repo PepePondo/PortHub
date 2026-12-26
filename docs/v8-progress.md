@@ -715,6 +715,28 @@ Both versions were installed side by side on the Retroid with a copy of the same
   doesn't: that needs DXVK on top (1.10.3 is the last for Vulkan 1.1, which the Retroid's own driver has). FEX fits best with an ARM64EC Wine, which PortHub doesn't have. Speed is unknown. Not started: the user decides.
 - Otherwise left: the Windows program in full Wine (shelved: native only), rebuilding 33,000 compiled functions by hand (not realistic), or the developer making an Android build.
 - One comment on a mod page says builds up to 0.5 weren't compiled this way. Those were on itch.io before the Steam release; not confirmed, and not something PortHub can download.
+- **Trial on the Retroid Pocket 5 (2026-12-26): it runs, but not fast enough yet.** A private test app ran the owner's Steam copy through Box64 0.4.4 with DXVK 1.10.3, without Wine, on the Retroid's own Vulkan 1.1 driver.
+  It was built from the source of santigt11's runner in pull request 30, plus about 35 missing Windows functions. Nothing of it is in PortHub.
+  - Works: menus, intro, Stage 1, controller, and settings after a restart. The log shows sound playing without gaps; nobody listened to it.
+  - Speed at 1080p: 60 fps in menus and for about the first 90 seconds of a stage, then 46 to 57 fps by 2:15, with roughly 80 enemies on screen. A full stage was not played.
+    The likely limit is the game's main thread: held to the four slow cores, a nearly empty stage drops to about 28 fps. Faster Box64 settings made no clear difference there.
+  - Broken: the picture stays black after leaving the game and coming back. Not tried: touch, later stages, other devices. Steam features were off, as when Steam isn't running.
+  - **What it says about a general Box64 runner:** Direct3D 11 without Wine works on Vulkan 1.1. It suits games that are light on the processor; every game still needs its own missing Windows functions.
+
+### The Windows runner, with HoloCure as its first game (2026-12-26)
+
+- **`tools/windows-runner`:** 64-bit GameMaker games that draw with Direct3D 11, through Box64 0.4.4 and DXVK 1.10.3, without Wine. Built on santigt11's runner from pull request 30. Recipe `holocure-windows`; PortHub
+  builds the game's app on the device, as it does for Hades II (`MacBuilder` is now `DesktopBuilder` for both). Android 12 and Vulkan 1.1 are checked before Set up.
+- **Changed since the trial:** the picture comes back after leaving the game. The wait for the next frame rests instead of spinning, which took the main thread from 99% to 84% of a core about a minute into a stage.
+  The game sits in `C:\Game`, so GameMaker finds the player's save folder. The game's own error messages go into the log.
+- **Speed on the Retroid Pocket 5 at 1080p:** 60 fps for most of the time, 47 to 55 fps two minutes into a stage with 40 or so enemies. Later parts of a stage weren't measured.
+- **Known problem:** pressing A on the Game Over screen while holding the stick closes the game ("argument is not a method", `obj_InputManager`). The game calls the menu's direction handler in the same step in which A has already
+  replaced the menu, so this looks like the game's own mistake. Not checked on a PC. The save is written before that.
+- **Found by playing the app PortHub builds:** on a fresh install the game saved beside its own files, because GameMaker steps into the save folder to find a file's path, and that folder was not there yet. Stepping in now makes the
+  folder. Fixed in the runner. The name screen at the first start takes Start, not A; the port's notes say so.
+- **Fixed in PortHub on the way:** "Build again" on a game with the shared bridge closed PortHub in the middle of the update, because Android ends an app that holds on to a provider of the app being replaced.
+  PortHub now asks the games' apps without holding on (`ContentResolver.ask`).
+- **A lighter game, OTXO** (Steam 1608640), tried in the test app: menus and the first area at 60 fps with a controller, main thread at 29% of a core. It needed one fix (`PEB.ProcessParameters`). Recipe `otxo-windows`; Steam Cloud keeps `Save*` from its save folder, and `Settings.ini` can be edited in PortHub. Set up and played on the Retroid 2026-12-26. One start sat on a black screen for over 30 s while it loaded its Steam functions; six timed starts after it took 3 to 4 s, cause unknown.
 
 ### Shared touch controls and mods (2026-12-23)
 
@@ -983,7 +1005,7 @@ Both versions were installed side by side on the Retroid with a copy of the same
 
 - **x86 and FEX research:** done as reading, see `docs/windows-code-routes.md`. Nothing was tried on a device.
 - **Waits for something:** the 64-bit Unity games on a 64-bit-only device (none here); device advice from players' reports (FGE-034), once there are enough reports.
-- **Waits for the maintainer:** PortHub's own cloud saves, HoloCure through Box64, opening the Supporter Preview, launcher build 21.
+- **Waits for the maintainer:** PortHub's own cloud saves, opening the Supporter Preview, launcher build 21.
 
 ### RPG Maker XP, VX and VX Ace games (2026-12-25, first game plays)
 

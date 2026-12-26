@@ -1,5 +1,6 @@
 package dev.porthub.ports
 
+import android.content.ContentResolver
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -73,10 +74,10 @@ class PortBridge(private val context: Context, private val scope: CoroutineScope
         // The call can't be cancelled, so it's left behind if the port hangs.
         val answer = scope.async(Dispatchers.IO) {
             runCatching {
-                val can = context.contentResolver.call(uri, "capabilities", null, null)
+                val can = context.contentResolver.ask(uri, "capabilities", null)
                 val methods = can?.getStringArray(METHODS).orEmpty()
                 if (can?.getInt(PROTOCOL) != 1 || "status" !in methods) null
-                else context.contentResolver.call(uri, "status", null, null)?.apply {
+                else context.contentResolver.ask(uri, "status", null)?.apply {
                     // The first bridges always answered "not running".
                     if ("running" !in methods && !getBoolean("running")) remove("running")
                     if ("configure" in methods) putStringArray("settings", can.getStringArray("settings").orEmpty())
@@ -101,7 +102,7 @@ class PortBridge(private val context: Context, private val scope: CoroutineScope
         val authority = "$pkg.porthub"
         if (!trusted(pkg, authority, certificate)) return null
         val answer = scope.async(Dispatchers.IO) {
-            runCatching { context.contentResolver.call(Uri.parse("content://$authority"), method, null, extras) }
+            runCatching { context.contentResolver.ask(Uri.parse("content://$authority"), method, extras) }
                 .onFailure { dev.porthub.diagnostics.Log.w("PortBridge", "$pkg refused $method", it) }.getOrNull()
         }
         return withTimeoutOrNull(limitMs) { answer.await() }
@@ -183,7 +184,7 @@ class PortBridge(private val context: Context, private val scope: CoroutineScope
         if (known.isEmpty()) return known
         val extras = Bundle().apply { values.forEach { (k, v) -> if (k in known) putInt(k, v) } }
         val answer = scope.async(Dispatchers.IO) {
-            runCatching { context.contentResolver.call(Uri.parse("content://$pkg.porthub"), "configure", null, extras) }.getOrNull()
+            runCatching { context.contentResolver.ask(Uri.parse("content://$pkg.porthub"), "configure", extras) }.getOrNull()
         }
         val kept = withTimeoutOrNull(TIMEOUT_MS) { answer.await() } ?: return null
         return known.takeIf { it.all { k -> kept.getInt(k, -1) == (values[k] ?: 0) } }
@@ -243,7 +244,7 @@ class PortBridge(private val context: Context, private val scope: CoroutineScope
         val authority = "$pkg.porthub"
         if (!trusted(pkg, authority, certificate)) throw java.io.IOException("The game's app isn't the one PortHub built")
         try {
-            context.contentResolver.call(Uri.parse("content://$authority"), method, null, extras)
+            context.contentResolver.ask(Uri.parse("content://$authority"), method, extras)
         } catch (e: RuntimeException) {
             throw java.io.IOException(e.message ?: "The game's app refused", e)
         } ?: throw java.io.IOException("The game's app didn't answer")
@@ -287,4 +288,13 @@ class PortBridge(private val context: Context, private val scope: CoroutineScope
 
         fun sha256(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
     }
+}
+
+/**
+ * Calls a port's provider without tying PortHub to the port's process: after ContentResolver.call Android ends PortHub too
+ * when it replaces or stops the port's app, as "Build again" does. Null when the port went away during the call.
+ */
+internal fun ContentResolver.ask(uri: Uri, method: String, extras: Bundle?): Bundle? {
+    val client = requireNotNull(acquireUnstableContentProviderClient(uri)) { "No provider for $uri" }
+    return try { client.use { it.call(method, null, extras) } } catch (_: android.os.RemoteException) { null }
 }

@@ -114,6 +114,12 @@ val macosTemplateAsset = tasks.register<TemplateAsset>("macosTemplateAsset") {
     apkDir.set(project(":macos-template").layout.buildDirectory.dir("outputs/apk/release"))
     assetPath.set("macos/macos-template.apk")
 }
+/** The Windows runner's template (tools/windows-runner/template) as windows/windows-template.apk. */
+val windowsTemplateAsset = tasks.register<TemplateAsset>("windowsTemplateAsset") {
+    dependsOn(":windows-template:assembleRelease")
+    apkDir.set(project(":windows-template").layout.buildDirectory.dir("outputs/apk/release"))
+    assetPath.set("windows/windows-template.apk")
+}
 /** The Godot runner's template (tools/godot-runner/template) as godot/godot-<version>.apk. */
 val godotTemplateAssets = listOf("4.1.1", "4.2.2", "4.4.1", "4.6.3").map { version ->
     val flavor = "g" + version.replace(".", "")
@@ -193,6 +199,7 @@ androidComponents {
     onVariants { variant ->
         godotTemplateAssets.forEach { variant.sources.assets?.addGeneratedSourceDirectory(it, TemplateAsset::outDir) }
         variant.sources.assets?.addGeneratedSourceDirectory(macosTemplateAsset, TemplateAsset::outDir)
+        variant.sources.assets?.addGeneratedSourceDirectory(windowsTemplateAsset, TemplateAsset::outDir)
         variant.sources.assets?.addGeneratedSourceDirectory(unityTemplateAsset, TemplateAsset::outDir)
         variant.sources.assets?.addGeneratedSourceDirectory(homeTemplateAsset, TemplateAsset::outDir)
     }

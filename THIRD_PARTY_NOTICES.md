@@ -31,6 +31,8 @@ The full licence texts are in `app/src/main/assets/legal` (made by `tools/licenc
 | `libhactool.so` | hactool (`tools/build-hactool.sh`); full licence in `app/src/main/assets/hactool-LICENSE.txt` | ISC |
 | `libporthub_il2cpp.so` | `tools/unity-runner/il2cpp` + Box64 v0.4.4 (https://github.com/ptitSeb/box64). PortHub puts it in the apps it builds for IL2CPP games | MIT (Box64) |
 | `assets/hades/runner.apk` | `tools/hades-runner` + Box64 v0.4.4 | MIT (Box64) |
+| `libporthub_windows.so` | `tools/windows-runner` + Box64 v0.4.4. PortHub puts it in the apps it builds for Windows games, with DXVK. First written by santigt11 for Keep Driving | MIT (Box64), GPL-3.0 (the runner) |
+| `assets/windows/dxgi.dll`, `d3d11.dll` | DXVK 1.10.3 (https://github.com/doitsujin/dxvk), its own release files unchanged; full licence in `app/src/main/assets/legal/dxvk.txt` | zlib |
 | `libshaderxlat.so` | `tools/unity-runner/shaderxlat` + Unity's HLSLcc (https://github.com/Unity-Technologies/HLSLcc) | MIT (HLSLcc) |
 | `libporthub_macos.so` | `tools/macos-runner`; its shader translator uses dxil-spirv (https://github.com/HansKristian-Work/dxil-spirv) with the bc-decoder, glslang SPIR-V builder and SPIRV-Headers code it bundles | MIT (dxil-spirv, bc-decoder, SPIRV-Headers), BSD-3-Clause (glslang SPIR-V builder) |
 | `libc++_shared.so` | The Android NDK's LLVM libc++, used by `libporthub_macos.so` | Apache-2.0 with LLVM exception |

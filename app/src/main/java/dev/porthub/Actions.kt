@@ -1171,7 +1171,7 @@ class Actions(private val ctx: Context) {
     /** The game page's Build button, for games whose app PortHub makes from files that stay on the device. */
     /** One of PortHub's own runners has all the game's files, so its app can be built again without the download they were moved out of. */
     fun inPlace(recipe: Recipe): Boolean =
-        recipe.macos?.let { s.macBuilder.isPlaced(it) } ?: (recipe.godot != null && s.godotBuilder.isPlaced(recipe))
+        recipe.desktop?.let { s.desktopBuilder.isPlaced(it) } ?: (recipe.godot != null && s.godotBuilder.isPlaced(recipe))
 
     fun buildApp(game: LibraryGame, recipe: Recipe) =
         launchJob(apkKey(recipe), "Building ${game.name}") { key ->
@@ -1617,9 +1617,9 @@ class Actions(private val ctx: Context) {
         override val runner = object : dev.porthub.providers.RunnerTools {
             override var placed: Boolean
                 get() = inPlace(recipe)
-                set(value) { recipe.macos?.let { s.macBuilder.setPlaced(it, value) } ?: s.godotBuilder.setPlaced(recipe, value) }
+                set(value) { recipe.desktop?.let { s.desktopBuilder.setPlaced(it, value) } ?: s.godotBuilder.setPlaced(recipe, value) }
             override suspend fun build(progress: (Float?, String) -> Unit) =
-                if (recipe.macos != null) s.macBuilder.build(recipe, progress) else s.godotBuilder.build(recipe, progress)
+                if (recipe.desktop != null) s.desktopBuilder.build(recipe, progress) else s.godotBuilder.build(recipe, progress)
             override suspend fun sendDriver() { if (recipe.drivers) this@Actions.sendDriver(recipe) }
         }
 
@@ -1890,7 +1890,7 @@ class Actions(private val ctx: Context) {
 
     /** Where the game app keeps its saves, if that's a folder of its own. */
     private fun ownSaves(game: LibraryGame, recipe: Recipe): java.io.File? =
-        recipe.macos?.let { s.macBuilder.homeDir(it) } ?: recipe.godot?.let { s.godotBuilder.savesDir(it) } ?: recipe.unity?.let { s.unityBuilder.savesDir(folderName(game)) }
+        recipe.desktop?.let { s.desktopBuilder.homeDir(it) } ?: recipe.godot?.let { s.godotBuilder.savesDir(it) } ?: recipe.unity?.let { s.unityBuilder.savesDir(folderName(game)) }
 
     /** The saves as they are now, by their path in a backup. Empty: none yet. Null: PortHub can't reach them. */
     private suspend fun savesNow(game: LibraryGame, recipe: Recipe): Map<String, java.io.File>? {
@@ -2048,10 +2048,10 @@ class Actions(private val ctx: Context) {
         val saves = recipes.mapNotNull { s.placer.savesDir(it) }
         for (r in recipes) {
             if (r.data.mode == "saf") continue
-            if (r.unity != null || r.godot != null || r.macos != null) {
+            if (r.unity != null || r.godot != null || r.desktop != null) {
                 // Only the folders PortHub fills itself: some games write their saves next to those (Risk of Rain 2).
                 val folder = folderName(game)
-                val filled = r.macos?.let { listOf(s.macBuilder.rootDir(it)) }
+                val filled = r.desktop?.let { listOf(s.desktopBuilder.rootDir(it)) }
                     ?: if (r.godot != null) storage.map { java.io.File(it, requireNotNull(r.data.target)) }
                     else listOf(s.unityBuilder.streamingDir(folder), s.unityBuilder.dataDir(folder), s.unityBuilder.il2cppGameDir(folder))
                 for (root in filled.filter { it.isDirectory }) {
