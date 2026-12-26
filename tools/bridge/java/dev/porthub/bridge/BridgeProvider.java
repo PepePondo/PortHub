@@ -67,9 +67,12 @@ public final class BridgeProvider extends ContentProvider {
             String[] driver = Starts.driver(c);
             out.putString("driver", driver == null ? "" : driver[0]);
             out.putBoolean("driverFailed", driver != null && (driver[0].equals(Starts.line(c, Starts.DRIVER_FAILED, 0))
-                || driver[0].equals(Starts.line(c, Starts.STARTING, 0)) && !running(c)));
+                || driver[0].equals(Starts.line(c, Starts.STARTING, 0)) && !running(c)
+                    && !Starts.endedWithoutCrash(c, Starts.file(c, Starts.STARTING).lastModified())));
             // What the game said it drew with the last time. Empty: it didn't.
             out.putString("driverUsed", Starts.line(c, Starts.DRIVER_USED, 0));
+            // The chosen driver couldn't be loaded and the proxy fell back to Android's; this is why.
+            out.putString("driverError", Starts.driverError(c, driver));
         } else if ("diagnostics".equals(method)) {
             Runs.answer(getContext(), out);
         } else if ("safe".equals(method)) {
@@ -266,6 +269,7 @@ public final class BridgeProvider extends ContentProvider {
         }
         // The player's new choice gets a fresh start.
         Starts.file(c, Starts.DRIVER_FAILED).delete();
+        Starts.file(c, Starts.DRIVER_STATUS).delete();
         Starts.file(c, Starts.STARTING).delete();
         String[] kept = Starts.driver(c);
         return kept == null ? "" : kept[0];
