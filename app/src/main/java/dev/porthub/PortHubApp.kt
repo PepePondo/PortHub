@@ -268,11 +268,12 @@ class Services(app: Application) {
     fun playerWords(recipe: dev.porthub.ports.Recipe): List<String> =
         device.profile.value.let { community.about(recipe.id, it.model, it.gpu, actions.playRelease(recipe)) }
     val journal = dev.porthub.setup.SetupJournal(java.io.File(app.filesDir, "setup"))
-    val unityBuilder = dev.porthub.ports.UnityBuilder(app, unityPlayer, unityClassLibs, placer, dev.porthub.ports.GameIcon(steam, http, java.io.File(app.filesDir, "icons")), steamId = { steam.steamId64() }, hostProperties = bridge::hostProperties)
-    val desktopBuilder = dev.porthub.ports.DesktopBuilder(app, unityBuilder, placer, dev.porthub.ports.GameIcon(steam, http, java.io.File(app.filesDir, "icons")), hostProperties = bridge::hostProperties)
-    val godotBuilder = dev.porthub.ports.GodotBuilder(app, unityBuilder, placer, dev.porthub.ports.GameIcon(steam, http, java.io.File(app.filesDir, "icons")), hostProperties = bridge::hostProperties)
-    val homeApps = dev.porthub.ports.HomeApps(app, unityBuilder, dev.porthub.ports.GameIcon(steam, http, java.io.File(app.filesDir, "icons")))
-    val embedBuilder = dev.porthub.ports.EmbedBuilder(app, unityBuilder)
+    val icons = dev.porthub.ports.GameIcon(steam, http, java.io.File(app.filesDir, "icons"))
+    val unityBuilder = dev.porthub.ports.UnityBuilder(app, unityPlayer, unityClassLibs, placer, icons, steamId = { steam.steamId64() }, hostProperties = bridge::hostProperties)
+    val desktopBuilder = dev.porthub.ports.DesktopBuilder(app, unityBuilder, placer, icons, hostProperties = bridge::hostProperties)
+    val godotBuilder = dev.porthub.ports.GodotBuilder(app, unityBuilder, placer, icons, hostProperties = bridge::hostProperties)
+    val homeApps = dev.porthub.ports.HomeApps(app, unityBuilder, icons)
+    val embedBuilder = dev.porthub.ports.EmbedBuilder(app, unityBuilder, hostProperties = bridge::hostProperties)
     val switchConvert = dev.porthub.backup.SwitchConvert(app)
     val systemFiles = dev.porthub.backup.SystemFiles(app, switchConvert).also { appScope.launch { it.rescan() } }
     val jobs = Jobs()

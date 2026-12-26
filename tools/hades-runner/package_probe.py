@@ -22,6 +22,7 @@ host, = (ndk / "toolchains/llvm/prebuilt").glob("*-x86_64")
 out = args.build.resolve()
 src = Path(__file__).resolve().parent
 manifest = (src / "runner" if args.assets else src) / "AndroidManifest.xml"
+resources = out / "runner-res.zip"
 
 
 def execute(*cmd):
@@ -33,17 +34,34 @@ android = args.sdk / "platforms/android-36/android.jar"
 classes = out / "classes"
 classes.mkdir(exist_ok=True)
 execute("javac", "--release", "11", "-encoding", "UTF-8", "-classpath", android, "-d", classes,
-        src / "GameActivity.java", src / "SetupActivity.java", src / "installer/GameFiles.java",
+        src / "GameActivity.java", src / "SetupActivity.java", src / "DriverStart.java", src / "installer/GameFiles.java",
         src / "SaveProvider.java", src / "installer/SaveFiles.java",
+        *(src.parent / "bridge/java/dev/porthub/bridge").glob("*.java"),
+        src.parent / "bridge/touch/dev/porthub/touch/TouchControl.java",
+        src.parent / "bridge/touch/dev/porthub/touch/TouchProfile.java",
+        src.parent / "bridge/touch/dev/porthub/touch/TouchSettings.java",
+        src.parent / "bridge/touch/dev/porthub/touch/TouchStore.java",
+        src.parent / "bridge/touch/dev/porthub/touch/TouchEngine.java",
+        src.parent / "bridge/touch/dev/porthub/touch/TouchEdit.java",
+        src.parent / "bridge/touch/dev/porthub/touch/TouchView.java",
+        src.parent / "bridge/touch/dev/porthub/touch/TouchOverlay.java",
         *(src.parent / "unity-runner/template/java/org/fmod").glob("*.java"))
 execute("java", "-cp", tools / "lib/d8.jar", "com.android.tools.r8.D8", "--lib", android,
         "--min-api", "30", "--output", out, *classes.rglob("*.class"))
-execute(tools / "aapt2", "link", "-I", args.sdk / "platforms/android-36/android.jar",
-        "--manifest", manifest, "-o", "unsigned.apk")
+if args.assets:
+    if resources.exists():
+        resources.unlink()
+    execute(tools / "aapt2", "compile", "--dir", src / "runner/res", "-o", resources)
+    execute(tools / "aapt2", "link", "-I", args.sdk / "platforms/android-36/android.jar",
+            "--manifest", manifest, "-o", "unsigned.apk", resources)
+else:
+    execute(tools / "aapt2", "link", "-I", args.sdk / "platforms/android-36/android.jar",
+            "--manifest", manifest, "-o", "unsigned.apk")
 with ZipFile(out / "unsigned.apk", "a") as apk:
     apk.write(out / "classes.dex", "classes.dex")
     apk.write(out / "stub-x64", "assets/stub-x64")
     apk.write(src / "Box64-LICENSE.txt", "assets/Box64-LICENSE.txt")
+    apk.write(src / "WIDESCREEN-LICENSES.txt", "assets/WIDESCREEN-LICENSES.txt")
     apk.write(out / "probe.so", "lib/arm64-v8a/libhadesprobe.so")
 execute(tools / "zipalign", "-f", "4", "unsigned.apk", "aligned.apk")
 if args.assets:

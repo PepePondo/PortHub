@@ -4,6 +4,8 @@ import android.content.Context
 import android.net.Uri
 import androidx.core.content.FileProvider
 import dev.porthub.work.workFiles
+import java.io.BufferedInputStream
+import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -45,6 +47,16 @@ object HadesSetup {
         cache(ctx).deleteRecursively()
     }
     private const val VULKAN_1_1 = 0x00401000
+    /** AdrenoTools hook libraries PortHub ships; added to the runner APK so it can load a driver the player chose. */
+    internal val DRIVER_HOOKS = listOf("libhook_impl.so", "libmain_hook.so")
+    /**
+     * `porthub.properties` that turns on the bridge's driver/touch support and names the PortHub that built the app.
+     * With [bc3] the runner hides BC7 from the engine: Hades was installed with BC3 texture packages and some
+     * drivers expose BC7 only through emulation (or not at all), which would make the engine look for missing
+     * Packages/720p textures.
+     */
+    internal fun driverProperties(hostProperties: String, bc3: Boolean = false) =
+        "drivers=on\ntouch=on\n" + (if (bc3) "bc3=on\n" else "") + hostProperties
     internal fun incompatibility(sdk: Int, arm64: Boolean, vulkan11: Boolean, pages: Long): String? = when {
         sdk < 31 -> "Hades needs Android 12 or later to restore its Vulkan surface after leaving the game."
         !arm64 -> "Hades needs a 64-bit ARM Android device."
@@ -58,19 +70,6 @@ object HadesSetup {
         ctx.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_VULKAN_HARDWARE_VERSION, VULKAN_1_1),
         android.system.Os.sysconf(android.system.OsConstants._SC_PAGESIZE)
     )
-    /**
-     * The engine reads the game's BC3 textures instead of the 720p ones, which are BC7, when the graphics driver can't
-     * read BC7. They're a folder of their own in the Steam download, with the same names.
-     */
-    fun fitted(recipe: Recipe, bc7: Boolean?): Recipe {
-        if (recipe.hadesAudio == null || bc7 != false) return recipe
-        fun List<String>.bc3() = map { it.replace("Content/Win/Packages/720p/", "Content/Win/Packages/BC3/") }
-        return recipe.copy(
-            steam = recipe.steam.copy(files = recipe.steam.files.bc3()),
-            data = recipe.data.copy(include = recipe.data.include.bc3(), requiredFiles = recipe.data.requiredFiles.bc3()),
-        )
-    }
-
     private val binaries = setOf("Hades.exe", "EngineWin64sv.dll", "bink2w64.dll")
 
     fun sourceUri(ctx: Context, root: File): Uri {
@@ -113,7 +112,7 @@ object HadesSetup {
     }
 
     suspend fun build(ctx: Context, recipe: Recipe, root: File, plan: DataPlacer.Plan, builder: EmbedBuilder,
-                      progress: (Float?, String) -> Unit) = withContext(Dispatchers.IO) {
+                      icons: GameIcon, progress: (Float?, String) -> Unit) = withContext(Dispatchers.IO) {
         check(recipe.apk.packageName == PACKAGE && recipe.embed?.assetsDir == "install")
         check(plan.missing.isEmpty()) { "Missing ${plan.missing.joinToString()}" }
         val spec = requireNotNull(recipe.hadesAudio)
@@ -121,6 +120,11 @@ object HadesSetup {
             "Hades needs room for a private copy of the Steam download"
         }
         copyRunner(ctx, builder.baseApk(recipe))
+        val hooks = driverHooks(ctx)
+        val properties = driverProperties(
+            builder.hostPropertiesText(),
+            recipe.data.include.any { it.contains("Content/Win/Packages/BC3/") },
+        ).toByteArray(Charsets.UTF_8)
         val index = File.createTempFile("hades", ".bin", ctx.workFiles)
         val host = File.createTempFile("host", ".txt", ctx.workFiles)
         val runner = File.createTempFile("runner", ".txt", ctx.workFiles)
@@ -166,11 +170,20 @@ object HadesSetup {
             }
             if (!audioTask.isCompleted) progress(null, "Preparing Android audio")
             val audio = audioTask.await()
+            progress(null, "Getting the game's icon")
+            val icon = recipe.steamAppIds.firstOrNull()?.let { runCatching { icons.forSteamApp(it) }.getOrNull() }
             progress(null, "Building the Android app")
             runner.writeText(runnerId(ctx))
-            builder.build(recipe, audio.map { it to it.name } + listOf(index to "files.bin", host to "authority", runner to RUNNER)) { _, message ->
-                if (message.startsWith("Signing")) progress(null, "Signing the Android app")
-            }
+            builder.build(
+                recipe,
+                audio.map { it to it.name } + listOf(index to "files.bin", host to "authority", runner to RUNNER),
+                progress = { _, message ->
+                    if (message.startsWith("Signing")) progress(null, "Signing the Android app")
+                },
+                extraAssets = mapOf("assets/porthub.properties" to properties),
+                extraFiles = hooks,
+                icon = icon,
+            )
         } finally {
             index.delete()
             host.delete()
@@ -201,6 +214,49 @@ object HadesSetup {
         z.getEntry("assets/install/$RUNNER")?.let { e -> z.getInputStream(e).use { it.readBytes().decodeToString().trim() } }
     }
 
+    /**
+     * Whether the installed [apk] was set up with BC3 packages, read from its signed `files.bin` inventory.
+     * Older installs have no `porthub.properties`; their inventory says which packages were actually placed.
+     * Null when neither the inventory nor the properties tell.
+     */
+    internal fun installedBc3(apk: File): Boolean? = java.util.zip.ZipFile(apk).use { z ->
+        z.getEntry("assets/install/files.bin")?.let { e ->
+            val fromList: Boolean? = runCatching {
+                DataInputStream(BufferedInputStream(z.getInputStream(e))).use { input ->
+                    val count = input.readInt()
+                    input.readLong()
+                    if (count !in 0..100_000) throw java.io.IOException("Invalid file inventory")
+                    var bc3 = false
+                    var bc7 = false
+                    val sha = ByteArray(32)
+                    for (i in 0 until count) {
+                        val name = input.readUTF()
+                        val dest = input.readUTF()
+                        input.readLong()
+                        input.readFully(sha)
+                        if ("Content/Win/Packages/BC3/" in name || "Content/Win/Packages/BC3/" in dest) bc3 = true
+                        if ("Content/Win/Packages/720p/" in name || "Content/Win/Packages/720p/" in dest) bc7 = true
+                    }
+                    when {
+                        bc3 -> true
+                        bc7 -> false
+                        else -> null
+                    }
+                }
+            }.getOrNull()
+            if (fromList != null) return@use fromList
+        }
+        z.getEntry("assets/porthub.properties")?.let { e ->
+            z.getInputStream(e).use { it.readBytes().decodeToString() }.lineSequence().any { it.trim() == "bc3=on" }
+        }
+    }
+
+    private fun driverHooks(ctx: Context): Map<String, File> = DRIVER_HOOKS.associate { name ->
+        val file = File(ctx.applicationInfo.nativeLibraryDir, name)
+        check(file.isFile) { "This PortHub build doesn't include $name (needed to load graphics drivers)" }
+        "lib/arm64-v8a/$name" to file
+    }
+
     /** Copies what [apk] was built with into [dir], as [EmbedBuilder.build] takes it. */
     internal fun carriedBy(apk: File, dir: File): List<Pair<File, String>> = java.util.zip.ZipFile(apk).use { z ->
         carried.map { name ->
@@ -218,7 +274,7 @@ object HadesSetup {
     }.getOrDefault(false)
 
     /** The installed Hades with this PortHub's runner. The game files and saves stay in the app, so nothing is downloaded. */
-    suspend fun rebuild(ctx: Context, recipe: Recipe, builder: EmbedBuilder, progress: (String) -> Unit): File = withContext(Dispatchers.IO) {
+    suspend fun rebuild(ctx: Context, recipe: Recipe, builder: EmbedBuilder, icons: GameIcon, progress: (String) -> Unit): File = withContext(Dispatchers.IO) {
         val apk = checkNotNull(installedApk(ctx)) { "Hades isn't installed" }
         val dir = File(ctx.workFiles, "hades-update").apply { deleteRecursively(); mkdirs() }
         try {
@@ -226,7 +282,16 @@ object HadesSetup {
             val files = carriedBy(apk, dir)
             val runner = File(dir, RUNNER).apply { writeText(runnerId(ctx)) }
             copyRunner(ctx, builder.baseApk(recipe))
-            builder.build(recipe, files + (runner to RUNNER)) { _, message -> if (message.startsWith("Signing")) progress("Signing the Android app") }
+            val bc3 = installedBc3(apk) ?: recipe.data.include.any { it.contains("Content/Win/Packages/BC3/") }
+            val properties = driverProperties(builder.hostPropertiesText(), bc3).toByteArray(Charsets.UTF_8)
+            val icon = recipe.steamAppIds.firstOrNull()?.let { runCatching { icons.forSteamApp(it) }.getOrNull() }
+            builder.build(
+                recipe, files + (runner to RUNNER),
+                progress = { _, message -> if (message.startsWith("Signing")) progress("Signing the Android app") },
+                extraAssets = mapOf("assets/porthub.properties" to properties),
+                extraFiles = driverHooks(ctx),
+                icon = icon,
+            )
         } finally {
             dir.deleteRecursively()
         }

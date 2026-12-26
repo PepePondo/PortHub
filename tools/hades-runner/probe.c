@@ -1,5 +1,6 @@
 #include "shim.h"
 #include "wsi.h"
+#include "widescreen.h"
 #include "fps_menu_blob.h"
 #include <unistd.h>
 #include <limits.h>
@@ -12,6 +13,13 @@ extern bx_import_t hades_crt[], hades_math[], hades_platform[], hades_jump[], ha
 extern bx_import_t hades_extra[], hades_kernel[], hades_display[], hades_stdio[], video_imports[];
 int video_attach(void);
 void *video_export(bx_import_t *im);
+
+// embed.c (shared with PortHub's IL2CPP loader) asks for IL2CPP loader options; Hades has no il2cpp.properties.
+const char* loader_cfg(const char* key)
+{
+    (void)key;
+    return NULL;
+}
 void *audio_import(const char *, const char *);
 void *sdl_impl(const char *name);
 int test_vulkan(void);
@@ -154,6 +162,55 @@ static int replace_text(const char *path, size_t prefix, const char *middle, siz
 
 static const char *newline_of(const char *text) { return strstr(text, "\r\n") ? "\r\n" : "\n"; }
 
+// Widescreen helper: returns a malloc'd SJSON source with the FPS button.
+char *fps_patch_resolution_sjson(const char *source, size_t length, size_t *out_length)
+{
+    char *text = malloc(length + 1);
+    if (!text) return NULL;
+    memcpy(text, source, length);
+    text[length] = 0;
+    char *resolution = strstr(text, "ResolutionButton");
+    char *y460 = resolution ? strstr(resolution, "Y = 460") : NULL;
+    int move_resolution = y460 && y460 - resolution < 600;
+    if (move_resolution) memcpy(y460 + 4, "522", 3);
+    if (strstr(text, "FPSButton")) {
+        *out_length = length;
+        return text;
+    }
+    char *confirm = strstr(text, "ConfirmButton");
+    if (!confirm || !strstr(text, "VSyncButton")) {
+        fprintf(stderr, "[hades] ResolutionScreen.sjson has unexpected layout\n");
+        *out_length = length;
+        return text;
+    }
+    char *line = confirm;
+    while (line > text && line[-1] != '\n') --line;
+    const char *nl = newline_of(text);
+    char block[512];
+    snprintf(block, sizeof block,
+        "    FPSButton =%s"
+        "    {%s"
+        "      InheritFrom = \"VSyncButton\"%s"
+        "      AttachTo = \"VSyncButton\"%s"
+        "      OffsetX = 0%s"
+        "      OffsetY = 62%s"
+        "      Font = \"AlegreyaSansRegular\"%s"
+        "      HelpTextId = \"ResolutionScreen_FPS\"%s"
+        "    }%s"
+        "%s", nl, nl, nl, nl, nl, nl, nl, nl, nl, nl);
+    size_t prefix = (size_t)(line - text), mid = strlen(block), rest = length - prefix;
+    char *out = malloc(prefix + mid + rest + 1);
+    if (!out) { free(text); return NULL; }
+    memcpy(out, text, prefix);
+    memcpy(out + prefix, block, mid);
+    memcpy(out + prefix + mid, text + prefix, rest);
+    out[prefix + mid + rest] = 0;
+    free(text);
+    *out_length = prefix + mid + rest;
+    fprintf(stderr, "[hades] added FPS button to Display settings\n");
+    return out;
+}
+
 // Add FPSButton below VSyncButton in ResolutionScreen.sjson, inheriting its
 // toggle style and geometry. Returns whether the layout has the button.
 static int patch_resolution_screen(const char *root)
@@ -278,6 +335,47 @@ static int unprotect(unsigned char *at)
     return !mprotect((void *)((uintptr_t)at & ~(uintptr_t)4095), 4096, PROT_READ | PROT_WRITE | PROT_EXEC);
 }
 
+// Display modes: the engine's Resolution screen keeps only modes between 1024x576 and the current display size
+// (EngineWin64sv.dll at 0x1fdd6d..0x1fdd8d). With the game rendering below the panel's native resolution that hides
+// 1080p, and 540p is below the engine's 1024x576 floor. Skip those four bounds in the known engine build so the
+// runner's modes (1080/720/540, same aspect) are all offered.
+static const struct { u32 rva; unsigned char original[6]; } mode_filter_jumps[] = {
+    { 0x1fdd6d, { 0x0f, 0x82, 0xf9, 0x00, 0x00, 0x00 } }, // width < lower bound
+    { 0x1fdd7b, { 0x0f, 0x82, 0xe4, 0x00, 0x00, 0x00 } }, // height < lower bound
+    { 0x1fdd84, { 0x0f, 0x87, 0xdb, 0x00, 0x00, 0x00 } }, // width > current display
+    { 0x1fdd8d, { 0x0f, 0x87, 0xd2, 0x00, 0x00, 0x00 } }, // height > current display
+};
+
+static int mode_filter_known(const pe_image_t *img)
+{
+    for (size_t i = 0; i < sizeof mode_filter_jumps / sizeof *mode_filter_jumps; ++i) {
+        if (img->size < mode_filter_jumps[i].rva + sizeof mode_filter_jumps[i].original) return 0;
+        if (memcmp(img->base + mode_filter_jumps[i].rva, mode_filter_jumps[i].original, sizeof mode_filter_jumps[i].original)) return 0;
+    }
+    return 1;
+}
+
+static void install_resolution_modes(pe_image_t *img)
+{
+    if (!mode_filter_known(img)) {
+        fprintf(stderr, "[hades] resolution modes: this engine build is not the known one; keeping its list\n");
+        return;
+    }
+    size_t n = sizeof mode_filter_jumps / sizeof *mode_filter_jumps;
+    for (size_t i = 0; i < n; ++i)
+        if (!unprotect(img->base + mode_filter_jumps[i].rva)) {
+            fprintf(stderr, "[hades] resolution modes: cannot write to the engine's code\n");
+            return;
+        }
+    for (size_t i = 0; i < n; ++i)
+        memset(img->base + mode_filter_jumps[i].rva, 0x90, sizeof mode_filter_jumps[i].original);
+    for (size_t i = 0; i < n; ++i) {
+        unsigned char *site = img->base + mode_filter_jumps[i].rva;
+        mprotect((void *)((uintptr_t)site & ~(uintptr_t)4095), 4096, PROT_READ | PROT_EXEC);
+    }
+    fprintf(stderr, "[hades] resolution modes: showing the runner's display modes\n");
+}
+
 // The game's files change only once the engine is known, and the engine only
 // once the layout has the button.
 static void install_fps_menu(pe_image_t *img, const char *root, int choice)
@@ -316,8 +414,14 @@ int hades_probe(int argc, char **argv)
 {
     char stub[PATH_MAX], root[PATH_MAX];
     if (!realpath("stub-x64", stub) || !getcwd(root, sizeof root)) return 1;
+    hades_vk_ensure();
+    fprintf(stderr, "[hades] Vulkan loader: %s\n", hades_vk_using_custom() ? "custom driver" : "Android system");
     snprintf(hades_fps_file, sizeof hades_fps_file, "%s/porthub_fps.txt", root);
     read_fps_choice();
+    extern void display_size(int *width, int *height);
+    int display_w = 0, display_h = 0;
+    display_size(&display_w, &display_h);
+    int widescreen = widescreen_prepare(root, display_w, display_h);
     setenv("BOX64_NOBANNER", "1", 1);
     setenv("BOX64_SHOWSEGV", "1", 1);
     setenv("BOX64_DYNAREC_FASTNAN", "0", 1);
@@ -338,7 +442,13 @@ int hades_probe(int argc, char **argv)
     if (status) return 2;
     pe_image_t img = {0};
     if (pe_load("EngineWin64sv.dll", &img) || !img.export_rva) return 3;
+    if (widescreen && !widescreen_patch_engine(img.base, img.size)) {
+        fprintf(stderr, "[hades] widescreen: engine patch failed; restoring 16:9 UI\n");
+        widescreen_restore_files(root);
+        widescreen = 0;
+    }
     install_fps_menu(&img, root, hades_fps_choice);
+    install_resolution_modes(&img);
     shim_set_image(img.base, img.size, img.tls_rva);
     shim_note_image(img.base, img.size);
     seh_set_image(&img);

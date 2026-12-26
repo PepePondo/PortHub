@@ -70,6 +70,16 @@
   "file": "adrenotools-LICENSE.txt"
  },
  {
+  "name": "Hephaistos (Hades widescreen rules and patches)",
+  "licence": "MIT",
+  "file": "legal/hephaistos.txt"
+ },
+ {
+  "name": "Hades-Any-Aspect-Ratio (Hades UIData patch)",
+  "licence": "MIT",
+  "file": "legal/hades-any-aspect-ratio.txt"
+ },
+ {
   "name": "hactool",
   "licence": "ISC",
   "file": "hactool-LICENSE.txt"

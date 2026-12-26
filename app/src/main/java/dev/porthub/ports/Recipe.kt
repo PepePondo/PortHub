@@ -131,6 +131,7 @@ data class Recipe(
 
     /** The game's app, when PortHub builds it: those answer over the bridge ([PortBridge]). */
     val bridgePackage: String? get() = unity?.packageName ?: desktop?.packageName ?: godot?.packageName
+        ?: apk.packageName.takeIf { hadesAudio != null }
 
     /** The game's number on Steam, when it only runs once Steam has confirmed that the player has it ([GodotSpec.needsSteam], [Il2cppSpec.needsSteam], [LaunchSpec.needsSteam]). */
     val steamCheck: Int? get() = steamAppIds.firstOrNull()?.takeIf { godot?.needsSteam == true || unity?.il2cpp?.needsSteam == true || launch?.needsSteam == true }
@@ -142,11 +143,11 @@ data class Recipe(
     fun canUploadSaves(store: dev.porthub.store.Store): Boolean =
         if (store == dev.porthub.store.Store.GOG) saves?.gogUpload == true else saves?.upload == true || hadesAudio != null
 
-    /** The game can load a graphics driver other than Android's own. So far only the macOS runner's games. */
-    val drivers: Boolean get() = macos != null
+    /** The game can load a graphics driver other than Android's own: the macOS runner's games and Hades. */
+    val drivers: Boolean get() = macos != null || hadesAudio != null
 
-    /** PortHub's touch controls work in this game: the macOS, Windows and Unity runners have them. Stacklands is played by touch, with its own buttons as a mod. */
-    val touch: Boolean get() = desktop != null || unity != null && !ownTouch
+    /** PortHub's touch controls work in this game: the macOS, Windows and Unity runners, and Hades. Stacklands is played by touch, with its own buttons as a mod. */
+    val touch: Boolean get() = desktop != null || hadesAudio != null || unity != null && !ownTouch
     val ownTouch: Boolean get() = unity?.mods.orEmpty().any { "touch" in it }
 
     /** Whether the game's Settings page lists its mods: what the "Mod support" badge stands for. */
