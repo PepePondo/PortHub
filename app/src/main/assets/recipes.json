@@ -604,14 +604,23 @@
         "target": "PortHub/SystemShock",
         "include": [
           "res/data/**",
-          "res/sound/**"
+          "res/sound/**",
+          "res/pc/cdrom/data/**",
+          "res/pc/hd/data/**",
+          "res/pc/hd/sound/**"
         ],
         "requiredFiles": [
           "res/data",
           "res/sound"
-        ]
+        ],
+        "folders": {
+          "res/pc/cdrom/data": "res/data",
+          "res/pc/hd/data": "res/data",
+          "res/pc/hd/sound": "res/sound"
+        }
       },
-      "notes": "PortHub's build imports the game by itself. Allow All files access on first launch. Installs alongside the original app. Android 13+, arm64.",
+      "gogVersion": "1.1.8",
+      "notes": "PortHub's build imports the game by itself. Allow All files access on first launch. From GOG, PortHub downloads version 1.1.8: the newer ones pack the game into one file the port can't read. Installs alongside the original app. Android 13+, arm64.",
       "experimental": true
     },
     {
@@ -4297,6 +4306,7 @@
       "id": "pridroid-steam",
       "catalogId": "prison-architect-android",
       "name": "Prison Architect (PriDroid)",
+      "game": "Prison Architect",
       "steamAppIds": [
         233450
       ],
@@ -4309,13 +4319,13 @@
       "apk": {
         "repo": "udarmolota/pridroid",
         "tag": "latest",
-        "assetPattern": "\\.apk$"
+        "assetPattern": "^pridroid-release-.*\\.apk$"
       },
       "data": {
         "mode": "none"
       },
-      "unavailable": "PriDroid only supports the GOG Linux build; the Steam version isn't supported.",
-      "notes": ""
+      "experimental": true,
+      "notes": "Sign in to Steam in PriDroid (Game tab) and approve it in the Steam Mobile app; it downloads the game itself."
     },
     {
       "id": "repo-evr",

@@ -33,6 +33,14 @@ class PlacedFilesTest {
         )
     }
 
+    @Test fun filesOfMovedFoldersCount() {
+        put("res/data/a.res"); put("res/data/other.res")
+        assertEquals(
+            setOf("res/data/a.res"),
+            found(listOf("res/pc/hd/data/a.res"), DataSpec(mode = "shared", folders = mapOf("res/pc/hd/data" to "res/data"))),
+        )
+    }
+
     @Test fun savesStayEvenWithAGameFilesName() {
         put("save/options.ini"); put("options.ini")
         assertEquals(setOf("options.ini"), found(listOf("save/options.ini", "options.ini"), keep = listOf(File(tmp.root, "save"))))
