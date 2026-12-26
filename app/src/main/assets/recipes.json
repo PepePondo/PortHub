@@ -5571,6 +5571,7 @@
     {
       "id": "otxo-windows",
       "tested": { "OTXO_Release.exe": ["sha1:c98d16194c3253c406a1398e4ec037740fef5471"] },
+      "verified": true,
       "name": "OTXO (PortHub Windows runner)",
       "game": "OTXO",
       "steamAppIds": [1608640],
