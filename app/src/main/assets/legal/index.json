@@ -50,9 +50,14 @@
   "file": "legal/public-suffix-list.txt"
  },
  {
-  "name": "Box64 (in the IL2CPP loader and the Hades runner)",
+  "name": "Box64 (in the IL2CPP loader, the Hades runner and the Windows runner)",
   "licence": "MIT",
   "file": "legal/box64.txt"
+ },
+ {
+  "name": "DXVK (in the Windows runner)",
+  "licence": "zlib",
+  "file": "legal/dxvk.txt"
  },
  {
   "name": "Mono, bdwgc and corefx",

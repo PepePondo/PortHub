@@ -98,6 +98,7 @@ size_t wlen(const WCHAR16* s);
 char* w2u(const WCHAR16* s, long n);              // malloc'd UTF-8
 size_t u2w(const char* s, WCHAR16* out, size_t cap);   // returns chars written (no NUL)
 WCHAR16* u2w_dup(const char* s);
+void shim_set_folder(const char* from, const char* to);   // "C:/Game" -> a real folder, ahead of the root
 char* map_path(const WCHAR16* wpath);              // Windows path -> Android path (malloc'd)
 
 // tables

@@ -187,6 +187,7 @@ into one tap.
 | Risk of Rain 2 | Unity runner: the Windows build with sound, tuned to fix garbage-collection stutter. |
 | Slime Rancher | Unity runner: the Windows build, with its Direct3D shaders converted to OpenGL ES and controllers recognized as on Android. |
 | MONOMOON, Buckshot Roulette, Vital Shell, Overlooting, Digseum, Nodebuster, Funi Raccoon Game, Outhold, Ballionaire, Arctic Eggs, Magic Archery, A Game About Feeding A Black Hole | Godot runner: the game's own pack on Godot's Android player, with touch as the mouse, stand-ins for desktop add-ons, and C# games on Microsoft's .NET for Android. |
+| HoloCure, OTXO | Windows runner: the game's own Windows version through Box64 and DXVK, without Wine. Built on [santigt11](https://github.com/santigt11)'s runner. |
 | Celeste | Embed build: your Steam files go inside CelesteAndroid's APK, which imports them on first launch. |
 
 ### PortHub forks
@@ -271,7 +272,7 @@ PortHub never downloads console games, ROMs or keys. You bring dumps of games yo
 
 ## Recipes
 
-`app/src/main/assets/recipes.json` has 159 hand-written recipes (139 store games, 20 console). Games with a catalog
+`app/src/main/assets/recipes.json` has 162 hand-written recipes (142 store games, 20 console). Games with a catalog
 match but no recipe get a generic one: install the listed APK and copy the game to `Internal storage/PortHub/<game>`.
 Steam games match recipes by app id, GOG and Epic by title (`game`, `aliases`). Store games never get a port made
 from a console release only; their page points to the Consoles tab.

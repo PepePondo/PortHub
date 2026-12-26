@@ -189,6 +189,8 @@ Only the ones with a Retroid date have been set up on a device. They keep the Un
 | `cobalt-core-ral` | RETAIN | 1-Click | yes | Played again 2026-12-23 and 2026-12-25 (launcher build 20) on the Retroid |
 | `etg-unity` | RETAIN | 1-Click | yes | Set up again 2026-12-23 on the 64-bit player (Retroid, Mali phone) |
 | `tunic-unity` | RETAIN | 1-Click | yes | Set up again and played 2026-12-24 on the Retroid |
+| `holocure-windows` | RETAIN | 1-Click | yes | Set up from nothing and played 2026-12-26 on the Retroid; saves in PortHub/HoloCure/Saves |
+| `otxo-windows` | RETAIN | 1-Click | yes | Set up from nothing and played 2026-12-26 on the Retroid: tutorial, shooting, Save and Quit, Continue; no PC save to test Steam Cloud with |
 | `hades2-macos` | RETAIN | 1-Click | yes | Set up from nothing on the Retroid 2026-12-26: menu, first rooms and the Crossroads at 60 fps, controller; saves survive a restart |
 | `megabonk-unity` | RETAIN | 1-Click | yes | Built again and played 2026-12-24 on the Retroid |
 | `stacklands-unity` | RETAIN | 1-Click | yes | Set up again 2026-12-23 on the 64-bit player (Thor) |

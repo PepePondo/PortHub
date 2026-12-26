@@ -10,7 +10,7 @@ Thanks for wanting to help! Bug reports, recipes, runner work, fixes and testing
 
 Please open an issue before you put serious time into any of these, so you don't end up with work we can't take:
 
-- anything that uses Box64, FEX, Wine or DXVK. PortHub is native first, so these are decided one game at a time;
+- a game that needs Box64, FEX, Wine or DXVK. PortHub is native first, so these are decided one game at a time. `tools/windows-runner` already covers 64-bit GameMaker games with Direct3D 11;
 - a change to several runners at once, or to how Set up, saves or signing work;
 - a new permission, online service or large dependency.
 

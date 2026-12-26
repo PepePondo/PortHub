@@ -22,9 +22,9 @@ android {
         applicationId = "dev.porthub"
         minSdk = 26
         targetSdk = 36
-        versionCode = 49
+        versionCode = 50
         testInstrumentationRunner = "dev.porthub.BridgeCheck"
-        versionName = "0.5.2"
+        versionName = "0.5.3"
         // Where reports go that players choose to send (docs/report-gateway.md). Releases set it, and tools/check_release.py checks that. Empty: PortHub offers no sending.
         buildConfigField("String", "REPORTS_URL", "\"${project.findProperty("porthub.reportsUrl") ?: ""}\"")
         // The Ko-fi page (docs/supporter-preview.md). Empty: PortHub doesn't show one yet.
@@ -114,6 +114,12 @@ val macosTemplateAsset = tasks.register<TemplateAsset>("macosTemplateAsset") {
     apkDir.set(project(":macos-template").layout.buildDirectory.dir("outputs/apk/release"))
     assetPath.set("macos/macos-template.apk")
 }
+/** The Windows runner's template (tools/windows-runner/template) as windows/windows-template.apk. */
+val windowsTemplateAsset = tasks.register<TemplateAsset>("windowsTemplateAsset") {
+    dependsOn(":windows-template:assembleRelease")
+    apkDir.set(project(":windows-template").layout.buildDirectory.dir("outputs/apk/release"))
+    assetPath.set("windows/windows-template.apk")
+}
 /** The Godot runner's template (tools/godot-runner/template) as godot/godot-<version>.apk. */
 val godotTemplateAssets = listOf("4.1.1", "4.2.2", "4.4.1", "4.6.3").map { version ->
     val flavor = "g" + version.replace(".", "")
@@ -193,6 +199,7 @@ androidComponents {
     onVariants { variant ->
         godotTemplateAssets.forEach { variant.sources.assets?.addGeneratedSourceDirectory(it, TemplateAsset::outDir) }
         variant.sources.assets?.addGeneratedSourceDirectory(macosTemplateAsset, TemplateAsset::outDir)
+        variant.sources.assets?.addGeneratedSourceDirectory(windowsTemplateAsset, TemplateAsset::outDir)
         variant.sources.assets?.addGeneratedSourceDirectory(unityTemplateAsset, TemplateAsset::outDir)
         variant.sources.assets?.addGeneratedSourceDirectory(homeTemplateAsset, TemplateAsset::outDir)
     }

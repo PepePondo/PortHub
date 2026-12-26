@@ -1090,13 +1090,14 @@ private fun RecipeCard(
                 button = "Set up",
                 enabled = setUpEnabled && s.installer.canInstall(),
                 onClick = { actions.setUp(game, recipe) },
-            ) else if (recipe.unity != null || recipe.macos != null || recipe.godot != null) Step(
-                // Unity, macOS and Godot games: PortHub builds the game's own app here.
+            ) else if (recipe.unity != null || recipe.desktop != null || recipe.godot != null) Step(
+                // Unity, macOS, Windows and Godot games: PortHub builds the game's own app here.
                 done = installed,
                 title = "2. Build the game for Android",
                 detail = when {
                     installed -> "Installed: $pkg"
                     recipe.macos != null -> "Runs the game's Mac version with PortHub's macOS runner"
+                    recipe.windows != null -> "Runs the game's Windows version with PortHub's Windows runner"
                     recipe.godot != null -> "With Godot's Android player, downloaded once from Maven Central"
                     else -> "With Unity's Android player, downloaded once from Unity"
                 },
@@ -1115,7 +1116,7 @@ private fun RecipeCard(
                 enabled = !gone && s.installer.canInstall(),
                 onClick = { actions.installApk(game, recipe) },
             )
-            if (recipe.hadesAudio == null && recipe.unity == null && recipe.macos == null && recipe.godot == null && recipe.needsGameFiles && recipe.data.mode != "source" && !(game.isPlaceholder && input?.noPick == true)) Step(
+            if (recipe.hadesAudio == null && recipe.unity == null && recipe.desktop == null && recipe.godot == null && recipe.needsGameFiles && recipe.data.mode != "source" && !(game.isPlaceholder && input?.noPick == true)) Step(
                 done = placed,
                 title = "3. Put the game files in place",
                 detail = "To ${s.placer.destinationLabel(recipe.data)}",
