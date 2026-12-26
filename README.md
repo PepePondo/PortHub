@@ -311,7 +311,7 @@ Checked 2026-12-06 against every Steam recipe:
 | Stacklands (Unity runner, APK built on a PC) | `%WinAppDataLocalLow%sokpop/Stacklands/` | `PortHub/Stacklands/Saves` | Mapped (tested) |
 | Oblivion (Oblivion_Android) | `%WinMyDocuments%My Games/Oblivion/Saves/` | `<game>/port/save/Documents/My Games/Oblivion/Saves` | Mapped |
 | Skyrim (Skyrim_Android) | `%WinMyDocuments%My Games/Skyrim/Saves/` | `<game>/port/save/Documents/My Games/Skyrim/Saves` | Mapped |
-| Noita (noitadroid, PortHub's build) | `%WinAppDataLocalLow%Nolla_Games_Noita/` | `noitadroid-steam/save/AppData/LocalLow/Nolla_Games_Noita` | Mapped (not tried yet) |
+| Noita (noitadroid, PortHub's build) | `%WinAppDataLocalLow%Nolla_Games_Noita/` | `noitadroid-steam/save/AppData/LocalLow/Nolla_Games_Noita` | Mapped: download tested, progress arrives; continuing a run from Steam not tested yet. No uploads |
 | RimWorld, Valheim (RimDroid, ValDroid) | | | The launchers sync Steam Cloud themselves |
 | Hollow Knight (Dual Souls) | `%WinAppDataLocalLow%Team Cherry/Hollow Knight/` | app folder | Mirror only |
 | Alabaster Dawn | `%WinAppDataLocal%Default/`, `Backups/` | a folder you pick | Mirror; pick `Steam Cloud/WinAppDataLocal` as the saves folder |
