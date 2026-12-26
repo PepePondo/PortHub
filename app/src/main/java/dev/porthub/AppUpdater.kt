@@ -8,6 +8,7 @@ import dev.porthub.ports.InstallNotConfirmedException
 import dev.porthub.ports.PortBridge
 import dev.porthub.ports.PortJson
 import dev.porthub.ports.ResolvedApk
+import dev.porthub.work.workFiles
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -149,7 +150,7 @@ class AppUpdater(
         _state.value = State.Downloading(update, 0f)
         scope.launch {
             runCatching {
-                val dir = File(context.cacheDir, "update").apply { deleteRecursively(); mkdirs() }
+                val dir = File(context.workFiles, "update").apply { deleteRecursively(); mkdirs() }
                 val file = installer.download(update.apk, dir) { p -> _state.value = State.Downloading(update, p) }
                 try {
                     problemWith(file)?.let { error(it) }

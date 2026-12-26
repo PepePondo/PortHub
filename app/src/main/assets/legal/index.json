@@ -1,0 +1,152 @@
+[
+ {
+  "name": "PortHub",
+  "licence": "GPL-3.0",
+  "file": "legal/porthub.txt"
+ },
+ {
+  "name": "AndroidX, Jetpack Compose, Kotlin, kotlinx, Coil, apksig, OkHttp, ZXing",
+  "licence": "Apache-2.0",
+  "file": "legal/androidx.txt"
+ },
+ {
+  "name": "JavaSteam",
+  "licence": "MIT",
+  "file": "legal/javasteam.txt"
+ },
+ {
+  "name": "Protocol Buffers",
+  "licence": "BSD-3-Clause",
+  "file": "legal/protocol-buffers.txt"
+ },
+ {
+  "name": "Bouncy Castle",
+  "licence": "MIT",
+  "file": "legal/bouncy-castle.txt"
+ },
+ {
+  "name": "XZ for Java",
+  "licence": "0BSD",
+  "file": "legal/xz-for-java.txt"
+ },
+ {
+  "name": "zstd-jni",
+  "licence": "BSD-2-Clause",
+  "file": "legal/zstd-jni.txt"
+ },
+ {
+  "name": "Zstandard",
+  "licence": "BSD-3-Clause",
+  "file": "legal/zstandard.txt"
+ },
+ {
+  "name": "R8",
+  "licence": "BSD-3-Clause",
+  "file": "legal/r8.txt"
+ },
+ {
+  "name": "Public Suffix List (part of OkHttp)",
+  "licence": "MPL-2.0",
+  "file": "legal/public-suffix-list.txt"
+ },
+ {
+  "name": "Box64 (in the IL2CPP loader and the Hades runner)",
+  "licence": "MIT",
+  "file": "legal/box64.txt"
+ },
+ {
+  "name": "Mono, bdwgc and corefx",
+  "licence": "MIT and others",
+  "file": "mono64-LICENSE.txt"
+ },
+ {
+  "name": "AdrenoTools, linkernsbypass",
+  "licence": "BSD-2-Clause",
+  "file": "adrenotools-LICENSE.txt"
+ },
+ {
+  "name": "hactool",
+  "licence": "ISC",
+  "file": "hactool-LICENSE.txt"
+ },
+ {
+  "name": "dxil-spirv",
+  "licence": "MIT",
+  "file": "legal/dxil-spirv.txt"
+ },
+ {
+  "name": "glslang SPIR-V builder",
+  "licence": "BSD-3-Clause and others",
+  "file": "legal/glslang-spir-v-builder.txt"
+ },
+ {
+  "name": "SPIRV-Headers",
+  "licence": "MIT",
+  "file": "legal/spirv-headers.txt"
+ },
+ {
+  "name": "HLSLcc",
+  "licence": "MIT",
+  "file": "legal/hlslcc.txt"
+ },
+ {
+  "name": "LLVM libc++",
+  "licence": "Apache-2.0 with LLVM exception",
+  "file": "legal/llvm-libc.txt"
+ },
+ {
+  "name": ".NET runtime",
+  "licence": "MIT",
+  "file": "legal/net-runtime.txt"
+ },
+ {
+  "name": "Mono.Cecil",
+  "licence": "MIT",
+  "file": "legal/mono-cecil.txt"
+ },
+ {
+  "name": "K4os.Compression.LZ4",
+  "licence": "MIT",
+  "file": "legal/k4os-compression-lz4.txt"
+ },
+ {
+  "name": "Mods of Mistria Installer",
+  "licence": "GPL-3.0",
+  "file": "legal/porthub.txt"
+ },
+ {
+  "name": "Tomlyn",
+  "licence": "BSD-2-Clause",
+  "file": "legal/tomlyn.txt"
+ },
+ {
+  "name": "Newtonsoft.Json",
+  "licence": "MIT",
+  "file": "legal/newtonsoft-json.txt"
+ },
+ {
+  "name": "SharpCompress",
+  "licence": "MIT",
+  "file": "legal/sharpcompress.txt"
+ },
+ {
+  "name": "Esprima .NET",
+  "licence": "BSD-3-Clause",
+  "file": "legal/esprima--net.txt"
+ },
+ {
+  "name": "SixLabors.ImageSharp",
+  "licence": "Apache-2.0 under the Six Labors Split License",
+  "file": "legal/sixlabors-imagesharp.txt"
+ },
+ {
+  "name": "Godot Engine (Java part)",
+  "licence": "MIT",
+  "file": "legal/godot-engine.txt"
+ },
+ {
+  "name": "pop-sot-android, pop-ww-android, pop-t2t-android (controls)",
+  "licence": "MIT",
+  "file": "ports/pop-sot-LICENSE.txt"
+ }
+]

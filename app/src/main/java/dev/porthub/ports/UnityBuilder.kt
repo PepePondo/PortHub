@@ -8,6 +8,7 @@ import com.android.tools.r8.D8
 import com.android.tools.r8.D8Command
 import com.android.tools.r8.OutputMode
 import dev.porthub.backup.ProcessRunner
+import dev.porthub.work.workFiles
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -92,13 +93,14 @@ class UnityBuilder(
             val player = playerFiles.ensure(spec.player, progress)
             val libs = spec.classLibs?.let { classLibs.ensure(it, progress) }
             val game = findDataDir(download, spec.dataDir) ?: error("${spec.dataDir} not found in the download")
-            val work = File(context.cacheDir, "unitybuild/${recipe.id}").apply { deleteRecursively(); mkdirs() }
+            val work = File(context.workFiles, "unitybuild/${recipe.id}").apply { deleteRecursively(); mkdirs() }
             // A build that's cancelled or fails (often for want of space) leaves gigabytes in the work folder.
             try {
             val assets = File(work, "assets")
             val streaming = streamingDir(folder)
             val saves = savesDir(folder)
 
+            if (spec.dataZips) makeRoom(game.walkTopDown().filter { it.isFile }.sumOf { it.length() }, work, dataDir(folder))
             progress(null, "Preparing the game for Android")
             run(
                 "prepare", game.path, player.path, assets.path, *listOfNotNull(libs?.path).toTypedArray(),
@@ -171,13 +173,13 @@ class UnityBuilder(
             val envLine = if (spec.env.isNotEmpty()) "env=${spec.env.joinToString(";")}\n" else ""
             assemble(unsigned, recipe, spec, assets, dex, icon, "saves=${saves.path}\nargs=${spec.unityArgs}\nsettings=${settings.joinToString(",")}\n$data$pad$envLine${prefsLine(spec)}", engine)
             progress(null, "Signing the game's app")
-            val signed = File(context.cacheDir, "unitybuild/${recipe.id}.apk")
+            val signed = File(context.workFiles, "unitybuild/${recipe.id}.apk")
             sign(unsigned, signed)
             work.deleteRecursively()
             signed
             } catch (t: Throwable) {
                 work.deleteRecursively()
-                File(context.cacheDir, "unitybuild/${recipe.id}.apk").delete()
+                File(context.workFiles, "unitybuild/${recipe.id}.apk").delete()
                 throw t
             }
         }
@@ -203,7 +205,7 @@ class UnityBuilder(
             val player = playerFiles.ensure(spec.player, progress)
             val fmodLibs = il.fmod?.let { fmod.ensure(it, progress) }.orEmpty()
             val game = findDataDir(download, spec.dataDir) ?: error("${spec.dataDir} not found in the download")
-            val work = File(context.cacheDir, "unitybuild/${recipe.id}").apply { deleteRecursively(); mkdirs() }
+            val work = File(context.workFiles, "unitybuild/${recipe.id}").apply { deleteRecursively(); mkdirs() }
             try {
                 val assets = File(work, "assets")
                 val data = File(assets, "bin/Data")
@@ -257,13 +259,13 @@ class UnityBuilder(
                 val unsigned = File(work, "unsigned.apk")
                 assemble(unsigned, recipe, spec, assets, dex, icon, props, engine)
                 progress(null, "Signing the game's app")
-                val signed = File(context.cacheDir, "unitybuild/${recipe.id}.apk")
+                val signed = File(context.workFiles, "unitybuild/${recipe.id}.apk")
                 sign(unsigned, signed)
                 work.deleteRecursively()
                 signed
             } catch (t: Throwable) {
                 work.deleteRecursively()
-                File(context.cacheDir, "unitybuild/${recipe.id}.apk").delete()
+                File(context.workFiles, "unitybuild/${recipe.id}.apk").delete()
                 throw t
             }
         }
@@ -552,6 +554,20 @@ class UnityBuilder(
     }
 
     /**
+     * The game's data is copied to [work] whole before it's stored. When a build's [total] bytes don't fit there, the data
+     * of the last build in [dest] goes first: this build replaces it, and the download it came from stays.
+     */
+    private fun makeRoom(total: Long, work: File, dest: File) {
+        if (roomToBuild(total, work.usableSpace) == null) return
+        val last = dest.listFiles().orEmpty().filter(::isDataZip)
+        val freed = if (dest.totalSpace == work.totalSpace) last.sumOf { it.length() } else 0
+        roomToBuild(total, work.usableSpace + freed)?.let { error(it) }
+        last.forEach { it.delete() }
+    }
+
+    private fun isDataZip(f: File) = f.name.startsWith("data") && (f.name.endsWith(".zip") || f.name.endsWith(".part"))
+
+    /**
      * Moves the game's data (all of [data] but the player's own settings.xml and splash.png, which stay for the APK)
      * into uncompressed zips in [dest], entries under assets/bin/Data/ and each zip under 2 GB, as Unity 5's player
      * mounts them. Each file is deleted once zipped, so the work folder shrinks as the zips grow. Returns the zips in
@@ -565,11 +581,13 @@ class UnityBuilder(
             .sortedBy { it.relativeTo(data).invariantSeparatorsPath }.toList()
         val total = files.sumOf { it.length() }
         dest.mkdirs()
-        dest.listFiles()?.filter { it.name.startsWith("data") && (it.name.endsWith(".zip") || it.name.endsWith(".part")) }?.forEach { it.delete() }
+        dest.listFiles()?.filter(::isDataZip)?.forEach { it.delete() }
         val free = dest.usableSpace
-        check(free > total + (64L shl 20)) {
-            "Not enough space in Internal storage for the game's data: it needs ${total / (1L shl 30) + 1} GB, " +
-                "and ${free / (1L shl 30)} GB is free"
+        val sameStorage = dest.totalSpace == data.totalSpace
+        val need = roomToStore(total, files.maxOfOrNull { it.length() } ?: 0, sameStorage)
+        check(free > need) {
+            "Not enough space in Internal storage for the game's data: it needs ${dev.porthub.work.Space.size(need)}, " +
+                "and ${dev.porthub.work.Space.size(free)} is free"
         }
         val parts = mutableListOf(mutableListOf<File>())
         var size = 0L
@@ -698,7 +716,13 @@ class UnityBuilder(
         const val TEMPLATE_PACKAGE = "dev.porthub.unity.template"
         const val TEMPLATE_TITLE = "PortHub game title placeholder"
 
-        /** Minutes since 1970: each build of a game app gets a higher versionCode than the last. */
+        /**
+         * The room it takes to put [total] bytes of game data in its zips. Each file goes as soon as it's in, so on the
+         * [sameStorage] only the [largest] is ever there twice.
+         */
+        internal fun roomToStore(total: Long, largest: Long, sameStorage: Boolean): Long =
+            (if (sameStorage) largest else total) + (64L shl 20)
+
         /** Why an app with [bytes] of game data can't be put together with [free] bytes left; null when it can. */
         internal fun roomToBuild(bytes: Long, free: Long): String? {
             val need = bytes + dev.porthub.work.Space.MARGIN
@@ -706,6 +730,7 @@ class UnityBuilder(
                 "${dev.porthub.work.Space.size(free)} is free. Free up some space and continue. What's downloaded is kept."
         }
 
+        /** Minutes since 1970: each build of a game app gets a higher versionCode than the last. */
         private fun buildVersionCode(): Int = (System.currentTimeMillis() / 60_000).toInt()
     }
 

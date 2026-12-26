@@ -17,4 +17,10 @@ class UnityBuildSpaceTest {
             UnityBuilder.roomToBuild(gb, gb),
         )
     }
+
+    @Test
+    fun `storing data on the same storage needs room for one file more, not for all of it again`() {
+        assertEquals((700L shl 20) + (64L shl 20), UnityBuilder.roomToStore(10L shl 30, 700L shl 20, sameStorage = true))
+        assertEquals((10L shl 30) + (64L shl 20), UnityBuilder.roomToStore(10L shl 30, 700L shl 20, sameStorage = false))
+    }
 }

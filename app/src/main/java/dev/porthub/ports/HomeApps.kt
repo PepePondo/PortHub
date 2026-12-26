@@ -1,6 +1,7 @@
 package dev.porthub.ports
 
 import android.content.Context
+import dev.porthub.work.workFiles
 import java.io.BufferedOutputStream
 import java.io.File
 import java.util.zip.CRC32
@@ -35,7 +36,7 @@ class HomeApps(
         extras: Map<String, String>, flags: Map<String, Boolean> = emptyMap(),
     ): File =
         withContext(Dispatchers.IO) {
-            val work = File(context.cacheDir, "home-apps").apply { mkdirs() }
+            val work = File(context.workFiles, "home-apps").apply { mkdirs() }
             val unsigned = File(work, "${recipe.id}-unsigned.apk")
             val signed = File(work, "${recipe.id}.apk")
             val icon = recipe.steamAppIds.firstOrNull()?.let { runCatching { icons.forSteamApp(it) }.getOrNull() }

@@ -231,7 +231,11 @@ class SaveSync(
         } finally { staging.deleteRecursively() }
     }
 
-    private fun excluded(path: String) = spec.exclude.any { path.startsWith(it.replace('\\', '/'), ignoreCase = true) }
+    /** The backups' place in the save folder, for a port that saves among the game's files. Never saves themselves. */
+    private val inside = if (backups.startsWith(root)) backups.relativeTo(root).invariantSeparatorsPath + "/" else null
+
+    private fun excluded(path: String) = inside?.let { path.startsWith(it, ignoreCase = true) } == true ||
+        spec.exclude.any { path.startsWith(it.replace('\\', '/'), ignoreCase = true) }
 
     /** Replaces the device's copies with [files], all or none. Returns the backup of what was replaced. */
     private suspend fun apply(files: Map<String, File>): File? {

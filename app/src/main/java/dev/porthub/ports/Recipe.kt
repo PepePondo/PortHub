@@ -42,6 +42,8 @@ data class Recipe(
     val backup: BackupSpec? = null,
     /** Not yet confirmed to work with the Steam release; shown as a warning badge. */
     val experimental: Boolean = false,
+    /** For a port whose saves PortHub can't reach but that keeps copies of them itself: a sentence saying so, and where they are. */
+    val ownBackups: String? = null,
     /**
      * The port's author hasn't published its code. The game page says so, and Set up asks before the first install.
      * PortHub never hosts such a port: its APK has to come from the author's own page.

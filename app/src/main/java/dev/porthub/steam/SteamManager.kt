@@ -176,6 +176,16 @@ class SteamManager(context: Context, private val scope: CoroutineScope) {
             delay(500)
         }
     }
+
+    /** Whether somebody is signed in and the connection is there within [timeoutMs]. It's gone for a moment after another app was in front. */
+    suspend fun onlineWithin(timeoutMs: Long): Boolean = online || wantOnline && try {
+        awaitOnline(timeoutMs)
+        true
+    } catch (e: IllegalStateException) {
+        if (e is kotlinx.coroutines.CancellationException) throw e
+        false
+    }
+
     private val lastConnect = java.util.concurrent.atomic.AtomicLong(0)
 
     /**

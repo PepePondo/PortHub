@@ -109,7 +109,7 @@ its menus into the game. That is Undertale's first run on the Retroid.
 | 2 | The same game then crashes | It always picks SDL3 while the launcher had set up SDL2 | Fixed in build 17 |
 | 3 | MonoGame games that come as a folder aren't recognised; Steam missing for .NET games | Only games packed into one file were handled | Fixed in build 17 |
 | 4 | Solar 2 draws at 800x480 in a corner | It keeps its starting window size; the game never heard about the new size | Fixed in build 18 or porthub-5 |
-| 5 | Solar 2 runs as a demo | It asks Steam whether the game is owned and the stand-in says no (read from its function names, not traced) | Open, needs a decision |
+| 5 | Solar 2 runs as a demo | It asks Steam whether the game is owned and the stand-in says no (read from its function names, not traced) | Fixed on 2026-12-25 for launcher build 21, not published yet: the stand-in passes on Steam's own answer about the player's account, for this one game, up to 30 days old |
 | 6 | Void War: black screen | First a call to a function the runner couldn't find, then functions that did nothing (asset tags) or answered wrong | Fixed in build 18 or porthub-5 |
 | 7 | MINDWAVE: can't choose | 77 functions missing, 20 of them hit before that question. It was taps landing in the wrong place, then missing functions | Fixed in build 18 or porthub-5 |
 | 8 | `gamemaker_check.py` found nothing missing for Void War | Functions that do nothing counted as present | It now lists those too: 20 for Void War on the released runner. One that answers wrong still only shows in play |
@@ -127,13 +127,21 @@ stand-in, wasn't run again.
 hit them: Void War's, then what MINDWAVE uses before its first question. Offer general fixes to Butterscotch's authors.
 Look at Butterscotch's newest code and YoYo Games' HTML5 runner before writing a function.
 
-**Step 4: a check that repeats itself.** One script that installs a build, starts each owned test game, and records whether it draws, reacts, saves and
-restarts, its fps and its errors. Run it before every runner release, so one game's fix can't quietly break another.
+**Step 4: a check that repeats itself. Done 2026-12-25:** `tools/runner_check.py`, with the games' steps in `tools/runner_games.json`. It starts each owned
+test game on a connected device and records whether it draws, reacts, holds its frame rate, keeps its saves and starts again, then compares that with
+the last good run. Run it before every runner release, so one game's fix can't quietly break another. See [below](#the-check-before-a-runner-release).
 
-**Step 5: say what to expect.** PortHub already refuses games that can't run. Add "might not work" when functions are missing, and mark a game verified only
-after it has been played.
+**Step 5: say what to expect. Done 2026-12-25, for GameMaker games:** a recipe is "verified" only after the game was played, which was already so. New: when
+the player's version of a GameMaker game isn't a tested one, PortHub reads which functions its code names and compares them with what our player app has. If it
+names some that the player lacks and the tested version doesn't name either, PortHub says "This version might not work" and names a few. It never stops a setup.
 
-**Decision needed (5): owned or demo.** Proposal: PortHub passes on what the player's own Steam account says, so an owner gets the full game and everyone
+- Every game that plays also names functions the player lacks or answers with nothing (14 to 66 per game), mostly for other systems or code that never runs. Only what's new against the
+  tested version is told, so a tested game can't get the warning.
+- It's a hint: a named function may never be called, and one that answers wrong isn't noticed. Godot and .NET games aren't covered.
+- The list is `app/src/main/assets/gamemaker_functions.json`. **Make it again with every release of the GameMaker player and every new GameMaker recipe**:
+  `python tools/gamemaker_check.py <recipe id>=<data.win> [...] --runner <source of that release> --write porthub-N`. A test fails while a recipe isn't on it.
+
+**Decided and built (5): owned or demo.** Approved and tested on 2026-12-25, waiting for launcher build 21. The proposal was: PortHub passes on what the player's own Steam account says, so an owner gets the full game and everyone
 else the demo. Never a fixed "yes".
 
 ## What may come up later
@@ -149,3 +157,18 @@ else the demo. Never a fixed "yes".
 | 64-bit-only phones | Both runners are 64-bit already; confirm on such a device |
 | Changes in the projects our forks follow | Step 4's check before merging them |
 | Two copies of each game take space (Salt and Sanctuary: 0.5 GB zip and 0.9 GB unpacked) | Let the launcher unpack once and drop the zip |
+
+## The check before a runner release
+
+```
+python tools/runner_check.py --list
+python tools/runner_check.py -s SERIAL --runner gamemaker --install new.apk
+```
+
+- **What it needs:** the games set up on the device, adb, and Pillow. It downloads nothing, grants no permission, and doesn't start while another app is in front.
+- **FAIL:** nothing drawn, a crash, half the screen black, no second start, lost saves, or clearly slower than the last good run. The exit code is 1 then.
+- **LOOK:** a person should look, for example when a press changed nothing, a step's picture differs from last time, or the log has new errors.
+- **Saves:** the game's save folder is copied first and put back afterwards. Saves a runner keeps inside its own app can't be, so don't use it on a device whose saves matter.
+- **Afterwards:** look at the sheet of pictures, and pass `--good` when the run is one to compare with later. Pictures and logs stay outside the repository.
+- **What it doesn't tell:** how a game sounds, what comes after its menu, touch controls, and faults that need the device to be moved, such as the tilt sensor that pressed
+  Gravity Circuit's controls.

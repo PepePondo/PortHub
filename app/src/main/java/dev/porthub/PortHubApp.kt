@@ -13,6 +13,7 @@ import dev.porthub.epic.EpicClient
 import dev.porthub.gog.GogClient
 import dev.porthub.store.GameFiles
 import dev.porthub.store.LibraryGame
+import dev.porthub.work.workFiles
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -43,12 +44,11 @@ class PortHubApp : Application(), coil.ImageLoaderFactory {
         dev.porthub.diagnostics.Log.i("PortHubApp", "LZMA windows capped: ${dev.porthub.steam.LzmaWindows.installed()}")
         services = Services(this)
         services.hideAccountNames()
+        val leftOver = dev.porthub.work.WorkFiles.setAsideLeftOvers(listOf(workFiles, cacheDir), services.journal.waitingApps())
         services.actions.carryOn()
         services.dialogs.notifyWhenAway(services.appScope, services.actions.foreground, services.actions.confirmRequest.map { it?.title })
-        // Unity builds left behind when Android killed PortHub mid-build (no build runs this early).
-        val waiting = services.journal.waitingApps()
         Thread {
-            java.io.File(cacheDir, "unitybuild").listFiles().orEmpty().filter { it !in waiting }.forEach { it.deleteRecursively() }
+            leftOver.forEach { it.deleteRecursively() }
             services.previousApps.discardAll()
             services.installer.clearOldSessions()
         }.start()
@@ -99,6 +99,8 @@ class Services(app: Application) {
     val epic = EpicClient(app, http, appScope)
     val files = GameFiles(app)
     val vault = dev.porthub.vault.Vault(app)
+    /** What our GameMaker player supports. */
+    val gameMaker by lazy { dev.porthub.builds.GameMakerRunner.parse(app.assets.open("gamemaker_functions.json").bufferedReader().use { it.readText() }) }
     val originals = dev.porthub.vault.OriginalLists(app, steam, gog, epic)
     val storeLinks by lazy {
         runCatching { dev.porthub.store.StoreLinks.parse(app.assets.open("store_links.json").use { it.readBytes().decodeToString() }) }

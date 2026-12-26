@@ -1,6 +1,7 @@
 package dev.porthub.ports
 
 import android.content.Context
+import dev.porthub.work.workFiles
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -73,7 +74,7 @@ class GodotBuilder(
         progress(null, "Getting the game's icon")
         val icon = recipe.steamAppIds.firstOrNull()?.let { icons.forSteamApp(it) }
         progress(null, "Building the game's app")
-        val work = File(context.cacheDir, "godotbuild").apply { mkdirs() }
+        val work = File(context.workFiles, "godotbuild").apply { mkdirs() }
         val unsigned = File(work, "${recipe.id}-unsigned.apk")
         val signed = File(work, "${recipe.id}.apk")
         try {

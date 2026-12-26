@@ -9,6 +9,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import dev.porthub.diagnostics.Log
+import dev.porthub.work.workFiles
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -109,7 +110,7 @@ class ApkInstaller(private val context: Context, private val http: OkHttpClient)
 
     suspend fun download(
         apk: ResolvedApk,
-        destDir: File = File(context.cacheDir, "apks"),
+        destDir: File = File(context.workFiles, "apks"),
         onProgress: (Float?) -> Unit,
     ): File = withContext(Dispatchers.IO) {
         val dir = destDir.apply { mkdirs() }

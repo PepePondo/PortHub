@@ -202,13 +202,14 @@ PortHub's folder by itself (asking once for All files access):
 | Alabaster Dawn, CrossCode | [alabaster-android](https://github.com/PepePondo/alabaster-android) | |
 | Jedi Knight: Dark Forces II | [OpenJKDF2](https://github.com/PepePondo/OpenJKDF2) | |
 | SimGolf (GOG) | [opensgolf](https://github.com/PepePondo/opensgolf) | |
-| Plants vs. Zombies | [PvZ-Portable](https://github.com/PepePondo/PvZ-Portable) | |
+| Plants vs. Zombies | [PvZ-Portable](https://github.com/PepePondo/PvZ-Portable) | Imports the game by itself; plays with a controller; the Steam version's button and almanac texts are right |
 | Kingdoms of Amalur | [open-amalur-android](https://github.com/PepePondo/open-amalur-android) | Plays the game in place, and takes the engine from the official Open Amalur release on first start, so the fork never ships it. |
 | Slay the Spire 2 | [Sts2MobileLauncher](https://github.com/PepePondo/Sts2MobileLauncher) | Imports the files PortHub copied and starts straight into the game. Includes an optional mod, off at first, that keeps the Early Access notice inside its panel (`tools/sts2-disclaimer-fit`). |
 | Axiom Verge, Cobalt Core, Celeste (alternative), Terraria with tModLoader | [RotatingartLauncher](https://github.com/PepePondo/RotatingartLauncher) | Takes the game from PortHub's ZIP and starts it straight away, skipping the launcher's own screens. Runs FNA games on Mono with a stand-in Steam API and a controller touch layout. Cobalt Core gets FMOD fetched on first launch, plus our own stand-ins for the parts it needs. Celeste doesn't start on some devices. |
 | Fields of Mistria | [fields-of-mistria-android](https://github.com/PepePondo/fields-of-mistria-android) | Keeps saves where PortHub can reach them, so Steam saves can be downloaded. |
 | Undertale, DELTARUNE, VA-11 HALL-A, Boneraiser Minions, 12 is Better Than 6, Risk of Rain, DEADBOLT | [Butterscotch](https://github.com/PepePondo/Butterscotch) | A GameMaker runner. Adds functions these games need, touch controls per game, and a controller that can act as keyboard and mouse. |
 | Gravity Circuit | [love-android](https://github.com/PepePondo/love-android) | A LÖVE runner that opens the `.love` PortHub pulls out of the Windows `.exe`, with touch controls that hide when a controller is used. |
+| Rakuen | [mkxp-z-android-reworked](https://github.com/PepePondo/mkxp-z-android-reworked) | A player for RPG Maker XP, VX and VX Ace games. Starts the game from PortHub's folder, reads the settings of games made for the original mkxp, and passes controller buttons on. |
 
 How the forks work:
 
@@ -330,6 +331,9 @@ The `Build and test` workflow does both from a clean checkout. It runs on every 
 ```
 
 Releases are signed with the same key as earlier builds so they install over them; keep using that key.
+
+Before a runner release, run `python3 tools/runner_check.py` on a device with the test games: see [docs/runner-report.md](docs/runner-report.md#the-check-before-a-runner-release).
+
 Before publishing, run `python3 tools/check_release.py <apk>`: it checks the key, version and contents.
 
 PortHub updates itself (`AppUpdater.kt`): on start it checks this repo's latest full release (at most every 6 hours,

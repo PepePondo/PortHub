@@ -113,7 +113,7 @@ class AnyStoreTest {
 
     @Test fun gamesThatCloseWithoutSteamGetItsRealAnswer() {
         val asks = recipes.filter { it.steamCheck != null }.map { it.id }
-        // Only those that don't run without it: the others are told that Steam isn't there, and never ask again after 30 days.
+        // Only those that don't run without it, or only as a demo: the others are told that Steam isn't there, and never ask again after 30 days.
         assertEquals(setOf("terraria-tmodloader", "monomoon-godot", "digseum-godot", "nodebuster-godot"), asks.toSet())
     }
 

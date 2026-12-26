@@ -2,6 +2,7 @@ package dev.porthub.ports
 
 import android.content.Context
 import dev.porthub.backup.ProcessRunner
+import dev.porthub.work.workFiles
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -36,7 +37,7 @@ class MistriaMods(private val context: Context, private val game: File, private 
         marker.writeText(UNFINISHED)
         mods.mkdirs()
         val reported = mutableMapOf<String, String?>()
-        val temp = context.cacheDir.path
+        val temp = context.workFiles.path
         val r = ProcessRunner.run(
             listOf(tool.path, "apply", game.path, mods.path), mapOf("HOME" to temp, "TMPDIR" to temp), idleLimitMs = 180_000, pollMs = 5_000,
         ) { line ->

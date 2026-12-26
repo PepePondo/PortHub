@@ -112,7 +112,7 @@
   {
    "recipe": "hades2-macos",
    "model": "Retroid Pocket 5",
-   "date": "2026-12-11"
+   "date": "2026-12-26"
   },
   {
    "recipe": "celeste-android",
@@ -238,6 +238,11 @@
    "recipe": "boneraiser-minions-butterscotch",
    "model": "Retroid Pocket 5",
    "date": "2026-12-24"
+  },
+  {
+   "recipe": "ori-de-unity",
+   "model": "Retroid Pocket 5",
+   "date": "2026-12-26"
   }
  ],
  "ports": {
@@ -925,7 +930,7 @@
    "vulkan": "1.1"
   },
   "pvz-portable": {
-   "release": "porthub-2",
+   "release": "porthub-3",
    "apk": "pvz-portable-porthub-arm64-v8a.apk",
    "abis": [
     "arm64-v8a"
@@ -941,6 +946,15 @@
     "x86_64"
    ],
    "minSdk": 21,
+   "gles": "2.0"
+  },
+  "rakuen-mkxp": {
+   "release": "porthub-3",
+   "apk": "mkxp-z-porthub.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 19,
    "gles": "2.0"
   },
   "re1996-android": {
@@ -1168,7 +1182,7 @@
    "gles": "3.0"
   },
   "sts2-mobile-launcher": {
-   "release": "porthub-1",
+   "release": "porthub-3",
    "apk": "sts2-mobile-porthub.apk",
    "abis": [
     "arm64-v8a"

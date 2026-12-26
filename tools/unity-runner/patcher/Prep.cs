@@ -270,7 +270,7 @@ static class Prep
     static readonly Dictionary<string, int> ClassIds = new() { ["AudioManager"] = 11, ["PlayerSettings"] = 129, ["BuildSettings"] = 141 };
 
     /// <summary>
-    /// Edits int and bool fields of settings objects in globalgamemanagers in place: "field=value" for PlayerSettings,
+    /// Edits int, bool and int list fields of settings objects in globalgamemanagers in place: "field=value" for PlayerSettings,
     /// "AudioManager.field=value" or "BuildSettings.field=value" for the others. Player builds strip the type
     /// layouts from the file, so the layouts of Unity 2017.4 ship with the patcher (layouts-2017.4.json, taken
     /// from UnityPy). Only top-level fields; the file's layout never changes.
@@ -307,7 +307,16 @@ static class Prep
                         Console.WriteLine($"{type}.{field} {BitConverter.ToInt32(d, pos)} -> {value}");
                         BinaryPrimitives.WriteInt32LittleEndian(d.AsSpan(pos), int.Parse(value));
                     }
-                    else throw new Exception($"{key} is a {t}: only int and bool fields can be set");
+                    else if (t == "vector" && child[4][0][4][1][0].GetString() == "int")
+                    {
+                        // In place, so the list keeps its length: Unity 5.3's m_GraphicsAPIs "2,1" (Direct3D 11, 9) to "11,8" (OpenGL ES 3, 2)
+                        var nv = value.Split(',').Select(int.Parse).ToArray();
+                        int n = BitConverter.ToInt32(d, pos);
+                        if (n != nv.Length) throw new Exception($"{key} has {n} values, and {nv.Length} were given");
+                        Console.WriteLine($"{type}.{field} [{string.Join(",", Enumerable.Range(0, n).Select(i => BitConverter.ToInt32(d, pos + 4 + 4 * i)))}] -> [{value}]");
+                        for (int i = 0; i < n; i++) BinaryPrimitives.WriteInt32LittleEndian(d.AsSpan(pos + 4 + 4 * i), nv[i]);
+                    }
+                    else throw new Exception($"{key} is a {t}: only int, bool and int list fields can be set");
                     found = true;
                     break;
                 }

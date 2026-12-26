@@ -2,6 +2,7 @@ package dev.porthub.ports
 
 import android.content.Context
 import android.util.Xml
+import dev.porthub.work.workFiles
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -41,7 +42,7 @@ class UnityPlayerFiles(private val context: Context, private val http: OkHttpCli
     suspend fun ensure(spec: UnityPlayerSpec, progress: (Float?, String) -> Unit): File = withContext(Dispatchers.IO) {
         val out = dir(spec)
         if (isReady(spec)) return@withContext out
-        val pkg = File(context.cacheDir, "unity-${spec.version}.pkg")
+        val pkg = File(context.workFiles, "unity-${spec.version}.pkg")
         if (!(pkg.length() == spec.size && sha256(pkg) == spec.sha256)) {
             download(spec, pkg, progress)
             progress(null, "Checking Unity's player")
@@ -59,7 +60,7 @@ class UnityPlayerFiles(private val context: Context, private val http: OkHttpCli
 
     private suspend fun download(spec: UnityPlayerSpec, dest: File, progress: (Float?, String) -> Unit) {
         check(spec.url.startsWith("https://")) { "Unity's player link isn't secure: ${spec.url}" }
-        val free = context.cacheDir.usableSpace
+        val free = context.workFiles.usableSpace
         check(free > spec.size + 200L * 1024 * 1024) {
             "Not enough free storage to download Unity's player: needs about ${(spec.size + 200L * 1024 * 1024) / (1024 * 1024)} MB, " +
                 "${free / (1024 * 1024)} MB free."

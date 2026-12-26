@@ -43,11 +43,11 @@ internal fun StorageList(open: (String) -> Unit) {
     val use by produceState<StorageUse?>(null, library.size, job?.running) {
         if (job?.running != true) withContext(Dispatchers.IO) { s.actions.storageUse { value = it } }
     }
-    StorageRows(use, job?.error ?: job?.message?.takeIf { job.running }, busy = job?.running == true, onClear = s.actions::clearShared, onOpen = open)
+    StorageRows(use, job?.error ?: job?.message?.takeIf { job.running }, busy = job?.running == true, onClear = s.actions::clearShared, onDrop = { s.actions.deleteDownload(it) }, onOpen = { GamePage.next = GamePage.STORAGE; open(it) })
 }
 
 @Composable
-internal fun StorageRows(use: StorageUse?, said: String?, busy: Boolean, onClear: (SharedKind) -> Unit, onOpen: (String) -> Unit) = Column(Modifier.fillMaxWidth()) {
+internal fun StorageRows(use: StorageUse?, said: String?, busy: Boolean, onClear: (SharedKind) -> Unit, onDrop: (java.io.File) -> Unit = {}, onOpen: (String) -> Unit) = Column(Modifier.fillMaxWidth()) {
     var clear by remember { mutableStateOf<SharedKind?>(null) }
     clear?.let { kind ->
         PanelDialog({ clear = null }) {
@@ -57,11 +57,20 @@ internal fun StorageRows(use: StorageUse?, said: String?, busy: Boolean, onClear
             PanelButton("Cancel", { clear = null })
         }
     }
+    var drop by remember { mutableStateOf<java.io.File?>(null) }
+    drop?.let { folder ->
+        PanelDialog({ drop = null }) {
+            Text("Delete this download?", style = MaterialTheme.typography.titleLarge)
+            Text("It belongs to a game that isn't in your library now, such as one from a store you signed out of. Installed games and saves stay.")
+            PanelButton("Delete", { drop = null; onDrop(folder) }, primary = true)
+            PanelButton("Cancel", { drop = null })
+        }
+    }
     GroupLabel("What takes space" + (use?.let { ": ${amount(it.total)}" } ?: ""), Modifier.padding(start = 8.dp, top = 12.dp, bottom = 4.dp))
     if (use?.done != true || busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp))
     said?.let { Text(it, Modifier.padding(horizontal = 8.dp, vertical = 4.dp), style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle) }
     if (use == null) { Text("Measuring…", Modifier.padding(8.dp), color = PanelColors.subtle); return@Column }
-    for (g in use.games) FlatRow("${g.name}: ${amount(g.total)}", parts(g.bytes), onClick = g.key?.let { k -> { onOpen(k) } })
+    for (g in use.games) FlatRow("${g.name}: ${amount(g.total)}", parts(g.bytes), enabled = g.download == null || !busy, onClick = g.key?.let { k -> { onOpen(k) } } ?: g.download?.let { d -> { drop = d } })
     for (kind in SharedKind.entries) {
         val bytes = use.shared[kind] ?: 0
         if (bytes <= 0) continue

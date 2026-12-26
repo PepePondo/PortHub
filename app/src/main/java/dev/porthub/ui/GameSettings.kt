@@ -228,7 +228,7 @@ internal fun GameSettingsPage(
             }
             SettingsTab.SAVES -> SavesTab(
                 store = game.store, can = r.syncsSaves, upload = r.canUploadSaves(game.store), status = rememberSaveStatus(game, remember(r) { listOf(r) }, cloud = here),
-                onSync = { saves = SavesPage.MAIN }, onBackups = { saves = SavesPage.BACKUPS }, onLocal = { saves = SavesPage.LOCAL },
+                onSync = { saves = SavesPage.MAIN }, onBackups = { saves = SavesPage.BACKUPS }, onLocal = { saves = SavesPage.LOCAL }, ownBackups = r.ownBackups,
             )
             SettingsTab.ADVANCED -> {
                 val cleared = jobs[actions.cacheKey(r)]
@@ -251,7 +251,7 @@ internal fun GameSettingsPage(
                     onClear = { actions.clearBuildCache(r) }, onReport = { actions.reviewReport(game, r) },
                     onSafe = safeStart.takeIf { here && actions.canStartSafe(r, status?.getOrNull()) },
                     version = versions.indexOfFirst { it.branch == chosen }.takeIf { it >= 0 }?.let { now ->
-                        VersionChoice(versions.map { it.label }, now, waiting = inPlace != null && inPlace != chosen) {
+                        VersionChoice(versions.map { it.label }, now, waiting = inPlace != null && inPlace != chosen, copies = actions.keepsSaves(game, r), ownBackups = r.ownBackups) {
                             s.gameSettings.setBranch(r, versions[it].branch); changed += 1
                         }
                     },
@@ -456,19 +456,21 @@ internal fun OptionEditor(o: ModOption, name: String = o.name, onSet: (String) -
 
 /** [can]: PortHub reaches this port's saves. [upload]: sending them to the store has been tested with it. What isn't so yet is greyed out. */
 @Composable
-internal fun SavesTab(store: dev.porthub.store.Store, can: Boolean, upload: Boolean, status: dev.porthub.saves.SaveStatus?, onSync: () -> Unit, onBackups: () -> Unit, onLocal: () -> Unit) {
-    val later = "PortHub can't reach this port's saves yet."
+internal fun SavesTab(store: dev.porthub.store.Store, can: Boolean, upload: Boolean, status: dev.porthub.saves.SaveStatus?, onSync: () -> Unit, onBackups: () -> Unit, onLocal: () -> Unit, ownBackups: String? = null) {
+    val later = if (ownBackups == null) "PortHub can't reach this port's saves yet, so it can't copy them either." else "PortHub can't reach this port's saves yet."
+    // Above the rows: a controller can't scroll past the last one.
+    if (!can && ownBackups != null) Text(ownBackups, style = MaterialTheme.typography.bodyMedium)
     FlatRows(buildList {
         add { FlatRow("${store.label} Cloud", status?.line() ?: "Compare and sync. Manual only", later = later.takeIf { !can }, onClick = onSync) }
         if (!upload) add { FlatRow("Upload to ${store.label} Cloud", later = "Not ready for this game yet. Downloading works.".takeIf { can } ?: "Not ready for this game yet.") }
-        add { FlatRow("Backup history", "What a sync replaced", later = later.takeIf { !can }, onClick = onBackups) }
+        add { FlatRow("Backup history", "From before updates and syncs", later = later.takeIf { !can }, onClick = onBackups) }
         add { FlatRow("Import and export", "Saves on this device only", later = later.takeIf { !can }, onClick = onLocal) }
     })
     Text("PortHub never syncs by itself.", style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle)
 }
 
 /** The versions of a game to choose from. [waiting]: the game on the device is another one than [selected]. */
-internal class VersionChoice(val labels: List<String>, val selected: Int, val waiting: Boolean, val onPick: (Int) -> Unit)
+internal class VersionChoice(val labels: List<String>, val selected: Int, val waiting: Boolean, val copies: Boolean = true, val ownBackups: String? = null, val onPick: (Int) -> Unit)
 
 @Composable
 internal fun AdvancedTab(
@@ -494,7 +496,12 @@ internal fun AdvancedTab(
     // Above the rest, where they're seen without scrolling.
     if (busy) status()
     if (version != null && version.waiting && onSetUp != null && !busy) {
-        Text("The game on this device is still the other version. Switching downloads what's different. Your saves stay, but a game saved in a newer version may not open in an older one, so finish it first.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+        Text("The game on this device is still the other version. Switching downloads what's different. A game saved in a newer version may not open in an older one, so finish it first. " +
+            when {
+                version.copies -> "PortHub copies your saves before it switches. You find them in Saves, under Backup history."
+                version.ownBackups != null -> version.ownBackups
+                else -> "PortHub can't reach this port's saves, so make a copy in the port itself if it offers one."
+            }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
         PanelButton("Switch to ${version.labels[version.selected]}", onSetUp, primary = true)
     }
     if (player != null && player.waiting && onSetUp != null && !busy) {

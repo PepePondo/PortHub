@@ -34,7 +34,7 @@ Unchanged from the addendum: originals are only read, imported programs are neve
 is uploaded, and a match says nothing about ownership.
 
 ## Needs a decision before it starts
-- **Windows translation (FEX, Wine, DXVK):** V8.1 lists it as research. The standing rule is native ports first, with this shelved.
+- **Windows translation (FEX, Wine, DXVK):** V8.1 lists it as research. The standing rule is native ports first, with this shelved. Researched on 2026-12-25 by reading: `docs/windows-code-routes.md`. Building any of it still needs a decision.
 - **PortHub's own cloud saves:** whether to offer them, where saves are stored, what it costs, and what supporters get (`docs/backlog.md`).
 - **Report gateway:** hosting, a GitHub App and a retention policy.
 - **Hades I performance and mods:** on hold until asked for.
@@ -745,7 +745,7 @@ Both versions were installed side by side on the Retroid with a copy of the same
 - **There's another port,** [monomoon-android-unofficial](https://github.com/clankerlicious/monomoon-android-unofficial) (GPL-3.0, source, 4 stars, 0.8.1, tested with 1.0.33). It replaces the game's Steam script with one that's
   always off, so it doesn't check who has the game. Not listed. Its notes showed the wrong trigger values, now fixed for every Godot game. It also has touch controls and a second-screen trackpad.
 - Godot 4.6 marks the window as full screen with `--fullscreen` but never hides Android's bars, so the game was drawn at 2x instead of 3x. `GameActivity` hides them.
-- **Open:** touch controls for playing (`VirtualPad`), Vital Shell and Overlooting not rebuilt with the last changes. The same Steam answer could settle Solar 2, which runs as the demo.
+- **Open:** touch controls for playing (`VirtualPad`), Vital Shell and Overlooting not rebuilt with the last changes. The same Steam answer settled Solar 2 on 2026-12-25 (see its section).
 
 ### Players' reports and Discover's groups (FGE-031, 2026-12-24)
 
@@ -926,10 +926,180 @@ Both versions were installed side by side on the Retroid with a copy of the same
 - **Activity** no longer lists a stopped setup while another installer of the same game is running, or after one finished. Play starts the installer that was set up last.
 - **Our builds of other ports** are updated by Set up even when PortHub didn't install them: the build number is read from the app's version code (1000 + build).
 - **To look at next:** the ports of [XHYN-PH](https://github.com/XHYN-PH) (Resident Evil 7 and 2, The Forest, Watch_Dogs, Outlast and others), asked for by the maintainer. Each is checked first: source, license, what it needs, whether the maintainer owns the game.
+- **Fallout 4, on the same list:** [f4decomp.com](https://f4decomp.com) has the game's code rebuilt as source since 2026-12-23. There is no Android port yet, so nothing to install; findings in `docs/windows-code-routes.md`.
 - **Compatibility:** the games played since 2026-12-24 say so on the device they were played on, and a recipe can name the graphics chips its author made it for (`gpu` in `compatibility.json`).
 - **Not tested:** the second round's games on the Thor, except 12 is Better Than 6, which the maintainer is trying; Steam Cloud for them.
+- **Prototype (2009), asked for by the maintainer:** PortHub already lists both ports found on 2026-12-25; neither has been played by us.
+  [proto-re](https://github.com/VinTeRuS/proto-re) comes first: 85 stars, source but no license, v0.3.0 of 2026-11-26 with cutscenes. Its page asks for Vulkan 1.3, or an Adreno chip with
+  the Turnip driver it brings. [ProtoDroid](https://github.com/Nazatric/ProtoDroid) (52 stars, v0.15) has its own launcher, mods and driver choice, but its repository
+  holds the game's own `prototypeenginef.dll` and `prototypef.exe`; whether it stays listed is the maintainer's decision. A test needs an owned copy (Steam 10150).
+- **Prototype 2, asked for too:** no port with a source was found on 2026-12-25, only APKs on download sites that point to pirated game files, so it isn't listed. Look again now and then,
+  first at the two projects above: static recompilation of one game doesn't carry over to the other by itself.
 
 ### Reports switched on, PortHub 0.5.1 (2026-12-25)
 
 - 0.5.0 went out without the report server's address, so it could only share reports. 0.5.1 has it, and `tools/check_release.py` now refuses an APK without it.
 - The real server got the fixes from the pre-merge review first (it still ran the code from before them), then was switched on. No database changes were needed.
+
+### Gravity Circuit pressed down by itself (2026-12-25)
+
+- Android's tilt sensor was offered to LÖVE games as a joystick, and Gravity Circuit reads any joystick it doesn't know as a controller: tilting the device moved its sticks. Reported on an AYN Thor and measured there: tilted about 26 degrees or more, the game held down while the real sticks were at rest. With the new build it doesn't.
+- LÖVE player build 4 (love-android `porthub-4`) no longer offers the sensor, for every LÖVE game. The controller's d-pad and stick still work.
+
+### A check before each runner release (2026-12-25)
+
+- **Gate 3, runner plan step 4:** `tools/runner_check.py` plays 15 set-up games on a connected device, at least one per runner, and compares them with the last good run. How to use it and what
+  it can't tell: `docs/runner-report.md`. First run on a Retroid Pocket 5, published builds.
+- **It found a fault:** Axiom Verge on launcher build 19 is drawn at 800x480 in a corner. The game asks for a small window, and nothing told it that the screen is bigger. Whether
+  earlier builds had this wasn't checked.
+- **Fixed in launcher build 20** (`porthub-20`, published 2026-12-25): for games on the launcher's Mono engine, the screen's size is now sent again every second. Axiom Verge
+  fills the screen at 60 fps, also after the device slept and after going Home and starting it again. On the published build, Axiom Verge, Cobalt Core and Terraria pass the check.
+  Not tested: Salt and Sanctuary and Celeste, the other known games on Mono.
+- **Repeated on the builds before the fix:** 14 of the 15 games pass against the good run, and only Axiom Verge fails.
+- **Checked against a broken game:** with Gravity Circuit's game file taken away, the check fails it.
+- **Starts right after a forced stop:** Android sometimes swallowed them in the check. Players don't force a stop first, so the check waits and asks again; the launcher wasn't changed.
+
+### "This version might not work" (2026-12-25)
+
+- **Gate 3, runner plan step 5:** for a version of a GameMaker game that isn't a tested one, PortHub compares the functions the game's code names with those of our player
+  app and the tested version, and says so if some are missing: when importing own files, after a store download and under "About this port". What it can't tell: `docs/runner-report.md`.
+- **Checked:** PortHub reads the same function names as the PC tool in 17 data files. On a Retroid Pocket 5, a DEADBOLT copy altered to name five functions the player lacks got the
+  warning, and one altered to name four that it has didn't. The message after a store download and the line under "About this port" weren't seen on a device.
+- **Found on the way:** the comparison with the store's original files was skipped without a word when Steam was still connecting, as it often is after the file picker, for games
+  PortHub has no list of its own for. It now waits up to 10 seconds for Steam.
+
+### Solar 2 as the full game (2026-12-25)
+
+- **New port:** Solar 2 (Steam) on our Rotating Art Launcher, as 1-Click. The game asks Steam one question, whether the player's account has it, and is a demo otherwise.
+  PortHub asks Steam before each start and hands the true answer on. The launcher takes a yes only from PortHub itself, for this one game, and it lasts 30 days without internet.
+- **Checked on a Retroid Pocket 5** with the launcher's new code as a separate test app, since removed: Set up from Steam, full game at 60 fps, controller, save, quit, restart, and the
+  Steam Cloud download, which brought a PC save's star system into the game. After a no from Steam, and after a yes made up by another app, it was the demo.
+  Terraria's own check still passes with PortHub's change and the published launcher.
+- **Found on the way:** MonoGame games left their last picture on the screen after quitting. The launcher now closes the game's screen.
+- **Limits:** the game keeps its statistics on Steam, so they start at 0 each time. Upload to Steam Cloud stays off.
+- **Waits for launcher build 21.** With build 20, Solar 2 is a demo, so PortHub's next release has to come after that build.
+
+### What Gate 3 still has open (2026-12-25)
+
+- **x86 and FEX research:** done as reading, see `docs/windows-code-routes.md`. Nothing was tried on a device.
+- **Waits for something:** the 64-bit Unity games on a 64-bit-only device (none here); device advice from players' reports (FGE-034), once there are enough reports.
+- **Waits for the maintainer:** PortHub's own cloud saves, HoloCure through Box64, opening the Supporter Preview, launcher build 21.
+
+### RPG Maker XP, VX and VX Ace games (2026-12-25, first game plays)
+
+- **Test game:** Rakuen (RPG Maker XP, Steam 559210), installed on the PC (the copy belongs to another account, probably through Steam Families), 172 MB. It comes with scripts and settings for mkxp, the open player, and Steam lists Linux and Mac versions.
+- **Player:** [mkxp-z-android-reworked](https://github.com/BookerRues9/mkxp-z-android-reworked) (13 stars, GPL-3.0, last change 2026-12-04, no built libraries in the source), based on mkxp-z. It has touch
+  buttons, controller support and 32- and 64-bit builds. Its author has played OneShot on it; Rakuen isn't mentioned.
+- **What a 1-Click Setup needs:** a fork, because the screen that runs a game can't be started from another app. Then the game's folder and saves under `PortHub/<Game>`, and a check of Rakuen's own
+  Windows calls (`UtilsSteam.dll`) and controller buttons.
+- **Built and tried on a Retroid Pocket 5:** Rakuen plays at 40 fps, the speed RPG Maker XP games run at. Tested: title, opening, dialogue, walking, menu, saving, loading after a restart, quitting, coming back
+  from the home screen, controller (buttons, d-pad, left stick) and on-screen buttons. The save is `Save1.rxdata` in the game's folder.
+- **Rakuen and Steam:** on Windows the game stops without Steam. Under mkxp its own scripts skip that and the achievements, so nothing had to be changed.
+- **Changed in the player:** a start screen for PortHub; games whose files aren't named `Game.*` (Rakuen's are `Engine.*`); the old `mkxp.conf` and the function names it needs; controller buttons, which the app
+  swallowed; always full screen, because Rakuen's switch at start brought Android's bars back.
+- **Not checked:** sound by ear, more than the first room, MIDI music (needs a sound font), other games, 32-bit, Android other than 13, Steam Cloud.
+- **Published:** as PortHub's fork, [mkxp-z-android-reworked](https://github.com/PepePondo/mkxp-z-android-reworked). One job, started by hand, builds it for arm64 and signs it with PortHub's key; each release lists the exact
+  library sources. GitHub's build was tried on the Retroid before the first release: the save loads and the menu opens.
+- **Set up tested:** on the Retroid, from Steam to a save that loads again. `porthub-2` lets a game start when its folder can only be listed; on phones that hide the files it would then fail without asking for file access.
+  The player now reads each file and writes one first. Released as `porthub-3` (2026-12-25) and checked on the Retroid.
+- **In PortHub:** recipe `rakuen-mkxp`. Steam Cloud keeps the game's `*.rxdata` from its own folder, which is where the player on Android has them too, so saves can be downloaded. Uploading stays off until a download was tried.
+
+### Sea of Stars (asked for 2026-12-25)
+
+- **No port** was found on GitHub. **An official Android version** exists (Playdigious, 2026-04-07), without the Throes of the Watchmaker expansion at launch.
+- **The PC version** (Steam 1244090): Windows only, Unity with IL2CPP, Direct3D 11. The route would be the one TUNIC and Megabonk use: the game's x86-64 code through Box64 inside Unity's Android player.
+- **Not known until its files are here:** the exact Unity version, whether the shaders have a Vulkan or OpenGL form, and which sound system it uses. It isn't installed on the PC.
+- **What a port would add:** the player's own PC copy and saves, and the expansion.
+
+### The review of 0.5.1 and its 16-item backlog (2026-12-25)
+
+Compared with the code, not yet started. The order of the plan (port checks, then the legal review) stays until the maintainer changes it.
+
+| Item | Where it stands |
+|---|---|
+| P0 Batman and other flagged ports | **Open.** Known and noted since they were added: linked, never hosted. A decision for the legal review, which is last in the plan |
+| P0 Saves copied before version changes | **Done in PortHub** (below), wherever it can reach the saves. Slay the Spire 2's own launcher copies them itself |
+| P1 Android 10 crash | **Fixed in 42533c5 and released,** not confirmed by the reporter (issue 5) |
+| P1 GOG sign-in on affected devices | **Open,** needs such a device |
+| P1 64-bit-only device | **Open,** no such device here (issue 23) |
+| P1 Samsung install dialog | **Built,** waits for a check on the Samsung phone |
+| P1 Repeatable runner tests | **Done:** `tools/runner_check.py`, run before each runner release. New runners have to be added to it |
+| P1 CrossCode text fix | **Done:** released as `porthub-2` of our RadicalFishPorts build |
+| P1 Report limits with many at once | **Done:** checked and counted in one transaction; the gateway's tests send 20 to 30 reports at the same moment |
+| P1 Setup that survives closing PortHub | **Done:** `SetupJournal`, with queue, pause and resume in Activity |
+| P2 Importing without signing in | **Done:** Add games and Discover, which also has a group for controller games. That group lists only what PortHub builds itself, so games of other runners are missing |
+| P2 Classes of compatibility | **Partly:** Verified or not, device requirements, and what was tested in `docs/recipe-migration.md`. Not shown per game as passed or not tested |
+| P2 Storage and SD card | **Mostly:** the list of what takes space, clearing, and downloads to the SD card. No choice per game |
+| P2 Runner contract | **Partly:** `PortProvider` and the shared bridge inside PortHub. No written, versioned contract for others |
+| P2 Players' results in PortHub | **Open:** reports arrive, nothing is shown yet |
+| P3 Moving to and from the Supporter Preview | **Open,** the preview is off |
+
+### Saves are copied before PortHub changes a game (2026-12-25)
+
+- **When:** Set up again, an update, another version of the game, building or installing the app again, copying the files again, a newer Hades
+  runner, and going back to the previous app (`Actions.keepSaves`). Before the first change, after the download.
+- **What:** the save folder, without what the recipe leaves out, the game's own files and earlier backups (`saves/SaveKeeper.kt`). Each file is
+  compared after copying. If the newest backup already has the same saves, no other is made.
+- **Where:** with the backups a sync makes, in Saves, Backup history. They're put back there the same way. The last five of each kind are kept;
+  backups made by a sync or an import are never removed.
+- **When it fails** (no room, the game still open): the player is asked whether to go on without a copy. Saying no changes nothing.
+- **Not covered:** ports whose saves PortHub can't reach, which is most ports by others. Their Saves tab says so, and so does the question about switching versions.
+  Buckshot Roulette, Arctic Eggs and Hades II have no place for saves in their recipes: they're copied, but have to be put back by hand.
+- **Slay the Spire 2:** its launcher copies the saves before every start, which includes the first start after a version switch, and keeps five copies for each version. An earlier note here said it never did so by
+  itself; that was wrong. Build 3 of our fork (porthub-3, 2026-12-25) adds one more copy right before another version is imported, in the list of the version being left. A recipe can now say that a
+  port keeps its own copies (`ownBackups`); the version switch and the Saves tab show it. Tested on the Retroid (2026-12-25): with a run started on
+  Stable, switching to Beta in PortHub made the copy before the new version was brought in, with the same run save in it. The Beta offered to continue the run. After deleting the run save, Restore snapshot in the
+  launcher brought it back unchanged, and Stable continued the run in the same fight. The copies are listed per version, so the older version has to be picked first; the launcher then stays on it until
+  the other one is picked again, whatever PortHub shows. The text in PortHub now says how to get there. Not tried: a copy that fails (the import should stop and the old version stay).
+- **Seen on the Retroid:** Backup history and Import / export were greyed out without a reason for games that can't say whether they're open.
+  Both now say why, with the "I've quit the game" button that only the cloud page had.
+- **Also fixed:** exporting the saves of a game that saves among its own files also packed the earlier backups.
+- **On the Retroid (Rakuen):** Set up again copied its two saves and none of the game's files. A save damaged on purpose came back from Backup history. Installing the player twice
+  made one copy, not two. Not tried there: a version switch, the question after a failed copy, going back to a previous app, Hades.
+- **Tests:** `SaveKeeperTest`, one more in `SaveSyncTest`.
+
+### Deleting what a stopped setup left behind (2026-12-26)
+
+- **The problem:** a setup that stopped halfway, often for want of space, left its download and copied files with no way to remove them in PortHub.
+- **Now:** a paused, stopped or failed setup offers "Delete what's downloaded". The game's Storage tab deletes the download, and the files PortHub copied for
+  the game if there are any; saves and mods stay (`store/PlacedFiles.kt`). Settings, Storage does the same for downloads of games that are no longer in the library.
+- Deleting is a job of its own, so it carries on and stays visible when the player leaves the page. Setups wait for it: deleting Ori's 10 GB kept the
+  Retroid's SD card so busy that the next game's download timed out.
+- After that the page goes back to "Set up game", unless files are in place already or a built app waits to be installed.
+- "Free up space" is offered only once the game is set up. It also appeared next to an unfinished download and said the files weren't needed.
+- **Working files** are in PortHub's own files, not in Android's cache. Android empties the cache when space gets short, and that broke Ori's build.
+- **On the Retroid:** paused Hades II's download and deleted it; the folder was gone. Not tried there: files copied halfway, a game that has left the library.
+
+### Ori and the Blind Forest had a black screen (2026-12-26)
+
+- **Every version of PortHub up to 0.5.1 builds an Ori that stays black.** In December the game was played from an app put together by hand, whose settings had been
+  edited; the recipe never got those edits, and its Set up was never tried before the recipe was marked as verified.
+- **Cause:** the settings list Direct3D 11 and 9 as the graphics systems, so Unity never uses the OpenGL ES 3 shaders PortHub adds. The screen was also set to portrait.
+- **Fix:** the patcher can set lists of numbers in the settings of Unity 5 and 2017 games, and the recipe sets the graphics systems and the orientation. The rebuilt
+  `libunityprep.so` comes from the workflow run 51830923802. Players who already have Ori need "Build again" on its Installers tab after updating PortHub.
+- Building again needed the game's 9 GB twice. When space is short, the last build's data now goes first; the download stays. Without enough room the build stops at once and says what it needs.
+
+### Licences in the app (2026-12-26)
+
+- Settings, About, Licences lists everything PortHub is made with, each with its full licence text. Before, the texts were only on GitHub.
+- The texts are the projects' own files, fetched by `tools/licences.py` into `app/src/main/assets/legal`. Run it, and update `THIRD_PARTY_NOTICES.md`, whenever PortHub ships something new.
+- Added to the notices: Box64 (in `libporthub_il2cpp.so` and the Hades runner), Zstandard, the Public Suffix List. Tomlyn is BSD-2-Clause, not MIT.
+- `LicencesTest` fails when a native library isn't in the notices or a text is missing.
+- On the Retroid, a page inside Settings opened with nothing selected, and the next press went to the side menu. Now it starts on its first control.
+
+### Hades II rechecked (2026-12-26)
+
+- Set up from nothing on the Retroid: 5.6 GB downloaded, copied into place, built and installed. Menu, first rooms and the Crossroads run at 60 fps with a controller.
+- **Saves do stay between runs:** a run in progress and the Crossroads both came back after a restart. The page said they didn't, which is corrected. No Steam Cloud yet.
+- Not checked: sound by ear, touch, a longer play.
+
+### PvZ Portable porthub-3 (2026-12-26)
+
+- Published from our fork: a controller pointer, the Steam version's texts, and the original project's 0.3.3. Its button list is in the game's notes.
+- The port checks that could be done here are done; what needs a tester is listed in `recipe-migration.md`.
+
+### PortHub 0.5.2 (2026-12-26)
+
+- Goes out for Ori's black screen, together with the work since 0.5.1. Players who already have Ori need "Build again" on its Installers tab.
+- **Solar 2 is left out:** it's only the demo until launcher build 21 is published. The commit that raised the version to 0.5.2 took its recipe, its compatibility
+  entries, its README mention and its line in `AnyStoreTest` out; take them back from there when build 21 is out. The code that asks Steam for the account's answer stays.

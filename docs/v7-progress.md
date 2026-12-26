@@ -512,7 +512,7 @@ The record for each recipe is [recipe-migration.md](recipe-migration.md).
 
 **Not verified**
 - Set up, start and play of the other 14 changed recipes; sound, saves and updates in the five games that run.
-- Half-Life, Counter-Strike and Team Fortress Classic can't be set up at the moment: since 2026-12-16 00:59 UTC Xash3D's rolling release has no Android app.
+- Half-Life, Counter-Strike and Team Fortress Classic can't be set up at the moment: since 2026-12-16 00:59 UTC Xash3D's rolling release has no Android app. (It has one again since 2026-12-22; see `recipe-migration.md`.)
 
 ### Downloads on the SD card (2026-12-16)
 

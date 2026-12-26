@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
+import dev.porthub.work.workFiles
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -55,7 +56,7 @@ class HadesSaves(private val ctx: Context, private val bridge: PortBridge, priva
 
     /** Puts [names] from [dir] into the game: all of them, or none. The caller has made the backup. */
     suspend fun install(dir: File, names: List<String>) = withContext(Dispatchers.IO) {
-        val previous = java.nio.file.Files.createTempDirectory(ctx.cacheDir.toPath(), "hades-previous").toFile()
+        val previous = java.nio.file.Files.createTempDirectory(ctx.workFiles.toPath(), "hades-previous").toFile()
         try {
             transfer("import", names.associateWith { File(dir, it) }) { File(previous, it) }
         } finally { previous.deleteRecursively() }
@@ -68,7 +69,7 @@ class HadesSaves(private val ctx: Context, private val bridge: PortBridge, priva
                 else slot(it.getString(0).replaceFirst(Regex("^(Export|Backup)_[0-9_-]+_"), ""))
             }
             ?: throw IOException("Choose Profile1.sav through Profile4.sav")
-        val temp = File.createTempFile("restore", ".sav", ctx.cacheDir)
+        val temp = File.createTempFile("restore", ".sav", ctx.workFiles)
         try {
             val input = ctx.contentResolver.openInputStream(uri) ?: throw IOException("Cannot open save")
             input.use { source ->

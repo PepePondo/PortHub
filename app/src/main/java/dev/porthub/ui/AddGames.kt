@@ -776,6 +776,7 @@ private fun ColumnScope.Verdict(
         when (m.verdict) {
             LocalMatch.Verdict.READY ->
                 if (doubt == LocalMatch.Doubt.CHANGED) Headline(Icons.Outlined.WarningAmber, "Not the store's original files", MaterialTheme.colorScheme.tertiary, "Some files have been changed, or come from a version PortHub doesn't know.")
+                else if (m.lacking.isNotEmpty()) Headline(Icons.Outlined.WarningAmber, "This version might not work", MaterialTheme.colorScheme.tertiary, "PortHub found the files it needs, but hasn't tried this version of the game.")
                 else Headline(Icons.Outlined.CheckCircle, "Ready to set up", PanelColors.good, "PortHub found the files it needs.")
             LocalMatch.Verdict.MISSING -> Headline(Icons.Outlined.WarningAmber, "Some files are missing", MaterialTheme.colorScheme.tertiary, "PortHub recognised the game, but not everything the port needs is there.")
             LocalMatch.Verdict.WRONG_VERSION -> Headline(Icons.Outlined.ErrorOutline, "This copy can't be used", MaterialTheme.colorScheme.error)
@@ -805,7 +806,11 @@ private fun ColumnScope.Verdict(
             }
         }
         // A note of its own, not one of the checks: it isn't something that went wrong.
-        if (good && m.tested == false && doubt != LocalMatch.Doubt.CHANGED) InfoPanel(
+        if (good && m.lacking.isNotEmpty()) InfoPanel(
+            if (doubt == LocalMatch.Doubt.CHANGED) "This version might not work" else "Why it might not work",
+            "${dev.porthub.builds.GameMakerRunner.explain(m.lacking)} You can still set it up.",
+            stop, Icons.Outlined.WarningAmber,
+        ) else if (good && m.tested == false && doubt != LocalMatch.Doubt.CHANGED) InfoPanel(
             "Version not tested yet",
             "Your files have what the port needs. PortHub hasn't tried this version of the game, but you can still set it up." +
                 if (original == null) " There's no list from the store to compare it with, so PortHub can't tell whether the files are the original ones." else "",

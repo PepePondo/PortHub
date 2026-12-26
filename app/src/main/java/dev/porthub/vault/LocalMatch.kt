@@ -11,6 +11,8 @@ import dev.porthub.store.LibraryGame
 data class LocalMatch(
     val game: LibraryGame, val recipe: Recipe, val bytes: Long = 0, val missing: List<String> = emptyList(), val problem: String? = null, val otherGame: Boolean = false,
     val tested: Boolean? = null,
+    /** GameMaker functions this untested version needs and the player app lacks. */
+    val lacking: List<String> = emptyList(),
     /** Where the files are, to read them again. With a [problem]: the ones a setup would take if the player insists; null when there are none. */
     val build: LocalBuild? = null,
 ) {
