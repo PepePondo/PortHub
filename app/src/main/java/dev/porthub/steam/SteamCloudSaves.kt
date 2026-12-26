@@ -67,13 +67,27 @@ class SteamCloudSaves(private val steam: SteamManager) {
         Log.i(TAG, "app $appId: ${files.size} cloud files")
         if (files.isEmpty()) throw IOException("No Steam Cloud saves for this game on your account")
         val root = spec?.let { File(android.os.Environment.getExternalStorageDirectory(), it.target) } ?: mirrorRoot
-        val wanted = files.mapNotNull { f -> localPath(f.path, spec)?.let { f to File(root, it) } }
+        class Pick(val file: CloudFile, val dest: File, val priority: Int)
+        // One destination = one cloud file. The primary root (Linux build) wins over aliases (Windows saves).
+        val picks = LinkedHashMap<String, Pick>()
+        for (f in files) {
+            val mapped = if (spec != null) match(f.path, spec) else localPath(f.path, null)?.let { 0 to it }
+            if (mapped == null) continue
+            val (priority, rel) = mapped
+            val dest = File(root, rel)
+            val old = picks[rel]
+            if (old == null || priority < old.priority || priority == old.priority && f.timestamp > old.file.timestamp) {
+                picks[rel] = Pick(f, dest, priority)
+            }
+        }
+        val wanted = picks.values.toList()
         if (wanted.isEmpty()) throw IOException("None of the ${files.size} cloud files are under '${spec?.cloud}'")
         val stamp = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(Date())
         val backup = File(root.parentFile, "${root.name} (backup $stamp)")
         var copied = 0; var skipped = 0; var failed = 0; var backedUp = 0
-        for ((i, pair) in wanted.withIndex()) {
-            val (file, dest) = pair
+        for ((i, pick) in wanted.withIndex()) {
+            val file = pick.file
+            val dest = pick.dest
             onProgress("Steam Cloud ${i + 1}/${wanted.size}: ${file.path.substringAfterLast('/')}")
             if (dest.isFile && dest.length() == file.size.toLong() && dest.lastModified() / 1000 >= file.timestamp) {
                 skipped++
@@ -193,19 +207,71 @@ class SteamCloudSaves(private val steam: SteamManager) {
     companion object {
         private const val TAG = "SteamCloudSaves"
 
+        /** Matches [cloudPath] against [spec]'s root or aliases; returns (priority, relative path), primary = 0. */
+        private fun match(cloudPath: String, spec: SaveSpec): Pair<Int, String>? {
+            val path = cloudPath.replace('\\', '/')
+            val prefixes = listOf(spec.cloud) + spec.cloudAliases
+            for ((priority, raw) in prefixes.withIndex()) {
+                val prefix = raw.replace('\\', '/')
+                if (prefix.isEmpty()) {
+                    if (priority > 0) continue
+                } else if (!path.startsWith(prefix, ignoreCase = true)) continue
+                var rel = path.substring(prefix.length).trimStart('/')
+                if (spec.stripFolders > 0) {
+                    val parts = rel.split('/').filter { it.isNotEmpty() }
+                    if (parts.size <= spec.stripFolders) return null
+                    rel = parts.drop(spec.stripFolders).joinToString("/")
+                }
+                spec.cloudAccountFolder?.let { folder ->
+                    val parts = rel.split('/').filter { it.isNotEmpty() }
+                    if (parts.isEmpty()) return null
+                    rel = folder + "/" + (if (parts.size >= 2) parts.drop(1).joinToString("/") else parts[0])
+                }
+                if (spec.exclude.any { rel.startsWith(it.replace('\\', '/'), ignoreCase = true) }) return null
+                val clean = rel.takeIf { it.isNotEmpty() && ".." !in it.split('/') } ?: return null
+                return priority to clean
+            }
+            return null
+        }
+
         /**
-         * Where a cloud file goes, relative to the destination folder: under [spec]'s `cloud` prefix (null if it
-         * isn't), or mirrored with its root token as the first folder (`%GameInstall%Saves/a` -> `GameInstall/Saves/a`).
+         * The cloud path for a new save at [localPath] in the save folder, for recipes with account folders or
+         * platform aliases. Existing cloud files say which alias Steam is using and which account folder was written.
+         */
+        fun newPath(spec: SaveSpec, localPath: String, steamId64: Long?, listed: List<CloudFile> = emptyList()): String {
+            fun account(): String = when (val t = spec.cloudAccount) {
+                null -> ""
+                "{64BitSteamID}" -> (steamId64 ?: throw IOException("Sign in to Steam to upload new saves")).toString()
+                "{Steam3AccountID}" -> (steamId64?.and(0xFFFFFFFFL) ?: throw IOException("Sign in to Steam to upload new saves")).toString()
+                else -> t
+            }
+            var rel = localPath.replace('\\', '/').trimStart('/')
+            val parts = rel.split('/').filter { it.isNotEmpty() }
+            if (spec.cloudAccountFolder != null) {
+                val acc = account()
+                val rest = if (parts.firstOrNull().equals(spec.cloudAccountFolder, true)) parts.drop(1) else parts
+                rel = (listOf(acc) + rest).joinToString("/")
+            }
+            if (spec.stripFolders > 0) {
+                val acc = account().ifEmpty { throw IOException("The recipe doesn't say which Steam account folder new saves use") }
+                rel = (List(spec.stripFolders) { acc } + rel.split('/').filter { it.isNotEmpty() }).joinToString("/")
+            }
+            val roots = listOf(spec.cloud) + spec.cloudAliases
+            val root = roots.firstOrNull { r ->
+                val prefix = r.replace('\\', '/')
+                listed.any { it.path.replace('\\', '/').startsWith(prefix, ignoreCase = true) }
+            } ?: spec.cloud
+            return root + rel
+        }
+
+        /**
+         * Where a cloud file goes, relative to the destination folder: under [spec]'s `cloud` prefix or its
+         * `cloudAliases` (null if none matches), or mirrored with its root token as the first folder
+         * (`%GameInstall%Saves/a` -> `GameInstall/Saves/a`).
          */
         fun localPath(cloudPath: String, spec: SaveSpec?): String? {
+            if (spec != null) return match(cloudPath, spec)?.second
             val path = cloudPath.replace('\\', '/')
-            if (spec != null) {
-                val prefix = spec.cloud.replace('\\', '/')
-                if (!path.startsWith(prefix, ignoreCase = true)) return null
-                val rel = path.substring(prefix.length).trimStart('/')
-                if (spec.exclude.any { rel.startsWith(it.replace('\\', '/'), ignoreCase = true) }) return null
-                return rel.takeIf { it.isNotEmpty() && ".." !in it.split('/') }
-            }
             val mirrored = Regex("""^%([A-Za-z]+)%""").replace(path) { it.groupValues[1] + "/" }
             return mirrored.trimStart('/').takeIf { it.isNotEmpty() && ".." !in it.split('/') }
         }

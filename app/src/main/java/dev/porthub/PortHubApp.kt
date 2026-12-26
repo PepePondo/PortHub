@@ -39,6 +39,7 @@ class PortHubApp : Application(), coil.ImageLoaderFactory {
         CrashReports.install(this)
         CrashReports.logStart(this)
         installFullBouncyCastle()
+        dev.porthub.steam.SteamCrypto.preferPlatformAes()
         dev.porthub.steam.LzmaWindows.install()
         dev.porthub.diagnostics.Log.i("PortHubApp", "LZMA windows capped: ${dev.porthub.steam.LzmaWindows.installed()}")
         services = Services(this)
@@ -98,6 +99,7 @@ class Services(app: Application) {
     val gogSaves = dev.porthub.gog.GogCloudSaves(http, java.io.File(app.filesDir, "gog-saves"), access = gog::cloudAccess)
     val epic = EpicClient(app, http, appScope)
     val files = GameFiles(app)
+    val builtApps = dev.porthub.ports.BuiltAppStore(java.io.File(app.filesDir, "built-apps"))
     val vault = dev.porthub.vault.Vault(app)
     val originals = dev.porthub.vault.OriginalLists(app, steam, gog, epic)
     val storeLinks by lazy {
@@ -266,11 +268,14 @@ class Services(app: Application) {
     fun playerWords(recipe: dev.porthub.ports.Recipe): List<String> =
         device.profile.value.let { community.about(recipe.id, it.model, it.gpu, actions.playRelease(recipe)) }
     val journal = dev.porthub.setup.SetupJournal(java.io.File(app.filesDir, "setup"))
-    val unityBuilder = dev.porthub.ports.UnityBuilder(app, unityPlayer, unityClassLibs, placer, dev.porthub.ports.GameIcon(steam, http, java.io.File(app.filesDir, "icons")), steamId = { steam.steamId64() }, hostProperties = bridge::hostProperties)
-    val macBuilder = dev.porthub.ports.MacBuilder(app, unityBuilder, placer, dev.porthub.ports.GameIcon(steam, http, java.io.File(app.filesDir, "icons")), hostProperties = bridge::hostProperties)
-    val godotBuilder = dev.porthub.ports.GodotBuilder(app, unityBuilder, placer, dev.porthub.ports.GameIcon(steam, http, java.io.File(app.filesDir, "icons")), hostProperties = bridge::hostProperties)
-    val homeApps = dev.porthub.ports.HomeApps(app, unityBuilder, dev.porthub.ports.GameIcon(steam, http, java.io.File(app.filesDir, "icons")))
-    val embedBuilder = dev.porthub.ports.EmbedBuilder(app, unityBuilder)
+    val icons = dev.porthub.ports.GameIcon(steam, http, java.io.File(app.filesDir, "icons"))
+    val unityBuilder = dev.porthub.ports.UnityBuilder(app, unityPlayer, unityClassLibs, placer, icons, steamId = { steam.steamId64() }, hostProperties = bridge::hostProperties)
+    val macBuilder = dev.porthub.ports.MacBuilder(app, unityBuilder, placer, icons, hostProperties = bridge::hostProperties)
+    val godotBuilder = dev.porthub.ports.GodotBuilder(app, unityBuilder, placer, icons, hostProperties = bridge::hostProperties)
+    val keepDrivingBuilder = dev.porthub.ports.KeepDrivingBuilder(app, unityBuilder, placer, icons, hostProperties = bridge::hostProperties)
+    val itbBuilder = dev.porthub.ports.ItbBuilder(app, unityBuilder, placer, icons, hostProperties = bridge::hostProperties)
+    val homeApps = dev.porthub.ports.HomeApps(app, unityBuilder, icons)
+    val embedBuilder = dev.porthub.ports.EmbedBuilder(app, unityBuilder, hostProperties = bridge::hostProperties)
     val switchConvert = dev.porthub.backup.SwitchConvert(app)
     val systemFiles = dev.porthub.backup.SystemFiles(app, switchConvert).also { appScope.launch { it.rescan() } }
     val jobs = Jobs()

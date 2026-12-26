@@ -24,6 +24,12 @@ project(":home-template").projectDir = file("tools/home-app/template")
 // Template APK for games run by the macOS runner (see tools/macos-runner/template).
 include(":macos-template")
 project(":macos-template").projectDir = file("tools/macos-runner/template")
+// Template APK for Keep Driving run by PortHub's Box64 + DXVK runner (see tools/keepdriving-runner/template).
+include(":keepdriving-template")
+project(":keepdriving-template").projectDir = file("tools/keepdriving-runner/template")
+// Template APK for Into the Breach run by PortHub's Box64 + SDL2/gl4es/FMOD runner (see tools/itb-runner/template).
+include(":itb-template")
+project(":itb-template").projectDir = file("tools/itb-runner/template")
 // Template APK for Godot games (see tools/godot-runner/template).
 include(":godot-template")
 project(":godot-template").projectDir = file("tools/godot-runner/template")

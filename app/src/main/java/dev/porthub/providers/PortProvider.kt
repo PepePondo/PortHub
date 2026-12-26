@@ -139,7 +139,7 @@ interface EmbedTools {
 }
 
 object Providers {
-    val all: List<PortProvider> = listOf(MacProvider, GodotProvider, UnityProvider, HadesProvider, EmbedProvider, ApkProvider)
+    val all: List<PortProvider> = listOf(MacProvider, GodotProvider, KeepDrivingProvider, ItbProvider, UnityProvider, HadesProvider, EmbedProvider, ApkProvider)
 
     /** The provider for [recipe]. Everything without a special kind is a plain port. */
     fun of(recipe: Recipe): PortProvider = all.first { it.handles(recipe) }

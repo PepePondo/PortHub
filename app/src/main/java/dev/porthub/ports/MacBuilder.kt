@@ -21,26 +21,32 @@ class MacBuilder(
 ) {
     private val libDir get() = File(context.applicationInfo.nativeLibraryDir)
 
-    fun rootDir(spec: MacosSpec) = File(placer.sharedRoot(), spec.root)
+    fun rootDir(recipe: Recipe) = File(placer.sharedRoot(), requireNotNull(recipe.data.target) { "${recipe.id} has no data.target" })
     fun homeDir(spec: MacosSpec) = File(placer.sharedRoot(), spec.home)
     /** Written once every file is in place; the executable alone shows up early in a move. */
-    private fun placedMarker(spec: MacosSpec) = File(rootDir(spec), ".porthub-placed")
-    fun isPlaced(spec: MacosSpec) = placedMarker(spec).isFile && File(rootDir(spec), spec.exe).isFile
-    fun setPlaced(spec: MacosSpec, placed: Boolean) {
-        if (placed) placedMarker(spec).apply { parentFile?.mkdirs() }.writeText("") else placedMarker(spec).delete()
+    private fun placedMarker(recipe: Recipe) = File(rootDir(recipe), ".porthub-placed")
+    fun isPlaced(recipe: Recipe) =
+        placedMarker(recipe).isFile && File(rootDir(recipe), requireNotNull(recipe.macos).exe).isFile
+    fun setPlaced(recipe: Recipe, placed: Boolean) {
+        if (placed) placedMarker(recipe).apply { parentFile?.mkdirs() }.writeText("") else placedMarker(recipe).delete()
     }
 
     suspend fun build(recipe: Recipe, progress: (Float?, String) -> Unit): File = withContext(Dispatchers.IO) {
         val spec = requireNotNull(recipe.macos)
+        val packageName = requireNotNull(recipe.apk.packageName) { "${recipe.id} has no apk.packageName" }
         val runner = File(libDir, RUNNER)
         check(runner.exists()) { "This PortHub build doesn't include the macOS runner (arm64 devices only)" }
-        val root = rootDir(spec)
-        check(isPlaced(spec)) { "The game files aren't all in ${root.path} yet. Set up again to finish moving them." }
+        val root = rootDir(recipe)
+        check(isPlaced(recipe)) { "The game files aren't all in ${root.path} yet. Set up again to finish moving them." }
         val home = homeDir(spec).apply { mkdirs() }
         progress(null, "Getting the game's icon")
         val icon = recipe.steamAppIds.firstOrNull()?.let { icons.forSteamApp(it) }
         progress(null, "Building the game's app")
         val work = File(context.cacheDir, "macbuild").apply { mkdirs() }
+        val free = work.usableSpace
+        check(free > (128L shl 20)) {
+            "Not enough free storage to build ${recipe.name}'s app: needs about 128 MB on Internal storage, and ${free / (1L shl 20)} MB is free."
+        }
         val unsigned = File(work, "${recipe.id}-unsigned.apk")
         val signed = File(work, "${recipe.id}.apk")
         try {

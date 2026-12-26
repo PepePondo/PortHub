@@ -17,19 +17,27 @@ data class PortOffers(
 )
 
 object Offers {
+    // A game's offers don't change while the process lives (recipes are fixed, catalog matches are in the key):
+    // recomputing them for the whole library every time the library screen came back made Back hitch.
+    private val cache = java.util.concurrent.ConcurrentHashMap<String, PortOffers>()
+
     /** [matches] is the catalog's title match for [game] ([Catalog.matchesFor]). */
     fun forGame(game: LibraryGame, recipes: RecipeRepository, matches: List<CatalogPort>): PortOffers {
+        val key = game.key + "|" + game.name + "|" + matches.joinToString(",") { it.id }
+        cache[key]?.let { return it }
         // A port with any hand-written recipe is never offered generically: if none of its recipes fit this
         // game (another Steam app id, say), the title match was wrong.
         val store = isStoreGame(game)
         val ours = recipes.forGame(game)
         // The catalog can list a port twice. Ours may also be there to say that the port can't use this copy.
         val repos = ours.mapNotNullTo(HashSet()) { it.apk.repo?.lowercase() }
-        return PortOffers(
+        val offers = PortOffers(
             recipes = ours,
             generic = matches.filter { it.id !in recipes.covered && it.githubRepo?.lowercase() !in repos && !(store && consoleOnly(it)) },
             consolePorts = if (store) matches.filter { consoleOnly(it) } else emptyList(),
         )
+        cache[key] = offers
+        return offers
     }
 
     fun isStoreGame(g: LibraryGame) = g.store != Store.BACKUP

@@ -77,6 +77,11 @@ data class Recipe(
     val embed: EmbedSpec? = null,
     /** Set for macOS games run by PortHub's macOS runner (tools/macos-runner): PortHub builds the game's app on the device. */
     val macos: MacosSpec? = null,
+    /** Set for Keep Driving run by PortHub's Box64 + DXVK runner (tools/keepdriving-runner): PortHub builds the game's app on the device. */
+    val keepDriving: KeepDrivingSpec? = null,
+    /** Set for Into the Breach run by PortHub's Box64 + SDL2/gl4es/FMOD runner (tools/itb-runner): PortHub builds the app on the device. */
+    val itb: ItbSpec? = null,
+
     /** Set for games run on Godot's own Android player (tools/godot-runner): PortHub builds the game's app on the device. */
     val godot: GodotSpec? = null,
     /** The port is a GameMaker runner: it plays bytecode, so a game compiled into its own program (YYC) is refused. */
@@ -120,8 +125,12 @@ data class Recipe(
     /** "none" recipes are launchers that fetch the game from Steam themselves. */
     val needsGameFiles: Boolean get() = data.mode != "none"
 
+    /** PortHub builds the game's own app with one of its runners (Unity, macOS, Keep Driving or ITB). */
+    val ownApp: Boolean get() = unity != null || macos != null || keepDriving != null || itb != null || godot != null
+
     /** The game's app, when PortHub builds it: those answer over the bridge ([PortBridge]). */
     val bridgePackage: String? get() = unity?.packageName ?: macos?.packageName ?: godot?.packageName
+        ?: apk.packageName.takeIf { keepDriving != null || itb != null || hadesAudio != null }
 
     /** The game's number on Steam, when it only runs once Steam has confirmed that the player has it ([GodotSpec.needsSteam], [Il2cppSpec.needsSteam], [LaunchSpec.needsSteam]). */
     val steamCheck: Int? get() = steamAppIds.firstOrNull()?.takeIf { godot?.needsSteam == true || unity?.il2cpp?.needsSteam == true || launch?.needsSteam == true }
@@ -133,11 +142,15 @@ data class Recipe(
     fun canUploadSaves(store: dev.porthub.store.Store): Boolean =
         if (store == dev.porthub.store.Store.GOG) saves?.gogUpload == true else saves?.upload == true || hadesAudio != null
 
-    /** The game can load a graphics driver other than Android's own. So far only the macOS runner's games. */
-    val drivers: Boolean get() = macos != null
+    /** The game can load a graphics driver other than Android's own: the macOS runner's games, Unity games with drivers, Keep Driving and Hades I. */
+    val drivers: Boolean get() = macos != null || unity?.drivers == true || keepDriving != null || hadesAudio != null
 
-    /** PortHub's touch controls work in this game: the macOS and Unity runners have them. Stacklands is played by touch, with its own buttons as a mod. */
-    val touch: Boolean get() = macos != null || unity != null && !ownTouch
+    /**
+     * PortHub's on-screen gamepad works in this game: every runner built by PortHub has a way to feed it to the game
+     * (macOS, Keep Driving, ITB, Hades and Unity). Unity games that bring their own touch mod (Stacklands) keep it.
+     */
+    val touch: Boolean get() = macos != null || keepDriving != null || itb != null || hadesAudio != null ||
+        (unity != null && !ownTouch)
     val ownTouch: Boolean get() = unity?.mods.orEmpty().any { "touch" in it }
 
     /** Whether the game's Settings page lists its mods: what the "Mod support" badge stands for. */
@@ -149,7 +162,7 @@ data class Recipe(
      * A shared-folder port that still lists [portSteps] (a notice to accept, a tap to add the game) isn't.
      */
     val automatic: Boolean get() =
-        (data.mode == "shared" || gameIncluded || unity != null || embed != null || macos != null || godot != null) && unavailable == null && portSteps.isEmpty()
+        (data.mode == "shared" || gameIncluded || ownApp || godot != null || embed != null) && unavailable == null && portSteps.isEmpty()
 
     /** The steps to finish inside the port: [portSteps], or generic ones for a staged or picked folder. */
     fun stepsInPort(): List<String> = portSteps.ifEmpty {
@@ -240,6 +253,27 @@ data class SaveSpec(
      */
     val upload: Boolean = false,
     /**
+     * Leading folders of the cloud paths (relative to [cloud]) to leave out when placing them in [target], e.g. the
+     * Steam account id folder some games put their saves under (Blasphemous: Savegames/<id>/savegame_0.save).
+     */
+    val stripFolders: Int = 0,
+    /**
+     * Some games keep each PC player's saves in a folder named after their Steam account id (Silksong:
+     * `<SteamID>/user1.dat`), while the port runs without Steam and uses a fixed profile folder (`default/user1.dat`).
+     * When set, the first folder of each cloud path under [cloud] is replaced by this name (and root files go inside it).
+     */
+    val cloudAccountFolder: String? = null,
+    /**
+     * The Steam account folder inside the game's cloud path, as Steam's UFS names it: `{64BitSteamID}`
+     * (e.g. Blasphemous) or `{Steam3AccountID}` (e.g. Silksong). Used when uploading files the cloud doesn't have yet.
+     */
+    val cloudAccount: String? = null,
+    /**
+     * Other cloud roots for the same game (e.g. platform overrides in Steam UFS). [cloud] is preferred when the same
+     * relative file is in several roots; aliases only add files missing from the primary root.
+     */
+    val cloudAliases: List<String> = emptyList(),
+    /**
      * The game's own rule for which files Steam Cloud keeps ("savefiles" in Steam's data about the game), as paths in the save folder.
      * "*" stands for any part of a name. Such files are also sent when the cloud doesn't have them yet. GOG has rules of its own.
      */
@@ -249,7 +283,22 @@ data class SaveSpec(
     /** [upload], for GOG. */
     val gogUpload: Boolean = false,
 ) {
-    private val newPaths by lazy { new.map { p -> Regex(p.split('*').joinToString("[^/]*") { Regex.escape(it) }, RegexOption.IGNORE_CASE) } }
+    private val newPaths by lazy { new.map { p -> pattern(p) } }
+
+    /** `**` crosses folders; `*` stays inside one. Steam's UFS recursive patterns become `**` here. */
+    private fun pattern(p: String): Regex {
+        val out = StringBuilder()
+        var i = 0
+        while (i < p.length) {
+            when {
+                p.startsWith("**/", i) -> { out.append("(?:.*/)?"); i += 3 }
+                p.startsWith("**", i) -> { out.append(".*"); i += 2 }
+                p[i] == '*' -> { out.append("[^/]*"); i++ }
+                else -> { out.append(Regex.escape(p[i].toString())); i++ }
+            }
+        }
+        return Regex(out.toString(), RegexOption.IGNORE_CASE)
+    }
 
     /** Whether [path], in the save folder, may be new in Steam Cloud. */
     fun mayBeNew(path: String) = newPaths.any { it.matches(path) }
@@ -463,10 +512,11 @@ data class LaunchSpec(
 }
 
 /**
- * A Unity Mono game run on Unity's Android player ([dev.porthub.ports.UnityBuilder]): Linux builds of Unity 2017.4, or
- * Windows builds of Unity 2019.4, 2021 and 2022 with Direct3D 11 shaders ([classLibs], [gles3], [gles3Bundles]). PortHub downloads Unity's Android
- * player from Unity's server ([player]), patches the game with the bundled unity-runner tools and builds and signs an
- * APK for it on the device. Nothing of Unity's or the game's ships with PortHub.
+ * A Unity game run on Unity's Android player ([dev.porthub.ports.UnityBuilder]): Linux or Windows builds of Unity
+ * 2017.4, 2019.4, 2021 and 2022 ([classLibs], [gles3], [gles3Bundles]) and Mono64 games ([mono64]) such as
+ * Blasphemous (Unity 2017.4) and Silksong (Unity 6000). PortHub downloads Unity's Android player from Unity's
+ * server ([player]), patches or converts the game with the bundled unity-runner tools and builds and signs an APK
+ * for it on the device. Nothing of Unity's or the game's ships with PortHub.
  */
 @Serializable
 data class UnitySpec(
@@ -498,6 +548,19 @@ data class UnitySpec(
     val bootConfigRemove: List<String> = emptyList(),
     /** Unity command-line options for the player, e.g. "-force-gles30". */
     val unityArgs: String = "",
+    /** APIs written to BuildSettings.m_GraphicsAPIs (21 Vulkan, 11 GLES3, 17 GLCore). Empty: pmu's default (GLES3). */
+    val graphicsApis: List<Int> = emptyList(),
+    /**
+     * APIs the game can run on, when narrower than the default: every entry of [graphicsApis] must be one of these,
+     * and empty means no extra limit. Blasphemous: [11] (GLES3 only; Vulkan breaks its VideoPlayer/splash).
+     * It is a recipe guard: a later UI that lets the player choose APIs must limit choices to this list too.
+     */
+    val allowedGraphicsApis: List<Int> = emptyList(),
+    /**
+     * Loads PortHub's libvulkan.so proxy with AdrenoTools and offers the driver picker in PortHub. Needs Vulkan (21)
+     * in [graphicsApis], shaders with Vulkan programs and the [mono64] path.
+     */
+    val drivers: Boolean = false,
     /** Gamepads for desktop builds of the Input System package (PortHub.AndroidInput, tools/unity-runner/androidinput). */
     val androidInput: Boolean = false,
     /** PortHub's own assemblies (app assets unity/<name>) that replace the game's of the same name (patcher PATCH_REPLACE). */
@@ -517,11 +580,15 @@ data class UnitySpec(
     val frameRate: Int? = null,
     /** Options the game reads from its own command line (Environment.GetCommandLineArgs), e.g. "-forceTexUnload". */
     val gameArgs: String = "",
-    /** Copy the game's StreamingAssets to shared storage. Off for games whose StreamingAssets the player can't use. */
+    /**
+     * Copy the game's StreamingAssets to shared storage. Off for games whose StreamingAssets the player can't use.
+     * Mono64 games use [Mono64Spec.convertStreaming] instead.
+     */
     val streaming: Boolean = true,
     /**
-     * Application.dataPath and the working folder become Internal storage/PortHub/<folder>, for games that write
-     * there (Risk of Rain 2 keeps its user profiles, mods list and config in it).
+     * Application.dataPath (and the working folder in Mono builds) becomes Internal storage/PortHub/<folder>, for games
+     * that write there (Risk of Rain 2 keeps its user profiles, mods list and config in it; SIGNALIS writes
+     * <dataPath>/save).
      */
     val dataPathInShared: Boolean = false,
     /**
@@ -548,6 +615,12 @@ data class UnitySpec(
      */
     val env: List<String> = emptyList(),
     /**
+     * Mono64 with the incremental collector ([env] UA_MONO64_GC_SLICE): the game's own GCManager forces blocking full
+     * collections (ForceCollect/Collect) at zone loads and similar moments; let Mono's incremental collector handle
+     * them instead (patcher PATCH_GC_SKIP). Silksong: pauses drop from ~64 ms to 1-18 ms.
+     */
+    val skipBlockingGc: Boolean = false,
+    /**
      * Game mods PortHub ships for the game's own mod loader: folders under assets/unity/mods, copied to the saves
      * folder's Mods/ (e.g. "porthub_touch", tools/unity-runner/mods/stacklands-touch).
      */
@@ -557,10 +630,70 @@ data class UnitySpec(
      * PortHub's IL2CPP loader (tools/unity-runner/il2cpp) instead of being patched for Mono.
      */
     val il2cpp: Il2cppSpec? = null,
+    /**
+     * Fixed resolution heights for the patched video options (PATCH_RESOLUTIONS), e.g. 480,720,900,1080. Empty: the
+     * patcher's default (the native size, 720p and 900p).
+     */
+    val resolutions: List<Int> = emptyList(),
+    /**
+     * Unity Mono games run on the arm64 IL2CPP player through PortHub's Mono64 bridge, with the game's data converted
+     * on the device by pmu: Unity 2017.4 (Blasphemous) or Unity 6000 (Silksong). Null: the regular Unity runner.
+     */
+    val mono64: Mono64Spec? = null,
     /** Other players the game can run on, such as a 64-bit one ([dev.porthub.device.RuntimeResolver]). The best comes first. */
     val others: List<UnityRuntime> = emptyList(),
     /** Which of [others] this is set up with. Not for recipes.json: PortHub fills it in. */
     val runtime: String? = null,
+) {
+    /** Fails early if the recipe asks for a combination the builder can't fulfil. */
+    fun validate() {
+        val knownApis = setOf(11, 17, 21)
+        require(graphicsApis.all { it in knownApis }) {
+            "graphicsApis: only 11 (GLES3), 17 (GLCore) and 21 (Vulkan) are supported"
+        }
+        require(graphicsApis.size == graphicsApis.distinct().size) { "graphicsApis has repeated values" }
+        require(allowedGraphicsApis.all { it in knownApis }) {
+            "allowedGraphicsApis: only 11 (GLES3), 17 (GLCore) and 21 (Vulkan) are supported"
+        }
+        require(allowedGraphicsApis.size == allowedGraphicsApis.distinct().size) { "allowedGraphicsApis has repeated values" }
+        require(allowedGraphicsApis.isEmpty() || graphicsApis.all { it in allowedGraphicsApis }) {
+            "graphicsApis has APIs the game doesn't support (allowed: ${allowedGraphicsApis.joinToString()})"
+        }
+        require(!drivers || 21 in graphicsApis) { "drivers=true needs Vulkan (21) in graphicsApis" }
+        require(!drivers || mono64 != null) { "drivers=true is only integrated in mono64 recipes" }
+        require(mono64?.managedPatcher?.matches(Regex("[a-z0-9_]+")) != false) {
+            "managedPatcher: use lowercase letters, digits or _"
+        }
+    }
+}
+
+/**
+ * A Mono64 game's conversion settings, under assets/unity/[assets]: the pmu convert config, optional Mono class
+ * libraries and etc/mono config, a video-shader replacement, and which optional build stages apply.
+ */
+@Serializable
+data class Mono64Spec(
+    /** Folder under assets/unity holding [config], the optional class libraries, etc/mono and unity_builtin_extra. */
+    val assets: String,
+    /** pmu convert config, relative to [assets]. */
+    val config: String = "convert.json",
+    /**
+     * PortHub managed patcher to run after PortHub's shims: the native library `libporthub_<name>.so` in PortHub's
+     * jniLibs (Blasphemous: "blasphemous"). Null: no second patcher.
+     */
+    val managedPatcher: String? = null,
+    /** Convert the game's FMOD banks and package PortHub's FMOD player (Blasphemous). */
+    val fmod: Boolean = false,
+    /**
+     * Include StreamingAssets in pmu's convert/android-data run and copy the converted assets (Addressables bundles,
+     * target Android, ASTC textures) from the Android output to shared storage instead of copying the original ones
+     * (Silksong). Off: StreamingAssets is copied unchanged from the download.
+     */
+    val convertStreaming: Boolean = false,
+    /** Pass --no-inline-textures to pmu android-data, keeping .resS files separate (Unity 6000 Addressables builds). */
+    val noInlineTextures: Boolean = false,
+    /** Pass --no-verify to pmu android-data for huge builds whose converted bundles are too slow to re-verify. */
+    val noVerify: Boolean = false,
 )
 
 /** Another Unity player for the same game and saves. Its app replaces the one built with the recipe's own player. */
@@ -625,7 +758,7 @@ data class UnityPlayerSpec(
         "Variations/mono/Release/MonoLibs/armeabi-v7a/libmono.so",
         "Variations/mono/Release/Libs/armeabi-v7a/libunity.so",
     ),
-    /** Apply the unity-runner's libunity.so patches (Unity 2017.4.27f1's player only). */
+    /** Apply the unity-runner's libunity.so patches (Unity 2017.4.27f1 players, and 2017.4.40f1 arm64's one job worker). */
     val patchLibunity: Boolean = true,
     /** The player's Java classes in the package (the IL2CPP player's are under Variations/il2cpp). */
     val classes: String = "Variations/mono/Release/Classes/classes.jar",
@@ -725,8 +858,9 @@ class RecipeRepository(val all: List<Recipe>) {
 
 /**
  * A macOS (arm64) build run by PortHub's macOS runner, libporthub_macos.so: the game's own executable and dylibs,
- * loaded on Android stand-ins for macOS's libraries (tools/macos-runner). The game files go to [DataSpec.target];
- * PortHub builds a small app for the game on the device (MacBuilder) that runs them from there.
+ * loaded on Android stand-ins for macOS's libraries (tools/macos-runner). The game files go to [DataSpec.target] (the
+ * root folder) and the app's package is [ApkSource.packageName]; PortHub builds a small app for the game on the device
+ * (MacBuilder) that runs them from there.
  */
 @Serializable
 data class MacosSpec(
@@ -739,6 +873,25 @@ data class MacosSpec(
     /** The game's home folder (its saves and settings), relative to shared storage. */
     val home: String,
 )
+
+/**
+ * Keep Driving run by PortHub's Box64 + DXVK runner (tools/keepdriving-runner): the Windows GameMaker YYC build is
+ * executed inside the app by Box64 and DXVK on Vulkan, with a user-selectable graphics driver over the bridge.
+ * The game files go to [DataSpec.target] and the saves to [SaveSpec.target], both in shared storage; the app's package
+ * is [ApkSource.packageName]. PortHub builds a small app for the game on the device (KeepDrivingBuilder) that runs the
+ * files from there. This marker tells PortHub to build that app.
+ */
+@Serializable
+class KeepDrivingSpec
+
+/**
+ * Into the Breach run by PortHub's Box64 + SDL2/gl4es/FMOD runner (tools/itb-runner): the Linux x64 build runs with
+ * Box64, our SDL2 stand-in, gl4es on GLES 2 and FMOD's arm64 Android libraries. The game files go to
+ * [DataSpec.target], the saves (XDG_DATA_HOME/IntoTheBreach) to [SaveSpec.target], both shared; PortHub builds a small
+ * app for the game on the device (ItbBuilder). [fmod] pins the two Android FMOD libraries, downloaded on the device.
+ */
+@Serializable
+data class ItbSpec(val fmod: LibsSpec)
 
 /**
  * A desktop build of a Godot game, run by Godot's own Android player. The game file goes to [DataSpec.target] as it is; PortHub builds a

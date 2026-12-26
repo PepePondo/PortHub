@@ -4,10 +4,11 @@
 #include <pthread.h>
 #include <unistd.h>
 #include <stdio.h>
-#include "wsi.h"
 #include <dlfcn.h>
 #include <stdlib.h>
 #include <string.h>
+#include "display.h"
+#include "wsi.h"
 
 // A declared Android Vulkan feature does not ensure that the installed
 // driver can create an instance and expose a graphics queue and swapchain.
@@ -36,21 +37,50 @@ static int usable_gpu(VkPhysicalDevice gpu)
     return swapchain;
 }
 
-JNIEXPORT jboolean JNICALL
-Java_dev_porthub_hadesprobe_SetupActivity_driverReady(JNIEnv *env, jclass cls)
+static char probed_gpu[256];
+
+static int probe_vulkan(void)
 {
     const char *extensions[] = {VK_KHR_SURFACE_EXTENSION_NAME, VK_KHR_ANDROID_SURFACE_EXTENSION_NAME};
     VkApplicationInfo app = {.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO, .apiVersion = VK_API_VERSION_1_1};
     VkInstanceCreateInfo info = {.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO,
         .pApplicationInfo = &app, .enabledExtensionCount = 2, .ppEnabledExtensionNames = extensions};
     VkInstance instance;
-    if (vkCreateInstance(&info, NULL, &instance) != VK_SUCCESS) return JNI_FALSE;
+    if (vkCreateInstance(&info, NULL, &instance) != VK_SUCCESS) return 0;
     uint32_t n = 1;
     VkPhysicalDevice gpu;
     VkResult result = vkEnumeratePhysicalDevices(instance, &n, &gpu);
     int supported = (result == VK_SUCCESS || result == VK_INCOMPLETE) && n && usable_gpu(gpu);
+    if (supported) {
+        VkPhysicalDeviceProperties props;
+        vkGetPhysicalDeviceProperties(gpu, &props);
+        snprintf(probed_gpu, sizeof probed_gpu, "%s", props.deviceName);
+    }
     vkDestroyInstance(instance, NULL);
     return supported;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_dev_porthub_hadesprobe_SetupActivity_driverReady(JNIEnv *env, jclass cls)
+{
+    (void)env;
+    (void)cls;
+    hades_vk_ensure();
+    if (!hades_vk_ready()) return JNI_FALSE;
+    if (probe_vulkan()) {
+        // AdrenoTools falls back to Android's driver without saying so when the selected one can't load.
+        if (hades_vk_using_custom() && !hades_vk_selected_loaded()) {
+            if (!hades_vk_fallback("selected driver was not loaded")) return JNI_FALSE;
+            return probe_vulkan() ? JNI_TRUE : JNI_FALSE;
+        }
+        if (hades_vk_using_custom()) hades_vk_write_used(probed_gpu);
+        return JNI_TRUE;
+    }
+    if (hades_vk_using_custom()) {
+        if (!hades_vk_fallback("selected driver failed to start Vulkan 1.1")) return JNI_FALSE;
+        return probe_vulkan() ? JNI_TRUE : JNI_FALSE;
+    }
+    return JNI_FALSE;
 }
 
 int hades_probe(int argc, char **argv);
@@ -92,10 +122,13 @@ static void created(ANativeActivity *app, ANativeWindow *window)
 {
     static int started;
     JNIEnv *env = app->env;
+    int width = ANativeWindow_getWidth(window), height = ANativeWindow_getHeight(window);
+    display_window(width, height);
+    int render_w = width, render_h = height;
+    display_render_size(&render_w, &render_h);
     jclass cls = (*env)->GetObjectClass(env, app->clazz);
-    jmethodID method = (*env)->GetMethodID(env, cls, "renderSurface", "(II)Landroid/view/Surface;");
-    jobject surface = (*env)->CallObjectMethod(env, app->clazz, method,
-        ANativeWindow_getWidth(window), ANativeWindow_getHeight(window));
+    jmethodID method = (*env)->GetMethodID(env, cls, "renderSurface", "(IIII)Landroid/view/Surface;");
+    jobject surface = (*env)->CallObjectMethod(env, app->clazz, method, width, height, render_w, render_h);
     (*env)->DeleteLocalRef(env, cls);
     if ((*env)->ExceptionCheck(env)) return;
     if (surface) {
@@ -107,7 +140,6 @@ static void created(ANativeActivity *app, ANativeWindow *window)
     if (resumed) render_pause(0);
     if (started) return;
     started = 1;
-    display_window(ANativeWindow_getWidth(window), ANativeWindow_getHeight(window));
     pthread_t thread;
     pthread_attr_t attr;
     pthread_attr_init(&attr);

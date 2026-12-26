@@ -29,9 +29,8 @@ recorded separately.
   signed with the same key, so losing that key would strand every installed copy. Phase 9 plans a release key and its
   migration; until then, releases must come from the same computer.
 - The baseline build and the 0.3.13 release build have the same signer, so it can update installed copies.
-- Release builds need `-Pporthub.hadesAssets=<folder>` with the generated Hades I runner and recipe. Without it the build
-  succeeds but leaves Hades I out; that was the only difference in file names between the two builds. The folder isn't in the
-  repository (0.3.13 used `B:/Work/darkwood-port/hadesassets`).
+- Release builds need `-Pporthub.reportsUrl=...` for the report server. The Hades I runner and recipe are now bundled
+  under `app/src/main/assets/hades/`, so normal builds include Hades I.
 
 ### Recipe schema
 
@@ -429,8 +428,14 @@ Enter the Gungeon. On 2026-12-22 the maintainer asked for Megabonk and Hades too
   tab, and a quick menu in the game with opacity, editing, layouts, a way to the game's page in PortHub, and Exit. They're drawn in a
   window of the game's own activity, so they need no permission. Input is let go on pause, focus loss and while the menu is open.
   They hide while a controller is connected, unless the player says otherwise.
-- Only the macOS runner's games (Hades II) have them. Unity games need their own way to get the input to the game, so their Controls
-  tab says to use a controller. There is no keyboard and mouse preset, since the runner only has a pad.
+- Every runner PortHub builds now has them: macOS, Unity (except Stacklands, which keeps its own touch mod), Keep Driving,
+  Into the Breach and Hades. The default layout is `Standard gamepad` (Xbox-style: A/B/X/Y, sticks, D-pad, shoulders, triggers,
+  Select/Start and the PortHub button). Unity games receive synthetic gamepad/touch events; the native runners merge the
+  virtual pad into their physical controller state.
+- The soft keyboard opens only when a game's text field asks for it: Unity through its `TouchScreenKeyboard`, and Into the
+  Breach through `SDL_SetTextInputRect` (called by `TextInput::Start`; `SDL_StartTextInput` at boot only enables text input).
+  A hidden 1x1 transparent `EditText` in the game's own window feeds backspace/Enter and committed text; it is never shown
+  for gameplay, menus or the touch overlay. There is no keyboard and mouse preset.
 - The quick menu has no cloud sync: Hades II has no synced saves, and sync needs the game closed.
 - On a short sideways screen the editor's options sit beside the layout instead of under it, so the whole layout stays in view.
 - Grid art is never cropped: covers are 2:3, and art of another shape is shown whole over a blurred copy of itself. Art that
@@ -464,13 +469,15 @@ Enter the Gungeon. On 2026-12-22 the maintainer asked for Megabonk and Hades too
 **Not verified**
 - Touch controls on a game set up by PortHub itself, saving from PortHub's editor, importing and exporting layout files, switching
   between touch and a controller while playing, and a phone.
+- The new runner touch/keyboard hooks (Unity, Keep Driving, Into the Breach, Hades) on a device: host tests and builds are green
+  (319 tests, 0 failures, 4 skipped).
 - Driver and safe mode through PortHub's own screens on a device, gameplay with Turnip, the Thor, the retest after a system update, and
   safe mode in the Unity games (they need Set up again first).
 - That the three Controls options change the running games; the mods list with real mods; clearing the cache; GOG, Epic and
   console art.
 
 **Left**
-- Touch controls for the Unity games.
+- Device validation of touch controls and the soft keyboard in each port.
 
 ## Phase 8: recipe migration (paused 2026-12-22, resumes after V8.1, see `v8-progress.md`)
 
@@ -570,6 +577,15 @@ Tested on the Retroid: the Steam depot route, and Oblivion's DLL is byte for byt
 copy when the PC has Steam's package; elsewhere those two checks are skipped.
 
 Save sync follows a game folder that was staged on the SD card (`DataPlacer.savesDir`).
+
+### ES-DE shortcuts (2026-12-21)
+
+Settings > "Export for ES-DE" lets the player choose ES-DE's system folder (usually `ROMs/ports`, or `ROMs/androidgames`) and writes one
+`<Game>.app` text file per installed PortHub app with the Android package name (or `package/activity` for recipes with a `start` activity).
+ES-DE reads `.app` via `%ANDROIDAPP%=%FILEINJECT%`; `.steam` files are different (Steam App IDs for GameNative/GameHub Lite/WinNative).
+Shared-runner games (`recipe.launch`, e.g. LÖVE/Butterscotch/RAL) export their home-screen app package when installed and are reported as
+skipped otherwise. Existing shortcuts of the same name are overwritten; the chosen tree is remembered when Android grants persistable access.
+`EsdeExportTest` covers naming, sanitization, activity, deduplication and collisions; 326 unit tests pass.
 
 ### Steam downloads to an SD card (2026-12-17)
 

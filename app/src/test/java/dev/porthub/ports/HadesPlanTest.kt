@@ -49,15 +49,37 @@ class HadesPlanTest {
         assertEquals(listOf(engine), DataPlacer.planFiles(source, recipe.data).missing)
     }
 
-    @Test fun driversWithoutBc7GetTheBc3Textures() {
-        assertSame(recipe, HadesSetup.fitted(recipe, true))
-        assertSame(recipe, HadesSetup.fitted(recipe, null))
-        val bc3 = HadesSetup.fitted(recipe, false)
-        assertEquals(bc3.steam.files, bc3.data.include)
-        assertTrue("Content/Win/Packages/BC3/**" in bc3.steam.files)
-        assertTrue("Content/Win/Packages/BC3/Launch.pkg" in bc3.data.requiredFiles)
-        assertTrue("Content/Movies/720p/**" in bc3.steam.files)
-        assertTrue((bc3.steam.files + bc3.data.requiredFiles).none { "Packages/720p" in it })
+    @Test fun hadesUsesThePortHubDriverBridge() {
+        assertTrue(recipe.drivers)
+        assertTrue(recipe.touch)
+        assertEquals(HadesSetup.PACKAGE, recipe.bridgePackage)
+        assertEquals("drivers=on\ntouch=on\nhost=dev.porthub\nhostCert=abc\n", HadesSetup.driverProperties("host=dev.porthub\nhostCert=abc\n"))
+        assertEquals("drivers=on\ntouch=on\nbc3=on\nhost=dev.porthub\nhostCert=abc\n", HadesSetup.driverProperties("host=dev.porthub\nhostCert=abc\n", bc3 = true))
+        val noHades = recipe.copy(hadesAudio = null, embed = null)
+        assertFalse(noHades.drivers)
+        assertNull(noHades.bridgePackage)
+        assertEquals(listOf("libhook_impl.so", "libmain_hook.so"), HadesSetup.DRIVER_HOOKS)
+    }
+
+    @Test fun hadesAlwaysUsesBc3TexturesForEveryDriver() {
+        assertTrue("Content/Win/Packages/BC3/**" in recipe.steam.files)
+        assertTrue("Content/Win/Packages/BC3/Launch.pkg" in recipe.data.requiredFiles)
+        assertTrue("Content/Movies/720p/**" in recipe.steam.files)
+        assertTrue((recipe.steam.files + recipe.data.requiredFiles).none { "Packages/720p" in it })
+        assertEquals(recipe.steam.files, recipe.data.include)
+    }
+
+    @Test fun bundledHadesAssetsEnableItInNormalBuilds() {
+        val runner = File("src/main/assets/hades/runner.apk")
+        val recipeFile = File("src/main/assets/hades/recipe.json")
+        assertTrue("Missing ${runner.path}", runner.isFile && runner.length() > 1_000_000)
+        assertTrue("Missing ${recipeFile.path}", recipeFile.isFile)
+        assertEquals(recipe, RecipeRepository.parse(recipeFile.readText()).single())
+        java.util.zip.ZipFile(runner).use { z ->
+            val names = z.entries().asSequence().map { it.name }.toList()
+            assertTrue(z.getEntry("lib/arm64-v8a/libhadesprobe.so") != null)
+            assertTrue(names.none { it.contains("vulkan", ignoreCase = true) || it.contains("radeon", ignoreCase = true) || it.endsWith(".so") && it != "lib/arm64-v8a/libhadesprobe.so" })
+        }
     }
 
     @Test fun runnerInventoryKeepsContentAndFlattensOnlyRuntimeFiles() {

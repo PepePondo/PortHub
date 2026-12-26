@@ -184,6 +184,8 @@ internal fun SetupChecklist(view: SetupView, name: String) = Column(Modifier.fil
 /** What runs the game, after the store's name: "Steam / Unity player". */
 internal fun runsOn(recipe: Recipe): String = when {
     recipe.macos != null -> "macOS runner"
+    recipe.keepDriving != null -> "Box64 runner"
+    recipe.itb != null -> "Box64 + SDL/gl4es runner"
     recipe.godot != null -> "Godot player"
     recipe.unity != null -> "Unity player, ${dev.porthub.device.RuntimeResolver.bits(recipe.unity.player.abi)}"
     recipe.hadesAudio != null -> "Hades runner"

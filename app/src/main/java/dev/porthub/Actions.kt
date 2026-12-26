@@ -9,6 +9,11 @@ import dev.porthub.builds.StoreBuild
 import dev.porthub.builds.WrongBuildException
 import dev.porthub.builds.accountKey
 import dev.porthub.ports.InstallNotConfirmedException
+import dev.porthub.ports.ItbBuilder
+import dev.porthub.ports.KeepDrivingBuilder
+import dev.porthub.ports.PerfLog
+import dev.porthub.ports.GlobalTouch
+import dev.porthub.ports.GlobalTouchSync
 import dev.porthub.ports.PortBridge
 import dev.porthub.ports.PortJson
 import dev.porthub.ports.PortStatus
@@ -30,6 +35,7 @@ import dev.porthub.ports.CatalogPort
 import dev.porthub.ports.Cabinet
 import dev.porthub.ports.DirectXFile
 import dev.porthub.ports.DataSpec
+import dev.porthub.ports.EsdeExport
 import dev.porthub.ports.Recipe
 import dev.porthub.ports.HadesSetup
 import dev.porthub.ports.HadesSaves
@@ -50,6 +56,7 @@ import dev.porthub.vault.SourceGoneException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -108,6 +115,7 @@ class Actions(private val ctx: Context) {
     fun setupPart(game: LibraryGame, recipe: Recipe, jobs: Map<String, JobState>): JobState? =
         listOf(downloadKey(game), apkKey(recipe), dataKey(recipe), homeKey(recipe)).firstNotNullOfOrNull { k -> jobs[k]?.takeIf { it.running } }
     fun homeKey(recipe: Recipe) = "home:${recipe.id}"
+    fun esdeKey() = "esde:export"
     fun isoKey(recipe: Recipe) = "iso:${recipe.id}"
     fun cloudKey(game: LibraryGame) = "cloud:${game.key}"
 
@@ -187,6 +195,10 @@ class Actions(private val ctx: Context) {
                 gog -> if (recipe.savesAmongGame) null else ({ _: String -> true })
                 mapped.new.isEmpty() -> null
                 else -> mapped::mayBeNew
+            },
+            newCloudPath = { path, listed ->
+                if (gog) (mapped ?: spec).cloud + path
+                else dev.porthub.steam.SteamCloudSaves.newPath(mapped ?: spec, path, s.steam.steamId64(), listed)
             },
         )
     }
@@ -502,11 +514,8 @@ class Actions(private val ctx: Context) {
         recipe.data.target?.let { s.files.placedBuild(it)?.request?.branch } ?: s.files.downloadedBranch(game)
 
     /** The build [recipe] needs of [game]. */
-    /** [recipe] with the files this device's graphics driver needs. */
-    private fun fitted(recipe: Recipe) = HadesSetup.fitted(recipe, s.device.profile.value.bc7)
-
     fun requestFor(recipe: Recipe, game: LibraryGame): BuildRequest {
-        val request = fitted(recipe).buildRequest(game, branchFor(recipe, game))
+        val request = recipe.buildRequest(game, branchFor(recipe, game))
         return if (ownFolder(recipe, game) == null) request else request.copy(files = LocalCheck.wanted(recipe), local = true)
     }
 
@@ -524,7 +533,7 @@ class Actions(private val ctx: Context) {
                 val builds = HashMap<String, dev.porthub.vault.LocalBuild>()
                 val tries = (if (only != null) listOf(only) else LocalCheck.candidates(paths, s.recipes.forGame(game)).sortedByDescending { it.verified }).mapNotNull { recipe ->
                     ensureActive()
-                    val request = fitted(recipe).buildRequest(game, "public").copy(files = LocalCheck.wanted(recipe), local = true)
+                    val request = recipe.buildRequest(game, "public").copy(files = LocalCheck.wanted(recipe), local = true)
                     fun LocalMatch.whatThereIs() = try {
                         LocalCheck.find(listing.files, recipe, request, game.name, anyway = true, read = listing::read).let { copy(bytes = it.bytes, missing = it.missing, build = it) }
                     } catch (e: java.io.IOException) { this }
@@ -646,7 +655,7 @@ class Actions(private val ctx: Context) {
             recorded(game, recipe) {
                 preflight(recipe, key)
                 s.journal.step(recipe.id, SetupStep.BUILD)
-                val apk = HadesSetup.rebuild(ctx, recipe, s.embedBuilder) { m -> s.jobs.update(key) { it.copy(message = m) } }
+                val apk = HadesSetup.rebuild(ctx, recipe, s.embedBuilder, s.icons) { m -> s.jobs.update(key) { it.copy(message = m) } }
                 s.journal.step(recipe.id, SetupStep.INSTALL)
                 installHades(apk, key)
                 recordDone(recipe)
@@ -687,6 +696,10 @@ class Actions(private val ctx: Context) {
             val provider = Providers.of(recipe)
             // First, while the player is still here to answer: the rest may run hours later.
             preflight(recipe, key)
+            if (recipe.hadesAudio != null) {
+                check(game.steamAppId == 1145360)
+                (recipe.unavailable ?: HadesSetup.incompatibility(ctx))?.let { error(it) }
+            }
             return s.work.alone(game.key, { queue(recipe, key, "Waiting for the other setup of ${game.name}") }) { setUpFiles(game, recipe, refreshSteam, key, provider, journal) }
     }
 
@@ -694,9 +707,10 @@ class Actions(private val ctx: Context) {
         game: LibraryGame, recipe: Recipe, refreshSteam: Boolean, key: String, provider: dev.porthub.providers.PortProvider, journal: dev.porthub.setup.SetupJournal,
     ): String {
             unqueue(recipe, key)
-            val ready = provider.ready(Host(game, recipe, key), refreshSteam)
-            if (recipe.needsGameFiles && !ready) {
-                val own = ownFolder(recipe, game)
+            val prepared = recipe
+            val ready = provider.ready(Host(game, prepared, key), refreshSteam)
+            if (prepared.needsGameFiles && !ready) {
+                val own = ownFolder(prepared, game)
                 val step1 = when {
                     own != null -> "Checking your files"
                     game.store == Store.BACKUP -> "Importing your backup"
@@ -704,12 +718,12 @@ class Actions(private val ctx: Context) {
                 }
                 val message = provider.downloading ?: step1
                 s.jobs.update(key) { it.copy(message = message) }
-                track(downloadKey(game), if (own != null) "Copying your files" else "Downloading ${game.name}") { acquire(game, recipe, it, key) }
+                track(downloadKey(game), if (own != null) "Copying your files" else "Downloading ${game.name}") { acquire(game, prepared, it, key) }
             }
             journal.update(recipe.id) { it.copy(build = s.files.record(game)?.fingerprint) }
             // The copy of the player's own folder is only there for this setup, so its files can be moved on: no second copy.
-            val moves = ownFolder(recipe, game) != null && provider == ApkProvider && recipe.data.mode in listOf("shared", "stage")
-            val used = if (moves) recipe.copy(data = recipe.data.copy(move = true)) else recipe
+            val moves = ownFolder(prepared, game) != null && provider == ApkProvider && prepared.data.mode in listOf("shared", "stage")
+            val used = if (moves) prepared.copy(data = prepared.data.copy(move = true)) else prepared
             val host = Host(game, used, key)
             s.work.builds.take({ s.jobs.update(key) { it.copy(message = "Waiting for another game's setup to finish") } }) {
                 provider.prepare(host)
@@ -792,6 +806,120 @@ class Actions(private val ctx: Context) {
     suspend fun touch(recipe: Recipe, set: dev.porthub.touch.TouchSettings? = null): dev.porthub.touch.TouchSettings? =
         recipe.bridgePackage?.takeIf { recipe.touch }?.let { s.bridge.touch(it, s.unityBuilder.signingCertificate(), set) }
 
+    // The touch controls belong to PortHub, not to each game: one global layout, kept here and delivered to a
+    // game's app when it is opened. Edits made in a game's own quick menu are adopted back here afterwards.
+    private val globalTouch = GlobalTouch(ctx)
+    @Volatile private var pendingTouchRecipe: Recipe? = null
+    @Volatile private var touchAdoptRunning = false
+
+    /**
+     * The global touch settings. The first time, a per-game layout the player already made (the first installed
+     * game that has one) becomes the global one; after that the global file is the only copy PortHub trusts.
+     */
+    suspend fun globalTouchSettings(): dev.porthub.touch.TouchSettings {
+        if (globalTouch.kept() || globalTouch.migrated) return globalTouch.load()
+        val cert = s.unityBuilder.signingCertificate()
+        if (cert != null) {
+            val standard = dev.porthub.touch.TouchSettings.standard().toJson()
+            for (r in s.recipes.all.filter { it.touch }) {
+                val pkg = r.bridgePackage ?: continue
+                if (!s.installer.isInstalled(s.installer.knownPackage(r))) continue
+                val local = s.bridge.touch(pkg, cert) ?: continue
+                if (local.toJson() != standard) { globalTouch.save(local); break }
+            }
+        }
+        globalTouch.migrated = true
+        return globalTouch.load()
+    }
+
+    /**
+     * Brings [recipe]'s app and the global layout together before it opens: adopts what was edited in the
+     * game, or pushes the global layout into it. Null (and untouched) when the game is open or doesn't answer:
+     * opening must never wait on, or fight with, a running game.
+     */
+    suspend fun syncTouchFor(recipe: Recipe): dev.porthub.touch.TouchSettings? {
+        val pkg = recipe.bridgePackage?.takeIf { recipe.touch } ?: return null
+        val cert = s.unityBuilder.signingCertificate() ?: return null
+        val status = s.bridge.status(pkg, cert) ?: return null
+        if (status.running == true) return null
+        val global = globalTouchSettings()
+        val local = s.bridge.touch(pkg, cert) ?: return global
+        val localJson = local.toJson()
+        val globalJson = global.toJson()
+        val isCustom = globalTouch.custom(pkg)
+        when (GlobalTouchSync.decide(localJson, globalTouch.lastSynced(pkg), globalJson, dev.porthub.touch.TouchSettings.standard().toJson(), isCustom)) {
+            GlobalTouchSync.Action.NONE -> {
+                globalTouch.markSynced(pkg, localJson)
+                if (isCustom && localJson == globalJson) globalTouch.setCustom(pkg, false)
+            }
+            GlobalTouchSync.Action.KEEP_LOCAL -> {
+                globalTouch.setCustom(pkg, true)
+                globalTouch.markSynced(pkg, localJson)
+            }
+            GlobalTouchSync.Action.PUSH_GLOBAL ->
+                if (s.bridge.touch(pkg, cert, global) != null) {
+                    globalTouch.setCustom(pkg, false)
+                    globalTouch.markSynced(pkg, globalJson)
+                }
+        }
+        return globalTouch.load()
+    }
+
+    /** Whether [recipe]'s app keeps a layout of its own instead of following the global one. */
+    fun gameTouchCustom(recipe: Recipe): Boolean = recipe.bridgePackage?.let(globalTouch::custom) == true
+
+    /** The layout currently kept inside [recipe]'s app. */
+    suspend fun gameTouchSettings(recipe: Recipe): dev.porthub.touch.TouchSettings? =
+        recipe.bridgePackage?.takeIf { recipe.touch }?.let { s.bridge.touch(it, s.unityBuilder.signingCertificate()) }
+
+    /** Saves a per-game layout in [recipe]'s app. A layout equal to the global one stops being a custom layout. */
+    suspend fun saveGameTouch(recipe: Recipe, settings: dev.porthub.touch.TouchSettings): String? {
+        val pkg = recipe.bridgePackage?.takeIf { recipe.touch } ?: return null
+        val cert = s.unityBuilder.signingCertificate() ?: return "The game's app didn't answer."
+        val saved = s.bridge.touch(pkg, cert, settings) ?: return "The game's app didn't take the changes."
+        val json = saved.toJson()
+        val custom = json != globalTouchSettings().toJson()
+        globalTouch.setCustom(pkg, custom)
+        globalTouch.markSynced(pkg, json)
+        return null
+    }
+
+    /** Makes [recipe]'s app follow the global layout again. */
+    suspend fun useGlobalTouch(recipe: Recipe): Boolean {
+        val pkg = recipe.bridgePackage?.takeIf { recipe.touch } ?: return false
+        val cert = s.unityBuilder.signingCertificate() ?: return false
+        val global = globalTouchSettings()
+        val json = global.toJson()
+        if (s.bridge.touch(pkg, cert, global) == null) return false
+        globalTouch.setCustom(pkg, false)
+        globalTouch.markSynced(pkg, json)
+        return true
+    }
+
+    /** Every installed touch game gets the global layout (or hands its in-game edits back). */
+    suspend fun syncAllTouch() {
+        for (r in s.recipes.all.filter { it.touch }) {
+            if (s.installer.isInstalled(s.installer.knownPackage(r))) runCatching { syncTouchFor(r) }
+        }
+    }
+
+    /** Keeps [settings] as the global layout and delivers it to every installed touch game. Null on success. */
+    suspend fun saveGlobalTouch(settings: dev.porthub.touch.TouchSettings): String? =
+        if (!globalTouch.save(settings)) "Couldn't keep the layout."
+        else { globalTouch.migrated = true; runCatching { syncAllTouch() }.exceptionOrNull()?.message }
+
+    /** Back in PortHub after a touch game: adopt whatever its quick menu changed, once it has closed. */
+    fun adoptTouchOnReturn() {
+        val recipe = pendingTouchRecipe ?: return
+        if (touchAdoptRunning) return
+        touchAdoptRunning = true
+        s.appScope.launch {
+            try { if (syncTouchFor(recipe) != null) pendingTouchRecipe = null }
+            catch (_: Throwable) { }
+            finally { touchAdoptRunning = false }
+        }
+    }
+
     /** Games that can use another driver and are installed. */
     fun driverGames(): List<Recipe> = s.recipes.all.filter { it.drivers && s.installer.isInstalled(s.installer.knownPackage(it)) }
 
@@ -815,21 +943,33 @@ class Actions(private val ctx: Context) {
 
     /**
      * Starts the port; [game], when known, is remembered as played for the library's Continue row and sorting. A game that needs Steam
-     * starts a moment later, once Steam has answered.
+     * starts a moment later, once Steam has answered. A touch game first brings its layout and the global one together (briefly, and
+     * never blocking on a provider that doesn't answer), so the layout waiting in its app is the player's current one.
      */
     fun launchPort(recipe: Recipe, game: LibraryGame? = null, safe: Boolean = false): Boolean {
-        val app = recipe.steamCheck ?: return openPort(recipe, game, safe)
+        val app = recipe.steamCheck ?: return launchPrepared(recipe, game, safe)
         // A copy from another store doesn't ask for Steam.
-        if (game?.store == Store.GOG || game?.store == Store.EPIC) return openPort(recipe, game, safe)
+        if (game?.store == Store.GOG || game?.store == Store.EPIC) return launchPrepared(recipe, game, safe)
         if (s.installer.knownPackage(recipe) == null) return false
         if (!askingSteam.compareAndSet(false, true)) return true
         s.appScope.launch(kotlinx.coroutines.Dispatchers.Main) {
             try {
                 android.widget.Toast.makeText(ctx, "Asking Steam about ${recipe.game ?: recipe.name}", android.widget.Toast.LENGTH_SHORT).show()
-                openPort(recipe, game, safe, passOnSteam(recipe, app))
+                launchPrepared(recipe, game, safe, passOnSteam(recipe, app))
             } finally {
                 askingSteam.set(false)
             }
+        }
+        return true
+    }
+
+    private fun launchPrepared(recipe: Recipe, game: LibraryGame?, safe: Boolean, steam: Boolean? = null): Boolean {
+        if (safe || !recipe.touch || recipe.bridgePackage == null) return openPort(recipe, game, safe, steam)
+        if (s.installer.knownPackage(recipe) == null) return false
+        pendingTouchRecipe = recipe
+        s.appScope.launch {
+            runCatching { withTimeoutOrNull(4_000) { syncTouchFor(recipe) } }
+            withContext(Dispatchers.Main) { openPort(recipe, game, safe, steam) }
         }
         return true
     }
@@ -844,7 +984,7 @@ class Actions(private val ctx: Context) {
             Intent("dev.porthub.STEAM_YES").setPackage(ctx.packageName), android.app.PendingIntent.FLAG_IMMUTABLE))
     }
 
-    private fun openPort(recipe: Recipe, game: LibraryGame?, safe: Boolean, steam: Boolean? = null): Boolean {
+    private fun openPort(recipe: Recipe, game: LibraryGame? = null, safe: Boolean = false, steam: Boolean? = null): Boolean {
         val pkg = s.installer.knownPackage(recipe) ?: return false
         // A companion is what reads the game files, and only its own first screen asks for access to them.
         val waiting = companions(recipe).mapNotNull(s.installer::knownPackage)
@@ -914,6 +1054,68 @@ class Actions(private val ctx: Context) {
 
     /** True when [recipe] is played in a shared runner and its home-screen app is installed. */
     fun hasHomeApp(recipe: Recipe) = recipe.launch != null && s.installer.isInstalled(s.homeApps.packageName(recipe))
+
+    /** Installed PortHub apps ES-DE can launch, plus shared-runner games that still need their home-screen app. */
+    private fun esdeApps(): Pair<List<EsdeExport.App>, List<String>> {
+        val apps = mutableListOf<EsdeExport.App>()
+        val needHome = mutableListOf<String>()
+        for (recipe in s.recipes.all) {
+            val title = recipe.game?.takeIf { it.isNotBlank() } ?: recipe.name
+            if (recipe.launch != null) {
+                if (!s.installer.isInstalled(s.installer.knownPackage(recipe))) continue
+                val home = s.homeApps.packageName(recipe)
+                if (!s.installer.isInstalled(home)) {
+                    needHome += title
+                    continue
+                }
+                apps += EsdeExport.App(recipe.id, title, home)
+            } else {
+                val pkg = s.installer.knownPackage(recipe) ?: continue
+                if (!s.installer.isInstalled(pkg)) continue
+                if (recipe.start == null && s.installer.launchIntent(pkg) == null) continue
+                apps += EsdeExport.App(recipe.id, title, pkg, recipe.start?.activity)
+            }
+        }
+        return apps to needHome.distinct()
+    }
+
+    /**
+     * Lets the player choose an ES-DE system folder (usually ROMs/ports) and writes one `.app`
+     * shortcut per installed game, containing the app's package name. ES-DE launches these
+     * directly as native ports; `.steam` files don't apply to PortHub's own apps.
+     */
+    suspend fun exportEsde(): String {
+        val (apps, needHome) = withContext(Dispatchers.IO) { esdeApps() }
+        val shortcuts = EsdeExport.shortcuts(apps)
+        check(shortcuts.isNotEmpty()) {
+            if (needHome.isEmpty()) "No PortHub games are installed yet."
+            else "Add a shared-runner game to the home screen first, then export it."
+        }
+        val prefs = ctx.getSharedPreferences("esde", Context.MODE_PRIVATE)
+        val initial = prefs.getString("tree", null)?.let { Uri.parse(it) }?.takeIf { uri ->
+            ctx.contentResolver.persistedUriPermissions.any { it.uri == uri && it.isWritePermission }
+        }
+        val tree = pickFolder("Choose ES-DE's ports folder", initial) ?: return "Export cancelled"
+        val persisted = runCatching {
+            ctx.contentResolver.takePersistableUriPermission(
+                tree, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+            )
+        }.isSuccess
+        val count = withContext(Dispatchers.IO) { EsdeExport.write(ctx.contentResolver, tree, shortcuts) }
+        if (persisted) prefs.edit().putString("tree", tree.toString()).apply() else prefs.edit().remove("tree").apply()
+        return buildString {
+            append("Exported $count ES-DE shortcut")
+            append(if (count == 1) "" else "s")
+            append(" (.app). Rescan ES-DE and pick Native port for Ports.")
+            if (needHome.isNotEmpty()) {
+                append(" Skipped ${needHome.size} shared-runner game")
+                append(if (needHome.size == 1) "" else "s")
+                append(": add ")
+                append(if (needHome.size == 1) "it" else "them")
+                append(" to the home screen first.")
+            }
+        }
+    }
 
     /** Makes and installs the home-screen app for a game played in a shared runner ([HomeApps]). */
     fun addToHomeScreen(game: LibraryGame, recipe: Recipe) =
@@ -995,13 +1197,20 @@ class Actions(private val ctx: Context) {
 
     /** What PortHub keeps in its own storage to build the port's app again. Never the game's files or saves. */
     private fun buildCache(recipe: Recipe): List<java.io.File> =
-        recipe.unity?.let { s.unityBuilder.kept(it) }.orEmpty() + listOfNotNull(recipe.embed?.let { s.embedBuilder.baseApk(recipe) })
+        recipe.unity?.let { s.unityBuilder.kept(it) }.orEmpty() +
+            listOfNotNull(recipe.embed?.let { s.embedBuilder.baseApk(recipe) }) +
+            s.builtApps.list(recipe.id)
 
     fun buildCacheBytes(recipe: Recipe): Long = buildCache(recipe).sumOf { f -> f.walkTopDown().filter { it.isFile }.sumOf { it.length() } }
 
     fun clearBuildCache(recipe: Recipe) = launchJob(cacheKey(recipe), "Clearing the build cache") { key ->
         check(s.jobs.state.value.none { (k, j) -> k != key && j.running }) { "Wait for PortHub's other work to finish first" }
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { buildCache(recipe).forEach { it.deleteRecursively() } }
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            buildCache(recipe).forEach { it.deleteRecursively() }
+            // Work left by a stopped/failed Mono64 setup and the last unsigned/signed temp APK.
+            java.io.File(ctx.filesDir, "unitybuild/${recipe.id}").deleteRecursively()
+            java.io.File(ctx.cacheDir, "unitybuild/${recipe.id}.apk").delete()
+        }
         "Cleared the build cache. The next build downloads it again."
     }
 
@@ -1065,7 +1274,8 @@ class Actions(private val ctx: Context) {
                 status?.let { "Open: ${it.running ?: "not known"}, storage access: ${it.storage ?: "not known"}, has run: ${it.ran ?: "not known"}" },
                 status?.takeIf { it.drivers }?.let { st ->
                     "Graphics driver: " + (st.driver?.let { id -> s.drivers.find(id)?.let { "${it.name} (${it.version})" } ?: id.take(12) } ?: "Android's own") +
-                        (st.driverUsed?.let { ", last start used $it" } ?: "") + if (st.driverFailed) ", crashed while starting" else ""
+                        (st.driverUsed?.let { ", last start used $it" } ?: "") +
+                        (st.driverError?.let { ", driver error: $it" } ?: "") + if (st.driverFailed) ", crashed while starting" else ""
                 },
                 s.gameSettings.values(recipe).takeIf { it.isNotEmpty() }?.let { v -> "Settings: " + v.entries.joinToString { "${it.key}=${it.value}" } },
                 (s.jobs.state.value[setupKey(recipe)]?.takeIf { it.running })?.let { "Now: " + (setupPart(game, recipe, s.jobs.state.value)?.message?.ifBlank { null } ?: it.message) },
@@ -1152,8 +1362,13 @@ class Actions(private val ctx: Context) {
 
     /** The game page's Build button, for games whose app PortHub makes from files that stay on the device. */
     /** One of PortHub's own runners has all the game's files, so its app can be built again without the download they were moved out of. */
-    fun inPlace(recipe: Recipe): Boolean =
-        recipe.macos?.let { s.macBuilder.isPlaced(it) } ?: (recipe.godot != null && s.godotBuilder.isPlaced(recipe))
+    fun inPlace(recipe: Recipe): Boolean = when {
+        recipe.macos != null -> s.macBuilder.isPlaced(recipe)
+        recipe.godot != null -> s.godotBuilder.isPlaced(recipe)
+        recipe.keepDriving != null -> s.keepDrivingBuilder.isPlaced(recipe)
+        recipe.itb != null -> s.itbBuilder.isPlaced(recipe)
+        else -> false
+    }
 
     fun buildApp(game: LibraryGame, recipe: Recipe) =
         launchJob(apkKey(recipe), "Building ${game.name}") { key ->
@@ -1164,6 +1379,60 @@ class Actions(private val ctx: Context) {
                         Providers.of(recipe).buildAgain(Host(game, recipe, key))
                     }
                 }.also { recordDone(recipe) }
+            }
+        }
+
+    /** The game page's Build button: puts the downloaded files in place first if they aren't yet. */
+    fun buildMac(game: LibraryGame, recipe: Recipe) =
+        launchJob(apkKey(recipe), "Building ${game.name}") { key ->
+            check(!s.jobs.isRunning(setupKey(recipe)) && !s.jobs.isRunning(dataKey(recipe))) {
+                "Set up is still putting the game files in place; it builds the app when that's done"
+            }
+            recorded(game, recipe) {
+                preflight(recipe, key)
+                if (!s.macBuilder.isPlaced(recipe)) {
+                    s.journal.step(recipe.id, SetupStep.PREPARE)
+                    s.jobs.update(key) { it.copy(progress = null, message = "Moving the game files into place") }
+                    doPlaceMac(game, recipe, key)
+                }
+                s.journal.step(recipe.id, SetupStep.BUILD)
+                doMacBuild(game, recipe, key).also { recordDone(recipe) }
+            }
+        }
+
+    /** The game page's Build button for Keep Driving: puts the downloaded files in place first if they aren't yet. */
+    fun buildKeepDriving(game: LibraryGame, recipe: Recipe) =
+        launchJob(apkKey(recipe), "Building ${game.name}") { key ->
+            check(!s.jobs.isRunning(setupKey(recipe)) && !s.jobs.isRunning(dataKey(recipe))) {
+                "Set up is still putting the game files in place; it builds the app when that's done"
+            }
+            recorded(game, recipe) {
+                preflight(recipe, key)
+                if (!s.keepDrivingBuilder.isPlaced(recipe)) {
+                    s.journal.step(recipe.id, SetupStep.PREPARE)
+                    s.jobs.update(key) { it.copy(progress = null, message = "Moving the game files into place") }
+                    doPlaceKeepDriving(game, recipe, key)
+                }
+                s.journal.step(recipe.id, SetupStep.BUILD)
+                doKeepDrivingBuild(game, recipe, key).also { recordDone(recipe) }
+            }
+        }
+
+    /** The game page's Build button for Into the Breach: puts the downloaded files in place first if they aren't yet. */
+    fun buildItb(game: LibraryGame, recipe: Recipe) =
+        launchJob(apkKey(recipe), "Building ${game.name}") { key ->
+            check(!s.jobs.isRunning(setupKey(recipe)) && !s.jobs.isRunning(dataKey(recipe))) {
+                "Set up is still putting the game files in place; it builds the app when that's done"
+            }
+            recorded(game, recipe) {
+                preflight(recipe, key)
+                if (!s.itbBuilder.isPlaced(recipe)) {
+                    s.journal.step(recipe.id, SetupStep.PREPARE)
+                    s.jobs.update(key) { it.copy(progress = null, message = "Moving the game files into place") }
+                    doPlaceItb(game, recipe, key)
+                }
+                s.journal.step(recipe.id, SetupStep.BUILD)
+                doItbBuild(game, recipe, key).also { recordDone(recipe) }
             }
         }
 
@@ -1343,14 +1612,14 @@ class Actions(private val ctx: Context) {
                 val intact = intactSteamDownload(game, recipe, request, key)
                 s.steamDownloads.download(
                     game.steamAppId!!, dir, recipe.steam.os, branch, recipe.steam.osArch, recipe.steam.depots,
-                    files = fitted(recipe).steam.files,
+                    files = recipe.steam.files,
                     previousRunCompleted = intact, onProgress = progress, onSize = size,
                     onReady = {
                         s.files.markStarted(game)
                         if (recipe.hadesAudio != null) HadesSetup.invalidate(ctx)
                     },
                 )
-                val build = SteamBuilds.read(dir, fitted(recipe).steam.files)
+                val build = SteamBuilds.read(dir, recipe.steam.files)
                 // Without Steam's list the download still works; its files are just all checked again next time.
                 if (build == null) dev.porthub.diagnostics.Log.w("PortHub", "Steam's file list for ${game.key} couldn't be read")
                 val record = BuildRecord.of(request, build ?: StoreBuild(), accountOf(game), System.currentTimeMillis())
@@ -1501,8 +1770,11 @@ class Actions(private val ctx: Context) {
         if (found.platforms.isNotEmpty() && request.platform !in found.platforms) return null
         val total = build.files.sumOf { it.size }.coerceAtLeast(1)
         s.jobs.update(key) { it.copy(progress = 0f, message = "Checking the files you already have") }
+        val gate = dev.porthub.ports.ProgressGate()
         val damaged = BuildCheck.damaged(build.files, contents = true, onProgress = { done ->
-            s.jobs.update(key) { it.copy(progress = (done.toFloat() / total).coerceAtMost(1f)) }
+            if (gate.ready(done >= total)) {
+                s.jobs.update(key) { it.copy(progress = (done.toFloat() / total).coerceAtMost(1f)) }
+            }
         }) { java.io.File(dir, it) }
         s.jobs.update(key) { it.copy(progress = null) }
         if (damaged.isNotEmpty()) {
@@ -1544,7 +1816,8 @@ class Actions(private val ctx: Context) {
     private suspend fun checkedBuild(game: LibraryGame, recipe: Recipe, key: String): BuildRecord? = withContext(Dispatchers.IO) {
         if (game.store == Store.BACKUP) return@withContext null
         check(s.files.isDownloaded(game)) { "The game files aren't fully downloaded yet. Download them first." }
-        val request = requestFor(recipe, game)
+        val prepared = recipe
+        val request = prepared.buildRequest(game, branchFor(recipe, game))
         val record = s.files.record(game)
             ?: (if (game.store == Store.STEAM && !request.local) adoptSteamDownload(game, recipe, request, key) else null)
             ?: error("These files were downloaded by an older PortHub and couldn't be checked. Run the download step again: files that are still right aren't downloaded twice.")
@@ -1589,14 +1862,26 @@ class Actions(private val ctx: Context) {
         override val runner = object : dev.porthub.providers.RunnerTools {
             override var placed: Boolean
                 get() = inPlace(recipe)
-                set(value) { recipe.macos?.let { s.macBuilder.setPlaced(it, value) } ?: s.godotBuilder.setPlaced(recipe, value) }
-            override suspend fun build(progress: (Float?, String) -> Unit) =
-                if (recipe.macos != null) s.macBuilder.build(recipe, progress) else s.godotBuilder.build(recipe, progress)
+                set(value) {
+                    when {
+                        recipe.macos != null -> s.macBuilder.setPlaced(recipe, value)
+                        recipe.godot != null -> s.godotBuilder.setPlaced(recipe, value)
+                        recipe.keepDriving != null -> s.keepDrivingBuilder.setPlaced(recipe, value)
+                        recipe.itb != null -> s.itbBuilder.setPlaced(recipe, value)
+                    }
+                }
+            override suspend fun build(progress: (Float?, String) -> Unit) = when {
+                recipe.macos != null -> s.macBuilder.build(recipe, progress)
+                recipe.godot != null -> s.godotBuilder.build(recipe, progress)
+                recipe.keepDriving != null -> s.keepDrivingBuilder.build(recipe, progress)
+                recipe.itb != null -> s.itbBuilder.build(recipe, progress)
+                else -> error("${recipe.name} has no own runner")
+            }
             override suspend fun sendDriver() { if (recipe.drivers) this@Actions.sendDriver(recipe) }
         }
 
         override val hades = object : dev.porthub.providers.HadesTools {
-            private fun plan() = s.placer.plan(s.files.dir(game), fitted(recipe).data)
+            private fun plan() = s.placer.plan(s.files.dir(game), recipe.data)
             override fun incompatibility() = HadesSetup.incompatibility(ctx)
             override fun filesKnown(): Boolean {
                 if (!s.files.isDownloadedFor(game, requestFor(recipe, game))) return false
@@ -1605,7 +1890,7 @@ class Actions(private val ctx: Context) {
                 }
             }
             override suspend fun build(progress: (Float?, String) -> Unit) =
-                HadesSetup.build(ctx, recipe, s.files.dir(game), plan(), s.embedBuilder, progress)
+                HadesSetup.build(ctx, recipe, s.files.dir(game), plan(), s.embedBuilder, s.icons, progress)
             override suspend fun install(apk: java.io.File) = installHades(apk, key(SetupPart.APP), setup)
         }
 
@@ -1627,7 +1912,7 @@ class Actions(private val ctx: Context) {
                 }
                 downloadBaseApk(recipe, key)
                 port // Not an app at all: say so before spending minutes on the build.
-                return s.embedBuilder.build(recipe, files, progress)
+                return s.embedBuilder.build(recipe, files, progress = progress)
             }
 
             override fun fromAuthor() = s.unityBuilder.signingCertificate()?.let { s.installer.signedByOtherKey(port, it) } ?: false
@@ -1699,6 +1984,80 @@ class Actions(private val ctx: Context) {
         }
     }
 
+    /** Moves a macOS game's files into place, marking them complete only once all are there. */
+    private suspend fun doPlaceMac(game: LibraryGame, recipe: Recipe, key: String): String {
+        s.macBuilder.setPlaced(recipe, false)
+        val msg = doPlace(game, recipe, key)
+        s.macBuilder.setPlaced(recipe, true)
+        return msg
+    }
+
+    /** Moves Keep Driving's files into place, marking them complete only once all are there. */
+    private suspend fun doPlaceKeepDriving(game: LibraryGame, recipe: Recipe, key: String): String {
+        s.keepDrivingBuilder.setPlaced(recipe, false)
+        val msg = doPlace(game, recipe, key)
+        val required = recipe.data.requiredFiles.ifEmpty { listOf(KeepDrivingBuilder.EXE) }
+        val root = s.keepDrivingBuilder.rootDir(recipe)
+        s.keepDrivingBuilder.setPlaced(recipe, required.all { java.io.File(root, it).isFile })
+        return msg
+    }
+
+    /** Moves Into the Breach's files into place, marking them complete only once all are there. */
+    private suspend fun doPlaceItb(game: LibraryGame, recipe: Recipe, key: String): String {
+        s.itbBuilder.setPlaced(recipe, false)
+        val msg = doPlace(game, recipe, key)
+        val required = recipe.data.requiredFiles.ifEmpty { listOf(ItbBuilder.EXE) }
+        val root = s.itbBuilder.rootDir(recipe)
+        s.itbBuilder.setPlaced(recipe, required.all { java.io.File(root, it).isFile })
+        return msg
+    }
+
+    /** Builds a macOS game's app ([dev.porthub.ports.MacBuilder]) and installs it; the game files are already in place. */
+    private suspend fun doMacBuild(game: LibraryGame, recipe: Recipe, key: String): String {
+        val spec = requireNotNull(recipe.macos)
+        val packageName = requireNotNull(recipe.apk.packageName)
+        val progress: (Float?, String) -> Unit = { p, m -> s.jobs.update(key) { it.copy(progress = p, message = m) } }
+        val inputs = buildInputs(game, recipe, s.files.record(game))
+        val done = "Installed ${game.name}. Its files are in Internal storage/${requireNotNull(recipe.data.target)}, saves in Internal storage/${spec.home}"
+        if (installedBefore(recipe, packageName, inputs)) return done
+        val apk = builtBefore(recipe, packageName, inputs) ?: s.macBuilder.build(recipe, progress)
+        installGameApp(game, recipe, packageName, apk, inputs, key)
+        // A new install has none. Not worth failing the setup over: the Graphics settings send it again.
+        runCatching { sendDriver(recipe) }
+        return done
+    }
+
+    /** Builds Keep Driving's Box64 + DXVK app ([dev.porthub.ports.KeepDrivingBuilder]) and installs it. */
+    private suspend fun doKeepDrivingBuild(game: LibraryGame, recipe: Recipe, key: String): String {
+        val packageName = requireNotNull(recipe.apk.packageName)
+        val progress: (Float?, String) -> Unit = { p, m -> s.jobs.update(key) { it.copy(progress = p, message = m) } }
+        val inputs = buildInputs(game, recipe, s.files.record(game))
+        val done = "Installed ${game.name}. Its files are in Internal storage/${requireNotNull(recipe.data.target)}, " +
+            "saves in Internal storage/${requireNotNull(recipe.saves?.target)}"
+        if (installedBefore(recipe, packageName, inputs)) {
+            runCatching { sendDriver(recipe) }
+            return done
+        }
+        val apk = builtBefore(recipe, packageName, inputs) ?: s.keepDrivingBuilder.build(recipe, progress)
+        installGameApp(game, recipe, packageName, apk, inputs, key)
+        // A new install has none. Not worth failing the setup over: the Graphics settings send it again.
+        runCatching { sendDriver(recipe) }
+        return done
+    }
+
+    /** Builds Into the Breach's Box64 + SDL/gl4es/FMOD app ([dev.porthub.ports.ItbBuilder]) and installs it. */
+    private suspend fun doItbBuild(game: LibraryGame, recipe: Recipe, key: String): String {
+        val packageName = requireNotNull(recipe.apk.packageName)
+        val progress: (Float?, String) -> Unit = { p, m -> s.jobs.update(key) { it.copy(progress = p, message = m) } }
+        val inputs = buildInputs(game, recipe, s.files.record(game))
+        val done = "Installed ${game.name}. Its files are in Internal storage/${requireNotNull(recipe.data.target)}, " +
+            "saves in Internal storage/${requireNotNull(recipe.saves?.target)}"
+        if (installedBefore(recipe, packageName, inputs)) return done
+        val apk = builtBefore(recipe, packageName, inputs) ?: s.itbBuilder.build(recipe, progress)
+        installGameApp(game, recipe, packageName, apk, inputs, key)
+        return done
+    }
+
     /** Installs [apk], Hades built with PortHub's runner, and deletes it. [keys]: the jobs that show it; the last one is the setup. */
     private suspend fun installHades(apk: java.io.File, vararg keys: String) {
         try {
@@ -1715,23 +2074,39 @@ class Actions(private val ctx: Context) {
             .joinToString("\n").toByteArray(),
     )
 
+    /** Whether PortHub keeps the signed app built for [recipe] (all own-app runners are small enough to cache). */
+    private fun cachesBuild(recipe: Recipe): Boolean =
+        recipe.unity?.mono64 != null || recipe.keepDriving != null || recipe.itb != null || recipe.macos != null
+
     /** Whether Android installed the app after PortHub was cut off waiting for it. */
     private fun installedBefore(recipe: Recipe, packageName: String, inputs: String): Boolean {
-        val built = s.journal[recipe.id]?.built ?: return false
-        val ours = s.unityBuilder.signingCertificate()?.let(PortBridge::sha256)
-        if (built.inputs != inputs || built.packageName != packageName || ours == null) return false
-        if (s.installer.updatedAt(packageName) < built.builtAt || s.installer.signer(packageName) != ours) return false
+        val cert = s.unityBuilder.signingCertificate() ?: return false
+        val ours = PortBridge.sha256(cert)
+        val cached = s.builtApps.find(recipe.id, packageName, inputs, ours)
+        val journalBuilt = s.journal[recipe.id]?.built?.takeIf { it.inputs == inputs && it.packageName == packageName }
+        val builtAt = cached?.builtAt ?: journalBuilt?.builtAt ?: return false
+        if (!s.installer.isInstalled(packageName)) return false
+        if (s.installer.updatedAt(packageName) < builtAt || s.installer.signer(packageName) != ours) return false
         s.installer.rememberPackage(recipe.id, packageName)
         forgetBuilt(recipe)
         return true
     }
 
-    /** The app built last time, when its install was never confirmed and it's still the right one. */
+    /** The app built last time (persistent cache or unconfirmed install), when it's still the right one. */
     private suspend fun builtBefore(recipe: Recipe, packageName: String, inputs: String): java.io.File? = withContext(Dispatchers.IO) {
-        val built = s.journal[recipe.id]?.built ?: return@withContext null
-        val apk = java.io.File(built.path)
-        if (built.inputs == inputs && built.packageName == packageName && apk.isFile && s.installer.sha256(apk) == built.sha256) apk
-        else { forgetBuilt(recipe); null }
+        s.journal[recipe.id]?.built?.let { built ->
+            val apk = java.io.File(built.path)
+            if (built.inputs == inputs && built.packageName == packageName && apk.isFile && s.installer.sha256(apk) == built.sha256) return@withContext apk
+            forgetBuilt(recipe)
+        }
+        val cert = s.unityBuilder.signingCertificate() ?: return@withContext null
+        val signer = PortBridge.sha256(cert)
+        val cached = s.builtApps.find(recipe.id, packageName, inputs, signer) ?: return@withContext null
+        val apk = s.builtApps.apk(recipe.id)
+        if (s.installer.sha256(apk) == cached.sha256) apk else {
+            s.builtApps.forget(recipe.id)
+            null
+        }
     }
 
     private fun forgetBuilt(recipe: Recipe) {
@@ -1740,17 +2115,21 @@ class Actions(private val ctx: Context) {
     }
 
     /**
-     * Installs a game app PortHub built and signed, replacing one signed by an earlier install. [apk] is deleted afterwards,
-     * unless Android's dialog went unanswered during a setup: then it's kept for the next try.
+     * Installs a game app PortHub built and signed, replacing one signed by an earlier install. The signed APK is
+     * kept in [s].builtApps for an unchanged rebuild; a build whose dialog went unanswered stays in the journal.
      */
     private suspend fun installGameApp(game: LibraryGame, recipe: Recipe, packageName: String, apk: java.io.File, inputs: String, key: String) {
         s.journal.step(recipe.id, SetupStep.INSTALL)
         s.jobs.state.first { it[restoreKey(recipe)]?.running != true }
-        if (s.journal[recipe.id]?.status == SetupStatus.RUNNING) {
-            val sha = withContext(Dispatchers.IO) { s.installer.sha256(apk) }
-            s.journal.update(recipe.id) { it.copy(built = BuiltApp(apk.path, sha, packageName, inputs, System.currentTimeMillis())) }
+        val cachePath = s.builtApps.apk(recipe.id).absolutePath
+        val fromCache = apk.absolutePath == cachePath
+        var apkSha: String? = null
+        if (!fromCache && s.journal[recipe.id]?.status == SetupStatus.RUNNING) {
+            apkSha = withContext(Dispatchers.IO) { s.installer.sha256(apk) }
+            s.journal.update(recipe.id) { it.copy(built = BuiltApp(apk.path, apkSha, packageName, inputs, System.currentTimeMillis())) }
         }
-        var keep = false
+        var keep = fromCache
+        var notConfirmed = false
         try {
         // The signing key lives in this device's keystore, so a reinstalled PortHub (or one restored to a new device)
         // signs with a new key, and Android won't update the game app signed with the old one. It has to be
@@ -1769,15 +2148,31 @@ class Actions(private val ctx: Context) {
             check(s.installer.uninstall(packageName)) { "The old ${game.name} app wasn't uninstalled" }
         }
         keepInstalled(recipe, packageName, key)
+        s.jobs.update(key) { it.copy(progress = null, message = "Confirm the install in Android's dialog…") }
+        val installStarted = System.currentTimeMillis()
         val pkg = installSaying(apk, key)
         s.installer.rememberPackage(recipe.id, pkg)
         s.previousApps.commit(recipe.id, placedBuild(game, recipe))
+        val signer = cert?.let(PortBridge::sha256)
+        if (signer != null && cachesBuild(recipe) && !fromCache) {
+            val sha = apkSha ?: withContext(Dispatchers.IO) { s.installer.sha256(apk) }
+            if (withContext(Dispatchers.IO) { s.builtApps.commit(recipe.id, packageName, inputs, signer, apk, sha, installStarted) } != null) keep = true
+        }
         } catch (e: InstallNotConfirmedException) {
-            keep = s.journal[recipe.id]?.built != null
+            notConfirmed = true
+            if (!fromCache) keep = s.journal[recipe.id]?.built != null
             throw e
         } finally {
             s.previousApps.discard(recipe.id)
-            if (!keep) { apk.delete(); forgetBuilt(recipe) } // hundreds of MB
+            if (notConfirmed) {
+                if (!fromCache && !keep) {
+                    apk.delete()
+                    forgetBuilt(recipe)
+                }
+            } else {
+                forgetBuilt(recipe)
+                if (!keep) apk.delete()
+            }
         }
     }
 
@@ -2004,7 +2399,7 @@ class Actions(private val ctx: Context) {
         launchJob(slimKey(recipe), "Freeing space in ${recipe.name}") { key ->
             val progress: (Float?, String) -> Unit = { p, m -> s.jobs.update(key) { it.copy(progress = p, message = m) } }
             if (!s.embedBuilder.baseApk(recipe).isFile) downloadBaseApk(recipe, key)
-            val apk = s.embedBuilder.build(recipe, emptyList(), progress)
+            val apk = s.embedBuilder.build(recipe, emptyList(), progress = progress)
             try {
                 installSaying(apk, key, confirm = "Confirm the update in Android's dialog…")
             } finally {
@@ -2280,12 +2675,15 @@ class Actions(private val ctx: Context) {
     /** Runs [block] inline, recording progress/result/error on [key]. Rethrows so chains stop. */
     private suspend fun track(key: String, label: String, block: suspend (String) -> String) {
         if (s.jobs.state.value[key]?.running != true) s.jobs.set(key, JobState(label))
+        val started = PerfLog.start()
         dev.porthub.diagnostics.Log.i("Jobs", "$label: started")
         try {
             val msg = block(key)
+            PerfLog.record(ctx, key, "job", PerfLog.since(started), "label=${label.replace(' ', '_')} result=ok")
             dev.porthub.diagnostics.Log.i("Jobs", "$label: done. $msg")
             s.jobs.set(key, JobState(label, 1f, msg, running = false))
         } catch (t: Throwable) {
+            PerfLog.record(ctx, key, "job", PerfLog.since(started), "label=${label.replace(' ', '_')} result=${if (t is kotlinx.coroutines.CancellationException) "cancelled" else "error"}")
             // Steam timeouts are CancellationExceptions too, but those are retried below this and reach here
             // as other errors; a cancellation that gets this far is the player pressing Cancel.
             val cancelled = t is kotlinx.coroutines.CancellationException

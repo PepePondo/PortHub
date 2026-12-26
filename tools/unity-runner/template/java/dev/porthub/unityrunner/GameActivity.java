@@ -6,11 +6,19 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.os.Bundle;
+import android.os.SystemClock;
+import android.util.Log;
+import android.view.Display;
 import android.view.InputDevice;
 import android.view.InputEvent;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
+import android.view.Surface;
+import android.view.SurfaceView;
+import android.view.View;
+import android.view.ViewGroup;
 import android.view.Window;
+import android.view.WindowManager;
 import android.widget.TextView;
 
 import java.io.BufferedReader;
@@ -52,6 +60,9 @@ public class GameActivity extends Activity {
     /** Unity 2023's player (UnityPlayerForActivityOrService), or null; [view] is its frame layout. */
     private Object player23;
     private android.view.View view;
+    /** The activity the game's frame-rate setting asks; the game calls setPreferredFrameRate from its own thread. */
+    private static GameActivity current;
+    private float preferredFrameRate = -1f;
     /** "touch=on": PortHub's touch controls. The game gets them as a controller; null without them. */
     private TouchOverlay touch;
     private VirtualPad pad;
@@ -59,8 +70,13 @@ public class GameActivity extends Activity {
     private boolean suspended;
 
     @Override protected void onCreate(Bundle state) {
+        current = this;
         requestWindowFeature(Window.FEATURE_NO_TITLE);
         super.onCreate(state);
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            getWindow().getAttributes().layoutInDisplayCutoutMode =
+                    android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        }
         // Desktop games don't ask for this, and a cutscene may outlast Android's screen timeout. On the view, because
         // Unity clears the window's own flag when it starts.
         getWindow().getDecorView().setKeepScreenOn(true);
@@ -76,6 +92,86 @@ public class GameActivity extends Activity {
         t.setTextSize(18);
         t.setText(what);
         setContentView(t);
+    }
+
+    /**
+     * Asks for a display refresh rate suited to a target frame rate in frames per second.
+     * 0 (or less) lets the system decide. Called from Unity's main thread; the window and its
+     * surface are updated on the UI thread.
+     */
+    public static void setPreferredFrameRate(float fps) {
+        final GameActivity a = current;
+        if (a == null || !Float.isFinite(fps) || fps < 0f) return;
+        a.runOnUiThread(() -> a.applyPreferredFrameRate(fps));
+    }
+
+    private void applyPreferredFrameRate(float fps) {
+        preferredFrameRate = fps;
+        float hz = preferredRefreshRateFor(fps);
+        boolean surfaceSet = false;
+        try {
+            if (hz > 0f && android.os.Build.VERSION.SDK_INT >= 30) {
+                Surface s = findGameSurface(getWindow().getDecorView());
+                if (s != null && s.isValid()) try {
+                    if (android.os.Build.VERSION.SDK_INT >= 31) {
+                        s.setFrameRate(hz, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT,
+                                Surface.CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS);
+                    } else {
+                        s.setFrameRate(hz, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
+                    }
+                    surfaceSet = true;
+                } catch (RuntimeException e) {
+                    Log.w("PortHub", "Surface.setFrameRate failed", e);
+                }
+            }
+            WindowManager.LayoutParams lp = getWindow().getAttributes();
+            lp.preferredRefreshRate = hz;
+            getWindow().setAttributes(lp);
+        } catch (RuntimeException e) {
+            Log.w("PortHub", "frame rate update failed", e);
+        }
+        Log.i("PortHub", "frame rate " + hz + (surfaceSet ? " (surface+window)" : " (window)") + " for " + fps + " fps");
+    }
+
+    /** Lowest display mode that serves the target (at least 60 Hz), else the panel's maximum. */
+    private float preferredRefreshRateFor(float fps) {
+        if (fps <= 0f) return 0f;
+        float want = Math.max(fps, 60f);
+        float best = 0f, max = 0f;
+        try {
+            Display display = android.os.Build.VERSION.SDK_INT >= 30
+                    ? getDisplay() : getWindowManager().getDefaultDisplay();
+            if (display != null) {
+                Display.Mode[] modes = display.getSupportedModes();
+                if (modes != null) for (Display.Mode mode : modes) {
+                    float rate = mode.getRefreshRate();
+                    if (!Float.isFinite(rate) || rate <= 0f) continue;
+                    if (rate > max) max = rate;
+                    // Tolerancia de 0,5 Hz: algunos paneles reportan 59,94 Hz para el modo nominal de 60 Hz.
+                    if (rate >= want - 0.5f && (best <= 0f || rate < best)) best = rate;
+                }
+            }
+        } catch (RuntimeException e) {
+            Log.w("PortHub", "display modes unavailable", e);
+        }
+        if (best > 0f) return best;
+        if (max > 0f) return max;
+        return want;
+    }
+
+    private static Surface findGameSurface(View view) {
+        if (view instanceof SurfaceView) {
+            Surface s = ((SurfaceView) view).getHolder().getSurface();
+            if (s != null && s.isValid()) return s;
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                Surface s = findGameSurface(group.getChildAt(i));
+                if (s != null) return s;
+            }
+        }
+        return null;
     }
 
     @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
@@ -130,7 +226,14 @@ public class GameActivity extends Activity {
         }
         // The player's settings in PortHub (BridgeProvider keeps them): the patched game reads these when it sets its display.
         // In safe mode it starts as if none were set.
-        boolean safe = Starts.begin(this).safe;
+        Starts start = Starts.begin(this);
+        boolean safe = start.safe;
+        // Solo cuando la receta declara drivers=on, hay un driver elegido y no es modo seguro se usa el proxy
+        // Vulkan local. Si la receta vuelve a GLES, un porthub_driver antiguo en filesDir se ignora.
+        // Prueba: driverLib=libvulkan_radeon.so carga un driver incluido en el APK desde nativeLibraryDir.
+        String driverLib = property("driverLib");
+        if ("on".equals(property("drivers")) && !safe && driverLib != null && !driverLib.isEmpty()) preloadVulkanFrom(getApplicationInfo().nativeLibraryDir, driverLib);
+        else if ("on".equals(property("drivers")) && !safe && start.driverDir != null) preloadVulkan(start);
         if (!safe && il2cppRoot == null) for (String name : BridgeProvider.SETTINGS) {
             int value = BridgeProvider.setting(this, name);
             if (value > 0) try { android.system.Os.setenv("PORTHUB_" + name.toUpperCase(java.util.Locale.ROOT), Integer.toString(value), true); } catch (Exception ignored) { }
@@ -152,6 +255,41 @@ public class GameActivity extends Activity {
         }
         setContentView(view);
         view.requestFocus();
+    }
+
+    /** Carga el proxy libvulkan.so de la app con RTLD_GLOBAL antes de que exista UnityPlayer. */
+    private void preloadVulkan(Starts start) {
+        try {
+            android.system.Os.setenv("PORTHUB_DRIVER_DIR", start.driverDir + "/", true);
+            android.system.Os.setenv("PORTHUB_DRIVER_LIB", start.driverLibrary, true);
+            android.system.Os.setenv("PORTHUB_DRIVER_HOOKS", getApplicationInfo().nativeLibraryDir, true);
+            android.system.Os.setenv("PORTHUB_DRIVER_USED", Starts.usedFile(this), true);
+            android.system.Os.setenv("PORTHUB_DRIVER_STATUS", Starts.statusFile(this), true);
+            System.loadLibrary("porthub_vkloader");
+            File proxy = new File(getApplicationInfo().nativeLibraryDir, "libvulkan.so");
+            boolean ok = nativePreloadVulkan(proxy.getAbsolutePath());
+            Log.i("PortHub", "Vulkan proxy preloaded: " + ok);
+        } catch (Throwable t) {
+            Log.w("PortHub", "Vulkan proxy not preloaded; the game uses Android's driver", t);
+        }
+    }
+    private static native boolean nativePreloadVulkan(String path);
+
+    /** Como preloadVulkan, pero con el driver en el directorio de librerías nativas del APK (pruebas). */
+    private void preloadVulkanFrom(String dir, String library) {
+        try {
+            android.system.Os.setenv("PORTHUB_DRIVER_DIR", dir + "/", true);
+            android.system.Os.setenv("PORTHUB_DRIVER_LIB", library, true);
+            android.system.Os.setenv("PORTHUB_DRIVER_HOOKS", dir, true);
+            android.system.Os.setenv("PORTHUB_DRIVER_USED", Starts.usedFile(this), true);
+            android.system.Os.setenv("PORTHUB_DRIVER_STATUS", Starts.statusFile(this), true);
+            System.loadLibrary("porthub_vkloader");
+            File proxy = new File(dir, "libvulkan.so");
+            boolean ok = nativePreloadVulkan(proxy.getAbsolutePath());
+            Log.i("PortHub", "Vulkan proxy preloaded for " + library + ": " + ok);
+        } catch (Throwable t) {
+            Log.w("PortHub", "Vulkan proxy not preloaded for " + library, t);
+        }
     }
 
     private void startTouch() {
@@ -348,6 +486,7 @@ public class GameActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if (current == this) current = null;
         if (touch != null) { touch.destroy(); pad.destroy(); }
         if (player23 != null) call23("destroy", new Class<?>[0]);
         else if (player != null) { if (modern) player.destroy(); else player.quit(); }
@@ -361,8 +500,8 @@ public class GameActivity extends Activity {
     private final Runnable started = () -> Starts.ok(this);
 
     @Override protected void onPause() {
-        super.onPause(); resumed = false;
         if (touch != null) touch.pause();
+        super.onPause(); resumed = false;
         getWindow().getDecorView().removeCallbacks(ran);
         getWindow().getDecorView().removeCallbacks(started);
         if (player != null || player23 != null) Starts.ok(this);
@@ -371,6 +510,10 @@ public class GameActivity extends Activity {
     @Override protected void onResume() {
         super.onResume(); resumed = true;
         if (touch != null) { touch.resume(); pad.use(touch.on()); }
+        if (preferredFrameRate >= 0f) {
+            final float hz = preferredFrameRate;
+            getWindow().getDecorView().postDelayed(() -> applyPreferredFrameRate(hz), 500);
+        }
         if (player != null || player23 != null) {
             getWindow().getDecorView().postDelayed(ran, RAN_AFTER_MS);
             getWindow().getDecorView().postDelayed(started, STARTED_AFTER_MS);

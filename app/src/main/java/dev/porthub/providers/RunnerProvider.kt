@@ -64,3 +64,15 @@ object GodotProvider : RunnerProvider("godot") {
     /** The files may be on the SD card. */
     override fun places(recipe: Recipe) = "Its files are in ${recipe.data.target}, saves in Internal storage/${recipe.godot!!.saves}"
 }
+
+object KeepDrivingProvider : RunnerProvider("keepdriving") {
+    override fun handles(recipe: Recipe) = recipe.keepDriving != null
+    override fun packageName(recipe: Recipe) = requireNotNull(recipe.apk.packageName) { "${recipe.id} has no apk.packageName" }
+    override fun places(recipe: Recipe) = "Its files are in Internal storage/${recipe.data.target}, saves in Internal storage/${recipe.saves?.target}"
+}
+
+object ItbProvider : RunnerProvider("itb") {
+    override fun handles(recipe: Recipe) = recipe.itb != null
+    override fun packageName(recipe: Recipe) = requireNotNull(recipe.apk.packageName) { "${recipe.id} has no apk.packageName" }
+    override fun places(recipe: Recipe) = "Its files are in Internal storage/${recipe.data.target}, saves in Internal storage/${recipe.saves?.target}"
+}

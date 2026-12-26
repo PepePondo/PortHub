@@ -68,6 +68,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -151,6 +152,17 @@ internal data class Shown(val row: LibRow, val installed: Boolean, val played: L
     fun isFavourite(favourites: Set<String>) = copies.any { it in favourites }
 }
 
+/**
+ * The last computed rows, kept across opening a game: LibraryScreen remounts on return, and recomputing
+ * every game's offers there made Back hitch. Keyed by the inputs that determine the rows.
+ */
+private object LibraryRowsCache {
+    var library: List<LibraryGame>? = null
+    var catalogPorts: List<dev.porthub.ports.CatalogPort>? = null
+    var installed: Set<String>? = null
+    var rows: List<LibRow> = emptyList()
+}
+
 internal enum class LibView(val label: String) {
     GRID("Grid"), LIST("List"), COMPACT("Compact"), COVERS("Covers"), CAROUSEL("Carousel")
 }
@@ -173,6 +185,8 @@ internal object LibraryFilters {
     /** View and sort are remembered across launches (see [load]). */
     val view = mutableStateOf(LibView.COVERS)
     val sort = mutableStateOf(LibSort.SETUP)
+    /** Blurred close-up behind box art that doesn't fill its card. On by default; turning it off saves work while scrolling. */
+    val blur = mutableStateOf(true)
     private var loaded = false
 
     /** The focus id ("g:STEAM:70") of the card the D-pad is on, and the one to move focus to once it's on screen. */
@@ -201,11 +215,12 @@ internal object LibraryFilters {
         val p = ctx.getSharedPreferences("library_ui", Context.MODE_PRIVATE)
         view.value = runCatching { LibView.valueOf(p.getString("view", null)!!) }.getOrDefault(LibView.COVERS)
         sort.value = runCatching { LibSort.valueOf(p.getString("sort", null)!!) }.getOrDefault(LibSort.SETUP)
+        blur.value = p.getBoolean("blur", true)
     }
 
     fun save(ctx: Context) {
         ctx.getSharedPreferences("library_ui", Context.MODE_PRIVATE).edit()
-            .putString("view", view.value.name).putString("sort", sort.value.name).apply()
+            .putString("view", view.value.name).putString("sort", sort.value.name).putBoolean("blur", blur.value).apply()
     }
 }
 
@@ -252,22 +267,36 @@ fun LibraryScreen(home: Boolean, setHome: (Boolean) -> Unit, onOpen: (String) ->
     }
 
     // Bumped on resume: a port installed or launched while away changes the Installed filter and Continue row.
+    // The first resume is this composition itself, so it must not re-run everything below a second time.
     var tick by remember { mutableIntStateOf(0) }
-    LifecycleResumeEffect(Unit) { tick++; onPauseOrDispose {} }
+    var resumed by remember { mutableStateOf(false) }
+    LifecycleResumeEffect(Unit) { if (resumed) tick++ else resumed = true; onPauseOrDispose {} }
 
-    val rows = remember(library, catalogPorts) {
-        library.map { g ->
-            val offers = Offers.forGame(g, s.recipes, s.catalog.matchesFor(g.name))
-            val handWritten = offers.recipes.filter { it.unavailable == null }
-            val installable = handWritten + offers.generic.mapNotNull { dev.porthub.Actions.genericRecipe(it, g) }
-            val selfBuilt = offers.recipes.filter { it.unavailable != null && s.isInstalled(it) }
-            LibRow(
-                g, installable.size + selfBuilt.size, handWritten.size,
-                level = SetupLevel.best(installable.map { SetupLevel.of(it, s.backups.inputFor(it)) }),
-                installable = installable,
-                selfBuilt = selfBuilt,
-                unavailable = if (installable.isEmpty() && selfBuilt.isEmpty()) offers.recipes.firstNotNullOfOrNull { it.unavailable } else null,
-            )
+    // Installed packages from one query on IO (refreshed on resume), not a PackageManager call per port.
+    val installedPkgs by produceState(initialValue = s.installer.installedPackagesCached(), tick) {
+        value = s.installer.refreshInstalledPackages()
+    }
+
+    val rows = remember(library, catalogPorts, installedPkgs) {
+        if (LibraryRowsCache.library == library && LibraryRowsCache.catalogPorts == catalogPorts && LibraryRowsCache.installed == installedPkgs) {
+            LibraryRowsCache.rows
+        } else {
+            val computed = library.map { g ->
+                val offers = Offers.forGame(g, s.recipes, s.catalog.matchesFor(g.name))
+                val handWritten = offers.recipes.filter { it.unavailable == null }
+                val installable = handWritten + offers.generic.mapNotNull { dev.porthub.Actions.genericRecipe(it, g) }
+                val selfBuilt = offers.recipes.filter { it.unavailable != null && s.installer.knownPackage(it) in installedPkgs }
+                LibRow(
+                    g, installable.size + selfBuilt.size, handWritten.size,
+                    level = SetupLevel.best(installable.map { SetupLevel.of(it, s.backups.inputFor(it)) }),
+                    installable = installable,
+                    selfBuilt = selfBuilt,
+                    unavailable = if (installable.isEmpty() && selfBuilt.isEmpty()) offers.recipes.firstNotNullOfOrNull { it.unavailable } else null,
+                )
+            }
+            LibraryRowsCache.library = library; LibraryRowsCache.catalogPorts = catalogPorts
+            LibraryRowsCache.installed = installedPkgs; LibraryRowsCache.rows = computed
+            computed
         }
     }
     // Stamp games and ports seen for the first time (for "Recently added" and the New row), once loading settles.
@@ -278,14 +307,14 @@ fun LibraryScreen(home: Boolean, setHome: (Boolean) -> Unit, onOpen: (String) ->
         }
     }
     val copies by s.copies.collectAsStateWithLifecycle()
-    val withState = remember(rows, tick, historyVersion, copies) {
+    val withState = remember(rows, tick, historyVersion, copies, installedPkgs) {
         val byKey = rows.associateBy { it.game.key }
         val spare = copies.values.distinct().flatMap { keys -> keys - s.pickCopy(keys) { (byKey[it]?.ports ?: 0) > 0 } }.toSet()
         rows.map { r ->
             val all = copies[r.game.key] ?: listOf(r.game.key)
             Shown(
                 r,
-                installed = r.selfBuilt.isNotEmpty() || r.installable.any(s::isInstalled),
+                installed = r.selfBuilt.isNotEmpty() || r.installable.any { s.installer.knownPackage(it) in installedPkgs },
                 played = all.maxOf(s.history::lastPlayed),
                 // Buying a game again elsewhere doesn't make it new.
                 added = all.minOf { maxOf(s.history.added(it), if ((byKey[it]?.ports ?: 0) > 0) s.history.ported(it) else 0L) },
@@ -383,6 +412,10 @@ private fun LibraryContent(
     val s = PortHubApp.services
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
+    // Art and jobs are collected once here, not per card: a flow subscription per card made scrolling allocate and recompose.
+    val artFound by s.art.found.collectAsStateWithLifecycle()
+    val jobs by s.jobs.state.collectAsStateWithLifecycle()
+    fun artFor(game: LibraryGame): Art = artFound[game.key] ?: Artwork.guess(game)
     val showUnowned by s.showUnowned.collectAsStateWithLifecycle()
     var onlyPorts by LibraryFilters.onlyPorts
     var onlyInstalled by LibraryFilters.onlyInstalled
@@ -573,13 +606,13 @@ private fun LibraryContent(
             }
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (tabs.size > 2) KeyHint("L1")
+                if (tabs.size > 2) KeyHint("LB")
                 tabs.forEach { st ->
                     val active = storeFilter == st
                     val title = st?.label ?: if (onlyPorts && !onlyInstalled) "All ports" else "All"
                     TabLabel(if (active) "$title (${shown.size})" else title, active) { storeFilter = st }
                 }
-                if (tabs.size > 2) KeyHint("R1")
+                if (tabs.size > 2) KeyHint("RB")
                 // What narrows the list, in view: tap one to turn it off. Installed is always here, being the one used most.
                 ActiveFilter("Installed", onlyInstalled) { onlyInstalled = !onlyInstalled }
                 if (onlyFavourites) ActiveFilter("Favourites", true) { onlyFavourites = false }
@@ -623,7 +656,7 @@ private fun LibraryContent(
 
             Box(Modifier.fillMaxWidth().weight(1f)) {
                 if (view == LibView.CAROUSEL) {
-                    Carousel(shown, carouselState, summary, open)
+                    Carousel(shown, carouselState, summary, open, jobs, artFound)
                 } else {
                     LazyVerticalGrid(
                         state = gridState,
@@ -642,15 +675,15 @@ private fun LibraryContent(
                             val r = shown[i]
                             val id = "g:" + r.game.key
                             when (view) {
-                                LibView.GRID -> GridCard(r, id, Modifier.fillMaxWidth(), open)
-                                LibView.LIST -> ListCard(r, id, open)
-                                LibView.COMPACT -> CompactCard(r, id, open)
-                                else -> CoverCard(r, id, open)
+                                LibView.GRID -> GridCard(r, id, Modifier.fillMaxWidth(), open, artFor(r.game), gameJobFor(r, jobs))
+                                LibView.LIST -> ListCard(r, id, open, artFor(r.game), gameJobFor(r, jobs))
+                                LibView.COMPACT -> CompactCard(r, id, open, gameJobFor(r, jobs))
+                                else -> CoverCard(r, id, open, artFor(r.game), gameJobFor(r, jobs))
                             }
                         }
                     }
                     if (sort == LibSort.NAME) LetterRail(
-                        letters = shown.map { letterOf(it.game.name) }.distinct(),
+                        letters = remember(shown) { shown.map { letterOf(it.game.name) }.distinct() },
                         onLetter = { c ->
                             val i = shown.indexOfFirst { letterOf(it.game.name) == c }
                             if (i >= 0) { jumpLetter = c; scrollToGame(i, "g:" + shown[i].game.key) }
@@ -912,7 +945,7 @@ private fun Marks(saves: dev.porthub.saves.SaveStatus?, modifier: Modifier = Mod
 }
 
 @Composable
-private fun GridCard(r: Shown, id: String, modifier: Modifier, open: (String, String) -> Unit, showPlayed: Boolean = false) {
+private fun GridCard(r: Shown, id: String, modifier: Modifier, open: (String, String) -> Unit, art: Art, job: dev.porthub.JobState?, showPlayed: Boolean = false) {
     val focused = LibraryFilters.focused.value == id
     val saves = savesOf(r)
     Card(
@@ -920,11 +953,11 @@ private fun GridCard(r: Shown, id: String, modifier: Modifier, open: (String, St
         modifier = modifier.gameFocus(id).focusRing(RoundedCornerShape(12.dp), scale = 1.03f).greyedOut(!r.game.isMine),
     ) {
         Box {
-            Cover(r.game, Modifier.fillMaxWidth().aspectRatio(460f / 215f))
+            Cover(r.game, art, Modifier.fillMaxWidth().aspectRatio(460f / 215f))
             StoreBadge(r.game.store, Modifier.padding(4.dp), r.game.badge)
             if (r.installed) Marks(saves, Modifier.align(Alignment.TopEnd).padding(4.dp))
-            ModsBadge(r, Modifier.align(Alignment.BottomStart).padding(4.dp))
-            JobStrip(r, Modifier.align(Alignment.BottomCenter))
+            ModsBadge(r, Modifier.align(Alignment.BottomStart).padding(4.dp), job)
+            JobStrip(r, Modifier.align(Alignment.BottomCenter), state = job)
         }
         Column(Modifier.padding(horizontal = 8.dp, vertical = 5.dp)) {
             CardTitle(r.game.name, focused, MaterialTheme.typography.titleSmall)
@@ -939,7 +972,7 @@ private fun GridCard(r: Shown, id: String, modifier: Modifier, open: (String, St
 }
 
 @Composable
-private fun ListCard(r: Shown, id: String, open: (String, String) -> Unit) {
+private fun ListCard(r: Shown, id: String, open: (String, String) -> Unit, art: Art, job: dev.porthub.JobState?) {
     val focused = LibraryFilters.focused.value == id
     val saves = savesOf(r)
     Card(
@@ -948,16 +981,16 @@ private fun ListCard(r: Shown, id: String, open: (String, String) -> Unit) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box {
-                Cover(r.game, Modifier.width(150.dp).aspectRatio(460f / 215f))
+                Cover(r.game, art, Modifier.width(150.dp).aspectRatio(460f / 215f))
                 if (r.installed) Marks(saves, Modifier.align(Alignment.TopEnd).padding(3.dp))
-                JobStrip(r, Modifier.align(Alignment.BottomCenter))
+                JobStrip(r, Modifier.align(Alignment.BottomCenter), state = job)
             }
             Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 CardTitle(r.game.name, focused, MaterialTheme.typography.titleSmall)
                 Text(infoLine(r).ifEmpty { "No port yet" }, style = MaterialTheme.typography.labelMedium, color = levelColor(r), maxLines = 1)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     StoreBadge(r.game.store, label = r.game.badge)
-                    ModsBadge(r)
+                    ModsBadge(r, job = job)
                     if (saves != null) Text(saves.label, style = MaterialTheme.typography.labelMedium, color = saves.color(), maxLines = 1)
                     if (r.played > 0) Text(playedAgo(r.played), style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
@@ -968,7 +1001,7 @@ private fun ListCard(r: Shown, id: String, open: (String, String) -> Unit) {
 }
 
 @Composable
-private fun CompactCard(r: Shown, id: String, open: (String, String) -> Unit) {
+private fun CompactCard(r: Shown, id: String, open: (String, String) -> Unit, job: dev.porthub.JobState?) {
     val focused = LibraryFilters.focused.value == id
     Row(
         Modifier.fillMaxWidth().height(40.dp).gameFocus(id).focusRing(RoundedCornerShape(8.dp), width = 2.dp)
@@ -979,7 +1012,7 @@ private fun CompactCard(r: Shown, id: String, open: (String, String) -> Unit) {
     ) {
         Box(Modifier.size(8.dp).background(levelDot(r), CircleShape))
         CardTitle(r.game.name, focused, MaterialTheme.typography.bodyLarge, Modifier.weight(1f))
-        gameJob(r)?.let { JobInline(it) }
+        job?.let { JobInline(it) }
         savesOf(r)?.let { Icon(it.icon, it.label, Modifier.size(16.dp), tint = it.color()) }
         if (r.installed) Icon(Icons.Default.CheckCircle, "Installed", tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(16.dp))
         StoreBadge(r.game.store, label = r.game.badge, small = true)
@@ -990,10 +1023,8 @@ private fun CompactCard(r: Shown, id: String, open: (String, String) -> Unit) {
  * The setup step running for [r] (download, APK install, data copy, ISO extract), or one that just failed, from the
  * jobs the game page starts. Finished ones are left out: the Installed mark says that.
  */
-@Composable
-private fun gameJob(r: Shown): dev.porthub.JobState? {
+private fun gameJobFor(r: Shown, jobs: Map<String, dev.porthub.JobState>): dev.porthub.JobState? {
     val s = PortHubApp.services
-    val jobs by s.jobs.state.collectAsStateWithLifecycle()
     if (jobs.isEmpty()) return null
     val a = s.actions
     val keys = listOf(a.downloadKey(r.game)) +
@@ -1004,8 +1035,8 @@ private fun gameJob(r: Shown): dev.porthub.JobState? {
 
 /** A dark band over the bottom of a card's art with the setup step and a progress bar, while a setup runs. */
 @Composable
-private fun JobStrip(r: Shown, modifier: Modifier = Modifier, compact: Boolean = false) {
-    val job = gameJob(r) ?: return
+private fun JobStrip(r: Shown, modifier: Modifier = Modifier, compact: Boolean = false, state: dev.porthub.JobState? = null) {
+    val job = state ?: return
     val failed = !job.running
     Column(
         modifier.fillMaxWidth().background(Color(0xD9000000)).padding(horizontal = 6.dp, vertical = 4.dp),
@@ -1059,7 +1090,7 @@ private fun levelDot(r: Shown) = when (r.row.level) {
 }
 
 @Composable
-private fun CoverCard(r: Shown, id: String, open: (String, String) -> Unit) {
+private fun CoverCard(r: Shown, id: String, open: (String, String) -> Unit, art: Art, job: dev.porthub.JobState?) {
     val focused = LibraryFilters.focused.value == id
     val saves = savesOf(r)
     Column(
@@ -1067,11 +1098,11 @@ private fun CoverCard(r: Shown, id: String, open: (String, String) -> Unit) {
             .clip(RoundedCornerShape(10.dp)).clickable { open(id, r.game.key) }.greyedOut(!r.game.isMine),
     ) {
         Box {
-            PortraitCover(r.game, Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)))
+            PortraitCover(r.game, art, Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)))
             StoreBadge(r.game.store, Modifier.padding(4.dp), r.game.badge, small = true)
             if (r.installed) Marks(saves, Modifier.align(Alignment.TopEnd).padding(4.dp))
-            ModsBadge(r, Modifier.align(Alignment.BottomStart).padding(4.dp))
-            JobStrip(r, Modifier.align(Alignment.BottomCenter), compact = true)
+            ModsBadge(r, Modifier.align(Alignment.BottomStart).padding(4.dp), job)
+            JobStrip(r, Modifier.align(Alignment.BottomCenter), compact = true, state = job)
         }
         CardTitle(r.game.name, focused, MaterialTheme.typography.labelLarge, Modifier.padding(top = 4.dp, start = 2.dp, end = 2.dp))
         Text(saves?.label ?: r.row.level?.label ?: " ", style = MaterialTheme.typography.labelMedium, color = saves?.color() ?: levelColor(r), maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -1089,11 +1120,23 @@ private fun FittedArt(model: String, bg: Brush, modifier: Modifier, onError: () 
     val box = if (maxHeight.value > 0f) maxWidth / maxHeight else 0f
     // Within a few percent, filling the space trims a sliver nobody misses; bars that thin would look like a mistake.
     val fills = art > 0f && box > 0f && art / box in 0.96f..1.04f
-    // A wide picture in a tall space, or the other way round, would be mostly blur: the dark card shows instead.
-    val near = art > 0f && box > 0f && art / box in 0.6f..1.7f
-    if (near && !fills) AsyncImage(model, null, Modifier.fillMaxSize().blur(16.dp).alpha(0.55f), contentScale = ContentScale.Crop)
+    val ctx = LocalContext.current
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val wPx = with(density) { maxWidth.roundToPx() }.coerceAtLeast(1)
+    val hPx = with(density) { maxHeight.roundToPx() }.coerceAtLeast(1)
+    val request = remember(model, wPx, hPx) { coil.request.ImageRequest.Builder(ctx).data(model).size(wPx, hPx).build() }
+    val blurOn by LibraryFilters.blur
+    // Only shapes close to the space get a blurred close-up; a wide picture in a tall space gets the solid colour.
+    if (blurOn && android.os.Build.VERSION.SDK_INT >= 31 && art > 0f && box > 0f && art / box in 0.6f..1.7f && !fills) {
+        // Decode a small copy for the backdrop: blurring a full-size bitmap per card made scrolling hitch.
+        val small = remember(model, wPx, hPx) {
+            coil.request.ImageRequest.Builder(ctx).data(model)
+                .size((wPx / 4).coerceAtLeast(1), (hPx / 4).coerceAtLeast(1)).build()
+        }
+        AsyncImage(small, null, Modifier.fillMaxSize().blur(16.dp).alpha(0.55f), contentScale = ContentScale.Crop)
+    }
     AsyncImage(
-        model, null, Modifier.fillMaxSize(), contentScale = if (fills) ContentScale.Crop else ContentScale.Fit, onError = { onError() },
+        request, null, Modifier.fillMaxSize(), contentScale = if (fills) ContentScale.Crop else ContentScale.Fit, onError = { onError() },
         onSuccess = { val d = it.result.drawable; if (d.intrinsicHeight > 0) art = d.intrinsicWidth.toFloat() / d.intrinsicHeight },
     )
 }
@@ -1138,6 +1181,10 @@ fun PortraitCover(game: LibraryGame, modifier: Modifier = Modifier) {
     GameArt(game, art.tall.filterNot(Artwork::padded).ifEmpty { art.header }, modifier)
 }
 
+/** Box art from an art map the caller already collected (one subscription for the whole list, not per card). */
+@Composable
+fun PortraitCover(game: LibraryGame, art: Art, modifier: Modifier = Modifier) = GameArt(game, art.tall, modifier)
+
 /** The store's 16:9 picture with the game's name in it. */
 @Composable
 internal fun StoreArt(game: LibraryGame, modifier: Modifier = Modifier) = GameArt(game, artOf(game).wide, modifier)
@@ -1150,9 +1197,13 @@ internal fun WideCover(game: LibraryGame, modifier: Modifier = Modifier) = GameA
 @Composable
 fun Cover(game: LibraryGame, modifier: Modifier = Modifier) = GameArt(game, artOf(game).header, modifier)
 
+/** The store header from an art map the caller already collected. */
+@Composable
+fun Cover(game: LibraryGame, art: Art, modifier: Modifier = Modifier) = GameArt(game, art.header, modifier)
+
 /** Big art for the game the D-pad is on, with a strip of games along the bottom. */
 @Composable
-private fun Carousel(shown: List<Shown>, state: LazyListState, summary: String, open: (String, String) -> Unit) {
+private fun Carousel(shown: List<Shown>, state: LazyListState, summary: String, open: (String, String) -> Unit, jobs: Map<String, dev.porthub.JobState>, artFound: Map<String, Art>) {
     val focused by LibraryFilters.focused
     val current = shown.firstOrNull { "g:" + it.game.key == focused } ?: shown.first()
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -1160,7 +1211,7 @@ private fun Carousel(shown: List<Shown>, state: LazyListState, summary: String, 
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxWidth().weight(1f)) {
                 AsyncImage(
-                    model = artOf(current.game).header.firstOrNull(), contentDescription = null, contentScale = ContentScale.Crop,
+                    model = (artFound[current.game.key] ?: Artwork.guess(current.game)).header.firstOrNull(), contentDescription = null, contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize().greyedOut(!current.game.isMine),
                 )
                 Box(
@@ -1194,11 +1245,11 @@ private fun Carousel(shown: List<Shown>, state: LazyListState, summary: String, 
                             .focusRing(RoundedCornerShape(12.dp), scale = 1.05f).greyedOut(!r.game.isMine),
                     ) {
                         Box(Modifier.fillMaxSize()) {
-                            Cover(r.game, Modifier.fillMaxSize())
+                            Cover(r.game, artFound[r.game.key] ?: Artwork.guess(r.game), Modifier.fillMaxSize())
                             StoreBadge(r.game.store, Modifier.padding(4.dp), r.game.badge, small = true)
                             if (r.installed) Marks(savesOf(r), Modifier.align(Alignment.TopEnd).padding(4.dp))
-                            ModsBadge(r, Modifier.align(Alignment.BottomStart).padding(4.dp))
-                            JobStrip(r, Modifier.align(Alignment.BottomCenter))
+                            ModsBadge(r, Modifier.align(Alignment.BottomStart).padding(4.dp), gameJobFor(r, jobs))
+                            JobStrip(r, Modifier.align(Alignment.BottomCenter), state = gameJobFor(r, jobs))
                         }
                     }
                 }
@@ -1209,8 +1260,8 @@ private fun Carousel(shown: List<Shown>, state: LazyListState, summary: String, 
 
 /** On a game with mod support. A running job's strip takes its place on the cover. */
 @Composable
-private fun ModsBadge(r: Shown, modifier: Modifier = Modifier) {
-    if (!r.row.mods || gameJob(r) != null) return
+private fun ModsBadge(r: Shown, modifier: Modifier = Modifier, job: dev.porthub.JobState? = null) {
+    if (!r.row.mods || job != null) return
     Text(
         "Mod support",
         style = MaterialTheme.typography.labelSmall.copy(lineHeight = 14.sp),

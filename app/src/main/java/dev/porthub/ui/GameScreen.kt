@@ -511,9 +511,9 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
             }
 
             // A Unity game's bundles, copied to shared storage by its build (hundreds of MB to gigabytes).
-            val bundles = if (recipes.any { it.unity != null }) s.unityBuilder.streamingDir(actions.folderName(game)) else null
+            val bundleDirs = if (recipes.any { it.unity != null }) s.unityBuilder.bundleDirs(actions.folderName(game)) else emptyList()
             val hasDownload = s.files.dir(game).exists()
-            val hasBundles = bundles?.exists() == true
+            val hasBundles = bundleDirs.any { it.exists() }
             if ((hasDownload || hasBundles) && settingUp == null) {
                 // A download or build still using the files: deleting under it would break both.
                 val busy = jobs[actions.downloadKey(game)]?.running == true ||
@@ -612,7 +612,7 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                             scope.launch {
                                 withContext(Dispatchers.IO) {
                                     if (hasDownload) s.files.delete(game)
-                                    if (dropBundles) bundles?.deleteRecursively()
+                                    if (dropBundles) bundleDirs.forEach { it.deleteRecursively() }
                                 }
                                 deleting = false
                                 alsoBundles = false
@@ -718,11 +718,12 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
             }
         },
     ) { Box(Modifier.fillMaxSize()) {
-        // The game's art, blurred and dimmed behind its launch screen. Android before 12 can't blur, and would show it sharp.
+        // The game's art, blurred and dimmed behind its pages. Android before 12 can't blur, and would show it sharp.
+        val blurOn by LibraryFilters.blur
         if (page in GamePage.tabs && android.os.Build.VERSION.SDK_INT >= 31) {
             AsyncImage(
                 model = artOf(game).header.firstOrNull(), contentDescription = null, contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().blur(28.dp).alpha(0.22f),
+                modifier = (if (blurOn) Modifier.fillMaxSize().blur(28.dp) else Modifier.fillMaxSize()).alpha(0.22f),
             )
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, 0.7f to MaterialTheme.colorScheme.background)))
         }
@@ -765,7 +766,7 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                 listOfNotNull(
                     "A" to "Select",
                     "B" to "Back",
-                    ("L1/R1" to "Tab").takeIf { inSettings || page in GamePage.tabs },
+                    ("LB/RB" to "Tab").takeIf { inSettings || page in GamePage.tabs },
                     ("Start" to "Play").takeIf { page in GamePage.tabs && canPlay },
                 )
             )
@@ -1087,13 +1088,15 @@ private fun RecipeCard(
                 button = "Set up",
                 enabled = setUpEnabled && s.installer.canInstall(),
                 onClick = { actions.setUp(game, recipe) },
-            ) else if (recipe.unity != null || recipe.macos != null || recipe.godot != null) Step(
-                // Unity, macOS and Godot games: PortHub builds the game's own app here.
+            ) else if (recipe.ownApp) Step(
+                // Unity, macOS, Keep Driving, ITB and Godot games: PortHub builds the game's own app here.
                 done = installed,
                 title = "2. Build the game for Android",
                 detail = when {
                     installed -> "Installed: $pkg"
                     recipe.macos != null -> "Runs the game's Mac version with PortHub's macOS runner"
+                    recipe.keepDriving != null -> "Runs the Windows version with PortHub's Box64 + DXVK runner"
+                    recipe.itb != null -> "Runs the Linux version with PortHub's Box64 + SDL/gl4es/FMOD runner"
                     recipe.godot != null -> "With Godot's Android player, downloaded once from Maven Central"
                     else -> "With Unity's Android player, downloaded once from Unity"
                 },
@@ -1112,7 +1115,7 @@ private fun RecipeCard(
                 enabled = !gone && s.installer.canInstall(),
                 onClick = { actions.installApk(recipe) },
             )
-            if (recipe.hadesAudio == null && recipe.unity == null && recipe.macos == null && recipe.godot == null && recipe.needsGameFiles && recipe.data.mode != "source" && !(game.isPlaceholder && input?.noPick == true)) Step(
+            if (recipe.hadesAudio == null && !recipe.ownApp && recipe.needsGameFiles && recipe.data.mode != "source" && !(game.isPlaceholder && input?.noPick == true)) Step(
                 done = placed,
                 title = "3. Put the game files in place",
                 detail = "To ${s.placer.destinationLabel(recipe.data)}",

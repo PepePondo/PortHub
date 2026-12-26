@@ -1,7 +1,9 @@
 package dev.porthub.ui
 
+import android.widget.Toast
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -9,6 +11,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.BlurOn
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -54,8 +57,8 @@ private enum class Shelf(val label: String) {
 private fun Shown.testing() = if (row.installable.any { it.verified }) "Tested by PortHub" else "Not tested yet"
 
 /** Ports known to work with a controller, or with touch. Most ports don't say, and aren't listed under either. */
-private fun dev.porthub.ports.Recipe.padReady() = unity != null || macos != null || hadesAudio != null
-private fun dev.porthub.ports.Recipe.touchReady() = touch || ownTouch
+private fun dev.porthub.ports.Recipe.padReady() = ownApp || unity != null || macos != null || godot != null || hadesAudio != null
+private fun dev.porthub.ports.Recipe.touchReady() = touch || unity != null || ownTouch
 
 @Composable
 internal fun DiscoverScreen(games: List<Shown>, rail: Boolean, menu: () -> Unit, open: (String) -> Unit, add: () -> Unit, connect: () -> Unit) {
@@ -165,7 +168,7 @@ internal fun DiscoverScreen(games: List<Shown>, rail: Boolean, menu: () -> Unit,
                 }
             }
         }
-        HintBar(listOf("Start" to "Menu", "L1/R1" to "Filter", "Y" to "Search", "A" to "Open"))
+        HintBar(listOf("Start" to "Menu", "LB/RB" to "Filter", "Y" to "Search", "A" to "Open"))
     }
 }
 
@@ -298,7 +301,7 @@ private fun Way(icon: ImageVector, label: String, onClick: () -> Unit) = Row(
 private val support get() = dev.porthub.BuildConfig.SUPPORT_URL
 
 internal enum class SettingsPage(val title: String) {
-    MAIN("Settings"), DEVICE("Your device"), SOURCES("Game sources"), SYSTEM("System files and keys"), LIBRARY("Appearance & library"), COMPATIBILITY("Device compatibility"), STORAGE("Storage & downloads"),
+    MAIN("Settings"), DEVICE("Your device"), SOURCES("Game sources"), SYSTEM("System files and keys"), LIBRARY("Appearance & library"), CONTROLS("Controller & touch"), COMPATIBILITY("Device compatibility"), STORAGE("Storage & downloads"),
     UPDATES("Updates & release channel"), SUPPORT("Support PortHub"), ABOUT("About & diagnostics")
 }
 
@@ -325,6 +328,7 @@ internal fun SettingsScreen(rail: Boolean, menu: () -> Unit, back: () -> Unit, a
                     SettingsPage.SOURCES -> GameSources(add)
                     SettingsPage.SYSTEM -> { SystemFilesCard(); SwitchKeysCard() }
                     SettingsPage.LIBRARY -> LibrarySettings()
+                    SettingsPage.CONTROLS -> GlobalTouchSetting()
                     SettingsPage.COMPATIBILITY -> { CompatibilityPage(); StepsSwitch() }
                     SettingsPage.STORAGE -> {
                         DownloadRules()
@@ -356,6 +360,10 @@ internal fun SettingsScreen(rail: Boolean, menu: () -> Unit, back: () -> Unit, a
 @Composable
 private fun SettingsList(accounts: () -> Unit, focus: (SettingsPage) -> Modifier, go: (SettingsPage) -> Unit) {
     val purple = MaterialTheme.colorScheme.primary
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val s = PortHubApp.services
+    var exportingEsde by remember { mutableStateOf(false) }
     var drivers by remember { mutableStateOf(false) }
     if (drivers) DriverLibrary { drivers = false }
     Column(
@@ -376,7 +384,7 @@ private fun SettingsList(accounts: () -> Unit, focus: (SettingsPage) -> Modifier
     @Composable fun label(text: String) = GroupLabel(text, Modifier.padding(start = 4.dp, top = 8.dp, bottom = 2.dp))
     label("Personalisation")
     IconRow(Icons.Outlined.GridView, "Appearance & library", "Layout, sorting and which games show", focus(SettingsPage.LIBRARY), purple) { go(SettingsPage.LIBRARY) }
-    IconRow(Icons.Outlined.SportsEsports, "Controller & touch", "", tint = purple, later = "Default profiles aren't ready yet. Each game's settings has its own") {}
+    IconRow(Icons.Outlined.SportsEsports, "Controller & touch", "One layout for every game", focus(SettingsPage.CONTROLS), purple) { go(SettingsPage.CONTROLS) }
     line()
     label("Game management")
     IconRow(Icons.Outlined.People, "Accounts", "Steam, GOG and Epic", tint = purple, onClick = accounts)
@@ -385,6 +393,25 @@ private fun SettingsList(accounts: () -> Unit, focus: (SettingsPage) -> Modifier
     IconRow(Icons.Outlined.Memory, "Device compatibility", "Warnings and help during setup", focus(SettingsPage.COMPATIBILITY), purple) { go(SettingsPage.COMPATIBILITY) }
     IconRow(Icons.Outlined.Layers, "Graphics drivers", driverLine(drivers), tint = purple) { drivers = true }
     IconRow(Icons.Outlined.Storage, "Storage & downloads", "What takes space, and where downloads go", focus(SettingsPage.STORAGE), purple) { go(SettingsPage.STORAGE) }
+    IconRow(
+        Icons.AutoMirrored.Outlined.OpenInNew, "Export for ES-DE",
+        if (exportingEsde) "Choose a folder in the dialog" else "Create .app shortcuts for installed games",
+        tint = purple, later = if (exportingEsde) "Exporting…" else null,
+    ) {
+        if (!exportingEsde) {
+            exportingEsde = true
+            scope.launch {
+                try {
+                    val message = s.actions.exportEsde()
+                    if (message != "Export cancelled") Toast.makeText(ctx, message, Toast.LENGTH_LONG).show()
+                } catch (e: Exception) {
+                    Toast.makeText(ctx, e.message ?: "Couldn't export shortcuts", Toast.LENGTH_LONG).show()
+                } finally {
+                    exportingEsde = false
+                }
+            }
+        }
+    }
     IconRow(Icons.Outlined.Cloud, "Save management", "", tint = purple, later = "One place for every game isn't ready yet. Use the cloud on a game's page") {}
     line()
     label("PortHub")
@@ -400,11 +427,13 @@ private fun LibrarySettings() {
     val context = LocalContext.current
     var view by LibraryFilters.view
     var sort by LibraryFilters.sort
+    var blur by LibraryFilters.blur
     val unowned by s.showUnowned.collectAsStateWithLifecycle()
     val loading by s.libraryLoading.collectAsStateWithLifecycle()
     FlatRow("Theme", later = "Dark. Other themes aren't ready yet")
     Choice(Icons.Outlined.GridView, "Layout", view, LibView.entries, { it.label }) { view = it; LibraryFilters.save(context) }
     Choice(Icons.Outlined.Sort, "Sort by", sort, LibSort.entries, { it.label }) { sort = it; LibraryFilters.save(context) }
+    Setting(Icons.Outlined.BlurOn, "Blur behind box art", { blur = !blur; LibraryFilters.save(context) }) { Switch(blur, onCheckedChange = null) }
     Setting(Icons.Outlined.Explore, "Include games outside your libraries", { s.setShowUnowned(!unowned) }) { Switch(unowned, onCheckedChange = null) }
     Setting(Icons.Outlined.Refresh, if (loading) "Refreshing libraries…" else "Refresh libraries", { if (!loading) s.refreshAll() }) {
         if (loading) CircularProgressIndicator(Modifier.size(22.dp))

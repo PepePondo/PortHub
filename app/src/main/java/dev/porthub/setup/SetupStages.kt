@@ -37,7 +37,7 @@ object SetupStages {
         SetupStep.ACQUIRE -> if (own) "Check and copy your files" else if (backup) "Import your backup" else "Download game files"
         SetupStep.PREPARE -> "Put files in place"
         SetupStep.BUILD -> if (recipe.embed != null) "Build and install the app" else "Build the app"
-        SetupStep.INSTALL -> if (Providers.of(recipe).ownApp) "Install the app" else "Install the port"
+        SetupStep.INSTALL -> if (recipe.ownApp || recipe.hadesAudio != null || Providers.of(recipe).ownApp) "Install the app" else "Install the port"
         SetupStep.LAUNCH -> "Finish"
     }
 
