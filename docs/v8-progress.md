@@ -715,6 +715,13 @@ Both versions were installed side by side on the Retroid with a copy of the same
   doesn't: that needs DXVK on top (1.10.3 is the last for Vulkan 1.1, which the Retroid's own driver has). FEX fits best with an ARM64EC Wine, which PortHub doesn't have. Speed is unknown. Not started: the user decides.
 - Otherwise left: the Windows program in full Wine (shelved: native only), rebuilding 33,000 compiled functions by hand (not realistic), or the developer making an Android build.
 - One comment on a mod page says builds up to 0.5 weren't compiled this way. Those were on itch.io before the Steam release; not confirmed, and not something PortHub can download.
+- **Trial on the Retroid Pocket 5 (2026-12-26): it runs, but not fast enough yet.** A private test app ran the owner's Steam copy through Box64 0.4.4 with DXVK 1.10.3, without Wine, on the Retroid's own Vulkan 1.1 driver.
+  It was built from the source of santigt11's runner in pull request 30, plus about 35 missing Windows functions. Nothing of it is in PortHub.
+  - Works: menus, intro, Stage 1, controller, and settings after a restart. The log shows sound playing without gaps; nobody listened to it.
+  - Speed at 1080p: 60 fps in menus and for about the first 90 seconds of a stage, then 46 to 57 fps by 2:15, with roughly 80 enemies on screen. A full stage was not played.
+    The likely limit is the game's main thread: held to the four slow cores, a nearly empty stage drops to about 28 fps. Faster Box64 settings made no clear difference there.
+  - Broken: the picture stays black after leaving the game and coming back. Not tried: touch, later stages, other devices. Steam features were off, as when Steam isn't running.
+  - **What it says about a general Box64 runner:** Direct3D 11 without Wine works on Vulkan 1.1. It suits games that are light on the processor; every game still needs its own missing Windows functions.
 
 ### Shared touch controls and mods (2026-12-23)
 
@@ -983,7 +990,7 @@ Both versions were installed side by side on the Retroid with a copy of the same
 
 - **x86 and FEX research:** done as reading, see `docs/windows-code-routes.md`. Nothing was tried on a device.
 - **Waits for something:** the 64-bit Unity games on a 64-bit-only device (none here); device advice from players' reports (FGE-034), once there are enough reports.
-- **Waits for the maintainer:** PortHub's own cloud saves, HoloCure through Box64, opening the Supporter Preview, launcher build 21.
+- **Waits for the maintainer:** PortHub's own cloud saves, whether to go on with HoloCure through Box64 (trial done), opening the Supporter Preview, launcher build 21.
 
 ### RPG Maker XP, VX and VX Ace games (2026-12-25, first game plays)
 
