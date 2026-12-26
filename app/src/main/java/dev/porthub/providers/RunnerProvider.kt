@@ -52,10 +52,17 @@ abstract class RunnerProvider(override val id: String) : PortProvider {
     }
 }
 
-object MacProvider : RunnerProvider("macos") {
+object MacProvider : DesktopProvider("macos") {
     override fun handles(recipe: Recipe) = recipe.macos != null
-    override fun packageName(recipe: Recipe) = requireNotNull(recipe.macos).packageName
-    override fun places(recipe: Recipe) = recipe.macos!!.let { "Its files are in Internal storage/${it.root}, saves in Internal storage/${it.home}" }
+}
+
+object WindowsProvider : DesktopProvider("windows") {
+    override fun handles(recipe: Recipe) = recipe.windows != null
+}
+
+abstract class DesktopProvider(id: String) : RunnerProvider(id) {
+    override fun packageName(recipe: Recipe) = requireNotNull(recipe.desktop).packageName
+    override fun places(recipe: Recipe) = recipe.desktop!!.let { "Its files are in Internal storage/${it.root}, saves in Internal storage/${it.home}" }
 }
 
 object GodotProvider : RunnerProvider("godot") {

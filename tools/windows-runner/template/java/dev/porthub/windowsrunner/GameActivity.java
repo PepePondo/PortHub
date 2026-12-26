@@ -1,0 +1,131 @@
+package dev.porthub.windowsrunner;
+
+import android.app.NativeActivity;
+import android.os.Bundle;
+import android.system.Os;
+import android.view.AttachedSurfaceControl;
+import android.view.Surface;
+import android.view.SurfaceControl;
+import android.view.View;
+import android.view.WindowManager;
+
+import dev.porthub.bridge.BridgeProvider;
+import dev.porthub.bridge.Starts;
+import dev.porthub.touch.TouchOverlay;
+
+import java.io.File;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
+
+/** The game: libporthub_windows.so's NativeActivity, full screen with the system bars hidden. */
+public class GameActivity extends NativeActivity {
+    /** Past the logos and the first loading, where a broken setup would have crashed. */
+    private static final long STARTED_AFTER_MS = 20_000, RAN_AFTER_MS = 60_000;
+    private final Runnable started = () -> Starts.ok(this), ran = () -> Starts.ran(this);
+    private TouchOverlay touch;
+    private SurfaceControl layer;
+    private Surface surface;
+
+    // input.c
+    private static native void nativePad(int buttons, float lx, float ly, float rx, float ry, float l2, float r2);
+    private static native void nativeTouch(float x, float y, boolean down);
+    private static native void nativeSuspend(boolean on);
+
+    /** activity.c draws on this: a layer that outlives Android's window and moves to each new one (as in the Hades runner). */
+    public Surface renderSurface(int width, int height) {
+        AttachedSurfaceControl root = getWindow().getDecorView().getRootSurfaceControl();
+        if (root == null) return null;
+        if (layer == null) {
+            layer = new SurfaceControl.Builder().setName("Windows game").setBufferSize(width, height).build();
+            surface = new Surface(layer);
+        }
+        try (SurfaceControl.Transaction tx = root.buildReparentTransaction(layer)) {
+            if (tx == null) return null;
+            tx.setLayer(layer, 1).setVisibility(layer, true).apply();
+        }
+        return surface;
+    }
+
+    @Override protected void onCreate(Bundle state) {
+        Starts.begin(this);
+        try {
+            prepare();
+        } catch (java.io.IOException | android.system.ErrnoException e) {
+            throw new IllegalStateException("Can't prepare the Windows runner", e);
+        }
+        System.loadLibrary("porthub_windows");
+        super.onCreate(state);
+        // The game looks for a controller once, at the start: the touch controls count as one.
+        nativePad(0, 0, 0, 0, 0, 0, 0);
+        touch = new TouchOverlay(this, BridgeProvider.property(this, "host"), new TouchOverlay.Backend() {
+            @Override public void pad(int b, float[] a) { nativePad(b, a[0], a[1], a[2], a[3], a[4], a[5]); }
+            @Override public void touch(float x, float y, boolean down) { nativeTouch(x, y, down); }
+            @Override public void suspend(boolean on) { nativeSuspend(on); }
+            @Override public void exit() { Starts.ok(GameActivity.this); finishAndRemoveTask(); }
+        });
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        getWindow().getAttributes().layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        hideBars();
+    }
+
+    /** What the library reads from its environment, and the files it needs outside the app. */
+    private void prepare() throws java.io.IOException, android.system.ErrnoException {
+        File dir = new File(getFilesDir(), "windows");
+        for (String name : new String[] { "dxgi.dll", "d3d11.dll", "stub-x64" }) extract(name, new File(dir, name));
+        File stub = new File(dir, "stub-x64");
+        if (!stub.setExecutable(true, true)) throw new java.io.IOException("stub-x64");
+        File log = new File(BridgeProvider.property(this, "log"));
+        log.getParentFile().mkdirs();
+        Os.setenv("KD_STUB", stub.getPath(), true);
+        Os.setenv("KD_DXVK_DIR", dir.getPath(), true);
+        Os.setenv("KD_LOG_FILE", log.getPath(), true);
+        Os.setenv("KD_GAME_DIR", BridgeProvider.property(this, "root"), true);
+        Os.setenv("KD_HOME", BridgeProvider.property(this, "home"), true);
+        Os.setenv("KD_EXE", BridgeProvider.property(this, "exe"), true);
+        Os.setenv("KD_GAMEPAD_PRESENT", "1", true);
+        // Its log files would land among the game's.
+        Os.setenv("DXVK_LOG_PATH", "none", true);
+    }
+
+    private void extract(String name, File to) throws java.io.IOException {
+        to.getParentFile().mkdirs();
+        try (InputStream in = getAssets().open("windows/" + name)) {
+            Files.copy(in, to.toPath(), StandardCopyOption.REPLACE_EXISTING);
+        }
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        touch.resume();
+        getWindow().getDecorView().postDelayed(started, STARTED_AFTER_MS);
+        getWindow().getDecorView().postDelayed(ran, RAN_AFTER_MS);
+    }
+
+    @Override protected void onPause() {
+        touch.pause();
+        getWindow().getDecorView().removeCallbacks(started);
+        getWindow().getDecorView().removeCallbacks(ran);
+        Starts.ok(this);
+        super.onPause();
+    }
+
+    @Override protected void onDestroy() {
+        touch.destroy();
+        super.onDestroy();
+        // The game's own thread can't be taken down with the activity.
+        android.os.Process.killProcess(android.os.Process.myPid());
+    }
+
+    @Override public void onWindowFocusChanged(boolean focus) {
+        super.onWindowFocusChanged(focus);
+        if (focus) { hideBars(); touch.show(); }
+    }
+
+    @SuppressWarnings("deprecation")
+    private void hideBars() {
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN
+            | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+            | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+    }
+}

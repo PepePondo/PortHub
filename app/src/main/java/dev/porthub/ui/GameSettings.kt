@@ -245,7 +245,7 @@ internal fun GameSettingsPage(
                     value = if (here) withContext(Dispatchers.IO) { s.installer.knownPackage(r)?.let(s.installer::runsAs) } else null
                 }
                 AdvancedTab(
-                    builds = r.unity != null || r.macos != null || r.godot != null || r.embed != null, installed = here, cache = cache,
+                    builds = r.unity != null || r.desktop != null || r.godot != null || r.embed != null, installed = here, cache = cache,
                     jobs = listOfNotNull(jobs[actions.setupKey(r)], jobs[actions.reportKey(r)], cleared),
                     onSetUp = { onSetUp(r) }.takeIf { r.unavailable == null && (!game.isUnowned || PortHubApp.services.vault.source(game) != null) },
                     onClear = { actions.clearBuildCache(r) }, onReport = { actions.reviewReport(game, r) },

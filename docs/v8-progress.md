@@ -723,6 +723,17 @@ Both versions were installed side by side on the Retroid with a copy of the same
   - Broken: the picture stays black after leaving the game and coming back. Not tried: touch, later stages, other devices. Steam features were off, as when Steam isn't running.
   - **What it says about a general Box64 runner:** Direct3D 11 without Wine works on Vulkan 1.1. It suits games that are light on the processor; every game still needs its own missing Windows functions.
 
+### The Windows runner, with HoloCure as its first game (2026-12-26)
+
+- **`tools/windows-runner`:** 64-bit GameMaker games that draw with Direct3D 11, through Box64 0.4.4 and DXVK 1.10.3, without Wine. Built on santigt11's runner from pull request 30. Recipe `holocure-windows`; PortHub
+  builds the game's app on the device, as it does for Hades II (`MacBuilder` is now `DesktopBuilder` for both). Android 12 and Vulkan 1.1 are checked before Set up.
+- **Changed since the trial:** the picture comes back after leaving the game. The wait for the next frame rests instead of spinning, which took the main thread from 99% to 84% of a core about a minute into a stage.
+  The game sits in `C:\Game`, so GameMaker finds the player's save folder. The game's own error messages go into the log.
+- **Speed on the Retroid Pocket 5 at 1080p:** 60 fps for most of the time, 47 to 55 fps two minutes into a stage with 40 or so enemies. Later parts of a stage weren't measured.
+- **Known problem:** pressing A on the Game Over screen while holding the stick closes the game ("argument is not a method", `obj_InputManager`). The game calls the menu's direction handler in the same step in which A has already
+  replaced the menu, so this looks like the game's own mistake. Not checked on a PC. The save is written before that.
+- **A lighter game, OTXO** (Steam 1608640), tried in the test app: menus and the first area at 60 fps with a controller, main thread at 29% of a core. It needed one fix (`PEB.ProcessParameters`). It has no recipe yet.
+
 ### Shared touch controls and mods (2026-12-23)
 
 - **Unity games have PortHub's touch controls** (the ones Hades II's runner had): layouts, editor, quick menu, and the settings in the Controls tab. A game set up before this needs
@@ -990,7 +1001,7 @@ Both versions were installed side by side on the Retroid with a copy of the same
 
 - **x86 and FEX research:** done as reading, see `docs/windows-code-routes.md`. Nothing was tried on a device.
 - **Waits for something:** the 64-bit Unity games on a 64-bit-only device (none here); device advice from players' reports (FGE-034), once there are enough reports.
-- **Waits for the maintainer:** PortHub's own cloud saves, whether to go on with HoloCure through Box64 (trial done), opening the Supporter Preview, launcher build 21.
+- **Waits for the maintainer:** PortHub's own cloud saves, opening the Supporter Preview, launcher build 21.
 
 ### RPG Maker XP, VX and VX Ace games (2026-12-25, first game plays)
 

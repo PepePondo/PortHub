@@ -5546,6 +5546,28 @@
       "notes": "Runs the game's own Mac (Apple silicon) version: PortHub downloads about 5.6 GB of it (the 720p assets) and builds a small app that runs it with PortHub's macOS runner, which stands in for macOS's libraries and draws with Vulkan. Needs a Vulkan 1.1 GPU and about 6 GB free. Saves are in PortHub/Hades II/Home and stay between runs; they don't sync with Steam Cloud yet."
     },
     {
+      "id": "holocure-windows",
+      "tested": { "HoloCure.exe": ["sha1:f5481c63f43bea732e8829117f46724792f7849c"] },
+      "name": "HoloCure (PortHub Windows runner)",
+      "game": "HoloCure - Save the Fans!",
+      "steamAppIds": [2420510],
+      "steam": { "os": "windows", "branches": ["public"] },
+      "apk": { "packageName": "dev.porthub.holocure" },
+      "data": { "mode": "shared", "target": "PortHub/HoloCure/Game", "move": true, "requiredFiles": ["HoloCure.exe", "data.win"] },
+      "windows": {
+        "packageName": "dev.porthub.holocure",
+        "root": "PortHub/HoloCure/Game",
+        "exe": "HoloCure.exe",
+        "home": "PortHub/HoloCure/Saves"
+      },
+      "saves": {
+        "cloud": "%WinAppDataLocal%HoloCure/",
+        "target": "PortHub/HoloCure/Saves/AppData/Local/HoloCure",
+        "exclude": ["Firebase.data", "backup_Firebase.data"]
+      },
+      "notes": "Runs the game's own Windows version (free on Steam) in a small app that PortHub builds: Box64 runs its code, DXVK draws its Direct3D 11 graphics with Vulkan. No Wine or container. On a Retroid Pocket 5 it plays at 60 FPS, dropping to about 50 when many enemies are on screen. Let go of the stick before you press A on the Game Over screen, or the game closes. Needs Android 12 and Vulkan 1.1. The online leaderboard doesn't work. Saves are in PortHub/HoloCure/Saves; Sync brings your PC save from Steam Cloud, but doesn't send one back yet. The runner is based on santigt11's for Keep Driving."
+    },
+    {
       "id": "megabonk-unity",
       "tested": { "GameAssembly.dll": ["sha1:c3c799a76fcec592815a6f081daf6540b7d336aa"] },
       "verified": true,

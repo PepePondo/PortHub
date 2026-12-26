@@ -125,7 +125,7 @@ object CompatibilityResolver {
             graphics("Vulkan", port.vulkan, device.vulkan, certain, source)
         }
         // Games PortHub builds itself: what its own tools and the game's engine need.
-        val built = recipe.unity != null || recipe.macos != null || recipe.godot != null
+        val built = recipe.unity != null || recipe.desktop != null || recipe.godot != null
         if (built) {
             known = true
             if ("arm64-v8a" !in device.abis) blocks += "PortHub builds this game with tools for 64-bit ARM devices. This one is ${cpuName(device.abis.firstOrNull().orEmpty())}."
@@ -133,6 +133,11 @@ object CompatibilityResolver {
                 if (abi !in device.abis) blocks +=
                     if (abi == "armeabi-v7a") "This game runs on a 32-bit engine, and Android on this device only runs 64-bit apps."
                     else "The game's engine is ${cpuName(abi)} code, which this device can't run."
+            }
+            if (recipe.windows != null) {
+                // Its picture is drawn on a layer that Android 12 brought, and DXVK needs Vulkan 1.1.
+                if (device.sdk < 31) blocks += "Needs Android 12. This device has Android ${androidName(device.sdk)}."
+                graphics("Vulkan", "1.1", device.vulkan, certain = true, source = "")
             }
             if (recipe.godot != null) graphics("Vulkan", "1.0", device.vulkan, certain = true, source = "")
             if (!recipe.unity?.gles3.isNullOrEmpty()) graphics("OpenGL ES", "3.0", device.gles, certain = true, source = "")

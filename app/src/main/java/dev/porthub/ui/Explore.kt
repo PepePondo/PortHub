@@ -55,7 +55,7 @@ private enum class Shelf(val label: String) {
 private fun Shown.testing() = if (row.installable.any { it.verified }) "Tested by PortHub" else "Not tested yet"
 
 /** Ports known to work with a controller, or with touch. Most ports don't say, and aren't listed under either. */
-private fun dev.porthub.ports.Recipe.padReady() = unity != null || macos != null || hadesAudio != null
+private fun dev.porthub.ports.Recipe.padReady() = unity != null || desktop != null || hadesAudio != null
 private fun dev.porthub.ports.Recipe.touchReady() = touch || ownTouch
 
 @Composable
