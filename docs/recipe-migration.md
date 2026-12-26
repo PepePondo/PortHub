@@ -153,7 +153,7 @@ Only the ones with a Retroid date have been set up on a device. They keep the Un
 | `mnbtool` | ADAPTER | Semi-auto or manual |  | Not started |
 | `nfsmwpc-recompiled` | ADAPTER | Semi-auto or manual |  | Not started |
 | `noitadroid-gog` | ADAPTER | Semi-auto or manual |  | Not started |
-| `noitadroid-steam` | BLOCKED | Not available |  | Blocked |
+| `noitadroid-steam` | ADAPTER | Semi-auto or manual |  | Our fork for the Steam build; the port played on the Retroid 2026-12-26, Set up in PortHub to check |
 | `oni-mobile` | ADAPTER | Semi-auto or manual |  | Not started |
 | `pvz-portable` | RETAIN | 1-Click | yes | Rechecked on the Retroid 2026-12-26 with porthub-3: imports the game by itself, 60 fps. A controller moves a pointer (left stick; D-pad or right stick for slow moves), A clicks, B puts back a held plant, Y pauses, Start opens the menu. The texts that were wrong with Steam's 1.2.0.1096 are right, a save from porthub-2 goes on. Built on the original project's 0.3.3. Sound, a finished level and Import saves not tested |
 | `pvz-dlc-edition` | BLOCKED | Not available |  | Blocked |

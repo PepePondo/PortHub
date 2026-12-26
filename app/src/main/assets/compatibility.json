@@ -703,6 +703,15 @@
    "minSdk": 30,
    "gles": "3.0"
   },
+  "noitadroid-steam": {
+   "release": "porthub-3",
+   "apk": "noitadroid-steam-porthub.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 30,
+   "gles": "3.0"
+  },
   "oblivion-android": {
    "release": "0.2.8",
    "apk": "Oblivion-0.2.8.apk",
