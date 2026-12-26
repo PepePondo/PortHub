@@ -94,10 +94,10 @@ class OffersTest {
         assertTrue("gta-iv-liberty-recomp" in o.consoleIds())
     }
 
-    @Test fun `Noita gets the GOG recipe on GOG and the explanation on Steam`() {
+    @Test fun `Noita gets each store's own port`() {
         assertEquals(setOf("noitadroid-steam"), offers(steam(881100, "Noita")).recipeIds())
         assertEquals(setOf("noitadroid-gog"), offers(gog("Noita")).recipeIds())
-        assertTrue(offers(steam(881100, "Noita")).recipes.all { it.unavailable != null })
+        assertTrue(offers(steam(881100, "Noita")).recipes.all { it.unavailable == null })
     }
 
     @Test fun `Prison Architect gets PriDroid on Steam and GOG, each with its own sign-in`() {

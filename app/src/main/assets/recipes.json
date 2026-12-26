@@ -3825,6 +3825,7 @@
     },
     {
       "id": "noitadroid-steam",
+      "verified": true,
       "catalogId": "x-zhouwuqi-noitadroid-noita",
       "name": "Noita (noitadroid)",
       "steamAppIds": [
@@ -3837,15 +3838,35 @@
         ]
       },
       "apk": {
-        "repo": "zhouwuqi/noitadroid",
+        "repo": "PepePondo/noitadroid",
         "tag": "latest",
-        "assetPattern": "\\.apk$"
+        "assetPattern": "^noitadroid-steam-porthub\\.apk$",
+        "packageName": "io.github.zhouwuqi.noitadroid.porthub"
       },
       "data": {
-        "mode": "none"
+        "mode": "shared",
+        "target": "noitadroid-steam/Noita",
+        "include": [
+          "**"
+        ],
+        "requiredFiles": [
+          "noita.exe",
+          "msvcp120.dll",
+          "data/data.wak"
+        ]
       },
-      "unavailable": "noitadroid only works with one GOG build of Noita; the Steam version won't work.",
-      "notes": ""
+      "saves": {
+        "cloud": "%WinAppDataLocalLow%Nolla_Games_Noita/",
+        "target": "noitadroid-steam/save/AppData/LocalLow/Nolla_Games_Noita"
+      },
+      "experimental": true,
+      "notes": "Needs Steam build 17130612 (January 2025) exactly. The port turns your copy into an Android game on your device: about 20 minutes on a Retroid Pocket 5, once. Needs about 1 GB free besides the game; tested with 8 GB of memory, less may not be enough. Silent until you add FMOD yourself. PortHub's build of the port, made for the Steam version. Android 11+, arm64.",
+      "portSteps": [
+        "Tap Grant and allow All files access.",
+        "Tap Build on this device and keep the app open until it says Everything's ready.",
+        "For sound, download FMOD Engine 2.01.23 for Android from fmod.com (free account), then tap Import.",
+        "Tap Start Noita."
+      ]
     },
     {
       "id": "oni-mobile",
