@@ -209,6 +209,7 @@ PortHub's folder by itself (asking once for All files access):
 | Slay the Spire 2 | [Sts2MobileLauncher](https://github.com/PepePondo/Sts2MobileLauncher) | Imports the files PortHub copied and starts straight into the game. Includes an optional mod, off at first, that keeps the Early Access notice inside its panel (`tools/sts2-disclaimer-fit`). |
 | Axiom Verge, Cobalt Core, Celeste (alternative), Terraria with tModLoader | [RotatingartLauncher](https://github.com/PepePondo/RotatingartLauncher) | Takes the game from PortHub's ZIP and starts it straight away, skipping the launcher's own screens. Runs FNA games on Mono with a stand-in Steam API and a controller touch layout. Cobalt Core gets FMOD fetched on first launch, plus our own stand-ins for the parts it needs. Celeste doesn't start on some devices. |
 | Fields of Mistria | [fields-of-mistria-android](https://github.com/PepePondo/fields-of-mistria-android) | Keeps saves where PortHub can reach them, so Steam saves can be downloaded. |
+| Noita (Steam) | [noitadroid](https://github.com/PepePondo/noitadroid) | Works with the Steam version, where the original needs GOG's. Still builds the game on the device from the player's copy, and fixes a crash when a lot of ground breaks apart. |
 | Undertale, DELTARUNE, VA-11 HALL-A, Boneraiser Minions, 12 is Better Than 6, Risk of Rain, DEADBOLT | [Butterscotch](https://github.com/PepePondo/Butterscotch) | A GameMaker runner. Adds functions these games need, touch controls per game, and a controller that can act as keyboard and mouse. |
 | Gravity Circuit | [love-android](https://github.com/PepePondo/love-android) | A LÖVE runner that opens the `.love` PortHub pulls out of the Windows `.exe`, with touch controls that hide when a controller is used. |
 | Rakuen | [mkxp-z-android-reworked](https://github.com/PepePondo/mkxp-z-android-reworked) | A player for RPG Maker XP, VX and VX Ace games. Starts the game from PortHub's folder, reads the settings of games made for the original mkxp, and passes controller buttons on. |
@@ -309,6 +310,7 @@ Checked 2026-12-06 against every Steam recipe:
 | Stacklands (Unity runner, APK built on a PC) | `%WinAppDataLocalLow%sokpop/Stacklands/` | `PortHub/Stacklands/Saves` | Mapped (tested) |
 | Oblivion (Oblivion_Android) | `%WinMyDocuments%My Games/Oblivion/Saves/` | `<game>/port/save/Documents/My Games/Oblivion/Saves` | Mapped |
 | Skyrim (Skyrim_Android) | `%WinMyDocuments%My Games/Skyrim/Saves/` | `<game>/port/save/Documents/My Games/Skyrim/Saves` | Mapped |
+| Noita (noitadroid, PortHub's build) | `%WinAppDataLocalLow%Nolla_Games_Noita/` | `noitadroid-steam/save/AppData/LocalLow/Nolla_Games_Noita` | Mapped (not tried yet) |
 | RimWorld, Valheim (RimDroid, ValDroid) | | | The launchers sync Steam Cloud themselves |
 | Hollow Knight (Dual Souls) | `%WinAppDataLocalLow%Team Cherry/Hollow Knight/` | app folder | Mirror only |
 | Alabaster Dawn | `%WinAppDataLocal%Default/`, `Backups/` | a folder you pick | Mirror; pick `Steam Cloud/WinAppDataLocal` as the saves folder |

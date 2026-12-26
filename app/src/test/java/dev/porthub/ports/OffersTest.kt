@@ -94,13 +94,14 @@ class OffersTest {
         assertTrue("gta-iv-liberty-recomp" in o.consoleIds())
     }
 
-    @Test fun `Noita and Prison Architect get the GOG recipe on GOG and the explanation on Steam`() {
+    @Test fun `Noita gets each store's own port, and Prison Architect the explanation on Steam`() {
         assertEquals(setOf("noitadroid-steam"), offers(steam(881100, "Noita")).recipeIds())
         assertEquals(setOf("noitadroid-gog"), offers(gog("Noita")).recipeIds())
         assertEquals(setOf("pridroid-steam"), offers(steam(233450, "Prison Architect")).recipeIds())
         // A launcher-only recipe with no Steam app ids (PriDroid signs in to GOG) still matches GOG copies.
         assertEquals(setOf("pridroid-gog"), offers(gog("Prison Architect")).recipeIds())
-        assertTrue(offers(steam(881100, "Noita")).recipes.all { it.unavailable != null })
+        assertTrue(offers(steam(881100, "Noita")).recipes.all { it.unavailable == null })
+        assertTrue(offers(steam(233450, "Prison Architect")).recipes.all { it.unavailable != null })
     }
 
     @Test fun `Linux recipes take GOG's Linux build but not Epic's Windows one, and are verified per store`() {
