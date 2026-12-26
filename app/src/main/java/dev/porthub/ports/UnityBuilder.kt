@@ -120,7 +120,7 @@ class UnityBuilder(
                 put("PATCH_STREAMING", streaming.path)
                 put("PATCH_PERSISTENT", saves.path)
                 if (spec.akplayer) put("PATCH_AKPLAYER", assetFile("PortHub.AkPlayer.dll").path)
-                if (spec.androidInput) put("PATCH_ANDROID_INPUT", assetFile("PortHub.AndroidInput.dll").path)
+                if (spec.androidInput || File(game, "Managed/Unity.InputSystem.dll").isFile) put("PATCH_ANDROID_INPUT", assetFile("PortHub.AndroidInput.dll").path)
                 if (spec.replace.isNotEmpty()) put("PATCH_REPLACE", spec.replace.joinToString(",") { assetFile(it).path })
                 if (spec.dataPathInShared) put("PATCH_DATAPATH", streaming.parentFile!!.path)
                 spec.frameRate?.let { put("PATCH_FPS", it.toString()) }
