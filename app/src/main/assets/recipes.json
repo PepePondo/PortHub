@@ -2357,6 +2357,31 @@
       "notes": ""
     },
     {
+      "id": "rain-world-android",
+      "name": "Rain World (RainWorldAndroid, ES)",
+      "game": "Rain World",
+      "steamAppIds": [
+        312520
+      ],
+      "steam": {
+        "os": "windows",
+        "branches": [
+          "public"
+        ]
+      },
+      "apk": {
+        "repo": "santigt11/RainWorldAndroid",
+        "tag": "latest",
+        "assetPattern": "^RainWorld-.*\\.apk$",
+        "packageName": "io.github.santigt11.rainworld"
+      },
+      "data": {
+        "mode": "none"
+      },
+      "experimental": true,
+      "notes": "Unofficial fork by santigt11 of BelmanteGu's RainWorldAndroid (MIT). Interface in English (default), Spanish and Portuguese, switchable in the importer and in OPTIONS > TOUCH & DISPLAY. Android 7.0+ ARM64; Unity 2020.3 Mono 64-bit runtime. After installing, import Rain World's StreamingAssets folder (or a .zip) from your own Steam copy using the app's importer; Android 11+ asks for all-files access. Needs ~3 GB for the base game (~7 GB with Downpour/Watcher). Loads PC content and code mods from RainWorld/mods; online Steam features are not available. Uses its own package so it can be installed alongside BelmanteGu's original port; saves stay in the app."
+    },
+    {
       "id": "buckshot-roulette-godot",
       "tested": { "Buckshot Roulette_windows/Buckshot Roulette.exe": ["sha1:f2a207cf5996efdb39cc35e4a0614c6c1bd4052e"] },
       "verified": true,
