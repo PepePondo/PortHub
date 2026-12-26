@@ -77,6 +77,8 @@ never per player.
 
 For port developers and anyone writing a recipe. You don't need a fork to be 1-Click, just these.
 
+To change PortHub itself, or before sending a pull request, read [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ### The basics
 
 Without these, PortHub can't set the port up at all.
