@@ -155,11 +155,6 @@
    "date": "2026-12-25"
   },
   {
-   "recipe": "solar-2-ral",
-   "model": "Retroid Pocket 5",
-   "date": "2026-12-25"
-  },
-  {
    "recipe": "12-is-better-than-6-butterscotch",
    "model": "Retroid Pocket 5",
    "date": "2026-12-25"
@@ -1117,15 +1112,6 @@
    ],
    "minSdk": 24,
    "gles": "3.0"
-  },
-  "solar-2-ral": {
-   "release": "porthub-20",
-   "apk": "rotating-art-launcher-porthub.apk",
-   "abis": [
-    "arm64-v8a"
-   ],
-   "minSdk": 28,
-   "gles": "2.0"
   },
   "spaghettikart-mk64": {
    "release": "2.0.0",

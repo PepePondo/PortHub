@@ -22,9 +22,9 @@ android {
         applicationId = "dev.porthub"
         minSdk = 26
         targetSdk = 36
-        versionCode = 48
+        versionCode = 49
         testInstrumentationRunner = "dev.porthub.BridgeCheck"
-        versionName = "0.5.1"
+        versionName = "0.5.2"
         // Where reports go that players choose to send (docs/report-gateway.md). Releases set it, and tools/check_release.py checks that. Empty: PortHub offers no sending.
         buildConfigField("String", "REPORTS_URL", "\"${project.findProperty("porthub.reportsUrl") ?: ""}\"")
         // The Ko-fi page (docs/supporter-preview.md). Empty: PortHub doesn't show one yet.

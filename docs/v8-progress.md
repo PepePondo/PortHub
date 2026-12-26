@@ -1097,3 +1097,9 @@ Compared with the code, not yet started. The order of the plan (port checks, the
 
 - Published from our fork: a controller pointer, the Steam version's texts, and the original project's 0.3.3. Its button list is in the game's notes.
 - The port checks that could be done here are done; what needs a tester is listed in `recipe-migration.md`.
+
+### PortHub 0.5.2 (2026-12-26)
+
+- Goes out for Ori's black screen, together with the work since 0.5.1. Players who already have Ori need "Build again" on its Installers tab.
+- **Solar 2 is left out:** it's only the demo until launcher build 21 is published. The commit that raised the version to 0.5.2 took its recipe, its compatibility
+  entries, its README mention and its line in `AnyStoreTest` out; take them back from there when build 21 is out. The code that asks Steam for the account's answer stays.
