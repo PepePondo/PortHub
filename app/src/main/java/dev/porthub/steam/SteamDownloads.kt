@@ -16,6 +16,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 
 /** Downloads a Steam app's depots into a directory (see [dev.porthub.store.GameFiles]). */
 class SteamDownloads(private val steam: SteamManager) {
@@ -63,13 +64,14 @@ class SteamDownloads(private val steam: SteamManager) {
         // downloads the whole game again.
         if (!previousRunCompleted) File(dir, ".DepotDownloader").deleteRecursively()
 
-        // DepotDownloader reports depot progress as a 0..1 fraction (100 = percent only on its
-        // validation path) and cumulative compressed bytes per depot.
-        val depotFraction = ConcurrentHashMap<Int, Float>()
-        val depotBytes = ConcurrentHashMap<Int, Long>()
+        // Progress is measured from the bytes actually present on disk: DepotDownloader's own percent counts
+        // missing/preallocated files while resuming, and can go past 100% before the first chunk is written.
         val depotSizes = ConcurrentHashMap<Int, Long>()
         var failure: Throwable? = null
-        val expected = depots.distinct().size
+        val progressFiles = AtomicReference<List<String>>(emptyList())
+        val initialDisk = AtomicLong(0)
+        val measuredDisk = AtomicLong(0)
+        val lastDiskMeasure = AtomicLong(0)
         val lastProgress = AtomicLong(android.os.SystemClock.elapsedRealtime())
         val lastUiUpdate = AtomicLong(0)
         val firstChunk = AtomicLong(0)
@@ -81,15 +83,26 @@ class SteamDownloads(private val steam: SteamManager) {
             val previous = lastUiUpdate.get()
             if (!force && (now - previous < 250 || !lastUiUpdate.compareAndSet(previous, now))) return
             if (force) lastUiUpdate.set(now)
-            val fraction = transferFraction(depotFraction, depotSizes, expected)
-            val mb = depotBytes.values.sum() / 1_048_576.0
+            val total = depotSizes.values.sum()
+            if (total > 0) {
+                val before = lastDiskMeasure.get()
+                if (force || now - before >= 1_000) {
+                    if (force || lastDiskMeasure.compareAndSet(before, now)) {
+                        measuredDisk.set(dev.porthub.work.Space.taken(dir, progressFiles.get()))
+                    }
+                }
+            }
+            val taken = measuredDisk.get()
+            val fraction = progressFraction(taken, total)
+            val mb = taken / 1_048_576.0
+            val grownMb = (taken - initialDisk.get()).coerceAtLeast(0L) / 1_048_576.0
             val secs = (now - firstChunk.get()) / 1000.0
             val line = when {
                 mb <= 0 -> status ?: "Preparing download…"
                 firstChunk.get() == 0L || secs < 1 -> "%.0f MiB downloaded".format(mb)
-                else -> "%.0f MiB · %.1f MiB/s".format(mb, mb / secs)
+                else -> "%.0f MiB · %.1f MiB/s".format(mb, grownMb / secs)
             }
-            onProgress(fraction.coerceIn(0f, 1f), line)
+            onProgress(fraction, line)
         }
 
         val card = SlowCard.isCard(dir)
@@ -98,8 +111,6 @@ class SteamDownloads(private val steam: SteamManager) {
         if (card) SlowCard.limit(dir) { made ->
             report(status = "Making room on the SD card" + if (made < 1L shl 20) "…" else " · %d MiB".format(made shr 20))
         }.let { limit -> currentCoroutineContext().job.invokeOnCompletion { limit.close() } }
-
-        fun asFraction(v: Float) = if (v > 1f) v / 100f else v
 
         fun listener(wake: CompletableDeferred<Unit>) = object : IDownloadListener {
             private val folders = java.util.concurrent.atomic.AtomicBoolean()
@@ -112,9 +123,15 @@ class SteamDownloads(private val steam: SteamManager) {
                         val listed = SteamBuilds.listed(dir)
                         clearFolders(dir, listed)
                         depotSizes.putAll(SteamBuilds.sizes(dir, files))
+                        val wanted = files.map(dev.porthub.ports.DataPlacer::globToRegex)
+                        val selected = if (wanted.isEmpty()) listed.toList() else listed.filter { path -> wanted.any { it.matches(path) } }
+                        progressFiles.set(selected)
+                        val taken = dev.porthub.work.Space.taken(dir, selected)
+                        initialDisk.set(taken)
+                        measuredDisk.set(taken)
                         val total = depotSizes.values.sum()
                         try {
-                            onSize(total, (total - dev.porthub.work.Space.taken(dir, listed)).coerceAtLeast(0))
+                            onSize(total, (total - taken).coerceAtLeast(0))
                         } catch (e: java.io.IOException) {
                             failure = e
                             wake.complete(Unit)
@@ -126,19 +143,14 @@ class SteamDownloads(private val steam: SteamManager) {
 
             override fun onChunkCompleted(depotId: Int, depotPercentComplete: Float, compressedBytes: Long, uncompressedBytes: Long) {
                 if (firstChunk.compareAndSet(0L, android.os.SystemClock.elapsedRealtime())) priority.close()
-                depotFraction[depotId] = asFraction(depotPercentComplete)
-                depotBytes[depotId] = compressedBytes
                 report()
             }
 
             override fun onFileCompleted(depotId: Int, fileName: String, depotPercentComplete: Float) {
-                depotFraction[depotId] = asFraction(depotPercentComplete)
                 report()
             }
 
             override fun onDepotCompleted(depotId: Int, compressedBytes: Long, uncompressedBytes: Long) {
-                depotFraction[depotId] = 1f
-                depotBytes[depotId] = compressedBytes
                 report(force = true)
             }
 
@@ -178,10 +190,9 @@ class SteamDownloads(private val steam: SteamManager) {
             // chunk is swallowed silently.
             debug = true,
             maxDownloads = 8,
-            // Each IO thread that decompresses a chunk keeps an 8 MB LZMA window for good (VZipUtil's
-            // ThreadLocal pool). With the defaults (8 decompressions and 8 file writes on top of 8 downloads)
-            // enough threads pick one up to fill PortHub's 512 MB heap mid-download, so keep them few.
-            maxDecompress = 2,
+            // VZipUtil's LZMA windows are capped at four by LzmaWindows (8 MB each), so four decompressions
+            // fit the same heap budget and leave LZMA depots (like Blasphemous) from becoming the next cap.
+            maxDecompress = 4,
             maxFileWrites = if (card) 1 else 2,
             androidEmulation = true,
         ).use { dd ->
@@ -198,7 +209,7 @@ class SteamDownloads(private val steam: SteamManager) {
             while (withTimeoutOrNull(2_000) { wake.await() } == null) {
                 // All folders are made before the first file, without a word about it. A slow card takes 0.3 s for each of TUNIC's
                 // thousands, longer than the limit even over several tries. Each takes up room, which shows that it's still going.
-                if (card && depotBytes.isEmpty()) {
+                if (card && firstChunk.get() == 0L) {
                     val now = dir.usableSpace
                     if (now < room) {
                         lastProgress.set(android.os.SystemClock.elapsedRealtime())
@@ -207,7 +218,7 @@ class SteamDownloads(private val steam: SteamManager) {
                     room = now
                 }
                 if (android.os.SystemClock.elapsedRealtime() - lastProgress.get() > STALL_MS) {
-                    if (retryStall(attempt, stalls, depotBytes.isNotEmpty())) {
+                    if (retryStall(attempt, stalls, firstChunk.get() != 0L)) {
                         stalled = true
                         break
                     }
@@ -235,7 +246,7 @@ class SteamDownloads(private val steam: SteamManager) {
             onProgress(0f, "This is taking a while, trying again…")
             continue
         }
-        val retrySeconds = depotRetrySeconds(attempt, failure?.message, depotBytes.isNotEmpty())
+        val retrySeconds = depotRetrySeconds(attempt, failure?.message, firstChunk.get() != 0L)
         if (retrySeconds != null) {
             Log.w(TAG, "no depot list on attempt $attempt, asking Steam again", failure)
             for (seconds in retrySeconds downTo 1) {
@@ -309,17 +320,9 @@ class SteamDownloads(private val steam: SteamManager) {
         private const val STALL_MS = 120_000L
         private const val STALL_RETRIES = 3
 
-        // Count explicitly requested depots before their first chunk arrives. Only the
-        // successful completion path can report 100%, including auto-discovered depots.
-        // Depots count by their size: Amalur's two small ones made its download of about 39 GB say 66% after 150 MB.
-        internal fun transferFraction(done: Map<Int, Float>, sizes: Map<Int, Long>, expected: Int): Float {
-            val total = sizes.values.sum()
-            if (total <= 0 || !sizes.keys.containsAll(done.keys)) return transferFraction(done.values, expected)
-            return (done.entries.sumOf { it.value.toDouble() * sizes.getValue(it.key) } / total).toFloat().coerceIn(0f, .99f)
-        }
-
-        internal fun transferFraction(values: Collection<Float>, expected: Int): Float =
-            (values.sum() / maxOf(expected, values.size, 1)).coerceIn(0f, .99f)
+        /** Completed fraction from the bytes present in the download folder; 100% is only reported by the success path. */
+        internal fun progressFraction(taken: Long, total: Long): Float =
+            if (total <= 0) 0f else (taken.toDouble() / total).toFloat().coerceIn(0f, .99f)
 
         /** Whether a download without progress is worth another try: only before any of the game has arrived. */
         internal fun retryStall(attempt: Int, stalls: Int, started: Boolean): Boolean =

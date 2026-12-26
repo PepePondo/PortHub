@@ -29,17 +29,10 @@ class DownloadCompatibilityTest {
         assertEquals(0, latestFix(listOf("port-legacy.apk", "port-0.3.4v2.apk"), 0))
     }
 
-    @Test fun countsPendingDepotsBeforeFirstChunk() {
-        assertEquals(0f, SteamDownloads.transferFraction(emptyList(), 0))
-        assertEquals(.25f, SteamDownloads.transferFraction(listOf(.5f), 2))
-        assertEquals(.5f, SteamDownloads.transferFraction(listOf(1f, 0f), 2))
-        assertEquals(.75f, SteamDownloads.transferFraction(listOf(1f, .5f), 0))
-        assertTrue(SteamDownloads.transferFraction(listOf(1f), 0) < 1f)
-        // Two small depots are done and the big one has barely started.
-        val sizes = mapOf(1 to 50L, 2 to 50L, 3 to 9_900L)
-        assertEquals(.01f, SteamDownloads.transferFraction(mapOf(1 to 1f, 2 to 1f), sizes, 0), .0001f)
-        assertEquals(.505f, SteamDownloads.transferFraction(mapOf(1 to 1f, 2 to 1f, 3 to .5f), sizes, 0), .0001f)
-        // A depot without a known size: count them equally, as before.
-        assertEquals(.5f, SteamDownloads.transferFraction(mapOf(1 to 1f, 9 to 0f), sizes, 0))
+    @Test fun progressComesFromBytesActuallyOnDisk() {
+        assertEquals(0f, SteamDownloads.progressFraction(0, 0))
+        assertEquals(0f, SteamDownloads.progressFraction(0, 4_830))
+        assertEquals(.25f, SteamDownloads.progressFraction(1_000, 4_000))
+        assertEquals(.99f, SteamDownloads.progressFraction(9_000, 4_830))
     }
 }
