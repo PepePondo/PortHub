@@ -732,6 +732,10 @@ Both versions were installed side by side on the Retroid with a copy of the same
 - **Speed on the Retroid Pocket 5 at 1080p:** 60 fps for most of the time, 47 to 55 fps two minutes into a stage with 40 or so enemies. Later parts of a stage weren't measured.
 - **Known problem:** pressing A on the Game Over screen while holding the stick closes the game ("argument is not a method", `obj_InputManager`). The game calls the menu's direction handler in the same step in which A has already
   replaced the menu, so this looks like the game's own mistake. Not checked on a PC. The save is written before that.
+- **Found by playing the app PortHub builds:** on a fresh install the game saved beside its own files, because GameMaker steps into the save folder to find a file's path, and that folder was not there yet. Stepping in now makes the
+  folder. Fixed in the runner. The name screen at the first start takes Start, not A; the port's notes say so.
+- **Fixed in PortHub on the way:** "Build again" on a game with the shared bridge closed PortHub in the middle of the update, because Android ends an app that holds on to a provider of the app being replaced.
+  PortHub now asks the games' apps without holding on (`ContentResolver.ask`).
 - **A lighter game, OTXO** (Steam 1608640), tried in the test app: menus and the first area at 60 fps with a controller, main thread at 29% of a core. It needed one fix (`PEB.ProcessParameters`). It has no recipe yet.
 
 ### Shared touch controls and mods (2026-12-23)

@@ -60,6 +60,11 @@
  ],
  "tested": [
   {
+   "recipe": "holocure-windows",
+   "model": "Retroid Pocket 5",
+   "date": "2026-12-26"
+  },
+  {
    "recipe": "monomoon-godot",
    "model": "Retroid Pocket 5",
    "date": "2026-12-24"

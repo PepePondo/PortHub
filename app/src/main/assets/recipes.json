@@ -5548,6 +5548,7 @@
     {
       "id": "holocure-windows",
       "tested": { "HoloCure.exe": ["sha1:f5481c63f43bea732e8829117f46724792f7849c"] },
+      "verified": true,
       "name": "HoloCure (PortHub Windows runner)",
       "game": "HoloCure - Save the Fans!",
       "steamAppIds": [2420510],
@@ -5565,7 +5566,7 @@
         "target": "PortHub/HoloCure/Saves/AppData/Local/HoloCure",
         "exclude": ["Firebase.data", "backup_Firebase.data"]
       },
-      "notes": "Runs the game's own Windows version (free on Steam) in a small app that PortHub builds: Box64 runs its code, DXVK draws its Direct3D 11 graphics with Vulkan. No Wine or container. On a Retroid Pocket 5 it plays at 60 FPS, dropping to about 50 when many enemies are on screen. Let go of the stick before you press A on the Game Over screen, or the game closes. Needs Android 12 and Vulkan 1.1. The online leaderboard doesn't work. Saves are in PortHub/HoloCure/Saves; Sync brings your PC save from Steam Cloud, but doesn't send one back yet. The runner is based on santigt11's for Keep Driving."
+      "notes": "Runs the game's own Windows version (free on Steam) in a small app that PortHub builds: Box64 runs its code, DXVK draws its Direct3D 11 graphics with Vulkan. No Wine or container. The first start asks for a player name: press Start to go on. On a Retroid Pocket 5 it plays at 60 FPS, dropping to about 50 when many enemies are on screen. Let go of the stick before you press A on the Game Over screen, or the game closes. Needs Android 12 and Vulkan 1.1. The online leaderboard doesn't work. Saves are in PortHub/HoloCure/Saves; Sync brings your PC save from Steam Cloud, but doesn't send one back yet. The runner is based on santigt11's for Keep Driving."
     },
     {
       "id": "megabonk-unity",

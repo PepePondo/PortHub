@@ -1757,31 +1757,43 @@ static u64 kd_GetCurrentDirectoryA(u64 cap, char *buf)
     if (buf && cap) { size_t c = len < cap - 1 ? len : cap - 1; memcpy(buf, win, c); buf[c] = 0; }
     return len;
 }
+// GameMaker finds a save's path by stepping into AppData\\Local\\<game> first. Before the first save that folder isn't there,
+// and the save would end up beside the game's files, so stepping in makes it.
+static int enter_dir(const char *path)
+{
+    if (!chdir(path)) return 1;
+    char local[PATH_MAX];
+    size_t n = (size_t)snprintf(local, sizeof local, "%s/AppData/Local/", shim_root());
+    if (errno != ENOENT || strncmp(path, local, n) || !path[n]) return 0;
+    const char *end = strchr(path + n, '/');
+    if (end && end[1]) return 0;   // deeper folders are the game's to make
+    return !mkdir(path, 0755) && !chdir(path);
+}
 static u64 kd_SetCurrentDirectoryA(const char *p)
 {
     if (!p) return 0;
     WCHAR16 *w = u2w_dup(p);
     char *path = map_path(w);
-    int r = chdir(path);
-    fprintf(stderr, "[kd] SetCurrentDirectoryA('%s') -> %s (r=%d)\n", p, path, r);
+    int ok = enter_dir(path);
+    fprintf(stderr, "[kd] SetCurrentDirectoryA('%s') -> %s (%d)\n", p, path, ok);
     free(w); free(path);
-    return r == 0;
+    return ok;
 }
 static u64 kd_SetCurrentDirectoryW(const WCHAR16 *p)
 {
     if (!p) return 0;
     char *path = map_path(p);
-    int r = chdir(path);
+    int ok = enter_dir(path);
     free(path);
-    return r == 0;
+    return ok;
 }
+// Games make a path folder by folder and go on past one that is there, so the reason for a failure matters.
 static u64 kd_CreateDirectoryA(const char *p, u64 sa)
 {
-    (void)sa;
+    if (!p) return 0;
     WCHAR16 *w = u2w_dup(p);
-    char *path = map_path(w);
-    int ok = mkdir(path, 0777) == 0;
-    free(w); free(path);
+    u64 ok = kd_CreateDirectoryW_log((u64)w, sa);
+    free(w);
     return ok;
 }
 static u64 kd_GetSystemDirectoryA(char *buf, u64 size)
