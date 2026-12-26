@@ -28,6 +28,8 @@ ITEMS = [
     ("DXVK (in the Windows runner)", "zlib", "file:tools/windows-runner/DXVK-LICENSE.txt"),
     ("Mono, bdwgc and corefx", "MIT and others", "asset:mono64-LICENSE.txt"),
     ("AdrenoTools, linkernsbypass", "BSD-2-Clause", "asset:adrenotools-LICENSE.txt"),
+    ("Hephaistos (Hades widescreen rules and patches)", "MIT", "nbusseneau/hephaistos:LICENSE"),
+    ("Hades-Any-Aspect-Ratio (Hades UIData patch)", "MIT", "TLin-Y/SteamAnyAspectRatioMods:LICENSE"),
     ("hactool", "ISC", "asset:hactool-LICENSE.txt"),
     ("dxil-spirv", "MIT", "HansKristian-Work/dxil-spirv:LICENSE.MIT"),
     ("glslang SPIR-V builder", "BSD-3-Clause and others", "KhronosGroup/glslang:LICENSE.txt"),

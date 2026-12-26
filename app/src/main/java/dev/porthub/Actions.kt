@@ -510,11 +510,8 @@ class Actions(private val ctx: Context) {
         recipe.data.target?.let { s.files.placedBuild(it)?.request?.branch } ?: s.files.downloadedBranch(game)
 
     /** The build [recipe] needs of [game]. */
-    /** [recipe] with the files this device's graphics driver needs. */
-    private fun fitted(recipe: Recipe) = HadesSetup.fitted(recipe, s.device.profile.value.bc7)
-
     fun requestFor(recipe: Recipe, game: LibraryGame): BuildRequest {
-        val request = fitted(recipe).buildRequest(game, branchFor(recipe, game))
+        val request = recipe.buildRequest(game, branchFor(recipe, game))
         return if (ownFolder(recipe, game) == null) request else request.copy(files = LocalCheck.wanted(recipe), local = true)
     }
 
@@ -532,7 +529,7 @@ class Actions(private val ctx: Context) {
                 val builds = HashMap<String, dev.porthub.vault.LocalBuild>()
                 val tries = (if (only != null) listOf(only) else LocalCheck.candidates(paths, s.recipes.forGame(game)).sortedByDescending { it.verified }).mapNotNull { recipe ->
                     ensureActive()
-                    val request = fitted(recipe).buildRequest(game, "public").copy(files = LocalCheck.wanted(recipe), local = true)
+                    val request = recipe.buildRequest(game, "public").copy(files = LocalCheck.wanted(recipe), local = true)
                     fun LocalMatch.whatThereIs() = try {
                         LocalCheck.find(listing.files, recipe, request, game.name, anyway = true, read = listing::read).let { copy(bytes = it.bytes, missing = it.missing, build = it) }
                     } catch (e: java.io.IOException) { this }
@@ -658,7 +655,7 @@ class Actions(private val ctx: Context) {
             recorded(game, recipe) {
                 preflight(recipe, key)
                 s.journal.step(recipe.id, SetupStep.BUILD)
-                val apk = HadesSetup.rebuild(ctx, recipe, s.embedBuilder) { m -> s.jobs.update(key) { it.copy(message = m) } }
+                val apk = HadesSetup.rebuild(ctx, recipe, s.embedBuilder, s.icons) { m -> s.jobs.update(key) { it.copy(message = m) } }
                 s.journal.step(recipe.id, SetupStep.INSTALL)
                 keepSaves(game, recipe, key)
                 installHades(apk, key)
@@ -1459,14 +1456,14 @@ class Actions(private val ctx: Context) {
                 val intact = intactSteamDownload(game, recipe, request, key)
                 s.steamDownloads.download(
                     game.steamAppId!!, dir, recipe.steam.os, branch, recipe.steam.osArch, recipe.steam.depots,
-                    files = fitted(recipe).steam.files,
+                    files = recipe.steam.files,
                     previousRunCompleted = intact, onProgress = progress, onSize = size,
                     onReady = {
                         s.files.markStarted(game)
                         if (recipe.hadesAudio != null) HadesSetup.invalidate(ctx)
                     },
                 )
-                val build = SteamBuilds.read(dir, fitted(recipe).steam.files)
+                val build = SteamBuilds.read(dir, recipe.steam.files)
                 // Without Steam's list the download still works; its files are just all checked again next time.
                 if (build == null) dev.porthub.diagnostics.Log.w("PortHub", "Steam's file list for ${game.key} couldn't be read")
                 val record = BuildRecord.of(request, build ?: StoreBuild(), accountOf(game), System.currentTimeMillis())
@@ -1720,7 +1717,7 @@ class Actions(private val ctx: Context) {
         }
 
         override val hades = object : dev.porthub.providers.HadesTools {
-            private fun plan() = s.placer.plan(s.files.dir(game), fitted(recipe).data)
+            private fun plan() = s.placer.plan(s.files.dir(game), recipe.data)
             override fun incompatibility() = HadesSetup.incompatibility(ctx)
             override fun filesKnown(): Boolean {
                 if (!s.files.isDownloadedFor(game, requestFor(recipe, game))) return false
@@ -1729,7 +1726,7 @@ class Actions(private val ctx: Context) {
                 }
             }
             override suspend fun build(progress: (Float?, String) -> Unit) =
-                HadesSetup.build(ctx, recipe, s.files.dir(game), plan(), s.embedBuilder, progress)
+                HadesSetup.build(ctx, recipe, s.files.dir(game), plan(), s.embedBuilder, s.icons, progress)
             override suspend fun install(apk: java.io.File) = installHades(apk, key(SetupPart.APP), setup)
         }
 
@@ -1751,7 +1748,7 @@ class Actions(private val ctx: Context) {
                 }
                 downloadBaseApk(recipe, key)
                 port // Not an app at all: say so before spending minutes on the build.
-                return s.embedBuilder.build(recipe, files, progress)
+                return s.embedBuilder.build(recipe, files, progress = progress)
             }
 
             override fun fromAuthor() = s.unityBuilder.signingCertificate()?.let { s.installer.signedByOtherKey(port, it) } ?: false
@@ -2251,7 +2248,7 @@ class Actions(private val ctx: Context) {
         launchJob(slimKey(recipe), "Freeing space in ${recipe.name}") { key ->
             val progress: (Float?, String) -> Unit = { p, m -> s.jobs.update(key) { it.copy(progress = p, message = m) } }
             if (!s.embedBuilder.baseApk(recipe).isFile) downloadBaseApk(recipe, key)
-            val apk = s.embedBuilder.build(recipe, emptyList(), progress)
+            val apk = s.embedBuilder.build(recipe, emptyList(), progress = progress)
             try {
                 installSaying(apk, key, confirm = "Confirm the update in Android's dialog…")
             } finally {
