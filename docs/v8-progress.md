@@ -1103,3 +1103,8 @@ Compared with the code, not yet started. The order of the plan (port checks, the
 - Goes out for Ori's black screen, together with the work since 0.5.1. Players who already have Ori need "Build again" on its Installers tab.
 - **Solar 2 is left out:** it's only the demo until launcher build 21 is published. The commit that raised the version to 0.5.2 took its recipe, its compatibility
   entries, its README mention and its line in `AnyStoreTest` out; take them back from there when build 21 is out. The code that asks Steam for the account's answer stays.
+
+### PortHub 0.5.3 (2026-12-26)
+
+- Goes out for Noita from Steam, on our build of noitadroid, with the save sync fix that keeps two runs from mixing (`saves.whole`).
+- Made from `main`: HoloCure and OTXO on `claude/v7`, and the setup fixes in PepePondo/PortHub#35, are not in it.

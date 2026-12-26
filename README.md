@@ -271,7 +271,7 @@ PortHub never downloads console games, ROMs or keys. You bring dumps of games yo
 
 ## Recipes
 
-`app/src/main/assets/recipes.json` has 159 hand-written recipes (139 store games, 20 console). Games with a catalog
+`app/src/main/assets/recipes.json` has 160 hand-written recipes (140 store games, 20 console). Games with a catalog
 match but no recipe get a generic one: install the listed APK and copy the game to `Internal storage/PortHub/<game>`.
 Steam games match recipes by app id, GOG and Epic by title (`game`, `aliases`). Store games never get a port made
 from a console release only; their page points to the Consoles tab.
