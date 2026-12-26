@@ -43,7 +43,7 @@ data class PendingDownload(val backup: String, val replaced: List<String>, val a
  * Syncs one port's save folder with its store's cloud when the player asks, never by itself.
  *
  * Nothing is replaced on either side without a copy in [backups] first. Nothing is deleted on either side, except the rest of a
- * replaced save that is a whole folder ([SaveSpec.whole]), on the device and after a backup. The last synced
+ * replaced save that is many files ([SaveSpec.whole]), on the device and after a backup. The last synced
  * state is only recorded for files both sides were seen to have.
  *
  * [state]: where this account's state for the port is kept. [staging]: scratch space.
@@ -240,19 +240,18 @@ class SaveSync(
 
     /**
      * Replaces the device's copies with [files], all or none. Returns the backup of what was replaced. [save]: every path of the save
-     * they're from. In a folder that is one save ([SaveSpec.whole]), the replaced save's other files are removed.
+     * they're from. Where many files are one save ([SaveSpec.whole]), the replaced save's other files are removed.
      */
     private suspend fun apply(files: Map<String, File>, save: Set<String> = files.keys): File? {
         val incoming = files.mapValues { sha1(it.value) }
         val backup = backupDir("device")
         val (known, added) = files.keys.partition { resolve(root, it).isFile }
-        val folders = files.keys.mapNotNull(spec::wholeFolder).toSet()
-        val before = if (folders.isEmpty()) emptyList() else root.walkTopDown().filter { it.isFile }.map { it.relativeTo(root).invariantSeparatorsPath }
-            .filter { spec.wholeFolder(it) in folders && !excluded(it) && !it.endsWith(".porthub-part") }.toList()
+        val before = if (files.keys.none(spec::inWhole)) emptyList() else root.walkTopDown().filter { it.isFile }.map { it.relativeTo(root).invariantSeparatorsPath }
+            .filter { spec.inWhole(it) && !excluded(it) && !it.endsWith(".porthub-part") }.toList()
         val stays = save.map { it.lowercase() }.toSet()
         val removed = before.filter { it.lowercase() !in stays }
         val replaced = known + removed
-        // A folder that is one save is backed up whole, or its backup couldn't be put back as one.
+        // Many files that are one save are backed up together, or the backup couldn't be put back as one.
         for (path in (replaced + before).distinct()) copyChecked(resolve(root, path), resolve(backup, path))
         coroutineContext.ensureActive()
         // Written down before the first file changes, so a cut-off sync can be undone next time.

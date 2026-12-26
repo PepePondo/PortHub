@@ -251,8 +251,9 @@ data class SaveSpec(
     /** [upload], for GOG. */
     val gogUpload: Boolean = false,
     /**
-     * Folders in the save folder ("save00/world/") whose files are one save together, like a world in pieces. When such a save is replaced,
-     * the old one's other files go too (into the backup), so two saves never mix. Uploads can't do that yet: leave [upload] off with these.
+     * Files and folders ("save00/world/") in the save folder that are one save together, like a world in pieces and its character. When any
+     * of them is replaced, the old save's others go too (into the backup), so two saves never mix. Uploads can't do that yet: leave [upload]
+     * off with these.
      */
     val whole: List<String> = emptyList(),
 ) {
@@ -261,8 +262,8 @@ data class SaveSpec(
     /** Whether [path], in the save folder, may be new in Steam Cloud. */
     fun mayBeNew(path: String) = newPaths.any { it.matches(path) }
 
-    /** The one of [whole] that [path] is in. */
-    fun wholeFolder(path: String): String? = whole.firstOrNull { path.startsWith(it, ignoreCase = true) }
+    /** Whether [path] is part of the save that [whole] describes. */
+    fun inWhole(path: String) = whole.any { path.equals(it, ignoreCase = true) || it.endsWith('/') && path.startsWith(it, ignoreCase = true) }
 
     /** The same for the player's GOG copy. Null: PortHub doesn't know which of GOG's files belong here. */
     fun forGog(): SaveSpec? = (gog ?: cloud.takeIf { it.startsWith('%') })?.let { copy(cloud = it, upload = gogUpload) }

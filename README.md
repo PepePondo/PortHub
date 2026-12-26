@@ -296,7 +296,7 @@ from a console release only; their page points to the Consoles tab.
 | `backup` | Console ports: `system`, `n64Ids`, `sha1`, `titleIds`, `fileName`. |
 | `saves.upload` | Sync may also send the device's saves to Steam. Off by default. On for Enter the Gungeon, where a save sent from Android was loaded on a PC, and for Megabonk and Hades (Hades has no `saves`: it hands its files over itself), where the uploaded files reached a PC intact. |
 | `saves.gog`, `saves.gogUpload` | The same as `cloud` and `upload` for the GOG copy. GOG's folders are written the way Steam writes them (`GogCloudSaves.kt`), so `gog` is only needed when `cloud` has no root token. GOG uploads are off by default. On for Darkwood, whose files were sent and fetched back intact. |
-| `saves.whole` | Folders whose files are one save together, like Noita's `save00/world/`. A downloaded save replaces the whole folder (after a backup), so two runs never mix. Leave uploads off with it: PortHub never deletes files in the cloud, so runs would mix there. |
+| `saves.whole` | Files and folders that are one save together, like Noita's `save00/world/` and `save00/player.xml`. A downloaded save replaces all of them (after a backup), so two runs never mix. Leave uploads off with it: PortHub never deletes files in the cloud, so runs would mix there. |
 | `saves.cloud`, `saves.target` | Steam Cloud files under `cloud` (with its root token, e.g. `%GameInstall%Save/`) go to `Internal storage/<target>`, the port's save folder. Without it, cloud saves are mirrored to `Internal storage/PortHub/<game>/Steam Cloud/<token>/...`. |
 
 **Steam Cloud saves** (`saves/SaveSync.kt`, `SteamCloudSaves.kt`). Sync only runs when the player presses Sync now. A mapping is only possible when the port keeps saves
