@@ -3816,6 +3816,7 @@
     },
     {
       "id": "noitadroid-steam",
+      "verified": true,
       "catalogId": "x-zhouwuqi-noitadroid-noita",
       "name": "Noita (noitadroid)",
       "steamAppIds": [
