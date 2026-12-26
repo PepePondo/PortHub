@@ -56,6 +56,12 @@ class BuildTest {
         assertNotNull(BuildCheck.mismatch(record(emptyList()), gog, "me"))
     }
 
+    @Test fun anotherVersionIsAnotherDownload() {
+        assertEquals("a download from before versions could be chosen still counts", "STEAM|274520|||LINUX|64|public|274523|", request.selection)
+        assertNotEquals(request.selection, request.copy(version = "1.1.8").selection)
+        assertNotNull(BuildCheck.mismatch(record(emptyList()), request.copy(version = "1.1.8"), "me"))
+    }
+
     @Test fun epicProductsNeedAllTheirIds() {
         fun epic(ns: String) = LibraryGame(Store.EPIC, "App", "Game", meta = mapOf("namespace" to ns, "catalogItemId" to "c")).product
         assertNotEquals(BuildRequest(epic("one")).selection, BuildRequest(epic("two")).selection)

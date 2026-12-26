@@ -46,6 +46,25 @@ class DataPlacerTest {
         assertEquals(listOf("base/pak000.pk4"), plan.files.map { it.second })
     }
 
+    @Test fun foldersArePutTogetherAndTheLastOneWins() {
+        val dl = tmp.newFolder("download")
+        file(dl, "sshock.exe")
+        file(dl, "res/pc/cdrom/data/archive.dat")
+        file(dl, "res/pc/cdrom/data/INTRO.res", "cdrom")
+        file(dl, "res/pc/hd/data/intro.res", "hd")
+        file(dl, "res/pc/hd/sound/genmidi/thm0.xmi")
+        val spec = DataSpec(
+            mode = "shared", target = "x", include = listOf("res/pc/**"), requiredFiles = listOf("res/data", "res/sound"),
+            folders = linkedMapOf("res/pc/cdrom/data" to "res/data", "res/pc/hd/data" to "res/data", "res/pc/hd/sound" to "res/sound"),
+        )
+        for (otherStore in listOf(false, true)) {
+            val plan = DataPlacer.planFiles(dl, spec, otherStore)
+            assertEquals(listOf("res/data/archive.dat", "res/data/intro.res", "res/sound/genmidi/thm0.xmi"), plan.files.map { it.second }.sorted())
+            assertEquals("hd", plan.files.single { it.second == "res/data/intro.res" }.first.readText())
+            assertTrue(plan.missing.isEmpty())
+        }
+    }
+
     @Test fun theFilesAPortLooksForAreCopiedLast() {
         val files = listOf("game.x86_64", "data/a", "data/game.x86_64", "data/b").map { File(it) to it }
         assertEquals(

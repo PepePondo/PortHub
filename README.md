@@ -286,6 +286,8 @@ from a console release only; their page points to the Consoles tab.
 | `data.include`, `data.requiredFiles` | Globs to copy; files whose absence warns (e.g. the wrong branch). |
 | `tested` | The game code the port was tested with: `{ "Game_Data/Managed/Assembly-CSharp.dll": ["sha1:..."] }`. Another store's copy with the same code keeps the Verified badge. |
 | `unity.il2cpp.needsSteam` | Only for games that can't run without Steam, or whose online features we keep. PortHub asks Steam whether the player's account has it, and the game gets that answer. Others run without asking. |
+| `gogVersion` | The version to download from GOG, by GOG's name for it, when the port can't use the newest (System Shock). Windows builds only. |
+| `data.folders` | Folders that go elsewhere in the target, from and to; for the same file, the last one wins. `include` uses the download's names, `requiredFiles` the new ones. |
 | `data.rootMarker`, `data.zipAs` | Re-root at the folder holding a marker file; pack the files into one ZIP the port imports. |
 | `portSteps` | Steps left inside the port, with its own button names. Any steps make the recipe Semi-auto. |
 | `primary` | `true` leads the game page even if Semi-auto, `false` folds a 1-Click installer away. |

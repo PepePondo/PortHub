@@ -21,7 +21,7 @@ A change here counts as done only after its device test.
 | `xash3d-half-life` | File check; opens Half-Life directly once Xash3D has file access | Check matches the maintainer's Steam copy; start read in Xash3D's source | Set up and play; expansions |
 | `unreal-gold` | File check | Same files the port looks for | Switched off 2026-12-16, see below |
 | `ut99-goty` | File check | Same files the port looks for | Switched off 2026-12-16, see below |
-| `system-shock-ee` | File check | Same folders the port imports | Set up and play |
+| `system-shock-ee` | File check. From GOG, version 1.1.8, whose `cdrom` and `hd` folders are put together as `res/data` and `res/sound`: 1.2 packs everything into `sshock.kpf` | Same folders the port imports. GOG's file lists, 2026-12-26: put together, 1.1.8 has all 81 files of GOG's first Enhanced Edition, 76 of them identical | Set up and play. Which layout Steam's copy has isn't known |
 | `opende-deus-ex` | File check; package name, so PortHub sees it installed. Now Semi-auto: OpenDE always opens its own menu first | Retroid 2026-12-16: clean Set up from Steam, file access, Play, main menu. With the same files: training map walked with touch, 60 fps. Saves: a quick save loads after a restart. They are in the app's own folder and go when it is uninstalled | Sound, a longer session, an update |
 | `openrct2` | File check | Same file the port looks for | Set up and play |
 | `proto-re` | File check covers everything the port needs at start | Same list as in the port | Set up and play |
@@ -77,7 +77,7 @@ Only the ones with a Retroid date have been set up on a device. They keep the Un
 | `ftl-pocket-wormhole` | RETAIN | 1-Click |  | Set up tested, needs a longer play |
 | `osbm-starbound` | ADAPTER | Semi-auto or manual |  | Set up tested (2026-12-16): file import, new character, touch stick, character loads after a restart, 60 fps. v1.1's automatic interface size is too big for 1080p; the steps say how to change it. The author's source has a fix that isn't released |
 | `dual-souls-hollow-knight` | ADAPTER | Semi-auto |  | Retroid 2026-12-26, Dual Souls 2.0.89: built and played, from files on the SD card. The first try took 54 minutes, mostly a slow download of the compiler, and stopped at the end because the device's own storage was full (4 GB free at the start); with more room the second went on from there and took 8 minutes. About 13 GB of internal storage is needed whatever the SD card has; 6.5 GB comes back. New game, opening, walk, jump, attack and pause with simulated controller input; the save is there after a restart, no crash in the log. 30 fps until Frame Rate Cap is set to 60, then 60 in play. Still starts and loads the save after PortHub's copy of the game was deleted. Sound plays, not listened to. Not tested: a longer play, its Steam and GOG save sync, mods and skins, touch. Replaces `dualsouls-hollow-knight`, whose patch ships the game's content |
-| `system-shock-ee` | RETAIN | 1-Click |  | Changed, needs a device test |
+| `system-shock-ee` | RETAIN | 1-Click |  | Changed 2026-12-26, needs a device test with a GOG copy |
 | `rimdroid` | UPSTREAM | Semi-auto |  | Set up tested (2026-12-17) with RimWorld 1.6.4871 and all five expansions: PortHub puts the Linux version straight into RimDroid, no Steam sign-in there. 60 fps in the menu and on the first map, new colony, controller (cursor, pan, pause, build menu), save there after a restart. 1.7 isn't offered: 1.7.5041 (Steam's, 2026-12-16) starts but RimDroid 0.3.4v5 shows its pictures scrambled; try it again after a RimDroid update. Needs a longer play; sound not heard yet |
 | `valdroid` | UPSTREAM | Semi-auto |  | Set up tested (2026-12-17) with Valheim 1.0.32: PortHub puts the Linux version straight into ValDroid, no Steam sign-in there. 60 fps in the menu and the first area, new world, controller (move, look, menu, inventory, save), character and world there after a restart. Needs a longer play; sound not heard yet |
 | `zomdroid` | UPSTREAM | Semi-auto |  | Signs in to Steam itself. PortHub can't put the files in: Zomdroid lists its installs in its private settings, so it wouldn't see them. Not tested on a device |
@@ -163,7 +163,7 @@ Only the ones with a Retroid date have been set up on a device. They keep the Un
 | `pop-ww-android` | ADAPTER | Semi-auto or manual |  | Plays with PortHub's fixes; sound and saves to check |
 | `pop-t2t-android` | ADAPTER | Semi-auto or manual |  | Plays with PortHub's fixes; a fight, sound and saves to check |
 | `pridroid-gog` | UPSTREAM | Semi-auto or manual |  | Not started |
-| `pridroid-steam` | BLOCKED | Not available |  | Blocked |
+| `pridroid-steam` | UPSTREAM | Semi-auto or manual |  | Offered since 2026-12-26: PriDroid 0.1.5 downloads the Steam version itself. Not started |
 | `repo-evr` | ADAPTER | Semi-auto or manual |  | Not started |
 | `gzselaco` | RETAIN | 1-Click |  | Crashes on the Retroid, needs a newer chip |
 | `rsdkv5-sonic-mania` | BLOCKED | Not available |  | Blocked |
@@ -200,7 +200,7 @@ Only the ones with a Retroid date have been set up on a device. They keep the Un
 | `acb-android` | ADAPTER | Semi-auto or manual |  | Not started |
 | `protodroid` | ADAPTER | Semi-auto or manual |  | Not started |
 | `re5-recomp` | MANUAL | Semi-auto or manual |  | Not started |
-| `singularity-recomp` | RETAIN | Semi-auto or manual |  | Changed, not set up |
+| `singularity-recomp` | RETAIN | Semi-auto or manual |  | Changed, not set up. Until 2026-12-26 PortHub left out `Singularity.exe` of GOG's copy, which GOG lists as an installer file |
 | `snap64recomp` | IMPORT | Semi-auto or manual |  | Not started |
 | `srw64-marchwind` | IMPORT | Semi-auto or manual |  | Not started |
 | `risk-of-rain-2-unity` | RETAIN | 1-Click | yes | Set up again 2026-12-23 on the 64-bit player (Thor) |

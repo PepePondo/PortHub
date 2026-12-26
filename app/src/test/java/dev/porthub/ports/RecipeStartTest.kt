@@ -58,6 +58,9 @@ class RecipeStartTest {
         assertEquals(emptyList<String>(), missing("xash3d-half-life", "valve/liblist.gam", "valve/halflife.wad", "hl.exe"))
         assertEquals(emptyList<String>(), missing("opende-deus-ex", "System/DeusEx.u", "System/Engine.u", "Maps/a.dx"))
         assertEquals(emptyList<String>(), missing("system-shock-ee", "res/data/a.res", "res/sound/b.res"))
+        assertEquals(emptyList<String>(), missing("system-shock-ee", "res/pc/cdrom/data/a.res", "res/pc/hd/sound/b.res"))
+        assertEquals(listOf("res/data", "res/sound"), missing("system-shock-ee", "sshock.kpf", "sekhmet_x64.exe"))
+        assertEquals(emptyList<String>(), missing("singularity-recomp", "Binaries/Singularity.exe", "RvGame/CookedPC/a.upk"))
         assertEquals(emptyList<String>(), missing("openblood2", "Blood2.rez"))
         assertEquals(emptyList<String>(), missing("alabaster-dawn", "package.json", "terra/index.html"))
     }

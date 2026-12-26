@@ -106,6 +106,8 @@ data class Recipe(
      * the other fields ask for.
      */
     val builds: List<dev.porthub.builds.BuildVariant> = emptyList(),
+    /** The version to download from GOG, by GOG's name for it, when the port can't use the newest. For Windows builds. */
+    val gogVersion: String? = null,
 ) {
     val gameId: String get() = canonicalGameId ?: steamAppIds.firstOrNull()?.let { "steam:$it" } ?: id
 
@@ -113,11 +115,11 @@ data class Recipe(
     val platform: dev.porthub.builds.Platform get() =
         dev.porthub.builds.Platform.of(steam.os) ?: dev.porthub.builds.Platform.WINDOWS
 
-    /** What to ask [g]'s store for. GOG and Epic have no branches, depots or file lists to choose from. */
+    /** What to ask [g]'s store for. GOG and Epic have no branches, depots or file lists to choose from; GOG keeps old versions. */
     fun buildRequest(g: dev.porthub.store.LibraryGame, branch: String) =
         if (g.store == dev.porthub.store.Store.STEAM) {
             dev.porthub.builds.BuildRequest(g.product, platform, steam.osArch, branch, steam.depots, steam.files)
-        } else dev.porthub.builds.BuildRequest(g.product, platform)
+        } else dev.porthub.builds.BuildRequest(g.product, platform, version = gogVersion.takeIf { g.store == dev.porthub.store.Store.GOG })
 
     /** "none" recipes are launchers that fetch the game from Steam themselves. */
     val needsGameFiles: Boolean get() = data.mode != "none"
@@ -373,6 +375,11 @@ data class DataSpec(
     val defaults: Map<String, List<String>> = emptyMap(),
     /** "shared" and "stage": files the port wants under another name, path in the download to path in [target]. */
     val rename: Map<String, String> = emptyMap(),
+    /**
+     * Folders of the download that go elsewhere in [target], from and to. When several bring the same file, the last folder here wins.
+     * [include] names the folders as they are in the download, and [requiredFiles] as they end up.
+     */
+    val folders: Map<String, String> = emptyMap(),
     /** "shared" and "stage": folders of the download to put in [target] as one uncompressed ZIP each, folder to ZIP name. */
     val pack: Map<String, String> = emptyMap(),
     /** "shared" and "stage": changes to small text files as they're copied, path in the download to [from, to] pairs. */
