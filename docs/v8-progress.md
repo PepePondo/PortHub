@@ -736,7 +736,7 @@ Both versions were installed side by side on the Retroid with a copy of the same
   folder. Fixed in the runner. The name screen at the first start takes Start, not A; the port's notes say so.
 - **Fixed in PortHub on the way:** "Build again" on a game with the shared bridge closed PortHub in the middle of the update, because Android ends an app that holds on to a provider of the app being replaced.
   PortHub now asks the games' apps without holding on (`ContentResolver.ask`).
-- **A lighter game, OTXO** (Steam 1608640), tried in the test app: menus and the first area at 60 fps with a controller, main thread at 29% of a core. It needed one fix (`PEB.ProcessParameters`). It has no recipe yet.
+- **A lighter game, OTXO** (Steam 1608640), tried in the test app: menus and the first area at 60 fps with a controller, main thread at 29% of a core. It needed one fix (`PEB.ProcessParameters`). Recipe `otxo-windows`; Steam Cloud keeps `Save*` from its save folder, and `Settings.ini` can be edited in PortHub.
 
 ### Shared touch controls and mods (2026-12-23)
 

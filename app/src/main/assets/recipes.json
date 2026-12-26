@@ -5569,6 +5569,33 @@
       "notes": "Runs the game's own Windows version (free on Steam) in a small app that PortHub builds: Box64 runs its code, DXVK draws its Direct3D 11 graphics with Vulkan. No Wine or container. The first start asks for a player name: press Start to go on. On a Retroid Pocket 5 it plays at 60 FPS, dropping to about 50 when many enemies are on screen. Let go of the stick before you press A on the Game Over screen, or the game closes. Needs Android 12 and Vulkan 1.1. The online leaderboard doesn't work. Saves are in PortHub/HoloCure/Saves; Sync brings your PC save from Steam Cloud, but doesn't send one back yet. The runner is based on santigt11's for Keep Driving."
     },
     {
+      "id": "otxo-windows",
+      "tested": { "OTXO_Release.exe": ["sha1:c98d16194c3253c406a1398e4ec037740fef5471"] },
+      "name": "OTXO (PortHub Windows runner)",
+      "game": "OTXO",
+      "steamAppIds": [1608640],
+      "steam": { "os": "windows", "branches": ["public"] },
+      "apk": { "packageName": "dev.porthub.otxo" },
+      "data": { "mode": "shared", "target": "PortHub/OTXO/Game", "move": true, "requiredFiles": ["OTXO_Release.exe", "data.win"] },
+      "windows": {
+        "packageName": "dev.porthub.otxo",
+        "root": "PortHub/OTXO/Game",
+        "exe": "OTXO_Release.exe",
+        "home": "PortHub/OTXO/Saves"
+      },
+      "saves": {
+        "cloud": "%WinAppDataLocal%OTXO_Release/",
+        "target": "PortHub/OTXO/Saves/AppData/Local/OTXO_Release",
+        "exclude": ["Settings.ini", "hiscore.dat", "imgui.ini"]
+      },
+      "config": {
+        "files": [
+          "PortHub/OTXO/Saves/AppData/Local/OTXO_Release/Settings.ini"
+        ]
+      },
+      "notes": "Runs the game's own Windows version in a small app that PortHub builds: Box64 runs its code, DXVK draws its Direct3D 11 graphics with Vulkan. No Wine or container. On a Retroid Pocket 5 the first area plays at 60 FPS with a controller. Needs Android 12 and Vulkan 1.1. No Steam achievements. Saves are in PortHub/OTXO/Saves; Sync brings your PC save from Steam Cloud, but doesn't send one back yet. The runner is based on santigt11's for Keep Driving."
+    },
+    {
       "id": "megabonk-unity",
       "tested": { "GameAssembly.dll": ["sha1:c3c799a76fcec592815a6f081daf6540b7d336aa"] },
       "verified": true,

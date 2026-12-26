@@ -1,6 +1,6 @@
 # PortHub's Windows runner
 
-`libporthub_windows.so` runs a **64-bit GameMaker game that draws with Direct3D 11** from its own Windows files, with no Wine or container. The first game is HoloCure (recipe `holocure-windows`).
+`libporthub_windows.so` runs a **64-bit GameMaker game that draws with Direct3D 11** from its own Windows files, with no Wine or container. Games: HoloCure (recipe `holocure-windows`) and OTXO (`otxo-windows`).
 
 - [Box64](https://github.com/ptitSeb/box64) 0.4.4 runs the game's x64 code.
 - [DXVK](https://github.com/doitsujin/dxvk) 1.10.3 turns Direct3D 11 into Vulkan. PortHub ships its original x64 `d3d11.dll` and `dxgi.dll`. This is the last version that works with Vulkan 1.1, which many phones' own drivers have.

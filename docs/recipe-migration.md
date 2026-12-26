@@ -190,6 +190,7 @@ Only the ones with a Retroid date have been set up on a device. They keep the Un
 | `etg-unity` | RETAIN | 1-Click | yes | Set up again 2026-12-23 on the 64-bit player (Retroid, Mali phone) |
 | `tunic-unity` | RETAIN | 1-Click | yes | Set up again and played 2026-12-24 on the Retroid |
 | `holocure-windows` | RETAIN | 1-Click | yes | Set up from nothing and played 2026-12-26 on the Retroid; saves in PortHub/HoloCure/Saves |
+| `otxo-windows` | RETAIN | 1-Click | not yet | Set up from nothing on the Retroid 2026-12-26 up to the file access question; played in a test app with the same runner |
 | `hades2-macos` | RETAIN | 1-Click | yes | Set up from nothing on the Retroid 2026-12-26: menu, first rooms and the Crossroads at 60 fps, controller; saves survive a restart |
 | `megabonk-unity` | RETAIN | 1-Click | yes | Built again and played 2026-12-24 on the Retroid |
 | `stacklands-unity` | RETAIN | 1-Click | yes | Set up again 2026-12-23 on the 64-bit player (Thor) |
