@@ -33,7 +33,7 @@ interface CloudTransport {
 data class SyncState(val base: Map<String, String> = emptyMap(), val syncedAt: Long = 0, val pending: PendingDownload? = null)
 
 /**
- * Files being replaced on the device: those that were there are in [backup] ([replaced]), the others are [added].
+ * Files being replaced or removed on the device: those that were there are in [backup] ([replaced]), the others are [added].
  * [incoming]: path -> SHA-1 of what is being written.
  */
 @Serializable
@@ -42,7 +42,8 @@ data class PendingDownload(val backup: String, val replaced: List<String>, val a
 /**
  * Syncs one port's save folder with its store's cloud when the player asks, never by itself.
  *
- * Nothing is replaced on either side without a copy in [backups] first. Nothing is deleted on either side. The last synced
+ * Nothing is replaced on either side without a copy in [backups] first. Nothing is deleted on either side, except the rest of a
+ * replaced save that is a whole folder ([SaveSpec.whole]), on the device and after a backup. The last synced
  * state is only recorded for files both sides were seen to have.
  *
  * [state]: where this account's state for the port is kept. [staging]: scratch space.
@@ -144,7 +145,7 @@ class SaveSync(
         val wanted = remote.filterValues { it in plan.download }
         val staged = fetch(wanted, File(staging, "cloud"), progress)
         requireUnchanged(remote, plan)
-        val backup = apply(staged)
+        val backup = apply(staged, remote.keys)
         withContext(NonCancellable) { record(remote) }
         return Result(Side.CLOUD, staged.size, backup, plan.goneFromCloud.size)
     }
@@ -237,12 +238,22 @@ class SaveSync(
     private fun excluded(path: String) = inside?.let { path.startsWith(it, ignoreCase = true) } == true ||
         spec.exclude.any { path.startsWith(it.replace('\\', '/'), ignoreCase = true) }
 
-    /** Replaces the device's copies with [files], all or none. Returns the backup of what was replaced. */
-    private suspend fun apply(files: Map<String, File>): File? {
+    /**
+     * Replaces the device's copies with [files], all or none. Returns the backup of what was replaced. [save]: every path of the save
+     * they're from. In a folder that is one save ([SaveSpec.whole]), the replaced save's other files are removed.
+     */
+    private suspend fun apply(files: Map<String, File>, save: Set<String> = files.keys): File? {
         val incoming = files.mapValues { sha1(it.value) }
         val backup = backupDir("device")
-        val (replaced, added) = files.keys.partition { resolve(root, it).isFile }
-        for (path in replaced) copyChecked(resolve(root, path), resolve(backup, path))
+        val (known, added) = files.keys.partition { resolve(root, it).isFile }
+        val folders = files.keys.mapNotNull(spec::wholeFolder).toSet()
+        val before = if (folders.isEmpty()) emptyList() else root.walkTopDown().filter { it.isFile }.map { it.relativeTo(root).invariantSeparatorsPath }
+            .filter { spec.wholeFolder(it) in folders && !excluded(it) && !it.endsWith(".porthub-part") }.toList()
+        val stays = save.map { it.lowercase() }.toSet()
+        val removed = before.filter { it.lowercase() !in stays }
+        val replaced = known + removed
+        // A folder that is one save is backed up whole, or its backup couldn't be put back as one.
+        for (path in (replaced + before).distinct()) copyChecked(resolve(root, path), resolve(backup, path))
         coroutineContext.ensureActive()
         // Written down before the first file changes, so a cut-off sync can be undone next time.
         write(read().copy(pending = PendingDownload(backup.path, replaced, added, incoming)))
@@ -250,6 +261,7 @@ class SaveSync(
             try {
                 for ((path, file) in files) replace(file, resolve(root, path), file.lastModified())
                 for ((path, sha) in incoming) check(sha1(resolve(root, path)) == sha) { "$path wasn't written correctly" }
+                for (path in removed) resolve(root, path).let { check(it.delete() || !it.exists()) { "$path couldn't be removed" } }
                 deliver(files.keys.toList())
             } catch (t: Throwable) {
                 undoPending(delivered = false)

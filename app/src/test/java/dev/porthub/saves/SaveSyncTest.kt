@@ -230,6 +230,39 @@ class SaveSyncTest {
         assertEquals(listOf("a.sav"), root.list()!!.toList()); assertFalse(File(tmp.root, "evil").exists())
     }
 
+    /** Like Noita: a run is a world in pieces, next to files that stand alone. */
+    private fun world() = SaveSync(cloud, SaveSpec("%Root%", "x", whole = listOf("save/world/")), root, backups, state, File(tmp.root, "staging"))
+    private fun files() = root.walkTopDown().filter { it.isFile }.associate { it.relativeTo(root).invariantSeparatorsPath to it.readText() }.toSortedMap()
+    private fun twoRuns() {
+        cloud.put("save/world/.autosave", "pc"); cloud.put("save/world/area_1", "pc"); cloud.put("save/world/area_2", "both"); cloud.put("save/stats", "pc")
+        device("save/world/.autosave", "dev"); device("save/world/area_2", "both"); device("save/world/area_9", "dev"); device("save/flag", "dev"); device("save/stats", "dev")
+    }
+
+    @Test fun oneRunReplacesTheOtherWithoutMixing() = runBlocking {
+        twoRuns(); val before = files()
+        assertNull(world().sync(null, { asked++; null }, {}, {})); assertEquals(1, asked); assertEquals(before, files())
+        assertEquals(Side.CLOUD, world().sync(null, { Side.CLOUD }, {}, {})!!.from)
+        assertEquals(mapOf("save/flag" to "dev", "save/stats" to "pc", "save/world/.autosave" to "pc", "save/world/area_1" to "pc", "save/world/area_2" to "both"), files())
+        assertNull("in step now", world().sync(null, { asked++; null }, {}, {})!!.from)
+        val kept = backup("device")
+        assertEquals("dev", File(kept, "save/world/area_9").readText()); assertEquals("both", File(kept, "save/world/area_2").readText())
+        world().restore(kept) {}
+        assertEquals("the old run is back whole", before, files())
+    }
+
+    @Test fun aRunStaysWhenTheCloudHasNone() = runBlocking {
+        cloud.put("save/stats", "pc"); device("save/stats", "dev"); device("save/world/.autosave", "dev")
+        world().sync(null, { Side.CLOUD }, {}, {})
+        assertEquals(mapOf("save/stats" to "pc", "save/world/.autosave" to "dev"), files())
+    }
+
+    @Test fun aRunReplacedHalfwayComesBackWhole() = runBlocking {
+        twoRuns(); val before = files()
+        val failing = SaveSync(cloud, SaveSpec("%Root%", "x", whole = listOf("save/world/")), root, backups, state, File(tmp.root, "staging"), deliver = { throw IOException("full") })
+        assertThrows(IOException::class.java) { runBlocking { failing.sync(null, { Side.CLOUD }, {}, {}) } }
+        assertEquals(before, files())
+    }
+
     @Test fun aSaveWrittenMomentsAgoIsNoticed() {
         val f = device("a.sav", "one")
         assertTrue(engine().justWritten())

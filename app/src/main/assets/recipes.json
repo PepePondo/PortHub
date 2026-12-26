@@ -3848,7 +3848,10 @@
       },
       "saves": {
         "cloud": "%WinAppDataLocalLow%Nolla_Games_Noita/",
-        "target": "noitadroid-steam/save/AppData/LocalLow/Nolla_Games_Noita"
+        "target": "noitadroid-steam/save/AppData/LocalLow/Nolla_Games_Noita",
+        "whole": [
+          "save00/world/"
+        ]
       },
       "experimental": true,
       "notes": "Needs Steam build 17130612 (January 2025) exactly. The port turns your copy into an Android game on your device: about 20 minutes on a Retroid Pocket 5, once. Needs about 1 GB free besides the game; tested with 8 GB of memory, less may not be enough. Silent until you add FMOD yourself. PortHub's build of the port, made for the Steam version. Android 11+, arm64.",
