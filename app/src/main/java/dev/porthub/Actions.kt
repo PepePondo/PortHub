@@ -30,6 +30,7 @@ import dev.porthub.ports.CatalogPort
 import dev.porthub.ports.Cabinet
 import dev.porthub.ports.DirectXFile
 import dev.porthub.ports.DataSpec
+import dev.porthub.ports.EsdeExport
 import dev.porthub.ports.Recipe
 import dev.porthub.ports.HadesSetup
 import dev.porthub.ports.HadesSaves
@@ -109,6 +110,7 @@ class Actions(private val ctx: Context) {
     fun setupPart(game: LibraryGame, recipe: Recipe, jobs: Map<String, JobState>): JobState? =
         listOf(downloadKey(game), apkKey(recipe), dataKey(recipe), homeKey(recipe)).firstNotNullOfOrNull { k -> jobs[k]?.takeIf { it.running } }
     fun homeKey(recipe: Recipe) = "home:${recipe.id}"
+    fun esdeKey() = "esde:export"
     fun isoKey(recipe: Recipe) = "iso:${recipe.id}"
     fun cloudKey(game: LibraryGame) = "cloud:${game.key}"
     fun deleteKey(game: LibraryGame) = "delete:${game.key}"
@@ -932,6 +934,100 @@ class Actions(private val ctx: Context) {
 
     /** True when [recipe] is played in a shared runner and its home-screen app is installed. */
     fun hasHomeApp(recipe: Recipe) = recipe.launch != null && s.installer.isInstalled(s.homeApps.packageName(recipe))
+
+    /**
+     * The installed games ES-DE can launch, gathered for [EsdeExport.select]: which candidate
+     * packages are installed and launchable, the journal's finished setups, and what PortHub
+     * recorded installing for each recipe (which is how generic catalog installs are found).
+     */
+    private fun esdeSelection(): EsdeExport.Selection {
+        val recipes = s.recipes.all
+        val journalDone = s.journal.records.value.values
+            .filter { it.status == dev.porthub.setup.SetupStatus.DONE }
+            .mapNotNull { r -> r.packageName?.let { r.recipe to it } }
+            .toMap()
+        val recorded = s.installer.recordedPackages()
+        val homePackages = recipes.filter { it.launch != null }.associate { it.id to s.homeApps.packageName(it) }
+        val candidates = buildSet {
+            addAll(recipes.mapNotNull { it.apk.packageName })
+            addAll(journalDone.values)
+            addAll(recorded.values)
+            addAll(homePackages.values)
+        }
+        val installed = candidates.filter { s.installer.isInstalled(it) }.toSet()
+        val launchable = installed.filter { s.installer.launchIntent(it) != null }.toSet()
+        val knownIds = recipes.mapTo(HashSet()) { it.id }
+        val extraTitles = mutableMapOf<String, String>()
+        for (record in s.journal.records.value.values) {
+            if (record.recipe !in knownIds && record.name.isNotBlank()) extraTitles[record.recipe] = record.name
+        }
+        for ((id, pkg) in recorded) {
+            if (id !in knownIds && id !in extraTitles && pkg in installed) {
+                runCatching {
+                    ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(pkg, 0)).toString()
+                }.getOrNull()?.takeIf { it.isNotBlank() }?.let { extraTitles[id] = it }
+            }
+        }
+        return EsdeExport.select(
+            recipes, journalDone, recorded, installed, homePackages, launchable, extraTitles,
+        ) { pkg -> dev.porthub.ports.FileAccess.granted(ctx, pkg) }
+    }
+
+    /** Exports ES-DE shortcuts as a tracked job, so it survives leaving Settings or rotating the screen. */
+    fun exportEsde() = launchJob(esdeKey(), "Exporting ES-DE shortcuts") { doExportEsde(it) }
+
+    /**
+     * Lets the player choose an ES-DE system folder (usually ROMs/ports) and writes one `.app`
+     * shortcut per installed game ES-DE can launch directly. ES-DE launches these as native ports;
+     * `.steam` files don't apply to PortHub's own apps.
+     */
+    private suspend fun doExportEsde(key: String): String {
+        val selection = withContext(Dispatchers.IO) { esdeSelection() }
+        val (apps, needHome, notDirect) = selection
+        val shortcuts = EsdeExport.shortcuts(apps)
+        check(shortcuts.isNotEmpty()) {
+            when {
+                needHome.isEmpty() && notDirect.isEmpty() -> "No PortHub games are installed yet."
+                notDirect.isEmpty() -> "Add a shared-runner game to the home screen first, then export it."
+                needHome.isEmpty() -> "The installed games have to be started from PortHub, so ES-DE can't launch them directly."
+                else -> "Nothing can be exported yet: add shared-runner games to the home screen, and start the rest from PortHub."
+            }
+        }
+        val prefs = ctx.getSharedPreferences("esde", Context.MODE_PRIVATE)
+        val initial = prefs.getString("tree", null)?.let { Uri.parse(it) }?.takeIf { uri ->
+            ctx.contentResolver.persistedUriPermissions.any { it.uri == uri && it.isWritePermission }
+        }
+        s.jobs.update(key) { it.copy(message = "Choose ES-DE's ports folder") }
+        val tree = pickFolder("Choose ES-DE's ports folder", initial) ?: return "Export cancelled"
+        val persisted = runCatching {
+            ctx.contentResolver.takePersistableUriPermission(
+                tree, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+            )
+        }.isSuccess
+        // Remember the folder now, so a failed write doesn't make the player choose it again.
+        if (persisted) prefs.edit().putString("tree", tree.toString()).apply() else prefs.edit().remove("tree").apply()
+        s.jobs.update(key) { it.copy(message = "Writing the .app shortcuts") }
+        val count = withContext(Dispatchers.IO) { EsdeExport.write(ctx.contentResolver, tree, shortcuts) }
+        return buildString {
+            append("Exported $count ES-DE shortcut")
+            append(if (count == 1) "" else "s")
+            append(" (.app). Rescan ES-DE and pick Native port for Ports.")
+            if (needHome.isNotEmpty()) {
+                append(" Skipped ${needHome.size} shared-runner game")
+                append(if (needHome.size == 1) "" else "s")
+                append(": ${needHome.joinToString(", ")}. Add ")
+                append(if (needHome.size == 1) "it" else "them")
+                append(" to the home screen first.")
+            }
+            if (notDirect.isNotEmpty()) {
+                append(" Skipped ${notDirect.size} game")
+                append(if (notDirect.size == 1) "" else "s")
+                append(" ES-DE can't start directly: ${notDirect.joinToString(", ")}. Start ")
+                append(if (notDirect.size == 1) "it" else "them")
+                append(" from PortHub.")
+            }
+        }
+    }
 
     /** Makes and installs the home-screen app for a game played in a shared runner ([HomeApps]). */
     fun addToHomeScreen(game: LibraryGame, recipe: Recipe) =
