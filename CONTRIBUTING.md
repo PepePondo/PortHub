@@ -10,12 +10,11 @@ Thanks for wanting to help! Bug reports, recipes, runner work, fixes and testing
 
 Please open an issue before you put serious time into any of these, so you don't end up with work we can't take:
 
-- a new game that needs its own runner or native code;
 - anything that uses Box64, FEX, Wine or DXVK. PortHub is native first, so these are decided one game at a time;
 - a change to several runners at once, or to how Set up, saves or signing work;
 - a new permission, online service or large dependency.
 
-Small fixes don't need an issue.
+Small fixes and new runners don't need an issue. Send a new runner as its own pull request, with its source and one game that works on it.
 
 ## Keep pull requests small
 
@@ -69,7 +68,7 @@ If you use someone else's code, mod, tool or library:
 
 On top of the [recipe steps](README.md#adding-a-recipe):
 
-- Port projects need public source, a clear licence and some track record. We usually look for 10 or more stars on GitHub.
+- Port projects need public source, a clear licence and some track record.
 - Test the full **Set up** in PortHub on a real device, from a fresh install. A separate test APK doesn't count.
 - Leave out `verified`. We add it after testing on our own devices. Use `experimental` until then.
 - Check where the game keeps its saves and settings, and that it works with a controller.
