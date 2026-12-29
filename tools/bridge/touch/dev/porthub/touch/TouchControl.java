@@ -40,6 +40,17 @@ public final class TouchControl {
         }
     }
 
+    // Game apps installed before the rename still validate version 1 layouts against these names.
+    static String stored(String bind) {
+        switch (bind) {
+            case "LB": return "L1";
+            case "RB": return "R1";
+            case "LT": return "L2";
+            case "RT": return "R2";
+            default: return bind;
+        }
+    }
+
     public TouchControl copy() {
         TouchControl c = new TouchControl(kind, bind, x, y, size);
         c.label = label; c.color = color;

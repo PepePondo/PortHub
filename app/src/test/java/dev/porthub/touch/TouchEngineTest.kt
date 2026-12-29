@@ -18,6 +18,13 @@ class TouchEngineTest {
     private val engine = TouchEngine(profile).apply { area(0f, 0f, 2000f, 1000f) }
     private fun c(i: Int) = profile.controls[i]
 
+    @Test fun versionOneLayoutsStillWorkInOlderGameApps() {
+        for ((name, stored) in mapOf("LB" to "L1", "RB" to "R1", "LT" to "L2", "RT" to "R2", "START" to "START")) {
+            assertEquals(stored, TouchControl.stored(name))
+            assertEquals(name, TouchControl.modern(TouchControl.stored(name)))
+        }
+    }
+
     @Test fun movingAndAttackingAtTheSameTime() {
         engine.down(0, engine.x(c(0)), engine.y(c(0)))
         engine.move(0, engine.x(c(0)) + 300, engine.y(c(0)))

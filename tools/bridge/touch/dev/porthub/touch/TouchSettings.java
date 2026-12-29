@@ -58,7 +58,7 @@ public final class TouchSettings {
     private static JSONObject json(TouchProfile p) throws JSONException {
         JSONArray all = new JSONArray();
         for (TouchControl c : p.controls) {
-            JSONObject o = new JSONObject().put("kind", c.kind).put("bind", c.bind).put("x", round(c.x)).put("y", round(c.y)).put("size", round(c.size));
+            JSONObject o = new JSONObject().put("kind", c.kind).put("bind", TouchControl.stored(c.bind)).put("x", round(c.x)).put("y", round(c.y)).put("size", round(c.size));
             if (c.label != null && !c.label.isEmpty()) o.put("label", c.label);
             if (c.color >= 0) o.put("color", String.format("#%06X", c.color));
             all.put(o);

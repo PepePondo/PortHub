@@ -90,6 +90,7 @@ internal fun GlobalTouchSetting() {
 internal fun TouchSetting(recipe: Recipe, installed: Boolean, status: Result<PortStatus?>?, onSetUp: () -> Unit) {
     val s = PortHubApp.services
     val scope = rememberCoroutineScope()
+    val ctx = LocalContext.current
     var kept by remember(recipe.id) { mutableStateOf<Result<TouchSettings?>?>(null) }
     var custom by remember(recipe.id) { mutableStateOf(s.actions.gameTouchCustom(recipe)) }
     var version by remember(recipe.id) { mutableIntStateOf(0) }
@@ -113,12 +114,9 @@ internal fun TouchSetting(recipe: Recipe, installed: Boolean, status: Result<Por
             else {
                 key(settings) {
                     TouchEditor(settings) { changed ->
-                        if (s.actions.portStatus(recipe)?.running == true) "The game is open. Quit it first, or use the PortHub button in the game."
-                        else {
-                            val error = s.actions.saveGameTouch(recipe, changed)
-                            if (error == null) { kept = Result.success(changed); custom = s.actions.gameTouchCustom(recipe) }
-                            error
-                        }
+                        val error = s.actions.saveGameTouch(recipe, changed)
+                        if (error == null) { kept = Result.success(changed); custom = s.actions.gameTouchCustom(recipe) }
+                        error
                     }
                 }
                 if (custom) {
@@ -128,7 +126,7 @@ internal fun TouchSetting(recipe: Recipe, installed: Boolean, status: Result<Por
                             if (s.actions.useGlobalTouch(recipe)) {
                                 kept = Result.success(s.actions.gameTouchSettings(recipe))
                                 custom = false
-                            }
+                            } else Toast.makeText(ctx, "Couldn't switch layouts. Close the game and try again.", Toast.LENGTH_LONG).show()
                         }
                     })
                 }
@@ -285,7 +283,7 @@ internal fun TouchEditor(saved: TouchSettings, onSave: suspend (TouchSettings) -
                     keep()
                     val now = settings.copy()
                     said = onSave(now)
-                    if (said == null) { kept = now.toJson(); Toast.makeText(ctx, "Saved. Every game uses it the next time it's opened.", Toast.LENGTH_SHORT).show() }
+                    if (said == null) { kept = now.toJson(); Toast.makeText(ctx, "Layout saved.", Toast.LENGTH_SHORT).show() }
                 } finally { saving = false }
             }
         }, Modifier.width(160.dp), primary = changed, enabled = changed && !saving)
