@@ -2,6 +2,290 @@
   "version": 6,
   "recipes": [
     {
+      "id": "outrun-2006-dmillerzx",
+      "name": "OutRun 2006 (Android fork)",
+      "game": "OutRun 2006: Coast 2 Coast",
+      "steamAppIds": [
+        4730
+      ],
+      "steam": {
+        "os": "windows",
+        "branches": [
+          "public"
+        ],
+        "osArch": null
+      },
+      "apk": {
+        "repo": "dmillerzx/outrun2-decomp",
+        "tag": "latest",
+        "assetPattern": "^outrun2-c2c-android-.*\\.apk$"
+      },
+      "data": {
+        "mode": "stage",
+        "target": "PortHub/OutRun 2006",
+        "include": [
+          "**"
+        ],
+        "requiredFiles": [
+          "OR2006C2C.EXE"
+        ],
+        "besideDownload": true
+      },
+      "notes": "Requires the unmodified Steam PC release (now delisted; existing owners or a compatible local copy only). Retail executables are not accepted by the port. ARM64, Android 11+, Vulkan. Controller recommended. No online multiplayer. Export or back up saves before uninstalling.",
+      "portSteps": [
+        "Open OutRun with Launch below.",
+        "If asked for game data, tap Choose Folder and select PortHub/OutRun 2006 (on the SD card if downloads go there).",
+        "Allow the first-launch executable validation and cache preparation to finish."
+      ],
+      "experimental": true,
+      "verified": false
+    },
+    {
+      "id": "hitman-blood-money-open",
+      "name": "Hitman: Blood Money (Open Blood Money)",
+      "game": "Hitman: Blood Money",
+      "steamAppIds": [
+        6860
+      ],
+      "steam": {
+        "os": "windows",
+        "branches": [
+          "public"
+        ],
+        "osArch": null
+      },
+      "apk": {
+        "repo": "RobiasTheTieper/open-blood-money",
+        "tag": "latest",
+        "assetPattern": "^openbloodmoney-v.*-android-arm64\\.apk$"
+      },
+      "data": {
+        "mode": "stage",
+        "target": "PortHub/Hitman Blood Money",
+        "include": [
+          "**"
+        ],
+        "requiredFiles": [
+          "Scenes/HitmanBloodMoney.zip"
+        ],
+        "zipAs": "HitmanBloodMoney.zip"
+      },
+      "notes": "Experimental native port, Android 11+ ARM64 and Vulkan. Needs owned Steam or compatible retail PC game files. PortHub prepares a ZIP; Xbox 360 disc import is a separate upstream option, not part of this recipe. No PortHub cloud save support configured.",
+      "portSteps": [
+        "Open Open Blood Money with Launch below.",
+        "Choose the PC installation ZIP at Internal storage/PortHub/Hitman Blood Money/HitmanBloodMoney.zip in Settings → Files → Game data location.",
+        "Keep the ZIP available unless the port has made its own copy, then start the game."
+      ],
+      "experimental": true,
+      "verified": false
+    },
+    {
+      "id": "grim-dawn-open",
+      "name": "Grim Dawn (Open Grim Dawn)",
+      "game": "Grim Dawn",
+      "steamAppIds": [
+        219990
+      ],
+      "steam": {
+        "os": "windows",
+        "branches": [
+          "public"
+        ],
+        "osArch": null
+      },
+      "apk": {
+        "repo": "Mokomis/open-grimdawn-android",
+        "tag": "latest",
+        "assetPattern": "^open-grimdawn-v.*\\.apk$"
+      },
+      "data": {
+        "mode": "stage",
+        "target": "PortHub/Grim Dawn",
+        "include": [
+          "**"
+        ],
+        "requiredFiles": [
+          "Grim Dawn.exe",
+          "Engine.dll",
+          "Game.dll",
+          "Direct3D11.dll",
+          "DirectInput.dll",
+          "DS8Sound.dll"
+        ],
+        "besideDownload": true
+      },
+      "notes": "Needs the exact v1.3.1.2 Steam or GOG PC build and its root 32-bit binaries (not x64). Android 10+ ARM64, Vulkan, 6 GB RAM minimum per upstream. Use lower graphics settings with Mali. Storage is needed for the imported copy and shader cache; the upstream importer checks build compatibility and DLC.",
+      "portSteps": [
+        "Open Open Grim Dawn with Launch below.",
+        "Tap Install Grim Dawn and pick PortHub/Grim Dawn (on the SD card if downloads go there), not its x64 folder.",
+        "Confirm the detected edition and destination; let the installer prepare its libraries.",
+        "Start the game and choose a suitable renderer and quality preset."
+      ],
+      "experimental": true,
+      "verified": false
+    },
+    {
+      "id": "dishonored-karasuchan",
+      "name": "Dishonored (Android Compatibility Port)",
+      "game": "Dishonored",
+      "steamAppIds": [
+        205100
+      ],
+      "steam": {
+        "os": "windows",
+        "branches": [
+          "public"
+        ],
+        "osArch": null
+      },
+      "apk": {
+        "repo": "karasuchan89/dishonored-android",
+        "tag": "latest",
+        "assetPattern": "^Dishonored-Android-.*-lazy\\.apk$"
+      },
+      "data": {
+        "mode": "stage",
+        "target": "PortHub/Dishonored",
+        "include": [
+          "**"
+        ],
+        "requiredFiles": [
+          "Binaries/Win32/Dishonored.exe"
+        ],
+        "besideDownload": true
+      },
+      "notes": "Early Android 10+ ARM64 port using on-device lazy translation and DXVK. Needs the PC DX9 build and Vulkan. Allow room for the staged data and any imported copy; first launch compiles the cache. Saves are kept by the port; PortHub does not configure cloud sync.",
+      "portSteps": [
+        "Open Dishonored with Launch below and tap Import Game Data.",
+        "Choose PortHub/Dishonored (on the SD card if downloads go there).",
+        "Tap Play and let the first-start cache build finish."
+      ],
+      "experimental": true,
+      "verified": false
+    },
+    {
+      "id": "prey-2017-phys-winner",
+      "name": "Prey (2017 ARM64 port)",
+      "game": "Prey",
+      "steamAppIds": [
+        480490
+      ],
+      "steam": {
+        "os": "windows",
+        "branches": [
+          "public"
+        ]
+      },
+      "apk": {
+        "repo": "phys-winner/pc_decomp_pr_2k17",
+        "tag": "latest",
+        "assetPattern": "^prey-.*\\.apk$"
+      },
+      "data": {
+        "mode": "stage",
+        "target": "PortHub/Prey 2017",
+        "include": [
+          "**"
+        ],
+        "requiredFiles": [
+          "Binaries/Danielle/x64/Release/PreyDll.dll",
+          "Binaries/Danielle/x64/Release/bink2w64.dll",
+          "GameSDK/Precache/patch.pak"
+        ],
+        "besideDownload": true
+      },
+      "notes": "Development build for the Steam base game (Danielle), Android 11+ ARM64, Vulkan 1.3. The upstream port expects a specific PreyDll.dll revision. Other store editions and the experimental Mooncrash mode are not established. Substantial storage and RAM headroom needed for the game and texture caches. No PortHub cloud sync.",
+      "portSteps": [
+        "Open Prey with Launch below, grant file access and select PortHub/Prey 2017 (on the SD card if downloads go there).",
+        "Select the base game and a compatible renderer; finish texture conversion if requested.",
+        "Start the game."
+      ],
+      "experimental": true,
+      "verified": false
+    },
+    {
+      "id": "the-forest-peninsula",
+      "name": "The Forest (Project Peninsula)",
+      "game": "The Forest",
+      "steamAppIds": [
+        242760
+      ],
+      "steam": {
+        "os": "windows",
+        "branches": [
+          "public"
+        ]
+      },
+      "apk": {
+        "repo": "XHYN-PH/project-peninsula",
+        "tag": "latest",
+        "assetPattern": "^ProjectPeninsula-Android-Lazy-.*\\.apk$"
+      },
+      "data": {
+        "mode": "stage",
+        "target": "PortHub/The Forest",
+        "include": [
+          "**"
+        ],
+        "requiredFiles": [
+          "TheForest.exe",
+          "TheForest_Data/globalgamemanagers"
+        ],
+        "besideDownload": true
+      },
+      "notes": "Experimental single-player Android 10+ ARM64 compatibility port using lazy CPU translation and DXVK/Vulkan. Upstream multiplayer and full campaign compatibility not established. Extra room for imported data and caches may be required; save sync is not configured.",
+      "portSteps": [
+        "Open Project Peninsula with Launch below.",
+        "Tap Choose Folder and select PortHub/The Forest (on the SD card if downloads go there).",
+        "Wait for import, adjust settings if needed, and tap Play."
+      ],
+      "experimental": true,
+      "verified": false
+    },
+    {
+      "id": "mouse-pi-mousedroid",
+      "name": "MOUSE: P.I. For Hire (MouseDroid)",
+      "game": "MOUSE: P.I. For Hire",
+      "steamAppIds": [
+        2416450
+      ],
+      "steam": {
+        "os": "windows",
+        "branches": [
+          "public"
+        ],
+        "depots": [
+          2416451
+        ]
+      },
+      "apk": {
+        "repo": "cybric7/MouseDroid",
+        "tag": "latest",
+        "assetPattern": "^MouseDroid-v.*\\.apk$"
+      },
+      "data": {
+        "mode": "stage",
+        "target": "PortHub/MOUSE PI For Hire",
+        "include": [
+          "**"
+        ],
+        "requiredFiles": [
+          "MOUSE.exe",
+          "UnityPlayer.dll",
+          "MOUSE_Data/boot.config",
+          "MOUSE_Data/data.unity3d"
+        ]
+      },
+      "notes": "Experimental Steam PC port. Android 8+ ARM64; high-end hardware recommended. On-device shader/data conversion and compilation can take significant time and space. The port offers optional Steam Cloud sign-in and optional Wwise/Lossless Scaling integrations; PortHub neither supplies paid middleware nor configures a second cloud sync.",
+      "portSteps": [
+        "Open MouseDroid with Launch below.",
+        "Use Choose folder… (no second storefront login required) and select Internal storage/PortHub/MOUSE PI For Hire.",
+        "Let the build finish. After a successful test you can remove the staged copy with PortHub's storage tools; keep your saves."
+      ],
+      "experimental": true,
+      "verified": false
+    },
+    {
       "id": "xash3d-half-life",
       "verified": true,
       "catalogId": "xash3d-fwgs",
