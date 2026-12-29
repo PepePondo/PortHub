@@ -891,6 +891,11 @@
   "pick": "file",
   "needs": "Your own NFS Underground disc image."
  },
+ "xhyn-ph/storm-3-droid": {
+  "pick": "folder",
+  "needs": "Requires the North American Xbox 360 Full Burst edition with default.xex, data and datafb. This edition uses a closed-source engine and a different signing key from the original port. Back up saves before switching builds.",
+  "iso": true
+ },
  "silentsudin/roadtripadventure-recomp": {
   "pick": "file",
   "needs": "Road Trip (USA, SLUS-20398) as .cue/.bin, .iso or .chd. About 2 GB free."

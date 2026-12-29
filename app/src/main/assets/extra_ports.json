@@ -4161,6 +4161,23 @@
    "notes": "A new, free engine for The Getaway (PS2) that plays from your own disc image at modern resolutions and frame rates, with mods and online free roam."
   },
   {
+   "id": "x-xhyn-ph-storm-3-droid",
+   "title": "Naruto Shippuden: Ultimate Ninja Storm 3 Full Burst (XHYN STORM 3)",
+   "game": "Naruto Shippuden: Ultimate Ninja Storm 3 Full Burst",
+   "platforms": [
+    "android"
+   ],
+   "status": "alpha",
+   "sources": [
+    "https://github.com/XHYN-PH/STORM-3-DROID"
+   ],
+   "originalSystems": [
+    "Xbox 360"
+   ],
+   "notes": "Requires the North American Xbox 360 Full Burst edition with default.xex, data and datafb. This edition uses a closed-source engine and a different signing key from the original port. Back up saves before switching builds.",
+   "apkPattern": "^STORM-3-R[0-9.]+-arm64\\.apk$"
+  },
+  {
    "id": "x-mstan-minishcaprecomp-the-legend-of-zelda-the-minish-cap",
    "title": "The Legend of Zelda: The Minish Cap (Minish Cap Recomp)",
    "game": "The Legend of Zelda: The Minish Cap",
