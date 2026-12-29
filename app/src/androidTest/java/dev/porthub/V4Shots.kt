@@ -64,12 +64,12 @@ internal fun V4Shot(name: String) {
         "new" -> Page(darkwood, null, unity) { dev.porthub.ui.LevelPill(dev.porthub.ports.SetupLevel.ONE_CLICK); PrimaryButton("Set up game") {} }
         "setup" -> Page(darkwood, null, unity) { SetupStageContent(view, onChecklist = {}, onPause = {}, onMobile = null) {} }
         "checklist" -> Column(Modifier.fillMaxSize().padding(20.dp)) { SetupChecklist(view, "Darkwood") }
-        "manage" -> PanelBody { ManageGame(true, "Add to home screen", "Removes the app", "Not ready yet. Set up again, in Port details, gets the newest files.", null, onFavourite = {}, onHome = {}, onReport = {}, onUninstall = {}, onClose = {}) }
+        "manage" -> PanelBody { ManageGame(true, "Add to home screen", "Removes the app", "Not ready yet. Set up again, in Port details, gets the newest files.", null, onFavourite = {}, onHome = {}, onReport = {}, onTell = null, onUninstall = {}, onClose = {}) }
         "activity" -> ActivityScreen(tasks, false, {}, {}) {}
-        "settings" -> dev.porthub.ui.SettingsScreen(false, {}, {}, {})
-        "setdevice" -> dev.porthub.ui.SettingsScreen(false, {}, {}, {}, dev.porthub.ui.SettingsPage.DEVICE)
-        "setlibrary" -> dev.porthub.ui.SettingsScreen(false, {}, {}, {}, dev.porthub.ui.SettingsPage.LIBRARY)
-        "setstorage" -> dev.porthub.ui.SettingsScreen(false, {}, {}, {}, dev.porthub.ui.SettingsPage.STORAGE)
+        "settings" -> dev.porthub.ui.SettingsScreen(false, {}, {}, {}, add = {})
+        "setdevice" -> dev.porthub.ui.SettingsScreen(false, {}, {}, {}, add = {}, start = dev.porthub.ui.SettingsPage.DEVICE)
+        "setlibrary" -> dev.porthub.ui.SettingsScreen(false, {}, {}, {}, add = {}, start = dev.porthub.ui.SettingsPage.LIBRARY)
+        "setstorage" -> dev.porthub.ui.SettingsScreen(false, {}, {}, {}, add = {}, start = dev.porthub.ui.SettingsPage.STORAGE)
         "discover", "homefull" -> {
             val now = System.currentTimeMillis()
             fun row(g: LibraryGame, here: Boolean, at: Long) = Shown(LibRow(g, 1, 1, dev.porthub.ports.SetupLevel.ONE_CLICK, installable = listOf(unity)), here, if (here) at else 0, at)
@@ -81,7 +81,7 @@ internal fun V4Shot(name: String) {
             val config = androidx.compose.ui.platform.LocalConfiguration.current
             val rail = config.screenWidthDp > config.screenHeightDp
             dev.porthub.ui.HubLayout(rail, false, if (here) "Home" else "Discover", 0, androidx.compose.ui.focus.FocusRequester(), {}, {}, {}) {
-                if (!here) dev.porthub.ui.DiscoverScreen(games, rail, {}) {}
+                if (!here) dev.porthub.ui.DiscoverScreen(games, rail, menu = {}, open = {}, add = {}, connect = {})
                 else Column(Modifier.padding(horizontal = 24.dp)) {
                     dev.porthub.ui.HeroContent(darkwood, now - 90_000_000, "Play", rail, Modifier, {}) {}
                     Text("Installed games", Modifier.padding(vertical = 8.dp))
@@ -94,7 +94,7 @@ internal fun V4Shot(name: String) {
             fun row(g: LibraryGame, played: Long) = Shown(LibRow(g, 1, 1, installable = listOf(unity)), true, played, 0)
             HomeScreen(
                 listOf(row(darkwood, now), row(game(1145350, "Hades II"), 5), row(game(553420, "TUNIC"), 4), row(game(311690, "Enter the Gungeon"), 3)),
-                false, true, {}, tasks, {}, {}, {}, {}, {},
+                false, true, {}, tasks, {}, {}, {}, {}, {}, add = {}, discover = {},
             )
         }
         "hub" -> dev.porthub.ui.HubLayout(true, false, "Home", 3, androidx.compose.ui.focus.FocusRequester(), {}, {}, {}) {
@@ -107,7 +107,7 @@ internal fun V4Shot(name: String) {
             var open by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
             var home by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(true) }
             val key = open
-            if (key == null) dev.porthub.ui.LibraryScreen(home, { home = it }, { open = it }, {}) else dev.porthub.ui.GameScreen(key, s.actions, { open = null }) { open = it }
+            if (key == null) dev.porthub.ui.LibraryScreen(home, { home = it }, { open = it }, {}, onAdd = {}) else dev.porthub.ui.GameScreen(key, s.actions, { open = null }) { open = it }
         }
         "owned", "owned-pop" -> {
             // Two ports, not set up, as if the player had it on Steam.
