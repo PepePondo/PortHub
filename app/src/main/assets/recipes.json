@@ -42,6 +42,43 @@
       }
     },
     {
+      "id": "fez-pockethedron",
+      "name": "FEZ (PocketHedron)",
+      "game": "FEZ",
+      "steamAppIds": [
+        224760
+      ],
+      "steam": {
+        "os": "windows",
+        "branches": [
+          "public"
+        ],
+        "osArch": null
+      },
+      "apk": {
+        "repo": "lesondes/pockethedron",
+        "tag": "latest",
+        "assetPattern": "^PocketHedron-v.*-android-arm64\\.apk$",
+        "packageName": "com.lesondes.pockethedron"
+      },
+      "data": {
+        "mode": "stage",
+        "target": "PortHub/FEZ",
+        "include": [
+          "**"
+        ],
+        "requiredFiles": [
+          "FEZ.exe",
+          "Content"
+        ],
+        "zipAs": "FEZ.zip"
+      },
+      "notes": "Requires Steam FEZ v1.12. Android 8+ and ARM64. Controller support. PocketHedron makes its own copy; keep room for the ZIP and imported data. Saves stay in the port; export them before uninstalling.",
+      "experimental": true,
+      "verified": false,
+      "unavailable": "FEZ (PocketHedron) still requires a separate ZIP import. Automatic setup is pending."
+    },
+    {
       "id": "celeste-android",
       "verified": true,
       "catalogId": "celeste-android",
