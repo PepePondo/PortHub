@@ -1925,6 +1925,47 @@
       "notes": "Allow storage access when asked."
     },
     {
+      "id": "grim-dawn-open",
+      "name": "Grim Dawn (Open Grim Dawn)",
+      "game": "Grim Dawn",
+      "steamAppIds": [
+        219990
+      ],
+      "steam": {
+        "os": "windows",
+        "branches": [
+          "public"
+        ],
+        "osArch": null
+      },
+      "apk": {
+        "repo": "Mokomis/open-grimdawn-android",
+        "tag": "latest",
+        "assetPattern": "^open-grimdawn-v.*\\.apk$",
+        "packageName": "org.opengrimdawn.android"
+      },
+      "data": {
+        "mode": "stage",
+        "target": "PortHub/Grim Dawn",
+        "include": [
+          "**"
+        ],
+        "requiredFiles": [
+          "Grim Dawn.exe",
+          "Engine.dll",
+          "Game.dll",
+          "Direct3D11.dll",
+          "DirectInput.dll",
+          "DS8Sound.dll"
+        ],
+        "besideDownload": true
+      },
+      "notes": "Needs the exact v1.3.1.2 Steam or GOG PC build and its root 32-bit binaries (not x64). Android 10+ ARM64, Vulkan, 6 GB RAM minimum per upstream. Use lower graphics settings with Mali. Storage is needed for the imported copy and shader cache; the upstream importer checks build compatibility and DLC.",
+      "experimental": true,
+      "verified": false,
+      "unavailable": "Grim Dawn (Open Grim Dawn) still requires a separate folder selection. Automatic setup is pending."
+    },
+    {
       "id": "torchlight-rekindled",
       "verified": true,
       "name": "Torchlight (Torchlight Rekindled)",
