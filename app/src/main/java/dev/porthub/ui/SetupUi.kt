@@ -108,14 +108,26 @@ private fun SafeStartButton(recipe: Recipe, game: LibraryGame, onStarted: () -> 
 internal fun rememberSafeStart(recipe: Recipe, game: LibraryGame, onStarted: () -> Unit = {}): () -> Unit {
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
-    return {
-        scope.launch {
-            try {
-                PortHubApp.services.actions.startSafe(recipe, game)
-                onStarted()
-            } catch (e: IllegalStateException) {
-                android.widget.Toast.makeText(ctx, e.message, android.widget.Toast.LENGTH_LONG).show()
-            }
+    var confirming by remember(game.key, recipe.id) { mutableStateOf(false) }
+    if (confirming) PanelDialog({ confirming = false }) {
+        Text("Start ${game.name} in safe mode?", style = MaterialTheme.typography.titleLarge)
+        Text("This launch uses default settings. Your game files and saves stay in place.")
+        if (recipe.supportsMods && PortHubApp.services.actions.modInstaller(recipe) == null) {
+            Text("If you use loader mods, PortHub turns them off. They stay off until you turn them back on in game settings.",
+                color = MaterialTheme.colorScheme.tertiary)
         }
+        PanelButton("Start in safe mode", {
+            confirming = false
+            scope.launch {
+                try {
+                    PortHubApp.services.actions.startSafe(recipe, game)
+                    onStarted()
+                } catch (e: IllegalStateException) {
+                    android.widget.Toast.makeText(ctx, e.message, android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
+        }, primary = true)
+        PanelButton("Cancel", { confirming = false })
     }
+    return { confirming = true }
 }
