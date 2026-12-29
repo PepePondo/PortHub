@@ -133,12 +133,7 @@ internal data class LibRow(
     /** Why the ports PortHub knows can't be set up. Null when one can, or when it knows none. */
     val unavailable: String? = null,
 ) {
-    /** Whether [words] are in the game's name, or in another name it's sold under. */
-    fun matches(words: String): Boolean {
-        val plain = dev.porthub.ports.Catalog.normalize(words)
-        return game.name.contains(words.trim(), true) ||
-            plain.isNotEmpty() && (listOf(game.name) + installable.flatMap { listOfNotNull(it.game) + it.aliases }).any { plain in dev.porthub.ports.Catalog.normalize(it) }
-    }
+    fun matches(words: String): Boolean = GameSearch(words).matches(game.name, installable)
     val mods: Boolean get() = (installable + selfBuilt).any { it.supportsMods }
 }
 
@@ -303,6 +298,7 @@ fun LibraryScreen(home: Boolean, setHome: (Boolean) -> Unit, onOpen: (String) ->
         if (home || extra != null) return@remember emptyList<Shown>()
         val setupOrder = compareBy<Shown> { it.row.level?.ordinal ?: Int.MAX_VALUE }
             .thenByDescending { it.row.recipes }.thenByDescending { it.row.ports }.thenBy { it.game.name.lowercase() }
+        val search = GameSearch(query)
         val filtered = withState
             .filter { if (storeFilter == null) !it.spare else it.game.store == storeFilter && !it.game.isFromFiles }
             // Ports without a backup yet only show in the Consoles tab.
@@ -314,7 +310,7 @@ fun LibraryScreen(home: Boolean, setHome: (Boolean) -> Unit, onOpen: (String) ->
             .filter { !onlyMods || it.row.mods }
             .filter { levelFilter == null || it.row.level == levelFilter }
         filtered
-            .filter { query.isBlank() || it.game.name.contains(query, ignoreCase = true) }
+            .filter { search.matches(it.game.name, it.row.installable) }
             .sortedWith(
                 when (sort) {
                     LibSort.SETUP -> setupOrder

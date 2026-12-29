@@ -298,8 +298,9 @@ internal fun SupportedGamesScreen(back: () -> Unit, open: (String) -> Unit) {
     var guide by rememberSaveable { mutableStateOf(false) }
     val fits = remember(games, profile) { games.associate { it.game.key to s.device.check(it.recipe).fit } }
     val shown = remember(games, fits, query, picks, backwards) {
+        val search = GameSearch(query)
         games.filter { g ->
-            g.game.name.contains(query.trim(), ignoreCase = true) && picks.all { p ->
+            search.matches(g.game.name, g.recipe) && picks.all { p ->
                 when (Pick.valueOf(p)) {
                     Pick.EASY -> SetupLevel.of(g.recipe) == SetupLevel.ONE_CLICK
                     Pick.TESTED -> g.recipe.verified
