@@ -158,12 +158,19 @@ internal fun HomeScreen(
     val ports = remember(owned) { owned.filter { it.row.ports > 0 && !it.spare } }
     // Played from here last, or else the one installed last: what the page opens on.
     val ready = remember(ports) { ports.filter { it.installed }.sortedWith(compareByDescending<Shown> { it.played }.thenByDescending { it.added }.thenBy { it.game.name.lowercase() }) }
-    val hero = ready.firstOrNull()
+    val featured = ready.take(5)
+    // Follow play history by default. Keep a manual choice across rotation and Details.
+    var chosen by rememberSaveable { mutableStateOf<String?>(null) }
+    val position = featured.indexOfFirst { it.game.key == chosen }.coerceAtLeast(0)
+    val hero = featured.getOrNull(position)
+    fun move(step: Int) {
+        if (featured.size > 1) chosen = featured[(position + step + featured.size) % featured.size].game.key
+    }
     val favourites by PortHubApp.services.shelf.favourites.collectAsStateWithLifecycle()
     val fresh = remember(ports) { ports.filter { !it.installed && it.played == 0L }.sortedByDescending { it.added } }
     val newPorts = fresh.filter { System.currentTimeMillis() - it.added < 30L * 86_400_000 }
     val shelves = buildList {
-        val remaining = ready.drop(1)
+        val remaining = ready.filterNot { it.game.key == hero?.game?.key }
         val recent = remaining.filter { it.played > 0 }
         val unplayed = remaining.filter { it.played == 0L }
         if (recent.isNotEmpty()) add(Triple("Recently played", recent, installed))
@@ -233,7 +240,37 @@ internal fun HomeScreen(
             // Nothing of the player's yet: the two ways to start. With games here, the button moves to the top.
             if (hero == null && shelves.isEmpty()) StartButtons(Modifier.widthIn(max = 520.dp).fillMaxWidth().padding(vertical = 8.dp), add, discover, first = Modifier.focusRequester(first))
             else if (hero == null && rail) AddGamesButton(onClick = add)
-            if (hero != null) Hero(hero, rail, Modifier.focusRequester(first), open, add)
+            if (hero != null) Column(Modifier.onPreviewKeyEvent { event ->
+                if (featured.size < 2) return@onPreviewKeyEvent false
+                when (Gamepad.button(event)) {
+                    Gamepad.Button.L1 -> { move(-1); true }
+                    Gamepad.Button.R1 -> { move(1); true }
+                    else -> false
+                }
+            }) {
+                Hero(hero, rail, Modifier.focusRequester(first), open, add)
+                if (featured.size > 1) Row(Modifier.align(Alignment.CenterHorizontally).widthIn(max = (48 * (featured.size + 2)).dp).fillMaxWidth(), Arrangement.Center, Alignment.CenterVertically) {
+                    IconButton(onClick = { move(-1) }, modifier = Modifier.focusRing()) {
+                        Icon(Icons.Outlined.ChevronLeft, "Previous game, L1")
+                    }
+                    featured.forEachIndexed { index, item ->
+                        val active = index == position
+                        val color = MaterialTheme.colorScheme
+                        Box(Modifier.weight(1f).height(48.dp).focusRing(tile).clip(tile)
+                            .clickable { chosen = item.game.key }
+                            .semantics {
+                                selected = active
+                                contentDescription = "${item.game.name}, ${index + 1} of ${featured.size}"
+                            }, contentAlignment = Alignment.Center) {
+                            Box(Modifier.size(if (active) 20.dp else 8.dp, 8.dp)
+                                .background(if (active) color.primary else color.outline, tile))
+                        }
+                    }
+                    IconButton(onClick = { move(1) }, modifier = Modifier.focusRing()) {
+                        Icon(Icons.Outlined.ChevronRight, "Next game, R1")
+                    }
+                }
+            }
             val task = tasks.attention.firstOrNull() ?: tasks.active.firstOrNull()
                 ?: tasks.paused.firstOrNull() ?: tasks.queued.firstOrNull()
             if (task != null) {
@@ -299,7 +336,7 @@ internal fun HomeScreen(
             } else stores.forEach { StoreTile(it, Modifier.fillMaxWidth()) }
             Spacer(Modifier.height(14.dp))
         }
-        HintBar(listOf("A" to "Select", "B" to "Back", "Start" to "Menu"))
+        HintBar(listOfNotNull(("L1/R1" to "Featured").takeIf { featured.size > 1 }, "A" to "Select", "B" to "Back", "Start" to "Menu"))
     }
 }
 
