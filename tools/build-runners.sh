@@ -64,6 +64,7 @@ case "$target" in
     macos)
         export DXIL_SPIRV="$work/dxil-spirv"
         checkout HansKristian-Work/dxil-spirv 7ce4a2d2aae92fd4a078c10a59178bafa0668af0 "$DXIL_SPIRV"
+        git -C "$DXIL_SPIRV" submodule update --init third_party/spirv-headers
         git -C "$DXIL_SPIRV" apply "$PWD/tools/macos-runner/air2spv/dxil-spirv.patch"
         rm -f "$arm"/{libporthub_macos,libc++_shared}.so
         BUILD="$work/macos" sh tools/macos-runner/build.sh

@@ -10,6 +10,9 @@ on:
       - 'tools/macos-runner/**'
       - 'tools/windows-runner/**'
       - 'tools/unity-runner/il2cpp/src/**'
+      - 'tools/unity-runner/template/**'
+      - 'tools/godot-runner/template/**'
+      - '!tools/**/*.md'
 
 permissions:
   contents: read
