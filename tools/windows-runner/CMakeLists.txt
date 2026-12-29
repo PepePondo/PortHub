@@ -28,7 +28,7 @@ set_source_files_properties(${HADES}/bridge.c PROPERTIES COMPILE_DEFINITIONS WIN
 add_library(porthub_windows SHARED
     src/windows_vk.c src/startup.c
     src/activity.c src/probe.c src/input.c src/kd_shims.c src/kd_audio.c src/kd_crt.c src/kd_dxvk.c src/more_shims.c
-    src/devblocks.c src/shim_core.c src/peload.c src/dispatch.c src/display.c src/stdio_win.c
+    src/devblocks.c src/shim_core.c src/peload.c src/game_dll.c src/dispatch.c src/display.c src/stdio_win.c
     ${HADES}/bridge.c ${HADES}/wsi.c ${HADES}/platform.c ${HADES}/crt.c ${HADES}/math_win.c ${HADES}/diagnostics.c
     ${BRIDGE}/embed.c ${BRIDGE}/shim_misc.c ${BRIDGE}/shim_extra.c
     ${BXOBJ})

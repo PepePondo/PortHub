@@ -75,14 +75,39 @@ Optional `windows.arguments` is the single-line text after the executable, with 
 argument text alone, while the narrow CRT gets writable argument strings including the executable. Wildcard
 expansion is unsupported. Only use a launch path that preserves the game's ownership and prerequisite checks.
 
-The startup code covers part of the MSVC runtime. It does not provide general Windows DLL loading or establish
-Unreal Engine compatibility. Rebuild both the native runner and the Windows template before testing a new recipe.
+### Game libraries
+
+Optional `windows.libraries` lists x64 DLLs already present in the player's store download. For example,
+`"libraries": ["Engine/Binaries/Physics.dll", "Engine/Binaries/Core.dll"]`. Use exact file spelling
+relative to `windows.root`, forward slashes and unique DLL filenames (case insensitive). The limit is
+32 paths of up to 511 printable ASCII characters each. Setup and Build again check that they are present.
+There is no additional download, copy or player configuration.
+
+The runner opens only those relative paths, without following symlinks. It maps the files as guest PE
+images, binds direct imports between them, then runs TLS callbacks and DLL_PROCESS_ATTACH in dependency
+order before entering the executable. For delay imports, list dependencies first if their initialization
+order matters. LoadLibrary and GetModuleHandle look up a preloaded image by filename. GetProcAddress
+returns its x64 export by name or ordinal. Missing declared exports never fall back to unrelated shims.
+
+Images stay loaded for the process lifetime. Cyclic direct imports and export forwarding are unsupported.
+There is no general DLL search, unloading or DllMain thread notification support. Keep platform, Steam
+and graphics integration with the existing runner. The startup code covers part of the MSVC runtime.
+Unreal Engine startup remains unverified. Rebuild both the native runner and the Windows template before
+testing a new recipe.
 
 Run the startup and PE relocation tests on a 64-bit host from this folder with a C11 compiler.
 
 ```sh
 cc -std=c11 -Wall -Wextra -Werror test_startup.c src/startup.c -o /tmp/test-startup
 /tmp/test-startup
+```
+
+On Linux, test guest library loading with synthetic PE files and stubbed Box64 calls.
+
+```sh
+cc -std=gnu11 -Wall -Wextra -Werror -I../unity-runner/il2cpp/src \
+  test_game_dll.c src/game_dll.c src/peload.c -o /tmp/test-game-dll
+/tmp/test-game-dll
 ```
 
 ## Adding a game

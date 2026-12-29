@@ -18,10 +18,10 @@ static uint8_t* img_base; static size_t img_size; static uint32_t img_tls_rva;
 static uint8_t fake_peb[0x1000];
 static uint8_t fake_parameters[0x500];   // PEB.ProcessParameters: the static C runtime reads its flags when a thread starts
 
-// Static TLS of every PE image loaded in this process (main exe + DXVK DLLs).
+// Static TLS of every PE image (exe, up to 32 game DLLs and two DXVK DLLs).
 // Windows assigns one TLS array slot per image; each thread gets its own copy
 // of that image's TLS template. DXVK adds two DLLs at runtime.
-#define MAX_TLS_IMAGES 12
+#define MAX_TLS_IMAGES 64
 static struct { uint8_t* base; uint32_t rva; } tls_images[MAX_TLS_IMAGES];
 static int ntls_images;
 
@@ -58,7 +58,7 @@ void shim_add_image(uint8_t* base, size_t size, uint32_t tls_rva)
     teb_t* t = cur_teb();
     if (!t) return;
     u64* arr = (u64*)t->tls_pointer;
-    if (!arr) { arr = calloc(64, 8); t->tls_pointer = (u64)arr; }
+    if (!arr) { arr = calloc(MAX_TLS_IMAGES, sizeof *arr); t->tls_pointer = (u64)arr; }
     uint8_t* d = base + tls_rva;
     u64 start = *(u64*)d, end = *(u64*)(d + 8);
     u32 zero = *(u32*)(d + 32);
@@ -117,7 +117,7 @@ void h_close(u64 h)
 static void setup_static_tls(teb_t* t)
 {
     if (!ntls_images) return;
-    u64* arr = calloc(64, 8);
+    u64* arr = calloc(MAX_TLS_IMAGES, sizeof *arr);
     for (int i = 0; i < ntls_images; ++i) {
         uint8_t* d = tls_images[i].base + tls_images[i].rva;
         u64 start = *(u64*)d, end = *(u64*)(d + 8);

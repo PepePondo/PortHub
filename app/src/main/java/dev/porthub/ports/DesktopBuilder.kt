@@ -6,6 +6,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
+internal fun DesktopSpec.hasLaunchFiles(root: File) =
+    File(root, exe).isFile && libraries.all { File(root, it).isFile }
+
 /**
  * Builds the app of a game that runs from its Mac or Windows files ([Recipe.macos], [Recipe.windows]) on the device: the runner's
  * template APK (tools/macos-runner/template, tools/windows-runner/template) with the runner's library, the game's package name,
@@ -26,8 +29,8 @@ class DesktopBuilder(
     fun homeDir(spec: DesktopSpec) = File(placer.sharedRoot(), spec.home)
     /** Written once every file is in place; the executable alone shows up early in a move. */
     private fun placedMarker(spec: DesktopSpec) = File(rootDir(spec), ".porthub-placed")
-    fun isPlaced(spec: DesktopSpec) = placedMarker(spec).isFile && File(rootDir(spec), spec.exe).isFile
-    fun hasGame(spec: DesktopSpec) = File(rootDir(spec), spec.exe).isFile
+    fun isPlaced(spec: DesktopSpec) = placedMarker(spec).isFile && hasGame(spec)
+    fun hasGame(spec: DesktopSpec) = spec.hasLaunchFiles(rootDir(spec))
     fun setPlaced(spec: DesktopSpec, placed: Boolean) {
         if (placed) placedMarker(spec).apply { parentFile?.mkdirs() }.writeText("") else placedMarker(spec).delete()
     }
@@ -48,10 +51,9 @@ class DesktopBuilder(
         val signed = File(work, "${recipe.id}.apk")
         try {
             val props = "root=${root.path}\nexe=${spec.exe}\nhome=${home.path}\nlog=${File(root.parentFile, "Logs/game.log").path}\n${kind.properties}" + PortBridge.saveProperty(recipe, placer.savesDir(recipe)) + hostProperties()
-            val args = recipe.windows?.arguments.orEmpty()
             RunnerApk(kind.template, kind.templatePackage, kind.templateTitle).build(
                 context, unity, unsigned, spec.packageName, recipe.game ?: recipe.name, icon,
-                if (args.isBlank()) props else "$props\narguments=$args\n", libs,
+                props + recipe.windows?.windowsProperties().orEmpty(), libs,
                 assets = kind.assets.mapValues { (_, from) -> context.assets.open(from).use { it.readBytes() } },
             )
             progress(null, "Signing the game's app")
