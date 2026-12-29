@@ -28,6 +28,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.porthub.PortHubApp
 import dev.porthub.StepOverlay
 import dev.porthub.ports.SetupLevel
+import dev.porthub.store.Store
+import dev.porthub.vault.LocalCheck
 import dev.porthub.store.Ownership
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -50,6 +52,11 @@ private enum class Shelf(val label: String) {
         /** Without a connected store PortHub doesn't know what the player owns, so it doesn't sort by it. */
         fun shown(connected: Boolean, ownFiles: Boolean) = entries.filter { connected || it != MORE && it != NEW && (ownFiles || it != OWNED) }
     }
+}
+
+private enum class Refinement(val label: String) {
+    OWNED("In library"), EASY("1-Click"), PAD("Handheld friendly"), TOUCH("Touch friendly"),
+    FILES("Use my PC files"), TESTED("Tested by PortHub")
 }
 
 /** How sure PortHub is about a port, in the words of its card. */
@@ -76,8 +83,25 @@ internal fun DiscoverScreen(games: List<Shown>, rail: Boolean, menu: () -> Unit,
     val search = remember { FocusRequester() }
     val current = remember { FocusRequester() }
     val card = remember { FocusRequester() }
-    val results = remember(games, shelf, query) {
-        games.filter {
+    var filters by rememberSaveable { mutableStateOf(arrayListOf<Refinement>()) }
+    var refining by rememberSaveable { mutableStateOf(false) }
+    val available = Refinement.entries.filter { it != Refinement.OWNED || Shelf.OWNED in shelves }
+    val active = filters.filter { it in available }
+    // Match all requirements on one installer. Keep this independent of the text query.
+    val candidates = remember(games, active) {
+        if (active.isEmpty()) games else games.filter { item ->
+            (Refinement.OWNED !in active || item.game.isMine) &&
+                (active.all { it == Refinement.OWNED } || item.row.installable.any { r ->
+                    (Refinement.PAD !in active || r.padReady()) &&
+                        (Refinement.TOUCH !in active || r.touchReady()) &&
+                        (Refinement.TESTED !in active || r.verified) &&
+                        (Refinement.FILES !in active || item.game.store != Store.BACKUP && LocalCheck.supports(r)) &&
+                        (Refinement.EASY !in active || SetupLevel.of(r, s.backups.inputFor(r)) == SetupLevel.ONE_CLICK)
+                })
+        }
+    }
+    val results = remember(candidates, shelf, query) {
+        candidates.filter {
             (if (shelf == Shelf.LATER) it.row.unavailable != null else it.row.ports > 0) && !it.game.isPlaceholder && it.row.matches(query) &&
                 when (shelf) {
                     Shelf.ALL -> true
@@ -95,18 +119,35 @@ internal fun DiscoverScreen(games: List<Shown>, rail: Boolean, menu: () -> Unit,
                 }
         }.sortedWith(compareBy<Shown> { !it.game.isMine }.thenBy { it.game.name.lowercase() })
     }
-    fun select(next: Shelf) {
+    fun select(next: Shelf, nextFilters: ArrayList<Refinement> = arrayListOf()) {
+        filters = nextFilters
         shelf = next
         last = null
         scope.launch { grid.scrollToItem(0) }
     }
-    fun close() { searching = false; query = ""; select(shelf) }
+    fun close() { searching = false; query = ""; select(shelf, filters) }
     LaunchedEffect(shelves) { if (shelf !in shelves) shelf = Shelf.ALL }
-    if (!listing) return DiscoverFront(games, connected, sources.keys, rail, menu, open, search = { listing = true; searching = true }, add, connect) { shelf = it; listing = true }
+    if (!listing) return DiscoverFront(games, connected, sources.keys, rail, menu, open, search = { filters = arrayListOf(); shelf = Shelf.ALL; listing = true; searching = true }, add, connect) { filters = arrayListOf(); shelf = it; listing = true }
     BackHandler { if (searching) close() else listing = false }
+    if (refining) PanelDialog({ refining = false }, bottom = true) {
+        var draft by rememberSaveable { mutableStateOf(ArrayList(active)) }
+        Text("Filter all ports", style = MaterialTheme.typography.titleLarge)
+        Text("Keep your search and replace the current collection. One installer must match every choice.",
+            style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle)
+        available.forEach { option ->
+            val checked = option in draft
+            FilterChip(selected = checked, onClick = {
+                draft = ArrayList(if (checked) draft - option else draft + option)
+            }, label = { Text(option.label) }, leadingIcon = {
+                Icon(if (checked) Icons.Outlined.CheckBox else Icons.Outlined.CheckBoxOutlineBlank, null)
+            }, modifier = Modifier.fillMaxWidth().focusRing())
+        }
+        PanelButton("Apply filters", { select(Shelf.ALL, draft); refining = false }, primary = true)
+        PanelButton("Clear choices", { draft = arrayListOf() })
+    }
     // A touch doesn't move the focus, so the chosen filter is scrolled to by itself.
     val chip = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
-    LaunchedEffect(searching, shelf) {
+    LaunchedEffect(searching, shelf, active) {
         if (searching) search.requestFocus() else current.requestFocus()
         withFrameNanos { }
         chip.bringIntoView()
@@ -138,15 +179,29 @@ internal fun DiscoverScreen(games: List<Shown>, rail: Boolean, menu: () -> Unit,
             if (searching) SearchField(query, { query = it; scope.launch { grid.scrollToItem(0) } },
                 search, ::close, Modifier.fillMaxWidth())
             Row(Modifier.sideScroll()) {
+                FilterChip(selected = active.isNotEmpty(), onClick = { refining = true },
+                    label = { Text(if (active.isEmpty()) "Filters" else "Filters · ${active.size}") },
+                    leadingIcon = { Icon(Icons.Outlined.Tune, null) },
+                    modifier = Modifier.then(if (active.isNotEmpty()) Modifier.focusRequester(current).bringIntoViewRequester(chip) else Modifier)
+                        .focusRing().padding(horizontal = 4.dp))
                 shelves.forEach { item ->
-                    FilterChip(selected = shelf == item, onClick = { select(item) }, label = { Text(item.label) },
+                    FilterChip(selected = active.isEmpty() && shelf == item, onClick = { select(item) }, label = { Text(item.label) },
                         colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primary,
                             selectedLabelColor = MaterialTheme.colorScheme.onPrimary),
-                        modifier = Modifier.then(if (shelf == item) Modifier.focusRequester(current).bringIntoViewRequester(chip) else Modifier)
+                        modifier = Modifier.then(if (active.isEmpty() && shelf == item) Modifier.focusRequester(current).bringIntoViewRequester(chip) else Modifier)
                             .focusRing().padding(horizontal = 4.dp))
                 }
             }
-            if (results.isEmpty()) Text("No matching ports. Try another filter or search.", Modifier.padding(12.dp))
+            if (active.isNotEmpty()) Text(active.joinToString(" · ") { it.label },
+                Modifier.padding(horizontal = 6.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+            if (results.isEmpty()) {
+                Column(Modifier.verticalScroll(rememberScrollState()).padding(8.dp)) {
+                    Text("No matching ports", style = MaterialTheme.typography.titleMedium)
+                    if (active.isNotEmpty() || shelf != Shelf.ALL) LinkText("Clear filters") { select(Shelf.ALL) }
+                    if (query.isNotBlank()) LinkText("Clear search") { close() }
+                    else if (active.isEmpty() && shelf == Shelf.ALL) LinkText("Add games") { add() }
+                }
+            }
             LazyVerticalGrid(GridCells.Adaptive(if (rail) 162.dp else 128.dp), state = grid,
                 horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(vertical = 6.dp)) {
