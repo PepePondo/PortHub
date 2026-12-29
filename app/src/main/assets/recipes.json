@@ -1226,6 +1226,42 @@
       "notes": "Alpha. Needs a folder with exefs and romfs at v3.0.3 (in Ryujinx: right-click > Extract Data), not an .nsp/.xci. Pick it when asked."
     },
     {
+      "id": "hitman-blood-money-open",
+      "name": "Hitman: Blood Money (Open Blood Money)",
+      "game": "Hitman: Blood Money",
+      "steamAppIds": [
+        6860
+      ],
+      "steam": {
+        "os": "windows",
+        "branches": [
+          "public"
+        ],
+        "osArch": null
+      },
+      "apk": {
+        "repo": "RobiasTheTieper/open-blood-money",
+        "tag": "latest",
+        "assetPattern": "^openbloodmoney-v.*-android-arm64\\.apk$",
+        "packageName": "org.openbloodmoney.openbloodmoney"
+      },
+      "data": {
+        "mode": "stage",
+        "target": "PortHub/Hitman Blood Money",
+        "include": [
+          "**"
+        ],
+        "requiredFiles": [
+          "Scenes/HitmanBloodMoney.zip"
+        ],
+        "zipAs": "HitmanBloodMoney.zip"
+      },
+      "notes": "Experimental native port, Android 11+ ARM64 and Vulkan. Needs owned Steam or compatible retail PC game files. PortHub prepares a ZIP; Xbox 360 disc import is a separate upstream option, not part of this recipe. No PortHub cloud save support configured.",
+      "experimental": true,
+      "verified": false,
+      "unavailable": "Hitman: Blood Money (Open Blood Money) still requires a separate ZIP import. Automatic setup is pending."
+    },
+    {
       "id": "opende-deus-ex",
       "name": "Deus Ex (OpenDE)",
       "game": "Deus Ex",
