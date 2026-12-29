@@ -8,6 +8,9 @@ static _Thread_local int phase;
 static atomic_int finished;
 static _Alignas(16) uint8_t image[256];
 static int entry, tls;
+static int work_fn, timer_fn;
+static u64 work_id, timer_id;
+static atomic_int timer_called;
 static u64 callbacks[] = {(u64)&tls, 0};
 
 void kd_loader_enter(void) { pthread_mutex_lock(&loader); }
@@ -58,6 +61,15 @@ u64 bx_call(void *fn, int nargs, ...)
     va_list ap;
     va_start(ap, nargs);
     u64 arg = va_arg(ap, u64);
+    if (fn == &work_fn || fn == &timer_fn) {
+        assert(nargs == 3 && !arg && phase == 2 && *thread_data() == 42);
+        assert(va_arg(ap, u64) == 123);
+        assert(va_arg(ap, u64) == (fn == &work_fn ? work_id : timer_id));
+        va_end(ap);
+        run_worker(NULL);
+        if (fn == &timer_fn) atomic_store(&timer_called, 1);
+        return 0;
+    }
     if (fn == &entry) {
         assert(nargs == 1);
         va_end(ap);
@@ -99,6 +111,28 @@ int main(void)
     assert(!shim_spawn(run_worker, NULL, &chore) && !pthread_join(chore, NULL));
     assert(!kd_spawn_callback(run_worker, NULL));
     while (atomic_load(&finished) < 4) sched_yield();
+
+    // Closing the work handle must not invalidate the submitted callback.
+    kd_loader_enter();
+    work_id = kd_CreateThreadpoolWork((u64)&work_fn, 123, 0);
+    assert(work_id && kd_SubmitThreadpoolWork(work_id));
+    kd_CloseThreadpoolWork(work_id);
+    kd_loader_leave();
+    while (atomic_load(&finished) < 5) sched_yield();
+
+    // Cancel a distant relative timer and rearm for the next 100 ns tick.
+    // A stale sleep or treating -1 as cancellation would trip the alarm.
+    timer_id = kd_CreateThreadpoolTimer((u64)&timer_fn, 123, 0);
+    assert(timer_id);
+    int64_t due = -600000000;
+    kd_SetThreadpoolTimer(timer_id, (u64)&due, 0, 0);
+    kd_SetThreadpoolTimer(timer_id, 0, 0, 0);
+    due = -1;
+    kd_SetThreadpoolTimer(timer_id, (u64)&due, 0, 0);
+    while (!atomic_load(&timer_called)) sched_yield();
+    kd_WaitForThreadpoolTimerCallbacks(timer_id, 0);
+    kd_CloseThreadpoolTimer(timer_id);
+    while (atomic_load(&finished) < 6) sched_yield();
     assert(!phase && *thread_data() == 71);
     puts("Guest worker lifecycle tests passed");
     return 0;

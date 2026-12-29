@@ -17,4 +17,4 @@ build_test dll test_game_dll.c src/game_dll.c src/peload.c
 build_test unwind test_unwind.c
 build_test msvc test_msvc.c src/msvc_runtime.c
 # The shim implements Win32 signatures, including parameters it doesn't use.
-build_test worker -Wno-unused-parameter test_worker.c
+build_test worker -Wno-unused-parameter test_worker.c src/threadpool.c
