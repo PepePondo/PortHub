@@ -578,8 +578,19 @@ W(ReleaseSRWLockShared)(u64 p) { if (atomic_fetch_sub((_Atomic int32_t*)p, 1) ==
 // ---------------- critical sections (40 bytes: dbg, lock, rec, owner, sem, spin) ----------------
 typedef struct { u64 dbg; int32_t lock; int32_t rec; u64 owner; u64 sem; u64 spin; } cs_t;
 W(InitializeCriticalSection)(u64 p) { memset((void*)p, 0, sizeof(cs_t)); return 1; }
-W(InitializeCriticalSectionEx)(u64 p, u64 spin, u64 fl) { return InitializeCriticalSection(p); }
-W(InitializeCriticalSectionAndSpinCount)(u64 p, u64 spin) { return InitializeCriticalSection(p); }
+// Preserve the requested hint and return the old value. The futex lock still
+// chooses when to sleep rather than busy-waiting on a handheld CPU.
+W(SetCriticalSectionSpinCount)(u64 p, u64 spin)
+{
+    return __atomic_exchange_n(&((cs_t*)p)->spin, (u32)spin, __ATOMIC_RELAXED);
+}
+W(InitializeCriticalSectionAndSpinCount)(u64 p, u64 spin)
+{
+    InitializeCriticalSection(p);
+    SetCriticalSectionSpinCount(p, spin);
+    return 1;
+}
+W(InitializeCriticalSectionEx)(u64 p, u64 spin, u64 fl) { return InitializeCriticalSectionAndSpinCount(p, spin); }
 W(DeleteCriticalSection)(u64 p) { return 0; }
 static void cs_lock(cs_t* c)
 {
@@ -661,6 +672,7 @@ bx_import_t shim_core_table[] = {
     E(WaitForSingleObjectEx), E(WaitForMultipleObjectsEx), E(SleepEx), E(Sleep), E(QueueUserAPC),
     E(InitializeSRWLock), E(AcquireSRWLockExclusive), E(ReleaseSRWLockExclusive), E(AcquireSRWLockShared), E(ReleaseSRWLockShared),
     E(InitializeCriticalSection), E(InitializeCriticalSectionEx), E(InitializeCriticalSectionAndSpinCount), E(DeleteCriticalSection),
+    E(SetCriticalSectionSpinCount),
     E(EnterCriticalSection), E(LeaveCriticalSection),
     E(InitializeConditionVariable), E(WakeConditionVariable), E(WakeAllConditionVariable), E(SleepConditionVariableCS),
     B(Baselib_SystemSemaphore_Create, "?Baselib_SystemSemaphore_Create@il2cpp_baselib@@YA?AUBaselib_SystemSemaphore_Handle@1@XZ"),

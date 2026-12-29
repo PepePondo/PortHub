@@ -48,8 +48,10 @@ class DesktopBuilder(
         val signed = File(work, "${recipe.id}.apk")
         try {
             val props = "root=${root.path}\nexe=${spec.exe}\nhome=${home.path}\nlog=${File(root.parentFile, "Logs/game.log").path}\n${kind.properties}" + PortBridge.saveProperty(recipe, placer.savesDir(recipe)) + hostProperties()
+            val args = recipe.windows?.arguments.orEmpty()
             RunnerApk(kind.template, kind.templatePackage, kind.templateTitle).build(
-                context, unity, unsigned, spec.packageName, recipe.game ?: recipe.name, icon, props, libs,
+                context, unity, unsigned, spec.packageName, recipe.game ?: recipe.name, icon,
+                if (args.isBlank()) props else "$props\narguments=$args\n", libs,
                 assets = kind.assets.mapValues { (_, from) -> context.assets.open(from).use { it.readBytes() } },
             )
             progress(null, "Signing the game's app")
