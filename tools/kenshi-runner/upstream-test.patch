@@ -1,0 +1,20 @@
+diff --git a/app/src/test/java/com/kenshidroid/PerformanceReportTest.java b/app/src/test/java/com/kenshidroid/PerformanceReportTest.java
+index fdeb48b..99c95ea 100644
+--- a/app/src/test/java/com/kenshidroid/PerformanceReportTest.java
++++ b/app/src/test/java/com/kenshidroid/PerformanceReportTest.java
+@@ -22,10 +22,12 @@ public class PerformanceReportTest {
+     @Test public void launchRespectsExplicitFlagAndPreset() throws Exception {
+         File dir = files.getRoot();
+-        assertFalse(Arrays.asList(ClrActivity.kenshiArgs(dir, 1, 0, 67, 30, false)).contains("--log-spikes"));
+-        List<String> args = Arrays.asList(ClrActivity.kenshiArgs(dir, 1, 0, 67, 30, true));
++        List<String> preset = new java.util.ArrayList<>(com.kenshidroid.game.KenshiEngine.presetArgs(1));
++        Collections.addAll(preset, "--texture-quality", "0", "--fps-limit", "30");
++        assertFalse(Arrays.asList(ClrActivity.kenshiArgs(dir, preset, 0, 67, 30, false, false)).contains("--log-spikes"));
++        List<String> args = Arrays.asList(ClrActivity.kenshiArgs(dir, preset, 0, 67, 30, true, false));
+         assertTrue(args.containsAll(Arrays.asList("--low-end", "--log-spikes", "--fps-limit", "--texture-quality")));
+         Files.write(new File(dir, "args.txt").toPath(), Collections.singletonList("--log-spikes"));
+         for (boolean enabled : new boolean[]{true, false}) {
+-            assertEquals(1, Collections.frequency(Arrays.asList(ClrActivity.kenshiArgs(dir, 1, 0, 67, 30, enabled)), "--log-spikes"));
++            assertEquals(1, Collections.frequency(Arrays.asList(ClrActivity.kenshiArgs(dir, preset, 0, 67, 30, enabled, false)), "--log-spikes"));
+         }
+     }

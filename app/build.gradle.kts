@@ -54,6 +54,14 @@ android {
     sourceSets.getByName("test").java.srcDirs("../tools/hades-runner/installer", "../tools/bridge/java")
     // The touch controls are drawn by the same code in PortHub's editor and in the games' apps.
     sourceSets.getByName("main").java.srcDir("../tools/bridge/touch")
+    // Only a deliberately provisioned debug build may offer the local KenshiDroid runner.
+    providers.gradleProperty("porthub.kenshiAssets").orNull?.let { assetsDir ->
+        val root = file(assetsDir)
+        require(root.walkTopDown().filter { it.isFile }.singleOrNull() == root.resolve("kenshi/runner.apk")) {
+            "Expected a dedicated assets directory containing only kenshi/runner.apk."
+        }
+        sourceSets.getByName("debug").assets.srcDir(root)
+    }
     // Supply the generated runner and recipe together, without any Steam game files.
     providers.gradleProperty("porthub.hadesAssets").orNull?.let { assetsDir ->
         val root = file(assetsDir)
