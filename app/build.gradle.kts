@@ -39,6 +39,12 @@ android {
     // The screenshot helpers in androidTest aren't part of the app.
     lint { ignoreTestSources = true }
 
+    providers.gradleProperty("porthub.rf3Assets").orNull?.let { dir ->
+        val root = file(dir)
+        require(root.resolve("rf3/runner.apk").isFile && root.resolve("rf3/index.txt").isFile)
+        sourceSets.getByName("debug").assets.srcDir(root)
+        buildTypes.getByName("debug").applicationIdSuffix = ".thorqa"
+    }
     buildTypes {
         release {
             isMinifyEnabled = false
