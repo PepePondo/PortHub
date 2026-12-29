@@ -14,10 +14,12 @@ public final class TouchSettings {
     public int active;
     public final List<TouchProfile> profiles = new ArrayList<>();
 
-    /** The recommended layout, with nothing changed. */
+    /** The recommended layout (Xbox-style gamepad), with nothing changed. */
     public static TouchSettings standard() {
         TouchSettings s = new TouchSettings();
-        s.profiles.add(TouchProfile.presets().get(0));
+        TouchProfile pad = null;
+        for (TouchProfile p : TouchProfile.presets()) if ("Standard gamepad".equals(p.name)) pad = p;
+        s.profiles.add(pad != null ? pad : TouchProfile.presets().get(0));
         return s;
     }
 
@@ -56,7 +58,7 @@ public final class TouchSettings {
     private static JSONObject json(TouchProfile p) throws JSONException {
         JSONArray all = new JSONArray();
         for (TouchControl c : p.controls) {
-            JSONObject o = new JSONObject().put("kind", c.kind).put("bind", c.bind).put("x", round(c.x)).put("y", round(c.y)).put("size", round(c.size));
+            JSONObject o = new JSONObject().put("kind", c.kind).put("bind", TouchControl.stored(c.bind)).put("x", round(c.x)).put("y", round(c.y)).put("size", round(c.size));
             if (c.label != null && !c.label.isEmpty()) o.put("label", c.label);
             if (c.color >= 0) o.put("color", String.format("#%06X", c.color));
             all.put(o);

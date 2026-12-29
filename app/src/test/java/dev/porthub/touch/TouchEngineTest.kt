@@ -18,6 +18,13 @@ class TouchEngineTest {
     private val engine = TouchEngine(profile).apply { area(0f, 0f, 2000f, 1000f) }
     private fun c(i: Int) = profile.controls[i]
 
+    @Test fun versionOneLayoutsStillWorkInOlderGameApps() {
+        for ((name, stored) in mapOf("LB" to "L1", "RB" to "R1", "LT" to "L2", "RT" to "R2", "START" to "START")) {
+            assertEquals(stored, TouchControl.stored(name))
+            assertEquals(name, TouchControl.modern(TouchControl.stored(name)))
+        }
+    }
+
     @Test fun movingAndAttackingAtTheSameTime() {
         engine.down(0, engine.x(c(0)), engine.y(c(0)))
         engine.move(0, engine.x(c(0)) + 300, engine.y(c(0)))
@@ -67,6 +74,49 @@ class TouchEngineTest {
         assertNull(engine.down(0, 1000f, 500f))
         engine.move(0, engine.x(c(2)), engine.y(c(2)))
         assertEquals("a finger can't slide onto a control", 0, engine.buttons())
+    }
+
+    @Test fun theDefaultLayoutIsTheXboxStyleGamepad() {
+        assertEquals("Standard gamepad", TouchSettings.standard().profile().name)
+    }
+
+    @Test fun shouldersAndTriggersBindsAreTheXboxNames() {
+        val p = TouchSettings.standard().profile()
+        assertTrue(p.controls.all { it.bind !in setOf("L1", "R1", "L2", "R2") })
+        assertEquals("LB", p.controls.first { it.bind == "LB" }.text())
+        assertEquals("RB", p.controls.first { it.bind == "RB" }.text())
+        assertEquals("LT", p.controls.first { it.bind == "LT" }.text())
+        assertEquals("RT", p.controls.first { it.bind == "RT" }.text())
+    }
+
+    @Test fun legacyBindsMigrateToXboxNames() {
+        assertEquals("LB", TouchControl(TouchControl.BUTTON, "L1", 0f, 0f, 1f).bind)
+        assertEquals("RB", TouchControl(TouchControl.BUTTON, "R1", 0f, 0f, 1f).bind)
+        assertEquals("LT", TouchControl(TouchControl.BUTTON, "L2", 0f, 0f, 1f).bind)
+        assertEquals("RT", TouchControl(TouchControl.BUTTON, "R2", 0f, 0f, 1f).bind)
+        assertEquals("A", TouchControl(TouchControl.BUTTON, "A", 0f, 0f, 1f).bind)
+    }
+
+    @Test fun triggersSitAboveTheBumpers() {
+        val p = TouchSettings.standard().profile()
+        fun y(bind: String) = p.controls.first { it.bind == bind }.y
+        assertTrue("LT above LB", y("LT") < y("LB"))
+        assertTrue("RT above RB", y("RT") < y("RB"))
+    }
+
+    @Test fun bumpersAndTriggersKeepTheirBitsAndAxes() {
+        val p = TouchProfile("T").apply {
+            controls += TouchControl(TouchControl.BUTTON, "LB", 0.1f, 0.1f, 1f)
+            controls += TouchControl(TouchControl.BUTTON, "RB", 0.9f, 0.1f, 1f)
+            controls += TouchControl(TouchControl.BUTTON, "LT", 0.1f, 0.3f, 1f)
+            controls += TouchControl(TouchControl.BUTTON, "RT", 0.9f, 0.3f, 1f)
+        }
+        val e = TouchEngine(p).apply { area(0f, 0f, 2000f, 1000f) }
+        fun press(i: Int) { val c = p.controls[i]; e.down(i, e.x(c), e.y(c)) }
+        press(0); press(1); press(2); press(3)
+        assertEquals((1 shl 9) or (1 shl 10), e.buttons())
+        assertEquals(1f, e.axes()[4], 0f)
+        assertEquals(1f, e.axes()[5], 0f)
     }
 
     @Test fun presetsFitEveryScreen() {

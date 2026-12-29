@@ -79,9 +79,9 @@ class DesktopBuilder(
             "drivers=on\ntouch=on\n",
         )
         val WINDOWS = Kind(
-            "Windows", listOf("libporthub_windows.so"),
+            "Windows", listOf("libporthub_windows.so", "libhook_impl.so", "libmain_hook.so"),
             "windows/windows-template.apk", "dev.porthub.windows.template", "PortHub Windows game title placeholder",
-            "touch=on\n",
+            "drivers=on\ntouch=on\n",
             // DXVK, and the placeholder program Box64's start wants.
             mapOf("windows/dxgi.dll" to "windows/dxgi.dll", "windows/d3d11.dll" to "windows/d3d11.dll", "windows/stub-x64" to "unity/il2cpp/stub-x64"),
         )

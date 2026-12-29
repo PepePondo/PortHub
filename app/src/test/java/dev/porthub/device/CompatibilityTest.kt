@@ -156,6 +156,13 @@ class CompatibilityTest {
 
     // ------------------------------------------------------------------ drivers
 
+    @Test fun bothDesktopRunnersCanUseThePlayersDriver() {
+        val files = DesktopSpec("p", "PortHub/Game", "Game.exe", "PortHub/Saves")
+        assertTrue(port.copy(windows = files).drivers)
+        assertTrue(port.copy(macos = files).drivers)
+        assertFalse(port.drivers)
+    }
+
     @Test fun theSystemDriverIsTheFallback() {
         val usable = { id: String -> id == "good" }
         assertEquals("system", DriverPolicy.choose(usable))

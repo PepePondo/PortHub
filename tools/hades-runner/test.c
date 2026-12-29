@@ -43,8 +43,55 @@ VKAPI_ATTR VkResult VKAPI_CALL vkCreateAndroidSurfaceKHR(VkInstance instance,
     return VK_ERROR_NATIVE_WINDOW_IN_USE_KHR;
 }
 
+static void test_swap_options(void)
+{
+    VkSurfaceCapabilitiesKHR caps = {
+        .minImageCount = 2, .maxImageCount = 3, .maxImageExtent = {1920, 1080},
+        .supportedTransforms = VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR,
+        .currentTransform = VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR,
+        .supportedCompositeAlpha = VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR,
+    };
+    VkSwapchainCreateInfoKHR ci = {
+        .minImageCount = 4, .imageExtent = {1280, 720},
+        .preTransform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR,
+        .compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR,
+    };
+    assert(hades_swap_options(&ci, &caps) == VK_SUCCESS);
+    assert(ci.minImageCount == 3 && ci.compositeAlpha == VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR);
+    assert(ci.preTransform == VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR);
+    caps.supportedCompositeAlpha |= VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
+    caps.supportedTransforms |= VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
+    ci.preTransform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
+    ci.minImageCount = 1;
+    assert(hades_swap_options(&ci, &caps) == VK_SUCCESS && ci.minImageCount == 2);
+    assert(ci.compositeAlpha == VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR && ci.preTransform == VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR);
+    caps.maxImageCount = 0;
+    ci.minImageCount = 5;
+    caps.supportedCompositeAlpha = VK_COMPOSITE_ALPHA_PRE_MULTIPLIED_BIT_KHR;
+    assert(hades_swap_options(&ci, &caps) == VK_SUCCESS && ci.minImageCount == 5);
+    assert(ci.compositeAlpha == VK_COMPOSITE_ALPHA_PRE_MULTIPLIED_BIT_KHR);
+    caps.supportedCompositeAlpha = 0;
+    assert(hades_swap_options(&ci, &caps) == VK_ERROR_INITIALIZATION_FAILED);
+    caps.maxImageExtent.width = 0;
+    assert(hades_swap_options(&ci, &caps) == VK_ERROR_OUT_OF_DATE_KHR);
+}
+
+static void test_copy_memory(void)
+{
+    VkPhysicalDeviceMemoryProperties m = {.memoryTypeCount = 4};
+    m.memoryTypes[0].propertyFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT | VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT;
+    m.memoryTypes[1].propertyFlags = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT;
+    m.memoryTypes[2].propertyFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT | VK_MEMORY_PROPERTY_PROTECTED_BIT;
+    m.memoryTypes[3].propertyFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT | VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT;
+    assert(hades_copy_memory(&m, 15) == 3);
+    assert(hades_copy_memory(&m, 7) == 1);
+    assert(hades_copy_memory(&m, 5) == -1);
+}
+
 int main(void)
 {
+    test_swap_options();
+    test_copy_memory();
     uint32_t count = 0;
     VkExtensionProperties props[2] = {0};
     assert(hades_extensions(NULL, &count, NULL) == VK_SUCCESS && count == 2);

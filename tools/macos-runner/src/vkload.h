@@ -21,13 +21,13 @@
     F(vkCreateAndroidSurfaceKHR) F(vkCreateBuffer) F(vkCreateCommandPool) F(vkCreateDescriptorSetLayout) F(vkCreateDevice) \
     F(vkCreateFence) F(vkCreateFramebuffer) F(vkCreateGraphicsPipelines) F(vkCreateImage) F(vkCreateImageView) F(vkCreateInstance) \
     F(vkCreatePipelineLayout) F(vkCreateRenderPass) F(vkCreateSampler) F(vkCreateSemaphore) F(vkCreateShaderModule) \
-    F(vkCreateSwapchainKHR) F(vkDestroyBuffer) F(vkDestroyImage) F(vkDestroySurfaceKHR) F(vkDestroySwapchainKHR) F(vkDeviceWaitIdle) \
+    F(vkCreateSwapchainKHR) F(vkDestroyBuffer) F(vkDestroyImage) F(vkDestroySemaphore) F(vkDestroySurfaceKHR) F(vkDestroySwapchainKHR) F(vkDeviceWaitIdle) \
     F(vkEndCommandBuffer) F(vkEnumeratePhysicalDevices) F(vkFreeCommandBuffers) F(vkFreeMemory) F(vkGetBufferMemoryRequirements) \
-    F(vkGetDeviceProcAddr) F(vkGetDeviceQueue) F(vkGetImageMemoryRequirements) F(vkGetPhysicalDeviceFeatures) \
+    F(vkGetDeviceProcAddr) F(vkGetDeviceQueue) F(vkGetImageMemoryRequirements) F(vkGetPhysicalDeviceFeatures) F(vkGetPhysicalDeviceFormatProperties) \
     F(vkGetPhysicalDeviceMemoryProperties) F(vkGetPhysicalDeviceProperties) F(vkGetPhysicalDeviceQueueFamilyProperties) \
     F(vkGetPhysicalDeviceSurfaceCapabilitiesKHR) F(vkGetPhysicalDeviceSurfaceFormatsKHR) F(vkGetPhysicalDeviceSurfacePresentModesKHR) \
     F(vkGetPhysicalDeviceSurfaceSupportKHR) F(vkGetSwapchainImagesKHR) F(vkMapMemory) F(vkQueuePresentKHR) F(vkQueueSubmit) \
-    F(vkResetCommandPool) F(vkResetFences) F(vkWaitForFences)
+    F(vkDestroyDevice) F(vkDestroyInstance) F(vkResetCommandPool) F(vkResetFences) F(vkWaitForFences)
 
 #define F(n) static PFN_##n n;
 VK_FUNCTIONS(F)

@@ -1,6 +1,9 @@
 #pragma once
 #include <vulkan/vulkan_core.h>
 #include <vulkan/vulkan_android.h>
+#ifdef HADES_VK_DYNAMIC
+#include "vkload.h"
+#endif
 
 // The host owns the reference until hades_set_window(NULL) returns.
 void hades_set_window(struct ANativeWindow *window);
@@ -10,3 +13,7 @@ void *hades_wsi_proc(const char *name);
 VkResult hades_extensions(const char *, uint32_t *, VkExtensionProperties *);
 VkResult hades_instance(const VkInstanceCreateInfo *, const VkAllocationCallbacks *, VkInstance *);
 VkResult hades_surface(struct ANativeWindow *, VkInstance, const VkBaseInStructure *, VkSurfaceKHR *);
+
+// Both the Windows runner and Hades present to Android through this adapter.
+VkResult hades_swap_options(VkSwapchainCreateInfoKHR *, const VkSurfaceCapabilitiesKHR *);
+int hades_copy_memory(const VkPhysicalDeviceMemoryProperties *, uint32_t allowed);

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(porthub_windows C)
+project(porthub_windows C CXX)
 set(CMAKE_C_STANDARD 11)
 
 # BOX64: Box64 v0.4.4's source tree with its Android build in build-a64 (see ../unity-runner/il2cpp/build.sh).
@@ -12,7 +12,21 @@ if(NOT BXOBJ OR NOT EXISTS "${BLD}/libdynarec.a")
     message(FATAL_ERROR "Build Box64 for Android arm64 first")
 endif()
 
+# Use the same AdrenoTools checkout and hooks as tools/gpu-probe.
+set(NS "${ADRENOTOOLS}/lib/linkernsbypass")
+add_library(adrenotools STATIC "${ADRENOTOOLS}/src/driver.cpp" "${NS}/android_linker_ns.cpp" "${NS}/elf_soname_patcher.cpp")
+target_compile_features(adrenotools PRIVATE cxx_std_20)
+target_include_directories(adrenotools PUBLIC "${ADRENOTOOLS}/include" PRIVATE "${ADRENOTOOLS}" "${NS}")
+target_compile_options(adrenotools PRIVATE -fPIC -fvisibility=hidden)
+
+# Compile the shared surface code against the same loader as DXVK, only for this runner.
+set_source_files_properties(${HADES}/bridge.c ${HADES}/wsi.c PROPERTIES
+    COMPILE_OPTIONS "-include;${CMAKE_CURRENT_SOURCE_DIR}/src/windows_vk.h")
+
+set_source_files_properties(${HADES}/bridge.c PROPERTIES COMPILE_DEFINITIONS WINDOWS_VK_BRIDGE)
+
 add_library(porthub_windows SHARED
+    src/windows_vk.c
     src/activity.c src/probe.c src/input.c src/kd_shims.c src/kd_audio.c src/kd_crt.c src/kd_dxvk.c src/more_shims.c
     src/devblocks.c src/shim_core.c src/peload.c src/dispatch.c src/display.c src/stdio_win.c
     ${HADES}/bridge.c ${HADES}/wsi.c ${HADES}/platform.c ${HADES}/crt.c ${HADES}/math_win.c ${HADES}/diagnostics.c
@@ -23,4 +37,4 @@ set_source_files_properties(${BRIDGE}/embed.c PROPERTIES
     INCLUDE_DIRECTORIES "${BOX64}/src/include;${BOX64}/src;${BOX64}/src/wrapped/generated"
     COMPILE_DEFINITIONS "ANDROID;ARM64;CONFIG_64BIT;DYNAREC" COMPILE_OPTIONS "-O1")
 target_link_options(porthub_windows PRIVATE -Wl,--wrap=shim_lookup -Wl,--wrap=bx_import_bridge -Wl,--gc-sections -Wl,-z,max-page-size=16384)
-target_link_libraries(porthub_windows PRIVATE "${BLD}/libdynarec.a" android vulkan mediandk aaudio m dl log)
+target_link_libraries(porthub_windows PRIVATE "${BLD}/libdynarec.a" android adrenotools mediandk aaudio m dl log)

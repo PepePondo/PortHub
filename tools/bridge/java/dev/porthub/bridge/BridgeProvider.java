@@ -268,6 +268,7 @@ public final class BridgeProvider extends ContentProvider {
             if (old != null) for (File f : old) if (!f.equals(to)) delete(f);
         }
         // The player's new choice gets a fresh start.
+        Starts.file(c, Starts.DRIVER_USED).delete();
         Starts.file(c, Starts.DRIVER_FAILED).delete();
         Starts.file(c, Starts.DRIVER_STATUS).delete();
         Starts.file(c, Starts.STARTING).delete();
