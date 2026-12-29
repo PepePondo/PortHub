@@ -160,7 +160,9 @@ class OffersTest {
         assertEquals("duplicate recipe ids", all.size, all.map { it.id }.toSet().size)
         val modes = setOf("shared", "stage", "saf", "none", "source", "unity")
         for (r in all) {
-            assertTrue("${r.id}: unknown data.mode ${r.data.mode}", r.data.mode in modes)
+            assertTrue("${r.id}: unknown data.mode ${r.data.mode}", r.data.mode in modes ||
+                (r.data.mode == "private" && r.id == BloodMoneySetup.ID && r.apk.packageName == BloodMoneySetup.PACKAGE &&
+                    r.steamAppIds == listOf(BloodMoneySetup.APP) && r.embed?.assetsDir == "porthub"))
             if (r.data.mode == "unity") assertNotNull("${r.id}: unity mode without a unity block", r.unity)
             if (r.data.mode == "shared" || r.data.mode == "stage") assertFalse("${r.id}: no data.target", r.data.target.isNullOrBlank())
             r.unavailable?.let { assertTrue("${r.id}: blank unavailable reason", it.isNotBlank()) }

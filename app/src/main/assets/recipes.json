@@ -1265,6 +1265,45 @@
       "notes": "Alpha. Needs a folder with exefs and romfs at v3.0.3 (in Ryujinx: right-click > Extract Data), not an .nsp/.xci. Pick it when asked."
     },
     {
+      "id": "hitman-blood-money-open",
+      "name": "Hitman: Blood Money (Open Blood Money)",
+      "game": "Hitman: Blood Money",
+      "steamAppIds": [
+        6860
+      ],
+      "steam": {
+        "os": "windows",
+        "branches": [
+          "public"
+        ],
+        "osArch": null
+      },
+      "apk": {
+        "repo": "RobiasTheTieper/open-blood-money",
+        "directUrl": "https://github.com/RobiasTheTieper/open-blood-money/releases/download/v0.1.25/openbloodmoney-v0.1.25-android-arm64.apk",
+        "tag": "v0.1.25",
+        "assetPattern": "^openbloodmoney-v0\\.1\\.25-android-arm64\\.apk$",
+        "packageName": "dev.porthub.bloodmoney"
+      },
+      "data": {
+        "mode": "private",
+        "include": [
+          "**"
+        ],
+        "requiredFiles": [
+          "Scenes/HitmanBloodMoney.zip",
+          "Scenes/M00",
+          "pc_eng.str"
+        ]
+      },
+      "notes": "Steam Windows English PC edition. Android 11+, ARM64, Vulkan. Keep your local ZIP in place. For Steam or folders, allow space for a second copy while PortHub prepares the archive. Saves are local to the game app.",
+      "experimental": true,
+      "verified": false,
+      "embed": {
+        "assetsDir": "porthub"
+      }
+    },
+    {
       "id": "opende-deus-ex",
       "name": "Deus Ex (OpenDE)",
       "game": "Deus Ex",

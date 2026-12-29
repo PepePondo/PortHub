@@ -39,6 +39,9 @@ android {
     // The screenshot helpers in androidTest aren't part of the app.
     lint { ignoreTestSources = true }
 
+    if (providers.gradleProperty("porthub.thorQa").orNull == "true") {
+        buildTypes.getByName("debug").applicationIdSuffix = ".thorqa"
+    }
     buildTypes {
         release {
             isMinifyEnabled = false
@@ -119,6 +122,11 @@ val windowsTemplateAsset = tasks.register<TemplateAsset>("windowsTemplateAsset")
     dependsOn(":windows-template:assembleRelease")
     apkDir.set(project(":windows-template").layout.buildDirectory.dir("outputs/apk/release"))
     assetPath.set("windows/windows-template.apk")
+}
+val bloodmoneyTemplateAsset = tasks.register<TemplateAsset>("bloodmoneyTemplateAsset") {
+    dependsOn(":bloodmoney-template:assembleRelease")
+    apkDir.set(project(":bloodmoney-template").layout.buildDirectory.dir("outputs/apk/release"))
+    assetPath.set("bloodmoney/template.apk")
 }
 /** The Godot runner's template (tools/godot-runner/template) as godot/godot-<version>.apk. */
 val godotTemplateAssets = listOf("4.1.1", "4.2.2", "4.4.1", "4.6.3").map { version ->
@@ -223,6 +231,7 @@ androidComponents {
     onVariants { it.instrumentation.transformClassesWith(NativeChunkAes::class.java, InstrumentationScope.ALL) {} }
     onVariants { it.instrumentation.transformClassesWith(PacedWrites::class.java, InstrumentationScope.ALL) {} }
     onVariants { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(bloodmoneyTemplateAsset, TemplateAsset::outDir)
         godotTemplateAssets.forEach { variant.sources.assets?.addGeneratedSourceDirectory(it, TemplateAsset::outDir) }
         variant.sources.assets?.addGeneratedSourceDirectory(macosTemplateAsset, TemplateAsset::outDir)
         variant.sources.assets?.addGeneratedSourceDirectory(windowsTemplateAsset, TemplateAsset::outDir)
