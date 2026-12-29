@@ -4641,6 +4641,23 @@
    "notes": "EverQuest Online Adventures: Frontiers client in Rust, ported from the matching decomp, without mods. No game data included."
   },
   {
+   "id": "x-xhyn-ph-storm-r-droid",
+   "title": "Naruto Shippuden: Ultimate Ninja Storm Revolution (XHYN STORM R)",
+   "game": "Naruto Shippuden: Ultimate Ninja Storm Revolution",
+   "platforms": [
+    "android"
+   ],
+   "status": "alpha",
+   "sources": [
+    "https://github.com/XHYN-PH/STORM-R-DROID"
+   ],
+   "originalSystems": [
+    "Xbox 360"
+   ],
+   "notes": "Requires the North American Xbox 360 Revolution disc with default.xex and all game data. This edition uses a closed-source engine and a different signing key from the original port. Back up saves before switching builds.",
+   "apkPattern": "^STORM\\.R\\.apk$"
+  },
+  {
    "id": "x-poultrytumor-evertopia-secret-of-evermore",
    "title": "Secret of Evermore (Evertopia)",
    "game": "Secret of Evermore",
