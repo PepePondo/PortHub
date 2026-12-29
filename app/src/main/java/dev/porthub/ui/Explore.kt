@@ -60,12 +60,12 @@ private fun dev.porthub.ports.Recipe.padReady() = unity != null || desktop != nu
 private fun dev.porthub.ports.Recipe.touchReady() = touch || ownTouch
 
 @Composable
-internal fun DiscoverScreen(games: List<Shown>, rail: Boolean, menu: () -> Unit, open: (String) -> Unit, add: () -> Unit, connect: () -> Unit) {
+internal fun DiscoverScreen(games: List<Shown>, rail: Boolean, menu: () -> Unit, open: (String) -> Unit, add: () -> Unit, connect: () -> Unit, initialQuery: String = "") {
     var shelf by rememberSaveable { mutableStateOf(Shelf.ALL) }
     // The front page first; a collection, See all or a search opens the list.
-    var listing by rememberSaveable { mutableStateOf(false) }
-    var query by rememberSaveable { mutableStateOf("") }
-    var searching by rememberSaveable { mutableStateOf(false) }
+    var listing by rememberSaveable { mutableStateOf(initialQuery.isNotBlank()) }
+    var query by rememberSaveable { mutableStateOf(initialQuery) }
+    var searching by rememberSaveable { mutableStateOf(initialQuery.isNotBlank()) }
     var last by rememberSaveable { mutableStateOf<String?>(null) }
     val s = PortHubApp.services
     val connected by s.storeConnected.collectAsStateWithLifecycle()

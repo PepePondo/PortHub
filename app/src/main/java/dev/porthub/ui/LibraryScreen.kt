@@ -216,10 +216,11 @@ fun LibraryScreen(home: Boolean, setHome: (Boolean) -> Unit, onOpen: (String) ->
     val scope = rememberCoroutineScope()
     LibraryFilters.load(ctx)
     var extra by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    var discoverQuery by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     var settingsAt by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(SettingsPage.MAIN) }
     LaunchedEffect(HubGo.next.value) {
         when (HubGo.next.value ?: return@LaunchedEffect) {
-            HubGo.To.DISCOVER -> extra = "Discover"
+            HubGo.To.DISCOVER -> { discoverQuery = ""; extra = "Discover" }
             HubGo.To.SYSTEM_FILES -> { settingsAt = SettingsPage.SYSTEM; extra = "Settings" }
             HubGo.To.STORAGE -> { settingsAt = SettingsPage.STORAGE; extra = "Settings" }
         }
@@ -352,6 +353,7 @@ fun LibraryScreen(home: Boolean, setHome: (Boolean) -> Unit, onOpen: (String) ->
         menu = false
         extra = null
         settingsAt = SettingsPage.MAIN
+        discoverQuery = ""
         when (destination) {
             "Settings", "Discover", "Activity" -> extra = destination
             "Home" -> setHome(true)
@@ -359,16 +361,19 @@ fun LibraryScreen(home: Boolean, setHome: (Boolean) -> Unit, onOpen: (String) ->
         }
     }) {
         if (extra == "Discover") {
-            DiscoverScreen(withState.filter { !it.spare }, rail, ::menuAction, onOpen, onAdd, onAccounts)
+            DiscoverScreen(withState.filter { !it.spare }, rail, ::menuAction, onOpen, onAdd, onAccounts, discoverQuery)
         } else if (extra == "Settings") {
             androidx.compose.runtime.key(settingsAt) { SettingsScreen(rail, ::menuAction, { extra = null }, onAccounts, onAdd, settingsAt, onOpen) }
         } else if (extra == "Activity") {
             ActivityScreen(tasks, rail, ::menuAction, { extra = null }, onOpen)
         } else if (home) {
-            HomeScreen(withState, loading, rail, ::menuAction, tasks, { extra = "Activity" }, onOpen, { browse(it, false) }, { browse(null, true) }, onAccounts, onAdd) { extra = "Discover" }
+            HomeScreen(withState, loading, rail, ::menuAction, tasks, { extra = "Activity" }, onOpen, { browse(it, false) }, { browse(null, true) }, onAccounts, onAdd) { discoverQuery = ""; extra = "Discover" }
         } else {
             androidx.compose.runtime.key(destinationId) {
-                LibraryContent(narrow, rail, ::menuAction, selected, shown, tabs, systems, loading, rows, onOpen, onAdd) { extra = "Discover" }
+                LibraryContent(narrow, rail, ::menuAction, selected, shown, tabs, systems, loading, rows, onOpen, onAdd) {
+                    discoverQuery = query.trim()
+                    extra = "Discover"
+                }
             }
         }
     }
@@ -466,6 +471,7 @@ private fun LibraryContent(
     }
     LaunchedEffect(Unit) { Gamepad.triggers.collect { jump(it) } }
     LaunchedEffect(jumpLetter, scrubbing) { if (jumpLetter != null && !scrubbing) { delay(700); jumpLetter = null } }
+    val emptyFocus = remember { FocusRequester() }
     val rootFocus = remember { FocusRequester() }
     // Hold focus on the screen only when no card could take it (opened by touch): see dpadEntry.
     LaunchedEffect(Unit) { delay(400); if (LibraryFilters.focused.value == null) runCatching { rootFocus.requestFocus() } }
@@ -483,7 +489,8 @@ private fun LibraryContent(
     Surface(color = MaterialTheme.colorScheme.background) {
         Column(
             Modifier.fillMaxSize().dpadEntry(rootFocus) {
-                LibraryFilters.focus(LibraryFilters.lastRequested ?: currentShown.firstOrNull()?.let { "g:" + it.game.key })
+                if (currentShown.isEmpty()) runCatching { emptyFocus.requestFocus() }
+                else LibraryFilters.focus(LibraryFilters.lastRequested ?: "g:" + currentShown.first().game.key)
             }.onPreviewKeyEvent { e ->
                 when (Gamepad.button(e)) {
                     Gamepad.Button.L1 -> { switchTab(-1); true }
@@ -612,11 +619,30 @@ private fun LibraryContent(
                 return@Column
             }
             if (shown.isEmpty()) {
-                Column(Modifier.fillMaxSize().padding(horizontal = 24.dp), Arrangement.spacedBy(12.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+                val filters = onlyPorts || onlyInstalled || onlyFavourites || onlyMods || levelFilter != null ||
+                    storeFilter != null || systemFilter != null
+                Column(
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 12.dp),
+                    Arrangement.spacedBy(12.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
+                ) {
                     Text(
                         if (query.isNotBlank()) "No games match \"$query\"." else "No games with these filters.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     )
+                    if (filters) SecondaryButton("Clear filters", Modifier.focusRequester(emptyFocus)) {
+                        onlyPorts = false
+                        onlyInstalled = false
+                        onlyFavourites = false
+                        onlyMods = false
+                        levelFilter = null
+                        systemFilter = null
+                        storeFilter = null
+                    }
+                    LinkText(
+                        if (query.isBlank()) "Browse ports" else "Search Discover",
+                        if (filters) Modifier else Modifier.focusRequester(emptyFocus), onClick = onDiscover,
+                    )
+                    LinkText("Add games", onClick = onAdd)
                 }
                 return@Column
             }
