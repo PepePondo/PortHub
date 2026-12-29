@@ -3771,6 +3771,46 @@
       ]
     },
     {
+      "id": "outrun-2006-dmillerzx",
+      "name": "OutRun 2006 (Android fork)",
+      "game": "OutRun 2006: Coast 2 Coast",
+      "steamAppIds": [
+        4730
+      ],
+      "steam": {
+        "os": "windows",
+        "branches": [
+          "public"
+        ],
+        "osArch": null
+      },
+      "apk": {
+        "repo": "dmillerzx/outrun2-decomp",
+        "tag": "latest",
+        "assetPattern": "^outrun2-c2c-android-.*\\.apk$",
+        "packageName": "org.outrun2.c2c"
+      },
+      "data": {
+        "mode": "shared",
+        "target": "ROMs/ports/outrun2006",
+        "include": [
+          "**"
+        ],
+        "requiredFiles": [
+          "OR2006C2C.EXE",
+          "Media",
+          "Cars",
+          "Stage",
+          "Scripts",
+          "Sprite"
+        ],
+        "besideDownload": true
+      },
+      "notes": "Requires the original unmodified Steam version, now delisted. The port automatically finds ROMs/ports/outrun2006 on internal storage or microSD and checks the executable on first launch. Android 11+, ARM64 and Vulkan. Offline play only.",
+      "experimental": true,
+      "verified": false
+    },
+    {
       "id": "nfsmwpc-recompiled",
       "catalogId": "nfs-most-wanted-2005-android",
       "name": "Need for Speed: Most Wanted 2005 (NFSMWPC Recompiled)",
