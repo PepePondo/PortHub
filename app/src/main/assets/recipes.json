@@ -3055,6 +3055,193 @@
 
     {"id": "12-is-better-than-6-butterscotch", "tested": {"12ibt6Hi/data.win": ["sha1:8e8cdf347a07a85966aa45b53b5d11d431b14d3d"]}, "gameMakerRunner": true, "name": "12 is Better Than 6 (Butterscotch)", "game": "12 is Better Than 6", "steamAppIds": [410110], "apk": {"repo": "PepePondo/Butterscotch", "tag": "latest", "assetPattern": "^butterscotch-porthub\\.apk$", "packageName": "net.perfectdreams.butterscotch.porthub"}, "steam": {"os": "windows", "branches": ["public"], "files": ["12ibt6Hi/**"]}, "data": {"mode": "shared", "target": "PortHub/12 is Better Than 6", "include": ["12ibt6Hi/**"], "exclude": ["**/*.exe", "**/*.dll", "12ibt6Hi/Saves/**"], "requiredFiles": ["data.win"], "defaults": {"12ibt6Hi/Saves/settings.ini": ["[controls]", "controls=\"1\""]}}, "launch": {"activity": "net.perfectdreams.butterscotch.android.PortHubLaunchActivity", "gamePath": "PortHub/12 is Better Than 6/12ibt6Hi", "title": "12 is Better Than 6", "layout": [{"type": "AnalogJoystick", "positionX": 0.31, "positionY": 0.74, "scale": 0.36, "stick": "LEFT"}, {"type": "AnalogJoystick", "positionX": 0.87, "positionY": 0.72, "scale": 0.4, "stick": "RIGHT"}, {"type": "Key", "positionX": 0.94, "positionY": 0.36, "scale": 0.13, "binding": {"type": "GamepadButton", "device": 0, "button": 7}}, {"type": "Key", "positionX": 0.26, "positionY": 0.4, "scale": 0.13, "binding": {"type": "GamepadButton", "device": 0, "button": 6}}, {"type": "Key", "positionX": 0.94, "positionY": 0.2, "scale": 0.11, "binding": {"type": "GamepadButton", "device": 0, "button": 5}}, {"type": "Key", "positionX": 0.36, "positionY": 0.38, "scale": 0.11, "binding": {"type": "GamepadButton", "device": 0, "button": 4}}, {"type": "Key", "positionX": 0.69, "positionY": 0.9, "scale": 0.13, "binding": {"type": "GamepadButton", "device": 0, "button": 0}}, {"type": "Key", "positionX": 0.75, "positionY": 0.74, "scale": 0.11, "binding": {"type": "GamepadButton", "device": 0, "button": 1}}, {"type": "Key", "positionX": 0.62, "positionY": 0.8, "scale": 0.11, "binding": {"type": "GamepadButton", "device": 0, "button": 2}}, {"type": "Key", "positionX": 0.69, "positionY": 0.62, "scale": 0.11, "binding": {"type": "GamepadButton", "device": 0, "button": 3}}, {"type": "Key", "positionX": 0.55, "positionY": 0.94, "scale": 0.09, "binding": {"type": "GamepadButton", "device": 0, "button": 9}}, {"type": "Menu", "positionX": 0.95625, "positionY": 0.0625, "scale": 0.106}, {"type": "FastForward", "positionX": 0.9, "positionY": 0.0625, "scale": 0.107, "speed": 2.0, "toggle": true}]}, "saves": {"cloud": "", "target": "PortHub/12 is Better Than 6/12ibt6Hi/Saves"}, "notes": "Runs natively on PortHub's build of Butterscotch, an open-source GameMaker runner. Allow All files access on first launch. Plays with a controller, or with the on-screen sticks and buttons; menus work by tapping. The Apostles DLC isn't recognised. Saves stay on the device in PortHub/12 is Better Than 6/12ibt6Hi/Saves. No Steam achievements. arm64.", "verified": true},
     {"id": "risk-of-rain-butterscotch", "gameMakerRunner": true, "name": "Risk of Rain (Butterscotch)", "game": "Risk of Rain", "steamAppIds": [248820], "apk": {"repo": "PepePondo/Butterscotch", "tag": "latest", "assetPattern": "^butterscotch-porthub\\.apk$", "packageName": "net.perfectdreams.butterscotch.porthub"}, "steam": {"os": "windows", "branches": ["public"]}, "data": {"mode": "shared", "target": "PortHub/Risk of Rain", "include": ["**"], "exclude": ["**/*.exe", "*.exe", "**/*.dll", "*.dll", "Saves/**"], "requiredFiles": ["data.win"], "defaults": {"Saves/Prefs.ini": ["[Joystick]", "joystick_on=\"1\"", "[Video Options]", "scale=\"3\""]}}, "launch": {"activity": "net.perfectdreams.butterscotch.android.PortHubLaunchActivity", "gamePath": "PortHub/Risk of Rain", "title": "Risk of Rain", "display": true, "layout": [{"type": "AnalogJoystick", "positionX": 0.13, "positionY": 0.72, "scale": 0.4, "stick": "LEFT"}, {"type": "Key", "positionX": 0.86, "positionY": 0.88, "scale": 0.13, "binding": {"type": "GamepadButton", "device": 0, "button": 0}}, {"type": "Key", "positionX": 0.94, "positionY": 0.73, "scale": 0.13, "binding": {"type": "GamepadButton", "device": 0, "button": 1}}, {"type": "Key", "positionX": 0.78, "positionY": 0.73, "scale": 0.13, "binding": {"type": "GamepadButton", "device": 0, "button": 2}}, {"type": "Key", "positionX": 0.86, "positionY": 0.58, "scale": 0.13, "binding": {"type": "GamepadButton", "device": 0, "button": 3}}, {"type": "Key", "positionX": 0.06, "positionY": 0.36, "scale": 0.12, "binding": {"type": "GamepadButton", "device": 0, "button": 4}}, {"type": "Key", "positionX": 0.94, "positionY": 0.38, "scale": 0.12, "binding": {"type": "GamepadButton", "device": 0, "button": 5}}, {"type": "Key", "positionX": 0.15, "positionY": 0.36, "scale": 0.12, "binding": {"type": "GamepadButton", "device": 0, "button": 6}}, {"type": "Key", "positionX": 0.85, "positionY": 0.38, "scale": 0.12, "binding": {"type": "GamepadButton", "device": 0, "button": 7}}, {"type": "Key", "positionX": 0.45, "positionY": 0.94, "scale": 0.09, "binding": {"type": "GamepadButton", "device": 0, "button": 8}}, {"type": "Key", "positionX": 0.55, "positionY": 0.94, "scale": 0.09, "binding": {"type": "GamepadButton", "device": 0, "button": 9}}, {"type": "Menu", "positionX": 0.95625, "positionY": 0.0625, "scale": 0.106}, {"type": "FastForward", "positionX": 0.9, "positionY": 0.0625, "scale": 0.107, "speed": 2.0, "toggle": true}]}, "saves": {"cloud": "", "target": "PortHub/Risk of Rain/Saves"}, "notes": "Runs natively on PortHub's build of Butterscotch, an open-source GameMaker runner. Allow All files access on first launch. Its menus were made for a mouse and work by tapping. Runs play with a controller, a keyboard, or the on-screen stick and buttons. Saves are in PortHub/Risk of Rain/Saves; Steam Cloud saves can be brought in. No Steam achievements. arm64.", "tested": {"data.win": ["sha1:13453e7a3f1653962578a8c827453702a16db52a"]}, "verified": true},
+    {
+      "id": "openmohaa-android",
+      "name": "Medal of Honor: Allied Assault (OpenMoHAA)",
+      "game": "Medal of Honor: Allied Assault",
+      "apk": {
+        "repo": "cricastrocoli/openmohaa-android",
+        "tag": "latest",
+        "assetPattern": "^OpenMoHAA-Android-.*\\.apk$"
+      },
+      "data": {
+        "mode": "stage",
+        "target": "PortHub/Medal of Honor Allied Assault",
+        "include": [
+          "**"
+        ],
+        "requiredFiles": [
+          "main/pak0.pk3"
+        ]
+      },
+      "notes": "Requires your own original or GOG War Chest game. Supports Allied Assault and the Spearhead and Breakthrough expansions when present. Controller and gyro support. The upstream launcher also imports a GOG offline installer directly.",
+      "portSteps": [
+        "Open OpenMoHAA with Launch below.",
+        "Under Game files, choose the existing installed game folder and select PortHub/Medal of Honor Allied Assault.",
+        "Wait for import and select the campaign."
+      ],
+      "experimental": true,
+      "verified": false,
+      "aliases": [
+        "Medal of Honor: Allied Assault War Chest",
+        "Medal of Honor Allied Assault War Chest"
+      ],
+      "storeLinks": [
+        {
+          "store": "gog",
+          "url": "https://www.gog.com/en/game/medal_of_honor_allied_assault_war_chest"
+        }
+      ]
+    },
+    {
+      "id": "open-rune-android",
+      "name": "Rune Classic (Open Rune)",
+      "game": "Rune Classic",
+      "apk": {
+        "repo": "Mokomis/open-rune",
+        "tag": "latest",
+        "assetPattern": "^open-rune-.*-android-arm64\\.apk$"
+      },
+      "data": {
+        "mode": "stage",
+        "target": "PortHub/Rune Classic",
+        "include": [
+          "**"
+        ],
+        "requiredFiles": [
+          "System/Rune.exe"
+        ]
+      },
+      "notes": "Requires Rune Classic 1.10/1.11 (Steam), or Rune Gold 1.07 (GOG). Android 9+, ARM64, Vulkan 1.1, 4 GB RAM. Remastered settings require stronger hardware. Import copies game files.",
+      "portSteps": [
+        "Open Open Rune with Launch below.",
+        "Choose Use an existing Rune installation and select PortHub/Rune Classic.",
+        "Wait for import, then start a campaign."
+      ],
+      "experimental": true,
+      "verified": false,
+      "steamAppIds": [
+        210950
+      ],
+      "steam": {
+        "os": "windows",
+        "branches": [
+          "public"
+        ]
+      },
+      "aliases": [
+        "Rune Gold"
+      ]
+    },
+    {
+      "id": "kenshidroid",
+      "name": "Kenshi (KenshiDroid)",
+      "game": "Kenshi",
+      "apk": {
+        "repo": "udarmolota/KenshiDroid",
+        "tag": "latest",
+        "assetPattern": "^kenshidroid-release-.*\\.apk$"
+      },
+      "data": {
+        "mode": "stage",
+        "target": "PortHub/Kenshi",
+        "include": [
+          "**"
+        ],
+        "requiredFiles": [
+          "kenshi_x64.exe"
+        ],
+        "zipAs": "Kenshi.zip"
+      },
+      "notes": "Requires your own PC game. Vulkan ARM64; beta, mouse-oriented controls with a gamepad layout. Mali textures are converted on load, which may increase memory use and loading time. The port has its own Steam/GOG downloader, but PortHub can stage a ZIP for import.",
+      "portSteps": [
+        "Open KenshiDroid with Launch below.",
+        "Tap + and select the ZIP import option.",
+        "Pick PortHub/Kenshi/Kenshi.zip and wait for import."
+      ],
+      "experimental": true,
+      "verified": false,
+      "steamAppIds": [
+        233860
+      ],
+      "steam": {
+        "os": "windows",
+        "branches": [
+          "public"
+        ]
+      }
+    },
+    {
+      "id": "raft-recomp",
+      "name": "Raft (Raft Recomp)",
+      "game": "Raft",
+      "apk": {
+        "repo": "arieco57/raft-recomp",
+        "tag": "latest",
+        "assetPattern": "^RaftRecomp-Installer\\.apk$"
+      },
+      "data": {
+        "mode": "stage",
+        "target": "PortHub/Raft",
+        "include": [
+          "**"
+        ],
+        "requiredFiles": [
+          "Raft_Data/globalgamemanagers"
+        ]
+      },
+      "notes": "Experimental ARM64 single-player port of the Steam Unity 2021.3 build. The upstream APK accepts only the exact compatible PC game version. Approximately 7.3 GB staged data plus 4 GB free for conversion; upstream reports ~20 minutes. Physical controller support; no multiplayer. Upstream APK includes translated game program code, so review provenance before release.",
+      "portSteps": [
+        "Open Raft Recomp with Launch below.",
+        "Tap Elegir carpeta de Raft and choose PortHub/Raft.",
+        "Wait for conversion and launch. Select Nobody can join when creating a world."
+      ],
+      "experimental": true,
+      "verified": false,
+      "steamAppIds": [
+        648800
+      ],
+      "steam": {
+        "os": "windows",
+        "branches": [
+          "public"
+        ]
+      }
+    },
+    {
+      "id": "split-second-velocity-android",
+      "name": "Split/Second: Velocity (Android recomp)",
+      "game": "Split/Second: Velocity",
+      "apk": {
+        "repo": "phys-winner/pc_decomp_ssv",
+        "tag": "latest",
+        "assetPattern": "^split-second-.*\\.apk$"
+      },
+      "data": {
+        "mode": "stage",
+        "target": "PortHub/Split Second",
+        "include": [
+          "**"
+        ],
+        "requiredFiles": [
+          "ssversion.ini",
+          "lang.ini",
+          "SplitSecond.params"
+        ]
+      },
+      "notes": "Experimental Android 8+ ARM64 OpenGL ES 3 port. Only the original European PC DVD version is documented as compatible; Steam and GOG builds are not verified. Local import only. Upstream APK includes translated original code and prepared program images; review provenance before release.",
+      "portSteps": [
+        "Launch the port and grant file access if requested.",
+        "Choose your staged PortHub/Split Second folder.",
+        "Tap Play."
+      ],
+      "experimental": true,
+      "verified": false,
+      "aliases": [
+        "Split/Second",
+        "Split Second Velocity"
+      ]
+    },
     {"id": "deadbolt-butterscotch", "gameMakerRunner": true, "name": "DEADBOLT (Butterscotch)", "game": "DEADBOLT", "steamAppIds": [394970], "apk": {"repo": "PepePondo/Butterscotch", "tag": "latest", "assetPattern": "^butterscotch-porthub\\.apk$", "packageName": "net.perfectdreams.butterscotch.porthub"}, "steam": {"os": "windows", "branches": ["public"]}, "data": {"mode": "shared", "target": "PortHub/DEADBOLT", "include": ["**"], "exclude": ["**/*.exe", "*.exe", "**/*.dll", "*.dll"], "requiredFiles": ["data.win"]}, "launch": {"activity": "net.perfectdreams.butterscotch.android.PortHubLaunchActivity", "gamePath": "PortHub/DEADBOLT", "title": "DEADBOLT", "padKeys": {"move": [87, 83, 65, 68], "buttons": {"0": 69, "2": 82, "3": 81, "1": 27, "9": 27, "4": 32, "5": 32, "6": -2, "7": -1}}, "layout": [{"type": "AnalogJoystick", "positionX": 0.13, "positionY": 0.72, "scale": 0.4, "stick": "LEFT"}, {"type": "AnalogJoystick", "positionX": 0.87, "positionY": 0.72, "scale": 0.4, "stick": "RIGHT"}, {"type": "Key", "positionX": 0.94, "positionY": 0.36, "scale": 0.13, "binding": {"type": "GamepadButton", "device": 0, "button": 7}}, {"type": "Key", "positionX": 0.06, "positionY": 0.36, "scale": 0.13, "binding": {"type": "GamepadButton", "device": 0, "button": 6}}, {"type": "Key", "positionX": 0.94, "positionY": 0.2, "scale": 0.11, "binding": {"type": "GamepadButton", "device": 0, "button": 5}}, {"type": "Key", "positionX": 0.06, "positionY": 0.2, "scale": 0.11, "binding": {"type": "GamepadButton", "device": 0, "button": 4}}, {"type": "Key", "positionX": 0.69, "positionY": 0.9, "scale": 0.13, "binding": {"type": "GamepadButton", "device": 0, "button": 0}}, {"type": "Key", "positionX": 0.75, "positionY": 0.74, "scale": 0.11, "binding": {"type": "GamepadButton", "device": 0, "button": 1}}, {"type": "Key", "positionX": 0.62, "positionY": 0.8, "scale": 0.11, "binding": {"type": "GamepadButton", "device": 0, "button": 2}}, {"type": "Key", "positionX": 0.69, "positionY": 0.62, "scale": 0.11, "binding": {"type": "GamepadButton", "device": 0, "button": 3}}, {"type": "Key", "positionX": 0.5, "positionY": 0.94, "scale": 0.09, "binding": {"type": "GamepadButton", "device": 0, "button": 9}}, {"type": "Menu", "positionX": 0.95625, "positionY": 0.0625, "scale": 0.106}, {"type": "FastForward", "positionX": 0.9, "positionY": 0.0625, "scale": 0.107, "speed": 2.0, "toggle": true}]}, "saves": {"cloud": "%WinAppDataLocal%deadbolt_game/", "target": "PortHub/DEADBOLT/Saves"}, "notes": "Runs natively on PortHub's build of Butterscotch, an open-source GameMaker runner. Allow All files access on first launch. Plays with a controller, a keyboard, or the on-screen stick and buttons. Saves are in PortHub/DEADBOLT/Saves; Steam Cloud saves can be brought in. No Steam achievements. arm64.", "tested": {"data.win": ["sha1:13453a4108775b5cd8cca28f5b3678080ddf0eeb"]}, "verified": true},
     {"id": "ballionaire-godot", "name": "Ballionaire (PortHub Godot runner)", "game": "Ballionaire", "steamAppIds": [2667120], "steam": {"os": "windows", "branches": ["public"], "files": ["ballionaire-windows.pck", "data_Ballionaire-4.2_windows_x86_64/*.dll"]}, "apk": {"packageName": "dev.porthub.ballionaire"}, "data": {"mode": "shared", "target": "PortHub/Ballionaire/Game", "move": true, "besideDownload": true, "include": ["ballionaire-windows.pck", "data_Ballionaire-4.2_windows_x86_64/*.dll"], "requiredFiles": ["ballionaire-windows.pck"]}, "godot": {"packageName": "dev.porthub.ballionaire", "version": "4.2.2", "engine": {"url": "https://github.com/godotengine/godot/releases/download/4.2.2-stable/godot-lib.4.2.2.stable.mono.template_release.aar", "files": {"jni/arm64-v8a/libgodot_android.so": "989885dce0a8260848fd33316be66d846ce34af8a436d7231e3ce3037961142c", "jni/arm64-v8a/libc++_shared.so": "41447603146d9d2c88b70a053eca4f47a48d8018c1256ed5ac294ccd13e81396"}}, "pack": "ballionaire-windows.pck", "saves": "PortHub/Ballionaire/Saves", "dotnet": {"name": "Ballionaire-4.2", "folder": "data_Ballionaire-4.2_windows_x86_64", "version": "8.0.11", "url": "https://api.nuget.org/v3-flatcontainer/microsoft.netcore.app.runtime.linux-bionic-arm64/8.0.11/microsoft.netcore.app.runtime.linux-bionic-arm64.8.0.11.nupkg", "sha256": "afd599779b8677ab665bb65aa713088202a4001abc105aca16144b84f1a63025"}}, "settings": {"version": 1, "options": [{"id": "resolution", "tab": "graphics", "name": "Resolution", "default": "game", "choices": [{"value": "game", "label": "Game default"}, {"value": "720", "label": "720p (faster)", "runner": {"height": 720}}, {"value": "900", "label": "900p", "runner": {"height": 900}}]}, {"id": "fps", "tab": "graphics", "name": "Frame rate limit", "default": "game", "choices": [{"value": "game", "label": "Game default"}, {"value": "30", "label": "30 FPS (saves battery)", "runner": {"fps": 30}}, {"value": "60", "label": "60 FPS", "runner": {"fps": 60}}]}]}, "notes": "Runs your own Steam copy on Godot's Android player. Played with a controller, by touch or with a mouse. A few animated figures, such as The Seeker, aren't shown. No Steam achievements. Saves are in PortHub/Ballionaire/Saves; Steam Cloud saves can be brought in. arm64.", "saves": {"cloud": "%WinAppDataRoaming%Godot/app_userdata/ballionaire/", "target": "PortHub/Ballionaire/Saves", "exclude": ["logs/", "shader_cache/", "vulkan/"]}, "verified": true, "tested": {"ballionaire-windows.pck": ["sha1:fe1e6b94ee3d304f5a3c03df58832ca8b7a70667"]}},
     {"id": "arctic-eggs-godot", "name": "Arctic Eggs (PortHub Godot runner)", "game": "Arctic Eggs", "steamAppIds": [2763670], "steam": {"os": "windows", "branches": ["public"], "files": ["game.pck"]}, "apk": {"packageName": "dev.porthub.arcticeggs"}, "data": {"mode": "shared", "target": "PortHub/Arctic Eggs/Game", "move": true, "besideDownload": true, "include": ["game.pck"], "requiredFiles": ["game.pck"]}, "godot": {"packageName": "dev.porthub.arcticeggs", "version": "4.2.2", "engine": {"url": "https://repo1.maven.org/maven2/org/godotengine/godot/4.2.2.stable/godot-4.2.2.stable.aar", "files": {"jni/arm64-v8a/libgodot_android.so": "2a0763c8e3ff13f879c49513dcb9409d0ec06ed6dbeb575478841958d6196da8", "jni/arm64-v8a/libc++_shared.so": "41447603146d9d2c88b70a053eca4f47a48d8018c1256ed5ac294ccd13e81396"}}, "pack": "game.pck", "saves": "PortHub/Arctic Eggs/Saves", "opengl": true, "addons": [{"url": "https://github.com/godot-jolt/godot-jolt/releases/download/v0.12.0-stable/godot-jolt_v0.12.0-stable.zip", "files": {"addons/godot-jolt/android/libgodot-jolt_android-arm64.so": "df6fe2d0918b2cf57142cfe98ee1f9c38003568c23914862972591f9e5c0ced2"}}]}, "settings": {"version": 1, "options": [{"id": "resolution", "tab": "graphics", "name": "Resolution", "default": "game", "choices": [{"value": "game", "label": "Game default"}, {"value": "720", "label": "720p (faster)", "runner": {"height": 720}}, {"value": "900", "label": "900p", "runner": {"height": 900}}]}, {"id": "fps", "tab": "graphics", "name": "Frame rate limit", "default": "game", "choices": [{"value": "game", "label": "Game default"}, {"value": "30", "label": "30 FPS (saves battery)", "runner": {"fps": 30}}, {"value": "60", "label": "60 FPS", "runner": {"fps": 60}}]}]}, "notes": "Runs your own Steam copy on Godot's Android player, with the Jolt physics add-on the game is made with. Played with a controller. No Steam achievements. Saves are in PortHub/Arctic Eggs/Saves. arm64.", "verified": true, "tested": {"game.pck": ["sha1:b048e264c06e4d199baa646b0b6e06fa3dc77bd7"]}},
