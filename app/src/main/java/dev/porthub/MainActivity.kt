@@ -155,7 +155,6 @@ class MainActivity : ComponentActivity() {
                 if (pendingCrash == null) dev.porthub.ui.WhatsNewDialog()
                 dev.porthub.ui.FileBrowser()
                 val state by services.steam.state.collectAsStateWithLifecycle()
-                val anySignedIn by services.anySignedIn.collectAsStateWithLifecycle()
                 // Of StartScreen, or "login:STEAM|GOG|EPIC" | "game:<store>:<id>". The last one shows.
                 var pages by rememberSaveable {
                     val hasAccount = services.steam.hasSavedLogin || services.gog.signedIn.value || services.epic.signedIn.value ||
@@ -290,7 +289,7 @@ class MainActivity : ComponentActivity() {
                     screen.startsWith("login:") -> {
                         val store = Store.valueOf(screen.removePrefix("login:"))
                         BackHandler { back() }
-                        StoreLoginScreen(store, onDone = { if (anySignedIn) home() else back() })
+                        StoreLoginScreen(store, onBack = { back() }, onDone = { home() })
                     }
                     screen == StartScreen.ACCOUNTS -> {
                         BackHandler { back() }
