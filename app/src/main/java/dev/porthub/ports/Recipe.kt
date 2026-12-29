@@ -773,11 +773,27 @@ data class DesktopSpec(
     val home: String,
     /** Windows command line after the executable, including any quoting. Never passed to a shell. */
     val arguments: String = "",
+    /** Windows DLLs to load from the game's own files at startup, relative to root. */
+    val libraries: List<String> = emptyList(),
 ) {
     init {
         require(arguments.none { it == '\n' || it == '\r' || it == '\u0000' }) {
             "Windows arguments must fit on one line"
         }
+        require(libraries.size <= 32 && libraries.all { path ->
+            path.length <= 511 && path.endsWith(".dll", ignoreCase = true) &&
+                path.substringAfterLast('/').length > 4 &&
+                path.all { it in ' '..'~' && it !in "\\:|\"<>?*" } &&
+                path.split('/').all { it.isNotEmpty() && it == it.trim() && !it.endsWith('.') }
+        }) { "Windows libraries must be relative DLL paths inside the game folder" }
+        require(libraries.distinctBy { it.substringAfterLast('/').lowercase() }.size == libraries.size) {
+            "Windows library names must be unique"
+        }
+    }
+
+    internal fun windowsProperties() = buildString {
+        if (arguments.isNotBlank()) append("\narguments=$arguments\n")
+        if (libraries.isNotEmpty()) append("\nlibraries=").append(libraries.joinToString("|")).append('\n')
     }
 }
 

@@ -4,6 +4,7 @@
 // file supplies the Windows APIs GameMaker's runner imports.
 #include "shim.h"
 #include "startup.h"
+#include "game_dll.h"
 #include "kd_audio.h"
 #include <ctype.h>
 #include <time.h>
@@ -67,10 +68,12 @@ static int nmodules;
 static u64 module_handle(const char *name)
 {
     if (!name) return (u64)kd_image;
+    void *guest = kd_library_handle(name);
+    if (guest) return (u64)guest;
     size_t n = strlen(name);
     char *base = malloc(n + 5);
     if (!base) return 0;
-    memcpy(base, name, n);
+    memcpy(base, name, n + 1);
     char *dot = strrchr(base, '.');
     if (dot && (!strcasecmp(dot, ".dll") || !strcasecmp(dot, ".drv"))) *dot = 0;
     for (int i = 0; i < nmodules; ++i)
@@ -122,6 +125,8 @@ static int kd_pad_snapshot(kd_pad_state_t *s, u32 *packet)
 static u64 kd_LoadLibraryA(const char *name)
 {
     if (!name) return 0;
+    void *guest = kd_library_handle(name);
+    if (guest) return (u64)guest;
     if (!strcasecmp(name, "vulkan-1.dll") || !strcasecmp(name, "vulkan-1")) {
         fprintf(stderr, "[kd] LoadLibraryA(%s) -> Vulkan WSI\n", name);
         return (u64)&kd_vulkan_mod;
@@ -171,19 +176,15 @@ static u64 kd_GetModuleHandleExA(u64 flags, const char *name, u64 out)
     u64 h;
     if (flags & 4) {
         u64 a = (u64)name;
-        h = kd_image && a >= (u64)kd_image && a < (u64)kd_image + kd_image_size ? (u64)kd_image : 0;
+        h = kd_image && a >= (u64)kd_image && a < (u64)kd_image + kd_image_size
+            ? (u64)kd_image : (u64)kd_library_containing(a);
     } else h = kd_GetModuleHandleA(name);
     if (out) *(u64 *)out = h;
     return h != 0;
 }
 static u64 kd_GetModuleHandleExW(u64 flags, const WCHAR16 *name, u64 out)
 {
-    if (flags & 4) {
-        u64 a = (u64)name;
-        u64 h = kd_image && a >= (u64)kd_image && a < (u64)kd_image + kd_image_size ? (u64)kd_image : 0;
-        if (out) *(u64 *)out = h;
-        return h != 0;
-    }
+    if (flags & 4) return kd_GetModuleHandleExA(flags, (const char *)name, out);
     u64 h = kd_GetModuleHandleW(name);
     if (out) *(u64 *)out = h;
     return h != 0;
@@ -191,8 +192,8 @@ static u64 kd_GetModuleHandleExW(u64 flags, const WCHAR16 *name, u64 out)
 
 static u64 kd_GetModuleFileNameA(u64 mod, char *buf, u64 n)
 {
-    (void)mod;
-    const char *src = kd_module_path();
+    const char *src = kd_library_path((void *)mod);
+    if (!src) src = kd_module_path();
     size_t len = strlen(src);
     if (!buf || !n) return 0;
     size_t c = len < n - 1 ? len : n - 1;
@@ -202,9 +203,9 @@ static u64 kd_GetModuleFileNameA(u64 mod, char *buf, u64 n)
 }
 static u64 kd_GetModuleFileNameW(u64 mod, WCHAR16 *buf, u64 n)
 {
-    (void)mod;
     if (!buf || !n) return 0;
-    size_t len = u2w(kd_module_path(), buf, n - 1);
+    const char *src = kd_library_path((void *)mod);
+    size_t len = u2w(src ? src : kd_module_path(), buf, n - 1);
     if (len >= n) { buf[n - 1] = 0; set_last_error(ERROR_INSUFFICIENT_BUFFER); return n; }
     buf[len] = 0;
     return len;
@@ -216,6 +217,12 @@ static void kd_FreeLibraryAndExitThread(u64 m, u64 code)
 
 static u64 kd_GetProcAddress(u64 mod, const char *name)
 {
+    pe_image_t *guest = kd_library_image((void *)mod);
+    if (guest) {
+        void *address = pe_export(guest, name);
+        if (!address) set_last_error(127); // ERROR_PROC_NOT_FOUND
+        return (u64)address;
+    }
     if (!name || (u64)name < 0x10000) return 0;
     if (mod == (u64)&kd_vulkan_mod) {
         void *p = hades_loader_proc(name);

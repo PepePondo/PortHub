@@ -3,6 +3,7 @@
 #define _GNU_SOURCE
 #include "shim.h"
 #include "startup.h"
+#include "game_dll.h"
 #include "wsi.h"
 #include <unistd.h>
 #include <limits.h>
@@ -36,16 +37,28 @@ void *__wrap_bx_import_bridge(bx_import_t *im)
     return __real_bx_import_bridge(im);
 }
 
+static bx_import_t *const tables[] = {
+    more_shims, kd_imports, kd_crt_table,
+    hades_stdio, hades_display, hades_extra, hades_kernel, hades_jump,
+    hades_crt, hades_math, hades_platform, shim_seh_table, shim_core_table,
+    shim_misc_table, shim_extra_table
+};
+
+int kd_reserved_library(const char *name)
+{
+    if (!strncasecmp(name, "api-ms-", 7) || !strncasecmp(name, "ext-ms-", 7) ||
+        !strncasecmp(name, "steam_api", 9) || !strncasecmp(name, "vcruntime", 9) ||
+        !strcasecmp(name, "vulkan-1.dll") || !strcasecmp(name, "dxgi.dll") ||
+        !strcasecmp(name, "d3d11.dll") || strcasestr(name, "xinput") || strcasestr(name, "dinput"))
+        return 1;
+    for (size_t i = 0; i < sizeof tables / sizeof tables[0]; ++i)
+        for (bx_import_t *p = tables[i]; p->name; ++p)
+            if (!strcasecmp(name, p->dll)) return 1;
+    return 0;
+}
+
 bx_import_t *__wrap_shim_lookup(const char *dll, const char *name)
 {
-    bx_import_t *tables[] = {
-        more_shims,
-        kd_imports,
-        kd_crt_table,
-        hades_stdio, hades_display, hades_extra, hades_kernel, hades_jump,
-        hades_crt, hades_math, hades_platform, shim_seh_table, shim_core_table,
-        shim_misc_table, shim_extra_table
-    };
     for (size_t i = 0; i < sizeof tables / sizeof tables[0]; ++i)
         for (bx_import_t *p = tables[i]; p->name; ++p)
             if (!strcasecmp(dll, p->dll) && !strcmp(name, p->name)) return p;
@@ -147,6 +160,10 @@ int kd_probe(int argc, char **argv)
     }
 
     pe_image_t img = {0};
+    if (kd_libraries_prepare(root, getenv("KD_LIBRARIES"))) {
+        fprintf(stderr, "[kd] cannot load game libraries\n");
+        return 3;
+    }
     if (pe_load(exe, &img) || !img.entry_rva) {
         fprintf(stderr, "[kd] cannot load %s\n", exe);
         return 3;
@@ -155,7 +172,9 @@ int kd_probe(int argc, char **argv)
     shim_set_image(img.base, img.size, img.tls_rva);
     shim_note_image(img.base, img.size);
     seh_set_image(&img);
+    kd_libraries_register_tls();
     shim_thread_attach(1);
+    if (kd_libraries_attach()) return 3;
 
     if (img.tls_rva) {
         u64 *cb = *(u64 **)(img.base + img.tls_rva + 24);
