@@ -1,6 +1,7 @@
 package dev.porthub.ui
 
 import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.PlayCircle
 import android.content.Context
@@ -373,7 +374,10 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
         r, journal[r.id], jobs[actions.setupKey(r)], actions.setupPart(game, r, jobs), backup = game.store == dev.porthub.store.Store.BACKUP,
         own = actions.ownFolder(r, game) != null,
     )
-    val check = rememberPortCheck(game, port, selected != null, tick, port?.let { jobs[actions.setupKey(it)] })
+    // A status read for another installed copy must not enable this port's recovery actions.
+    val check = androidx.compose.runtime.key(gameKey, port?.id) {
+        rememberPortCheck(game, port, selected != null, tick, port?.let { jobs[actions.setupKey(it)] })
+    }
     val canPlay = selected != null && settingUp != selected && !saving && !deleting
 
     val view = settingUp?.let(::setupOf)
@@ -482,6 +486,20 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
     telling?.let { r -> PlayReportDialog(game, r) { telling = null } }
     if (cloud) CloudSavesPanel(game, recipes) { cloud = false }
     val overview: @Composable () -> Unit = {
+        var recovering by rememberSaveable(gameKey, selected?.id) { mutableStateOf(false) }
+        val report = selected?.let { jobs[actions.reportKey(it)] }
+        if (recovering && selected != null) {
+            val busy = settingUp != null || deleting || jobs[actions.cloudKey(game)]?.running == true ||
+                jobs[actions.downloadKey(game)]?.running == true || report?.running == true
+            RecoveryPanel(game, selected, check, busy, { recovering = false }, { next ->
+                recovering = false
+                page = next
+                if (next in GamePage.tabs) keepFocus()
+            }) {
+                recovering = false
+                actions.reviewReport(game, selected)
+            }
+        }
         RowCard(buildList<@Composable () -> Unit> {
             // Until it's set up, this is above the button.
             port?.takeIf { selected != null || view != null }?.let { p -> add { CompatibilityRow(p, if (p == selected) { { telling = p } } else null) } }
@@ -497,6 +515,14 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                 val by = developerOf(p, catalogOf(p, catalogPorts))
                 IconRow(Icons.Outlined.Inventory2, "Port and credits", listOfNotNull(dev.porthub.ports.PortNames.short(p.name, game.name, repoOf(p)), by?.let { "by $it" }).joinToString(", ")) { page = GamePage.DETAILS }
             } }
+            if (selected != null) add {
+                val detail = when {
+                    report?.running == true -> "Preparing report…"
+                    report?.error != null -> report.error
+                    else -> "Launch issues, settings and reports"
+                }
+                IconRow(Icons.Outlined.Build, "Troubleshooting", detail) { recovering = true }
+            }
             if (isEmpty()) add { Text("No Android port for this game yet.", Modifier.padding(12.dp)) }
         })
     }
@@ -1193,3 +1219,38 @@ private fun Step(
 internal fun extractedDisc(relative: String): Boolean =
     java.io.File(android.os.Environment.getExternalStorageDirectory(), relative).list()
         ?.any { it.equals("default.xbe", ignoreCase = true) || it.equals("default.xex", ignoreCase = true) } == true
+
+/** Navigation and diagnostics only. Changes still go through their original confirmation screens. */
+@Composable
+private fun RecoveryPanel(
+    game: LibraryGame, recipe: Recipe, check: PortCheck, busy: Boolean,
+    close: () -> Unit, navigate: (GamePage) -> Unit, review: () -> Unit,
+) {
+    val actions = PortHubApp.services.actions
+    PanelDialog(close, bottom = true) {
+        Text("Troubleshooting", style = MaterialTheme.typography.titleLarge)
+        Text(game.name, style = MaterialTheme.typography.titleMedium)
+        Text(recipe.name, style = MaterialTheme.typography.bodySmall, color = PanelColors.subtle)
+        check.problem?.let { StatusLine(it, MaterialTheme.colorScheme.tertiary) }
+        val running = check.status?.running == true
+        if (busy) Text("Wait for the current task to finish before launching or preparing a report.")
+        else if (running) Text("Close the game before trying another launch.")
+        if (!busy && !running && check.ready !in listOf(Readiness.UNFINISHED, Readiness.REPLACED, Readiness.NOT_INSTALLED)
+            && actions.canStartSafe(recipe, check.status)) {
+            val start = rememberSafeStart(recipe, game, close)
+            FlatRow("Safe mode", "Review changes before launching", onClick = start)
+        }
+        FlatRow("Game settings", "Review this game's configuration") { navigate(GamePage.SETTINGS) }
+        FlatRow("Installers", "Check setup steps and available versions") { navigate(GamePage.DETAILS) }
+        val previous by androidx.compose.runtime.produceState(false, game.key, recipe.id, busy) {
+            value = !busy && withContext(Dispatchers.IO) {
+                actions.previous(game, recipe)?.let { it.installed && it.fits != false } == true
+            }
+        }
+        FlatRow("Storage", if (previous && !busy) "Review the previous version before restoring" else "Review installed files and space") {
+            navigate(GamePage.STORAGE)
+        }
+        FlatRow("Report a problem", "Review the report before sharing", enabled = !busy, onClick = review)
+        PanelButton("Close", close)
+    }
+}
