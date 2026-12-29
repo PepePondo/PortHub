@@ -54,6 +54,11 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
+        <provider android:name=".ports.RaftFiles" android:authorities="${applicationId}.raft"
+            android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/raft_files" />
+        </provider>
+
         <!-- Only for a report the player shares. -->
         <provider
             android:name=".diagnostics.ReportFiles"

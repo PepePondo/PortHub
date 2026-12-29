@@ -45,6 +45,21 @@ class LocalCheckTest {
 
     private fun linuxProgram() = ByteBuffer.allocate(64).order(ByteOrder.LITTLE_ENDIAN).apply { putInt(0, 0x464C457F); putShort(18, 62) }.array()
 
+    @Test fun raftAcceptsOneWrapperAndCountsOnlyGameFiles() {
+        val r = recipes.single { it.id == "raft-recomp" }.copy(unavailable = null)
+        val paths = r.data.requiredFiles.map {
+            "Raft/" + if (it.endsWith("/StreamingAssets")) "$it/Master.bank" else it
+        }
+        val input = files(*(paths + "Raft/UnityPlayer.dll" + "unrelated.txt").toTypedArray())
+        assertTrue(r in LocalCheck.candidates(input.map { it.path }, listOf(r)))
+        val build = find(r, input) { file, _, _ ->
+            if (file.path == "Raft/Raft.exe") windowsProgram() else byteArrayOf()
+        }
+        assertEquals("Raft", build.root)
+        assertEquals(paths.size * 10L, build.bytes)
+        assertTrue(build.missing.isEmpty())
+    }
+
     @Test fun `takes only the files the port reads`() {
         val build = find(port, files("game.dat", "music/a.ogg", "readme.txt"))
         assertEquals("", build.root)

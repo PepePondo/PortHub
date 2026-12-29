@@ -1132,7 +1132,16 @@ private fun RecipeCard(
                 altButton = if (onOwnFiles != null && !busy) "Use my own files" else null,
                 onAlt = { onOwnFiles?.invoke() },
             )
-            if (recipe.hadesAudio != null) Step(
+            val privateEmbed = recipe.id == dev.porthub.ports.RaftSetup.ID && recipe.embed != null
+            if (privateEmbed) Step(
+                done = installed,
+                title = "2. Build and install the game",
+                detail = "Raft imports the game files automatically on first launch.",
+                job = apkJob,
+                button = "Set up",
+                enabled = setUpEnabled && s.installer.canInstall(),
+                onClick = { actions.setUp(game, recipe) },
+            ) else if (recipe.hadesAudio != null) Step(
                 done = installed,
                 title = "2. Prepare Hades",
                 detail = "Install the Android runner and load the Steam files automatically",
@@ -1166,7 +1175,7 @@ private fun RecipeCard(
                 enabled = !gone && s.installer.canInstall(),
                 onClick = { actions.installApk(game, recipe) },
             )
-            if (recipe.hadesAudio == null && recipe.unity == null && recipe.desktop == null && recipe.godot == null && recipe.needsGameFiles && recipe.data.mode != "source" && !(game.isPlaceholder && input?.noPick == true)) Step(
+            if (!privateEmbed && recipe.hadesAudio == null && recipe.unity == null && recipe.desktop == null && recipe.godot == null && recipe.needsGameFiles && recipe.data.mode != "source" && !(game.isPlaceholder && input?.noPick == true)) Step(
                 done = placed,
                 title = "3. Put the game files in place",
                 detail = "To ${s.placer.destinationLabel(recipe.data)}",

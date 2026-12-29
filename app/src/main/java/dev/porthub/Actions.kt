@@ -34,6 +34,7 @@ import dev.porthub.ports.EsdeExport
 import dev.porthub.ports.GlobalTouch
 import dev.porthub.ports.GlobalTouchSync
 import dev.porthub.ports.Recipe
+import dev.porthub.ports.RaftSetup
 import dev.porthub.ports.HadesSetup
 import dev.porthub.ports.HadesSaves
 import dev.porthub.providers.ApkProvider
@@ -719,7 +720,10 @@ class Actions(private val ctx: Context) {
                 s.jobs.update(key) { it.copy(message = "Waiting until files are deleted") }
                 s.jobs.state.first { !deleting(it) }
             }
-            val ready = provider.ready(Host(game, recipe, key), refreshSteam)
+            // Raft imports the selected ZIP directly. Validate it during build, without
+            // copying gigabytes to private storage or touching an existing store download.
+            val linked = recipe.id == RaftSetup.ID && ownFolder(recipe, game)?.zip == true
+            val ready = linked || provider.ready(Host(game, recipe, key), refreshSteam)
             if (recipe.needsGameFiles && !ready) {
                 val own = ownFolder(recipe, game)
                 val step1 = when {
@@ -1033,6 +1037,13 @@ class Actions(private val ctx: Context) {
                     .apply { st.extras.forEach { (k, v) -> putExtra(k, v) } }
             }
             ?: s.installer.launchIntent(pkg)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) ?: return false
+        if (recipe.embed != null && recipe.id == RaftSetup.ID) {
+            val cert = s.unityBuilder.signingCertificate() ?: return false
+            if (android.os.Build.VERSION.SDK_INT < 29 || pkg != RaftSetup.PACKAGE ||
+                game?.steamAppId != RaftSetup.APP ||
+                !ctx.packageManager.hasSigningCertificate(pkg, cert, android.content.pm.PackageManager.CERT_INPUT_RAW_X509)) return false
+            RaftSetup.grant(ctx, intent, s.vault.source(game)?.takeIf { it.zip }?.uri)
+        }
         if (recipe.hadesAudio != null) {
             val cert = s.unityBuilder.signingCertificate() ?: return false
             if (pkg != HadesSetup.PACKAGE || android.os.Build.VERSION.SDK_INT < 30 ||
@@ -1894,10 +1905,41 @@ class Actions(private val ctx: Context) {
 
         override val embed = object : dev.porthub.providers.EmbedTools {
             private var bytes = 0L
-            private val port get() = requireNotNull(s.installer.packageNameOf(s.embedBuilder.baseApk(recipe))) { "Not a valid APK" }
+            private val port get() = if (recipe.id == RaftSetup.ID) RaftSetup.PACKAGE
+                else requireNotNull(s.installer.packageNameOf(s.embedBuilder.baseApk(recipe))) { "Not a valid APK" }
 
             override suspend fun build(progress: (Float?, String) -> Unit): java.io.File {
                 val key = key(SetupPart.APP)
+                if (recipe.id == RaftSetup.ID) {
+                    check(game.steamAppId == RaftSetup.APP && recipe.automatic)
+                    val cert = s.unityBuilder.signingCertificate()
+                    check(cert == null || !s.installer.signedByOtherKey(port, cert)) {
+                        "A different Raft build is installed. Your installation was left untouched."
+                    }
+                    val archive = ownFolder(recipe, game)?.takeIf { it.zip }
+                    val plan = if (archive == null) {
+                        checkedBuild(game, recipe, key)
+                        s.placer.plan(s.files.dir(game), recipe.data).also {
+                            RaftSetup.checkArchive(it.missing)
+                            it.files.single { file -> file.second == RaftSetup.ASSEMBLY }.first
+                                .inputStream().use(RaftSetup::checkVersion)
+                        }
+                    } else null
+                    val (input, root) = if (archive != null) {
+                        withContext(Dispatchers.IO) {
+                            s.vault.list(archive) {}.use { listing ->
+                                val build = LocalCheck.find(listing.files, recipe, requestFor(recipe, game),
+                                    game.name, false, listing::read)
+                                RaftSetup.checkArchive(build.missing)
+                                val path = listOf(build.root, RaftSetup.ASSEMBLY).filter { it.isNotEmpty() }.joinToString("/")
+                                listing.open(path).use(RaftSetup::checkVersion)
+                                build.bytes to build.root
+                            }
+                        }
+                    } else requireNotNull(plan).totalBytes to ""
+                    downloadBaseApk(recipe, key)
+                    return RaftSetup.build(ctx, recipe, plan, input, root, archive?.uri, s.embedBuilder, progress)
+                }
                 checkedBuild(game, recipe, key)
                 val plan = s.placer.plan(s.files.dir(game), recipe.data)
                 check(plan.missing.isEmpty()) { "Missing ${plan.missing.joinToString()}. Is the download complete?" }
@@ -1913,7 +1955,8 @@ class Actions(private val ctx: Context) {
                 return s.embedBuilder.build(recipe, files, progress = progress)
             }
 
-            override fun fromAuthor() = s.unityBuilder.signingCertificate()?.let { s.installer.signedByOtherKey(port, it) } ?: false
+            override fun fromAuthor() = recipe.id != RaftSetup.ID &&
+                (s.unityBuilder.signingCertificate()?.let { s.installer.signedByOtherKey(port, it) } ?: false)
             override suspend fun uninstall() = s.installer.uninstall(port)
 
             override suspend fun install(apk: java.io.File): String {
@@ -1924,6 +1967,7 @@ class Actions(private val ctx: Context) {
                 } finally {
                     apk.delete()
                 }
+                if (recipe.id == RaftSetup.ID && ownFolder(recipe, game)?.zip == true) return ""
                 return afterPlaced(game, key(SetupPart.APP))
             }
         }

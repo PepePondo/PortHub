@@ -748,6 +748,53 @@
       ]
     },
     {
+      "id": "raft-recomp",
+      "name": "Raft (Raft Recomp)",
+      "game": "Raft",
+      "apk": {
+        "repo": "arieco57/raft-recomp",
+        "tag": "v0.1.0",
+        "assetPattern": "^RaftRecomp-Installer\\.apk$",
+        "packageName": "dev.porthub.raft",
+        "directUrl": "https://github.com/arieco57/raft-recomp/releases/download/v0.1.0/RaftRecomp-Installer.apk"
+      },
+      "data": {
+        "mode": "private",
+        "include": [
+          "Raft.exe",
+          "Raft_Data/**"
+        ],
+        "requiredFiles": [
+          "Raft.exe",
+          "Raft_Data/globalgamemanagers",
+          "Raft_Data/Managed/Assembly-CSharp.dll",
+          "Raft_Data/StreamingAssets",
+          "Raft_Data/boot.config",
+          "Raft_Data/Resources/unity_builtin_extra",
+          "Raft_Data/RuntimeInitializeOnLoads.json",
+          "Raft_Data/ScriptingAssemblies.json",
+          "Raft_Data/resources.assets",
+          "Raft_Data/level0"
+        ]
+      },
+      "notes": "Experimental ARM64 single player for Windows Steam build 22312909. The upstream installer includes compiled game code. Keep your ZIP available during first launch. Allow 7.3 GiB of temporary space on internal storage or SD plus 5 GiB internally. Store downloads and folders need extra space for a ZIP. Conversion may take about 20 minutes.",
+      "experimental": true,
+      "verified": false,
+      "steamAppIds": [
+        648800
+      ],
+      "steam": {
+        "os": "windows",
+        "branches": [
+          "public"
+        ]
+      },
+      "unavailable": "This installer includes translated game code. Distribution rights need review before PortHub can offer it.",
+      "embed": {
+        "assetsDir": "porthub"
+      }
+    },
+    {
       "id": "zomdroid",
       "catalogId": "project-zomboid-android",
       "name": "Project Zomboid (Zomdroid)",
