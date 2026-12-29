@@ -801,6 +801,23 @@
    "notes": "Recompilation of New Super Mario Bros Wii. Running on Android, Linux and Windows Natively. Languages suppoorted: English, Spanish, French, I"
   },
   {
+   "id": "x-rages4calm-breathoffire3psxrecomp-breath-of-fire-iii",
+   "title": "Breath of Fire III (PSX Recomp)",
+   "game": "Breath of Fire III",
+   "platforms": [
+    "android"
+   ],
+   "status": "alpha",
+   "sources": [
+    "https://github.com/rages4calm/BreathOfFire3PSXRecomp"
+   ],
+   "originalSystems": [
+    "PlayStation"
+   ],
+   "notes": "Experimental Android 8+ ARM64 port. Requires an owned US, JP, FR or DE PS1 disc backup as CHD or Track 1 BIN. UK disc is not yet supported. Touch and controller support. OpenBIOS; no commercial BIOS or game files included.",
+   "apkPattern": "^breathoffire3-.*-android-arm64\\.apk$"
+  },
+  {
    "id": "x-zeromatrixx-windwakerhd-android-plus-the-legend-of-zelda-the-wind-waker-hd",
    "title": "The Legend of Zelda: The Wind Waker HD (WindWakerHD-Android-Plus)",
    "game": "The Legend of Zelda: The Wind Waker HD",

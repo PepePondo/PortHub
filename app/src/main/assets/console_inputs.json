@@ -156,6 +156,10 @@
   "pick": "file",
   "needs": "ISO images of your discs (US/EU release)."
  },
+ "rages4calm/breathoffire3psxrecomp": {
+  "pick": "file",
+  "needs": "Your own PS1 disc backup: CHD or Track 1 BIN (SLUS-00422, SLPS-00990, SLES-01319 or SLES-01320). The UK disc is unsupported."
+ },
  "cyberlifeyt/mw2-crossplay": {
   "pick": "file",
   "needs": "An .iso (or .7z/.zip of it) of MW2 v1.0.557, USA or Europe. It looks in Download/."
