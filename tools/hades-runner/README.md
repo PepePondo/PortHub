@@ -12,13 +12,13 @@ The game uses its bundled x64 Bink library for character animations as well as m
 
 ## File selection
 
-Steam app 1145360 splits [content](https://steamdb.info/depot/1145361/) and [release binaries](https://steamdb.info/depot/1145363/). Only Hades.exe, EngineWin64sv.dll and bink2w64.dll are needed from x64Vk. The importer places them beside Content. The 720p packages and movies, Vulkan shaders, audio, scripts and binaries total 2,960 files (4,256,141,668 bytes) on the tested installation. The display can still be 1920 by 1080. No game assets belong in Git.
+Steam app 1145360 splits [content](https://steamdb.info/depot/1145361/) and [release binaries](https://steamdb.info/depot/1145363/). Only Hades.exe, EngineWin64sv.dll and bink2w64.dll are needed from x64Vk. The importer places them beside Content. New setups use the BC3 packages on every GPU. A runner-only update keeps the existing package set, including older 720p installs. The display can still be 1920 by 1080. No game assets belong in Git.
 
 Run the app unit tests with PORTHUB_HADES_DIR pointing to a Steam install for a read-only selection check. Set PORTHUB_HADES_IMPORT_TEST=1 as well to hash and import the files to temporary storage (about 4 GiB). Synthetic tests run without the game.
 
 ## FPS setting
 
-The runner adds an Fps button to Options > Display. It limits frames in `present()` and keeps the choice in `porthub_fps.txt`. A limit at or above the screen's refresh rate does nothing, because every frame already waits for the screen. The button is x64 code placed in unused space in the engine. If the engine isn't the known build (38290), neither it nor the game's files are changed.
+The runner adds an Fps button to Options > Display. It limits frames in `present()` and keeps the choice in `porthub_fps.txt`. A limit at or above the screen's refresh rate does nothing, because every frame already waits for the screen. The button is x64 code placed in unused space in the engine. The FPS menu requires the known engine build (38290).
 
 The code's source is `fps_menu.S`. After changing it, make `fps_menu_blob.h` again, or add `--check` to compare the two:
 
@@ -27,6 +27,12 @@ python fps_menu.py "$NDK/toolchains/llvm/prebuilt/<host>/bin"
 ```
 
 Two offsets in `probe.c` (`FPS_UPDATE_OFF` and `FPS_STATE_OFF`) must match the source.
+
+## Widescreen and drivers
+
+The runner adapts the UI to the display aspect ratio and offers render heights of 1080, 720 and 540 where supported. It keeps original UI resources under `.porthub-widescreen/orig` in the private game copy. On a 16:9 display or a failed engine patch, it restores files carrying the widescreen marker and leaves newer game files and save profiles alone.
+
+Android's Vulkan loader is the default. PortHub can supply an imported driver through the existing bridge. The runner checks the loader and GPU before starting the game and falls back to Android if the selected driver fails those checks.
 
 ## Native bridge
 
@@ -39,7 +45,7 @@ cmake --build build/android
 
 The static library expects the existing Box64 bx_import_bridge implementation at final link. The host must call hades_set_window on window creation and clear it before releasing the window. After Box64 initialization, consult hades_wsi_proc from the guest Vulkan loader for global and enabled instance commands. The adapter maps the extension name in both directions and creates a real Android surface. [Android WSI](https://docs.vulkan.org/spec/latest/chapters/VK_KHR_surface/wsi.html) guarantees queue family presentation support. Surface creation takes a temporary window reference to cover concurrent teardown.
 
-The engine indexes tables of three with the swapchain image number. Drivers that make more images (Samsung Xclipse, and the AYN Thor's Adreno 740) used to crash it after three frames. The runner then gives the engine three images of its own and copies each to the screen. The engine reads the BC3 packages when the driver can't read BC7, so PortHub downloads Packages/BC3 in place of Packages/720p for those. To imitate such a driver, set these before starting the game, and stage with `--bc3`. Clear them afterwards.
+The engine indexes tables of three with the swapchain image number. Drivers that make more images (Samsung Xclipse, and the AYN Thor's Adreno 740) used to crash it after three frames. The runner then gives the engine three images of its own and copies each to the screen. For BC3 installs the runner hides BC7 support so the engine reads the installed packages. To test five images and BC3 in the standalone probe, set these properties before starting the game and stage with `--bc3`. Clear them afterwards.
 
 ```sh
 adb shell setprop debug.porthub.hades.images 5
@@ -60,10 +66,12 @@ ctest --test-dir build/host --output-on-failure
 
 Build Box64 v0.4.4 first with the Android flags from [the IL2CPP runner](../unity-runner/il2cpp/build.sh). Set BOX64 to its source tree with the completed build-a64 subdirectory. The probe links its objects with PortHub’s PE loader, Windows shims and the macOS runner’s SDL controller support. It needs a JDK, Python 3, CMake, Ninja, Android SDK 36 and an arm64 Android 11 or later device. The packaging helper defaults to NDK 28.2.13676358 and build tools 36.0.0.
 
+Set `ADRENOTOOLS` to the [libadrenotools](https://github.com/bylaws/libadrenotools) checkout used by `../gpu-probe/build.sh` (commit `8fae8ce254dfc1344527e05301e43f37dea2df80`, including the linkernsbypass submodule). The GPU probe build supplies the hook libraries that PortHub adds to the installed game.
+
 Run these commands from tools/hades-runner. Use a separate build directory from the standalone WSI build.
 
 ```sh
-cmake -S . -B build/probe -G Ninja -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-30 -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBOX64="$BOX64"
+cmake -S . -B build/probe -G Ninja -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-30 -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBOX64="$BOX64" -DADRENOTOOLS="$ADRENOTOOLS"
 cmake --build build/probe
 adb -s "$SERIAL" push build/probe/hades-probe /data/local/tmp/hades-import-test
 adb -s "$SERIAL" shell 'chmod 700 /data/local/tmp/hades-import-test && /data/local/tmp/hades-import-test --test-imports'

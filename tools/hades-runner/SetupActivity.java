@@ -79,6 +79,8 @@ public final class SetupActivity extends Activity {
     }
 
     private void fail(String reason) {
+        // A handled setup error (for example a missing import) isn't a driver crash.
+        dev.porthub.bridge.Starts.ok(this);
         runOnUiThread(() -> {
             bar.setVisibility(android.view.View.GONE);
             message.setText(reason);

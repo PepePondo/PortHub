@@ -50,9 +50,9 @@ static void publish_locked(u32 physical)
 
 void input_frame(void)
 {
+    pthread_mutex_lock(&g_in);
     u32 state = __atomic_fetch_and(&pending, 0xffff, __ATOMIC_ACQ_REL);
     u32 extra = __atomic_exchange_n(&previous, state >> 16, __ATOMIC_ACQ_REL);
-    pthread_mutex_lock(&g_in);
     publish_locked((state & 0xffff) | (state >> 16) | extra);
     pthread_mutex_unlock(&g_in);
 }
@@ -65,16 +65,14 @@ static void trigger(int i)
     __atomic_store_n(&g_axis[4 + i], v, __ATOMIC_RELAXED);
     pthread_mutex_unlock(&g_in);
 }
-void input_focus(ANativeActivity *app, int focused)
+
+static void reset_locked(void)
 {
-    (void)app;
-    if (focused) return;
     buttons = hat = 0;
     __atomic_store_n(&pending, 0, __ATOMIC_RELEASE);
     __atomic_store_n(&previous, 0, __ATOMIC_RELEASE);
     memset(analog, 0, sizeof analog);
     memset(digital, 0, sizeof digital);
-    pthread_mutex_lock(&g_in);
     memset(g_axis, 0, sizeof g_axis);
     memset(g_touch_axis, 0, sizeof g_touch_axis);
     g_touch = 0;
@@ -83,6 +81,14 @@ void input_focus(ANativeActivity *app, int focused)
     __atomic_store_n(&m0_pad.buttons, 0, __ATOMIC_RELAXED);
     __atomic_store_n(&m0_pad.latched, 0, __ATOMIC_RELAXED);
     __atomic_store_n(&m0_pad.touch_down, 0, __ATOMIC_RELAXED);
+}
+
+void input_focus(ANativeActivity *app, int focused)
+{
+    (void)app;
+    if (focused) return;
+    pthread_mutex_lock(&g_in);
+    reset_locked();
     pthread_mutex_unlock(&g_in);
 }
 static int key(int k)
@@ -136,7 +142,9 @@ static int handle(AInputEvent *e)
             float v = AMotionEvent_getAxisValue(e, axes[i], 0);
             v = fmaxf(i < 4 ? -1.f : 0.f, fminf(1.f, v));
             if (i < 4) {
-                __atomic_store_n(&g_axis[i], (int16_t)(v * 32767), __ATOMIC_RELAXED);
+                pthread_mutex_lock(&g_in);
+                g_axis[i] = (int16_t)(v * 32767);
+                pthread_mutex_unlock(&g_in);
             } else {
                 int fallback = i == 4 ? AMOTION_EVENT_AXIS_BRAKE : AMOTION_EVENT_AXIS_GAS;
                 v = fmaxf(v, fminf(1.f, AMotionEvent_getAxisValue(e, fallback, 0)));
@@ -271,15 +279,8 @@ JNIEXPORT void JNICALL Java_dev_porthub_hadesprobe_GameActivity_nativeSuspend(JN
     (void)e; (void)c;
     pthread_mutex_lock(&g_in);
     g_suspended = on ? 1 : 0;
-    if (on) {
-        g_back_until = 0;
-        g_touch = 0;
-        memset(g_touch_axis, 0, sizeof g_touch_axis);
-        __atomic_store_n(&m0_pad.buttons, 0, __ATOMIC_RELAXED);
-        __atomic_store_n(&m0_pad.latched, 0, __ATOMIC_RELAXED);
-        __atomic_store_n(&m0_pad.touch_down, 0, __ATOMIC_RELAXED);
-        for (int i = 0; i < 6; ++i) __atomic_store_n(&m0_pad.axis[i], 0, __ATOMIC_RELAXED);
-    }
+    // The menu consumes key-up and motion events. Don't replay a held button or axis on return.
+    if (on) reset_locked();
     pthread_mutex_unlock(&g_in);
 }
 
