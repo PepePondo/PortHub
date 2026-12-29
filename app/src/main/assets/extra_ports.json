@@ -3681,6 +3681,23 @@
    "notes": "A source port of the Alone in the Dark trilogy and Jack in the Dark for modern PCs (Windows and Linux): fixes, HD options and its own launcher."
   },
   {
+   "id": "x-xhyn-ph-storm-2-droid",
+   "title": "Naruto Shippuden: Ultimate Ninja Storm 2 (XHYN STORM 2)",
+   "game": "Naruto Shippuden: Ultimate Ninja Storm 2",
+   "platforms": [
+    "android"
+   ],
+   "status": "alpha",
+   "sources": [
+    "https://github.com/XHYN-PH/STORM-2-DROID"
+   ],
+   "originalSystems": [
+    "Xbox 360"
+   ],
+   "notes": "Requires the North American or Japanese Xbox 360 game with default.xex and the full game data. This edition uses a closed-source engine and a different signing key from the original port. Back up saves before switching builds.",
+   "apkPattern": "^STORM-2-R[0-9.]+-arm64\\.apk$"
+  },
+  {
    "id": "x-dos-ise-settlers-remake-the-settlers-3-ultimate-collection",
    "title": "The Settlers 3: Ultimate Collection (JSettlers)",
    "game": "The Settlers 3: Ultimate Collection",

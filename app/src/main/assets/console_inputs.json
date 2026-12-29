@@ -787,6 +787,11 @@
   "pick": "file",
   "needs": "Your Xbox ISO (Redump or XISO); it's copied into the app."
  },
+ "xhyn-ph/storm-2-droid": {
+  "pick": "folder",
+  "needs": "Requires the North American or Japanese Xbox 360 game with default.xex and the full game data. This edition uses a closed-source engine and a different signing key from the original port. Back up saves before switching builds.",
+  "iso": true
+ },
  "raykafpp/bmx-xxx-recomp-android": {
   "pick": "file",
   "needs": "Your .iso, or a .zip of the extracted game."
