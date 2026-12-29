@@ -7039,6 +7039,57 @@
     "PlayStation 4"
    ],
    "notes": "Native port of Gravity Rush 2 (PS4) with a rewritten Vulkan renderer. Needs Android 11+, Vulkan 1.3 and your own v1.11 dump. No game files included."
+  },
+  {
+   "id": "x-molotovman1263-competingworlds-recomp-tales-of-symphonia",
+   "title": "Tales of Symphonia (Competing Worlds Recomp)",
+   "game": "Tales of Symphonia",
+   "platforms": [
+    "android"
+   ],
+   "status": "alpha",
+   "sources": [
+    "https://github.com/MolotovMan1263/competingworlds-recomp"
+   ],
+   "originalSystems": [
+    "GameCube"
+   ],
+   "notes": "Experimental Android 10+ ARM64 recompilation. Requires both owned USA GameCube discs (GQSEAF revision 0) as ISO or RVZ in a folder. Compiles on-device; second-screen and controller support. No game files included.",
+   "apkPattern": "^CompetingWorlds-.*\\.apk$"
+  },
+  {
+   "id": "x-rages4calm-breathoffire3psxrecomp-breath-of-fire-iii",
+   "title": "Breath of Fire III (PSX Recomp)",
+   "game": "Breath of Fire III",
+   "platforms": [
+    "android"
+   ],
+   "status": "alpha",
+   "sources": [
+    "https://github.com/rages4calm/BreathOfFire3PSXRecomp"
+   ],
+   "originalSystems": [
+    "PlayStation"
+   ],
+   "notes": "Experimental Android 8+ ARM64 port. Requires an owned US, JP, FR or DE PS1 disc backup as CHD or Track 1 BIN. UK disc is not yet supported. Touch and controller support. OpenBIOS; no commercial BIOS or game files included.",
+   "apkPattern": "^breathoffire3-.*-android-arm64\\.apk$"
+  },
+  {
+   "id": "x-christopher0309-mua-android-marvel-ultimate-alliance",
+   "title": "Marvel: Ultimate Alliance (MUA Android)",
+   "game": "Marvel: Ultimate Alliance",
+   "platforms": [
+    "android"
+   ],
+   "status": "alpha",
+   "sources": [
+    "https://github.com/Christopher0309/mua-android"
+   ],
+   "originalSystems": [
+    "Xbox 360"
+   ],
+   "notes": "Experimental native ReXGlue port for Android 10+, ARM64 and Vulkan 1.1. Requires extracted files from your own US Xbox 360 disc (Media ID 26848425). Controller support and save import/export. No game files supplied by PortHub.",
+   "apkPattern": "^mua-android-.*\\.apk$"
   }
  ]
 }
