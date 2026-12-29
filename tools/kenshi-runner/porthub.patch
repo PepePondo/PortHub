@@ -57,10 +57,18 @@ index 48d7f7e..7042dd4 100644
      // (Android refuses to install over a different signature, and uninstalling deletes the game files the app
      // holds). local.properties: debugKeystore=<path> (not committed); alias androiddebugkey, passwords "android",
 diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
-index fa5e9a1..db14d3c 100644
+index fa5e9a1..ae8180a 100644
 --- a/app/src/main/AndroidManifest.xml
 +++ b/app/src/main/AndroidManifest.xml
-@@ -98,7 +98,7 @@
+@@ -55,6 +55,7 @@
+              Settings was typed blind. Applies to every launcher screen with a text field. -->
+         <activity
+             android:name=".LauncherActivity"
++            android:launchMode="singleTop"
+             android:exported="true"
+             android:windowSoftInputMode="adjustResize"
+             android:theme="@style/AppTheme">
+@@ -98,7 +99,7 @@
 
          <provider
              android:name=".AppStorageProvider"
@@ -69,7 +77,7 @@ index fa5e9a1..db14d3c 100644
              android:exported="true"
              android:grantUriPermissions="true"
              android:permission="android.permission.MANAGE_DOCUMENTS">
-@@ -110,7 +110,7 @@
+@@ -110,7 +111,7 @@
          <!-- Shares the bug-report log zip (from cache) as a content:// URI an email app can attach. -->
          <provider
              android:name="androidx.core.content.FileProvider"
@@ -126,6 +134,21 @@ index 9d0ab9f..8743478 100644
 
      public static class deps {
          public static final String ROOT = "dependencies";
+diff --git a/app/src/main/java/com/kenshidroid/ClrActivity.java b/app/src/main/java/com/kenshidroid/ClrActivity.java
+index d256211..d3fed94 100644
+--- a/app/src/main/java/com/kenshidroid/ClrActivity.java
++++ b/app/src/main/java/com/kenshidroid/ClrActivity.java
+@@ -101,7 +101,9 @@ public class ClrActivity extends Activity {
+         // turns Kenshi's camera, which the stick already does.
+         kenshiGame = instanceName != null && com.kenshidroid.game.KenshiEngine.isKenshi(new GameInstance(instanceName));
+         dragPan = (settings == null || settings.isDragPan()) && !kenshiGame;
+-        if (kenshiGame && savedInstanceState == null) askForMicrophone();
++        // Managed single-player starts never request voice chat permissions.
++        if (kenshiGame && savedInstanceState == null && !AppStorage.MANAGED.equals(instanceName))
++            askForMicrophone();
+         float refresh = useFastestRefreshRate(settings == null ? 0 : !kenshiGame ? settings.getFpsCap()
+                 : Math.max(0, new com.kenshidroid.game.KenshiGraphics(new GameInstance(instanceName)).fps()));
+         surface = new android.view.SurfaceView(this);
 diff --git a/app/src/main/java/com/kenshidroid/InstanceNameDialog.java b/app/src/main/java/com/kenshidroid/InstanceNameDialog.java
 index fcfdd60..a53d7aa 100644
 --- a/app/src/main/java/com/kenshidroid/InstanceNameDialog.java
@@ -197,10 +220,20 @@ index 1dc1202..9317876 100644
              } catch (Throwable t) {
                  attach = null;   // no logs: the text report still goes
 diff --git a/app/src/main/java/com/kenshidroid/fragments/LauncherFragment.java b/app/src/main/java/com/kenshidroid/fragments/LauncherFragment.java
-index fbbbf6f..9a9ca2c 100644
+index fbbbf6f..450fe79 100644
 --- a/app/src/main/java/com/kenshidroid/fragments/LauncherFragment.java
 +++ b/app/src/main/java/com/kenshidroid/fragments/LauncherFragment.java
-@@ -276,6 +276,10 @@ public class LauncherFragment extends Fragment {
+@@ -97,7 +97,8 @@ public class LauncherFragment extends Fragment {
+         // and refuses to overwrite). The launcher's name-less install button was a redundant subset.
+         btnClearLog.setOnClickListener(v -> clearLog());
+
+-        maybeShowReleaseNotes();
++        if (!AppStorage.MANAGED.equals(requireActivity().getIntent().getStringExtra(LauncherActivity.EXTRA_LAUNCH_INSTANCE)))
++            maybeShowReleaseNotes();
+         showNews(view);
+     }
+
+@@ -276,6 +277,10 @@ public class LauncherFragment extends Fragment {
                          androidx.core.content.ContextCompat.getColor(requireContext(), R.color.md_theme_error)),
                  0, delTitle.length(), 0);
          del.setTitle(delTitle);
@@ -211,7 +244,7 @@ index fbbbf6f..9a9ca2c 100644
          pm.setOnMenuItemClickListener(item -> {
              int id = item.getItemId();
              if (id == R.id.action_instance_storage)  { openInstanceStorage(gi); return true; }
-@@ -419,6 +423,7 @@ public class LauncherFragment extends Fragment {
+@@ -419,6 +424,7 @@ public class LauncherFragment extends Fragment {
      }
 
      private void deleteInstance(GameInstance gi) {
