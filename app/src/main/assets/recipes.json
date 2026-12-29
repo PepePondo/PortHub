@@ -1890,6 +1890,41 @@
       "notes": "PortHub's build imports the game by itself. Allow All files access on first launch. Installs alongside the original app."
     },
     {
+      "id": "land-of-the-dead-xhyn",
+      "name": "Land of the Dead: Road to Fiddler's Green (Land of the Droid)",
+      "game": "Land of the Dead: Road to Fiddler's Green",
+      "apk": {
+        "repo": "XHYN-PH/landofthedroid",
+        "tag": "latest",
+        "assetPattern": "^LandOfTheDead-Android\\.apk$",
+        "packageName": "org.libsdl.app"
+      },
+      "data": {
+        "mode": "shared",
+        "target": "LandOfTheDead",
+        "requiredFiles": [
+          "System/LOTD.exe",
+          "Levels",
+          "Textures",
+          "Animations"
+        ],
+        "include": [
+          "Animations/**",
+          "Audio/**",
+          "Cinematics/**",
+          "Help/**",
+          "KarmaData/**",
+          "Levels/**",
+          "Meshes/**",
+          "System/**",
+          "Textures/**"
+        ]
+      },
+      "experimental": true,
+      "verified": false,
+      "notes": "Requires the original PC game and about 2.5 GB of internal storage. The port reads LandOfTheDead directly after Android grants file access. Existing saves stay in place."
+    },
+    {
       "id": "openblood2",
       "name": "Blood II: The Chosen (OpenBlood2)",
       "game": "Blood II: The Chosen",
