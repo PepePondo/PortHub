@@ -98,7 +98,7 @@ private sealed interface LoginPage {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun StoreLoginScreen(store: Store, onDone: () -> Unit) {
+fun StoreLoginScreen(store: Store, onBack: () -> Unit, onDone: () -> Unit) {
     val s = PortHubApp.services
     val scope = rememberCoroutineScope()
     val webView = remember { runCatching { WebView.getCurrentWebViewPackage()?.versionName }.getOrNull() }
@@ -150,7 +150,7 @@ fun StoreLoginScreen(store: Store, onDone: () -> Unit) {
         topBar = {
             TopAppBar(
                 title = { Text("Sign in to ${store.label}") },
-                navigationIcon = { IconButton(modifier = Modifier.buttonRing(), onClick = onDone) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+                navigationIcon = { IconButton(modifier = Modifier.buttonRing(), onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
                 actions = {
                     if (store == Store.GOG && !working) TextButton(modifier = Modifier.buttonRing(), onClick = { useBrowser = !useBrowser }) {
                         Text(if (useBrowser) "Hide browser steps" else "Use a browser")

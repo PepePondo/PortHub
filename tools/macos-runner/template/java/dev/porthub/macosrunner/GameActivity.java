@@ -47,6 +47,7 @@ public class GameActivity extends NativeActivity {
             Os.setenv("PORTHUB_STARTING", Starts.startingFile(this), true);
             Os.setenv("PORTHUB_DRIVER_USED", Starts.usedFile(this), true);
             if (start.driverDir != null) {
+                Os.setenv("PORTHUB_DRIVER_STATUS", Starts.statusFile(this), true);
                 Os.setenv("PORTHUB_DRIVER_DIR", start.driverDir + "/", true);
                 Os.setenv("PORTHUB_DRIVER_LIB", start.driverLibrary, true);
                 Os.setenv("PORTHUB_DRIVER_HOOKS", getApplicationInfo().nativeLibraryDir, true);

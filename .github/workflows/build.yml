@@ -39,8 +39,8 @@ jobs:
       - name: Template app, which some tests read
         run: sh gradlew :unity-template:assembleRelease --console=plain
 
-      - name: Unit tests and release build
-        run: sh gradlew testDebugUnitTest assembleRelease -Pporthub.deviceOnly=true --continue --console=plain
+      - name: Unit tests, Android test compilation and release build
+        run: sh gradlew testDebugUnitTest :app:compileDebugAndroidTestKotlin assembleRelease -Pporthub.deviceOnly=true --continue --console=plain
 
       # Fails on errors; warnings are only in the report.
       - name: Lint

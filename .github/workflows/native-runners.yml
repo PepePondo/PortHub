@@ -1,0 +1,53 @@
+# Review builds only. Never sign or publish a PortHub release here.
+name: Native runners
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'tools/bridge/**'
+      - 'tools/gpu-probe/**'
+      - 'tools/hades-runner/**'
+      - 'tools/macos-runner/**'
+      - 'tools/windows-runner/**'
+      - 'tools/unity-runner/il2cpp/src/**'
+      - 'tools/unity-runner/template/**'
+      - 'tools/godot-runner/template/**'
+      - '!tools/**/*.md'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: runners-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build ${{ matrix.target }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [bridge, macos, box64]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android build tools
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            'ndk;27.2.12479018' 'platforms;android-36' 'build-tools;36.0.0'
+          command -v ninja || { sudo apt-get update -qq && sudo apt-get install -y ninja-build; }
+      - name: Build and inspect runner files
+        run: bash tools/build-runners.sh "${{ matrix.target }}" "$RUNNER_TEMP/artifact"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: runners-${{ matrix.target }}-${{ github.sha }}
+          path: ${{ runner.temp }}/artifact/
+          if-no-files-found: error
+          retention-days: 14

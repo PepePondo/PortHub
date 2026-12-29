@@ -27,7 +27,14 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.porthub.PortHubApp
 import dev.porthub.StepOverlay
+import dev.porthub.device.CompatibilityResolver
+import dev.porthub.device.Fit
+import dev.porthub.ports.Recipe
 import dev.porthub.ports.SetupLevel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import dev.porthub.store.Store
+import dev.porthub.vault.LocalCheck
 import dev.porthub.store.Ownership
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -43,7 +50,7 @@ internal fun PageTitle(title: String, rail: Boolean, menu: () -> Unit, back: (()
 }
 
 private enum class Shelf(val label: String) {
-    ALL("All ports"), EASY("1-Click"), TESTED("Tested by PortHub"), UNTESTED("Not tested yet"), NEW("New"), PAD("Handheld friendly"), NATIVE("Native games"), TOUCH("Touch friendly"),
+    ALL("All ports"), DEVICE("For this device"), EASY("1-Click"), TESTED("Tested by PortHub"), UNTESTED("Not tested yet"), NEW("New"), PAD("Handheld friendly"), NATIVE("Native games"), TOUCH("Touch friendly"),
     OWNED("In library"), MORE(Ownership.ELSEWHERE), LATER("Can't be set up");
 
     companion object {
@@ -52,6 +59,16 @@ private enum class Shelf(val label: String) {
     }
 }
 
+internal enum class Refinement(val label: String) {
+    OWNED("In library"), EASY("1-Click"), PAD("Handheld friendly"), TOUCH("Touch friendly"),
+    NATIVE("Native games"), FILES("Use my PC files"), DEVICE("For this device"), TESTED("Tested by PortHub")
+}
+
+private fun Fit?.recommended() = this == Fit.TESTED || this == Fit.MEETS
+
+private fun Shown.deviceMatch(fits: Map<Recipe, Fit>) =
+    row.installable.any { fits[it].recommended() }
+
 /** How sure PortHub is about a port, in the words of its card. */
 private fun Shown.testing() = if (row.installable.any { it.verified }) "Tested by PortHub" else "Not tested yet"
 
@@ -59,13 +76,26 @@ private fun Shown.testing() = if (row.installable.any { it.verified }) "Tested b
 private fun dev.porthub.ports.Recipe.padReady() = unity != null || desktop != null || hadesAudio != null
 private fun dev.porthub.ports.Recipe.touchReady() = touch || ownTouch
 
+/** Keep the badge and setup label tied to one qualifying installer. Ownership is a game-level filter. */
+internal fun LibRow.matchingInstaller(
+    requirements: List<Refinement>, fits: Map<Recipe, Fit>, levelOf: (Recipe) -> SetupLevel?,
+): Recipe? = installable.firstOrNull { r ->
+    (Refinement.NATIVE !in requirements || runsOn(r) == "Android port") &&
+        (Refinement.DEVICE !in requirements || fits[r].recommended()) &&
+        (Refinement.PAD !in requirements || r.padReady()) &&
+        (Refinement.TOUCH !in requirements || r.touchReady()) &&
+        (Refinement.TESTED !in requirements || r.verified) &&
+        (Refinement.FILES !in requirements || game.store != Store.BACKUP && LocalCheck.supports(r)) &&
+        (Refinement.EASY !in requirements || levelOf(r) == SetupLevel.ONE_CLICK)
+}
+
 @Composable
-internal fun DiscoverScreen(games: List<Shown>, rail: Boolean, menu: () -> Unit, open: (String) -> Unit, add: () -> Unit, connect: () -> Unit) {
+internal fun DiscoverScreen(games: List<Shown>, rail: Boolean, menu: () -> Unit, open: (String) -> Unit, add: () -> Unit, connect: () -> Unit, initialQuery: String = "") {
     var shelf by rememberSaveable { mutableStateOf(Shelf.ALL) }
     // The front page first; a collection, See all or a search opens the list.
-    var listing by rememberSaveable { mutableStateOf(false) }
-    var query by rememberSaveable { mutableStateOf("") }
-    var searching by rememberSaveable { mutableStateOf(false) }
+    var listing by rememberSaveable { mutableStateOf(initialQuery.isNotBlank()) }
+    var query by rememberSaveable { mutableStateOf(initialQuery) }
+    var searching by rememberSaveable { mutableStateOf(initialQuery.isNotBlank()) }
     var last by rememberSaveable { mutableStateOf<String?>(null) }
     val s = PortHubApp.services
     val connected by s.storeConnected.collectAsStateWithLifecycle()
@@ -76,37 +106,86 @@ internal fun DiscoverScreen(games: List<Shown>, rail: Boolean, menu: () -> Unit,
     val search = remember { FocusRequester() }
     val current = remember { FocusRequester() }
     val card = remember { FocusRequester() }
-    val results = remember(games, shelf, query) {
-        games.filter {
+    var filters by rememberSaveable { mutableStateOf(arrayListOf<Refinement>()) }
+    var refining by rememberSaveable { mutableStateOf(false) }
+    val available = Refinement.entries.filter { it != Refinement.OWNED || Shelf.OWNED in shelves }
+    val active = filters.filter { it in available }
+    // Match all requirements on one installer. Keep this independent of the text query.
+    val profile by s.device.profile.collectAsStateWithLifecycle()
+    var matchesByRecipe by remember(games, profile) { mutableStateOf<Map<Recipe, Fit>?>(null) }
+    val fits = matchesByRecipe.orEmpty()
+    LaunchedEffect(games, profile) {
+        matchesByRecipe = withContext(Dispatchers.Default) {
+            games.flatMap { it.row.installable }.distinct().associateWith {
+                CompatibilityResolver.check(it, profile, s.device.rules).fit
+            }
+        }
+    }
+    val requirements = when (shelf) {
+        Shelf.NATIVE -> listOf(Refinement.NATIVE)
+        Shelf.DEVICE -> listOf(Refinement.DEVICE)
+        Shelf.EASY -> listOf(Refinement.EASY)
+        Shelf.TESTED -> listOf(Refinement.TESTED)
+        Shelf.PAD -> listOf(Refinement.PAD)
+        Shelf.TOUCH -> listOf(Refinement.TOUCH)
+        else -> active
+    }
+    val filterInstallers = requirements.any { it != Refinement.OWNED }
+    val matches = remember(games, requirements, fits) {
+        if (!filterInstallers) emptyMap() else games.mapNotNull { item ->
+            item.row.matchingInstaller(requirements, fits) { SetupLevel.of(it, s.backups.inputFor(it)) }
+                ?.let { item.game.key to it }
+        }.toMap()
+    }
+    val candidates = remember(games, active, filterInstallers, matches) {
+        games.filter { item ->
+            (Refinement.OWNED !in active || item.game.isMine) &&
+                (!filterInstallers || item.game.key in matches)
+        }
+    }
+    val results = remember(candidates, shelf, query) {
+        candidates.filter {
             (if (shelf == Shelf.LATER) it.row.unavailable != null else it.row.ports > 0) && !it.game.isPlaceholder && it.row.matches(query) &&
                 when (shelf) {
-                    Shelf.ALL -> true
-                    Shelf.EASY -> it.row.level == SetupLevel.ONE_CLICK
-                    Shelf.TESTED -> it.row.installable.any { r -> r.verified }
+                    Shelf.ALL, Shelf.NATIVE, Shelf.DEVICE, Shelf.EASY, Shelf.TESTED, Shelf.PAD, Shelf.TOUCH -> true
                     Shelf.UNTESTED -> it.row.installable.none { r -> r.verified }
                     Shelf.LATER -> true
                     // When PortHub first saw a port for a game in the library. It doesn't know this for other games.
                     Shelf.NEW -> it.game.isMine && System.currentTimeMillis() - it.added < 30L * 86_400_000
-                    Shelf.PAD -> it.row.installable.any { r -> r.padReady() }
-                    Shelf.NATIVE -> it.row.installable.any { r -> runsOn(r) == "Android port" }
-                    Shelf.TOUCH -> it.row.installable.any { r -> r.touchReady() }
                     Shelf.OWNED -> it.game.isMine
                     Shelf.MORE -> !it.game.isMine
                 }
         }.sortedWith(compareBy<Shown> { !it.game.isMine }.thenBy { it.game.name.lowercase() })
     }
-    fun select(next: Shelf) {
+    fun select(next: Shelf, nextFilters: ArrayList<Refinement> = arrayListOf()) {
+        filters = nextFilters
         shelf = next
         last = null
         scope.launch { grid.scrollToItem(0) }
     }
-    fun close() { searching = false; query = ""; select(shelf) }
+    fun close() { searching = false; query = ""; select(shelf, filters) }
     LaunchedEffect(shelves) { if (shelf !in shelves) shelf = Shelf.ALL }
-    if (!listing) return DiscoverFront(games, connected, sources.keys, rail, menu, open, search = { listing = true; searching = true }, add, connect) { shelf = it; listing = true }
+    if (!listing) return DiscoverFront(games, fits, connected, sources.keys, rail, menu, open, search = { filters = arrayListOf(); shelf = Shelf.ALL; listing = true; searching = true }, add, connect) { filters = arrayListOf(); shelf = it; listing = true }
     BackHandler { if (searching) close() else listing = false }
+    if (refining) PanelDialog({ refining = false }, bottom = true) {
+        var draft by rememberSaveable { mutableStateOf(ArrayList(active)) }
+        Text("Filter all ports", style = MaterialTheme.typography.titleLarge)
+        Text("Keep your search and replace the current collection. One installer must match every choice.",
+            style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle)
+        available.forEach { option ->
+            val checked = option in draft
+            FilterChip(selected = checked, onClick = {
+                draft = ArrayList(if (checked) draft - option else draft + option)
+            }, label = { Text(option.label) }, leadingIcon = {
+                Icon(if (checked) Icons.Outlined.CheckBox else Icons.Outlined.CheckBoxOutlineBlank, null)
+            }, modifier = Modifier.fillMaxWidth().focusRing())
+        }
+        PanelButton("Apply filters", { select(Shelf.ALL, draft); refining = false }, primary = true)
+        PanelButton("Clear choices", { draft = arrayListOf() })
+    }
     // A touch doesn't move the focus, so the chosen filter is scrolled to by itself.
     val chip = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
-    LaunchedEffect(searching, shelf) {
+    LaunchedEffect(searching, shelf, active) {
         if (searching) search.requestFocus() else current.requestFocus()
         withFrameNanos { }
         chip.bringIntoView()
@@ -129,7 +208,7 @@ internal fun DiscoverScreen(games: List<Shown>, rail: Boolean, menu: () -> Unit,
         }
     }.then(if (searching) Modifier else rememberPageEntry { current })) {
         Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-            PageTitle("Discover", rail, menu, { listing = false }) {
+            PageTitle("Discover", rail, menu, { if (searching) close() else listing = false }) {
                 Text(if (results.size == 1) "1 game" else "${results.size} games", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 IconButton(onClick = { searching = true }, modifier = Modifier.focusRing()) {
                     Icon(Icons.Outlined.Search, "Search ports")
@@ -138,29 +217,56 @@ internal fun DiscoverScreen(games: List<Shown>, rail: Boolean, menu: () -> Unit,
             if (searching) SearchField(query, { query = it; scope.launch { grid.scrollToItem(0) } },
                 search, ::close, Modifier.fillMaxWidth())
             Row(Modifier.sideScroll()) {
+                FilterChip(selected = active.isNotEmpty(), onClick = { refining = true },
+                    label = { Text(if (active.isEmpty()) "Filters" else "Filters · ${active.size}") },
+                    leadingIcon = { Icon(Icons.Outlined.Tune, null) },
+                    modifier = Modifier.then(if (active.isNotEmpty()) Modifier.focusRequester(current).bringIntoViewRequester(chip) else Modifier)
+                        .focusRing().padding(horizontal = 4.dp))
                 shelves.forEach { item ->
-                    FilterChip(selected = shelf == item, onClick = { select(item) }, label = { Text(item.label) },
+                    FilterChip(selected = active.isEmpty() && shelf == item, onClick = { select(item) }, label = { Text(item.label) },
                         colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primary,
                             selectedLabelColor = MaterialTheme.colorScheme.onPrimary),
-                        modifier = Modifier.then(if (shelf == item) Modifier.focusRequester(current).bringIntoViewRequester(chip) else Modifier)
+                        modifier = Modifier.then(if (active.isEmpty() && shelf == item) Modifier.focusRequester(current).bringIntoViewRequester(chip) else Modifier)
                             .focusRing().padding(horizontal = 4.dp))
                 }
             }
-            if (results.isEmpty()) Text("No matching ports. Try another filter or search.", Modifier.padding(12.dp))
+            if (shelf == Shelf.DEVICE || Refinement.DEVICE in active) Text(
+                "At least one installer meets requirements or was played on this model. Check the installer before setup.",
+                Modifier.padding(horizontal = 6.dp), style = MaterialTheme.typography.bodySmall, color = PanelColors.subtle)
+            if (active.isNotEmpty()) Text(active.joinToString(" · ") { it.label },
+                Modifier.padding(horizontal = 6.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+            if (matchesByRecipe == null && (shelf == Shelf.DEVICE || Refinement.DEVICE in active)) {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+            } else if (results.isEmpty()) {
+                Column(Modifier.verticalScroll(rememberScrollState()).padding(8.dp)) {
+                    Text("No matching ports", style = MaterialTheme.typography.titleMedium)
+                    if (active.isNotEmpty() || shelf != Shelf.ALL) LinkText("Clear filters") { select(Shelf.ALL) }
+                    if (query.isNotBlank()) LinkText("Clear search") { close() }
+                    else if (active.isEmpty() && shelf == Shelf.ALL) LinkText("Add games") { add() }
+                }
+            }
             LazyVerticalGrid(GridCells.Adaptive(if (rail) 162.dp else 128.dp), state = grid,
                 horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(vertical = 6.dp)) {
                 items(results, key = { it.game.key }) { item ->
                     val game = item.game
+                    val match = matches[game.key]
+                    val testing = when {
+                        match == null -> item.testing()
+                        Refinement.DEVICE in requirements -> fits[match]?.label
+                        match.verified -> "Tested by PortHub"
+                        else -> "Not tested yet"
+                    }
+                    val level = if (match == null) item.row.level else SetupLevel.of(match, s.backups.inputFor(match))
                     Column(Modifier.then(if (last == game.key) Modifier.focusRequester(card) else Modifier)
                         .focusRing().padding(3.dp).clip(RoundedCornerShape(12.dp))
                         .background(MaterialTheme.colorScheme.surface).clickable { last = game.key; open(game.key) }) {
                         Cover(game, Modifier.fillMaxWidth().aspectRatio(2.14f))
                         Column(Modifier.padding(9.dp)) {
                             Text(game.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
-                            Text(if (item.row.unavailable != null) "Can't be set up" else listOfNotNull(Ownership.label(game, connected, game.key in sources), item.testing()).joinToString(" · "),
-                                maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(if (item.row.unavailable != null) "See why" else item.row.level?.label ?: "View details", style = MaterialTheme.typography.labelMedium,
+                            Text(if (item.row.unavailable != null) "Can't be set up" else listOfNotNull(Ownership.label(game, connected, game.key in sources), testing).joinToString(" · "),
+                                maxLines = if (Refinement.DEVICE in requirements) 2 else 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(if (item.row.unavailable != null) "See why" else level?.label ?: "View details", style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.primary)
                         }
                     }
@@ -180,7 +286,7 @@ private data class FrontRow(val title: String, val games: List<Shown>, val link:
  */
 @Composable
 private fun DiscoverFront(
-    games: List<Shown>, connected: Boolean, ownFiles: Set<String>, rail: Boolean, menu: () -> Unit, open: (String) -> Unit, search: () -> Unit,
+    games: List<Shown>, fits: Map<Recipe, Fit>, connected: Boolean, ownFiles: Set<String>, rail: Boolean, menu: () -> Unit, open: (String) -> Unit, search: () -> Unit,
     add: () -> Unit, connect: () -> Unit, browse: (Shelf) -> Unit,
 ) {
     val month = System.currentTimeMillis() - 30L * 86_400_000
@@ -196,7 +302,12 @@ private fun DiscoverFront(
             .sortedWith(compareByDescending<Shown> { g -> g.row.installable.any { it.verified } }.thenByDescending { it.added }.thenBy { it.game.name.lowercase() })
     }
     val more = remember(others) { others.filter { it.row.level != SetupLevel.ONE_CLICK }.sortedWith(compareBy<Shown> { it.row.level?.ordinal ?: 9 }.thenBy { it.game.name.lowercase() }) }
-    val hero = easy.firstOrNull() ?: more.firstOrNull() ?: mine.firstOrNull()
+    val hero = remember(easy, more, mine, fits) {
+        val options = easy + more + mine
+        options.firstOrNull { g -> g.row.installable.any { fits[it] == Fit.TESTED } }
+            ?: options.firstOrNull { it.deviceMatch(fits) }
+            ?: options.firstOrNull { g -> g.row.installable.any { fits[it] == Fit.UNKNOWN } }
+    }
     val rows = listOf(
         FrontRow("Ready to set up", mine, "In your library", Shelf.OWNED),
         FrontRow("One-click ports", easy, "See all", Shelf.EASY),
@@ -208,7 +319,7 @@ private fun DiscoverFront(
     val back = remember { FocusRequester() }
     val scroll = rememberScrollState()
     val target = last?.takeIf { l -> l == "hero" && hero != null || rows.any { r -> r.games.take(12).any { "${r.title}|${it.game.key}" == l } } }
-    LaunchedEffect(ports.isEmpty()) { runCatching { (if (target != null) back else first).requestFocus() } }
+    LaunchedEffect(ports.isEmpty(), last == "hero" && hero != null) { runCatching { (if (target != null) back else first).requestFocus() } }
     fun Modifier.returns(id: String) = if (id == target) focusRequester(back) else this
     val welcome = !connected && mine.isEmpty() && !rail
     Column(Modifier.fillMaxSize().onPreviewKeyEvent { if (Gamepad.button(it) == Gamepad.Button.Y) { search(); true } else false }.then(rememberPageEntry { if (target != null) back else first })) {
@@ -227,6 +338,7 @@ private fun DiscoverFront(
             }
             val ways: @Composable () -> Unit = {
                 Row(Modifier.sideScroll(), Arrangement.spacedBy(8.dp)) {
+                    Way(Icons.Outlined.VerifiedUser, "For this device") { browse(Shelf.DEVICE) }
                     Way(Icons.Outlined.TouchApp, "One-click") { browse(Shelf.EASY) }
                     Way(Icons.Outlined.Verified, "Tested") { browse(Shelf.TESTED) }
                     Way(Icons.Outlined.SportsEsports, "Handheld friendly") { browse(Shelf.PAD) }
@@ -250,7 +362,7 @@ private fun DiscoverFront(
             // The player's own games come before everything else.
             if (mine.isNotEmpty()) row(rows[0])
             if (mine.isEmpty()) ways()
-            if (hero != null) Featured(hero, rail, Modifier.returns("hero")) { last = "hero"; open(hero.game.key) }
+            if (hero != null) Featured(hero, fits, rail, Modifier.returns("hero")) { last = "hero"; open(hero.game.key) }
             if (mine.isNotEmpty()) ways()
             rows.drop(1).forEach { row(it) }
             if (ports.isNotEmpty()) {
@@ -273,15 +385,20 @@ private fun DiscoverFront(
 
 /** One port worth a look: small art with its name beside it. */
 @Composable
-private fun Featured(hero: Shown, rail: Boolean, modifier: Modifier, open: () -> Unit) = Row(
+private fun Featured(hero: Shown, fits: Map<Recipe, Fit>, rail: Boolean, modifier: Modifier, open: () -> Unit) = Row(
     modifier.fillMaxWidth().focusRing(Corner).clip(Corner).background(PanelColors.panel).clickable(onClickLabel = "Explore port", onClick = open).padding(10.dp),
     Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
 ) {
     StoreArt(hero.game, (if (rail) Modifier.width(190.dp) else Modifier.weight(0.46f)).aspectRatio(616f / 353f).clip(Corner))
     Column(Modifier.weight(if (rail) 1f else 0.54f), Arrangement.spacedBy(3.dp)) {
-        Text("Worth a look", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        val heading = when {
+            hero.row.installable.any { fits[it] == Fit.TESTED } -> "Played on this model"
+            hero.deviceMatch(fits) -> "Meets requirements"
+            else -> "Worth a look"
+        }
+        Text(heading, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         Text(hero.game.name, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text(listOfNotNull(hero.row.level?.label, hero.testing()).joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle)
+        Text(if (hero.row.installable.size > 1) "Compare installers for this device" else listOfNotNull(hero.row.level?.label, hero.testing()).joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle)
         Text("Explore port", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
     }
 }
@@ -300,7 +417,7 @@ private fun Way(icon: ImageVector, label: String, onClick: () -> Unit) = Row(
 private val support get() = dev.porthub.BuildConfig.SUPPORT_URL
 
 internal enum class SettingsPage(val title: String) {
-    MAIN("Settings"), DEVICE("Your device"), SOURCES("Game sources"), SYSTEM("System files and keys"), LIBRARY("Appearance & library"), COMPATIBILITY("Device compatibility"), STORAGE("Storage & downloads"),
+    MAIN("Settings"), DEVICE("Your device"), SOURCES("Game sources"), SYSTEM("System files and keys"), LIBRARY("Appearance & library"), CONTROLS("Controller & touch"), COMPATIBILITY("Device compatibility"), STORAGE("Storage & downloads"),
     UPDATES("Updates & release channel"), SUPPORT("Support PortHub"), ABOUT("About & diagnostics"), LICENCES("Licences");
 
     /** Where Back goes. */
@@ -338,6 +455,7 @@ internal fun SettingsScreen(rail: Boolean, menu: () -> Unit, back: () -> Unit, a
                     SettingsPage.SOURCES -> GameSources(add)
                     SettingsPage.SYSTEM -> { SystemFilesCard(); SwitchKeysCard() }
                     SettingsPage.LIBRARY -> LibrarySettings()
+                    SettingsPage.CONTROLS -> GlobalTouchSetting()
                     SettingsPage.COMPATIBILITY -> { CompatibilityPage(); StepsSwitch() }
                     SettingsPage.STORAGE -> {
                         DownloadRules()
@@ -395,7 +513,7 @@ private fun SettingsList(accounts: () -> Unit, focus: (SettingsPage) -> Modifier
     @Composable fun label(text: String) = GroupLabel(text, Modifier.padding(start = 4.dp, top = 8.dp, bottom = 2.dp))
     label("Personalisation")
     IconRow(Icons.Outlined.GridView, "Appearance & library", "Layout, sorting and which games show", focus(SettingsPage.LIBRARY), purple) { go(SettingsPage.LIBRARY) }
-    IconRow(Icons.Outlined.SportsEsports, "Controller & touch", "", tint = purple, later = "Default profiles aren't ready yet. Each game's settings has its own") {}
+    IconRow(Icons.Outlined.SportsEsports, "Controller & touch", "One layout for every game", focus(SettingsPage.CONTROLS), purple) { go(SettingsPage.CONTROLS) }
     line()
     label("Game management")
     IconRow(Icons.Outlined.People, "Accounts", "Steam, GOG and Epic", tint = purple, onClick = accounts)

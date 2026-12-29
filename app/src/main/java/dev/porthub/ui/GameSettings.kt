@@ -519,12 +519,15 @@ internal fun AdvancedTab(
         }
         if (installed && onSetUp != null) add { SettingRow(if (builds) "Rebuild game" else "Reinstall", "Set up again", !busy) { asking = true } }
         if (cache > 0) add { SettingRow("Clear build cache", "Free ${Formatter.formatShortFileSize(LocalContext.current, cache)}, keep saves", !busy, onClear) }
-        if (onSafe != null) add { SettingRow("Safe mode", "Launch once with default settings", !busy, onSafe) }
-        add { SettingRow("Report a problem", "See it first", !busy, onReport) }
     })
     if (version != null) Text(
         "A beta can have bugs and change at any time.",
         style = MaterialTheme.typography.bodySmall, color = PanelColors.subtle,
     )
+    GroupLabel("Troubleshooting")
+    FlatRows(buildList {
+        if (onSafe != null) add { SettingRow("Safe mode", "Review changes before launching", !busy, onSafe) }
+        add { SettingRow("Report a problem", "Review before sending", !busy, onReport) }
+    })
     if (!busy) status()
 }

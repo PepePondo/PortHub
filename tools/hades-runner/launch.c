@@ -101,6 +101,8 @@ bx_import_t hades_launch[] = {
     {0}
 };
 
+void game_over(int code);
+
 int launch(pe_image_t *img)
 {
     pe_image_t exe = {0};
@@ -115,5 +117,6 @@ int launch(pe_image_t *img)
     fprintf(stderr, "[hades] entering Hades.exe\n");
     u32 code = bx_call(exe.base + exe.entry_rva, 0);
     fprintf(stderr, "[hades] exe returned %u\n", code);
+    if (!code) game_over(0);
     return 9; // A game boot needs a real window and a running event loop.
 }

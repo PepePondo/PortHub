@@ -190,7 +190,7 @@ internal fun driverChoices(installed: List<InstalledDriver>, global: InstalledDr
 internal fun driverNews(status: PortStatus, chosen: InstalledDriver?): String? = when {
     chosen == null || status.driver != chosen.id -> null
     status.driverFailed -> "The game crashed while starting with ${chosen.name}, so it uses Android's own driver now."
-    status.driverError != null -> "Couldn't load ${chosen.name}: ${status.driverError}. The game used Android's own driver."
+    status.driverError != null -> "${chosen.name} failed. ${status.driverError.trimEnd('.')}. The game uses Android's own driver."
     status.driverUsed != null -> "The last start used ${status.driverUsed}."
     else -> "Applies on next launch"
 }

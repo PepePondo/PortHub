@@ -78,12 +78,15 @@ data class CommunityReports(val version: Int = 1, val rows: List<PlayRow> = empt
         if (every.isEmpty()) return emptyList()
         val current = every.filter { release != null && it.release == release }
         val used = current.ifEmpty { every }
-        val here = used.filter { it.model.equals(model, ignoreCase = true) }
-        val alike = (used - here.toSet()).filter { gpu != null && it.gpu.equals(gpu, ignoreCase = true) }
-        val others = used - here.toSet() - alike.toSet()
+        val (here, away) = used.partition { it.model.equals(model, ignoreCase = true) }
+        val chip = gpu?.trim()?.takeIf { it.isNotEmpty() }
+        val (alike, rest) = away.partition { chip != null && it.gpu?.trim().equals(chip, ignoreCase = true) }
+        val series = maliSeries(chip)
+        val (related, others) = rest.partition { series != null && maliSeries(it.gpu) == series }
         val wrong = used.flatMap { it.problems }.groupingBy { it }.eachCount().entries.sortedWith(compareByDescending<Map.Entry<PlayProblem, Int>> { it.value }.thenBy { it.key }).take(2)
         return listOfNotNull(
-            line("On this model", here), line("On devices with the same graphics chip", alike), line("On other devices", others),
+            line("On this model", here), line("On devices with the same graphics chip", alike),
+            series?.let { line("On other $it devices", related) }, line("On other devices", others),
             wrong.takeIf { it.isNotEmpty() }?.let { w -> "Named most: " + w.joinToString { "${it.key.label.lowercase()} (${it.value})" } },
             "These are about other versions of the port.".takeIf { current.isEmpty() },
         )
@@ -95,3 +98,10 @@ data class CommunityReports(val version: Int = 1, val rows: List<PlayRow> = empt
         return "$where: " + if (rows.size == 1) "1 player says \"${by[0].first.label.lowercase()}\"" else "${rows.size} players. " + by.joinToString { (r, n) -> "$n \"${r.label.lowercase()}\"" }
     }
 }
+
+// A driver may include the core count ("Mali-G77 MC9") or leave it out.
+// Keep those reports near exact matches without treating different variants as identical.
+private val maliName = Regex("""(?:ARM\s+)?Mali[- ]([GT]\d{2,4})(?:\s*(?:MC|MP)\d{1,2})?""", RegexOption.IGNORE_CASE)
+
+private fun maliSeries(gpu: String?): String? =
+    maliName.matchEntire(gpu?.trim().orEmpty())?.let { "Mali-${it.groupValues[1].uppercase()}" }

@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <limits.h>
+#include "windows_vk.h"
 #include "wsi.h"
 
 void display_window(int width, int height);
@@ -24,10 +25,11 @@ static void *worker(void *arg)
 {
     (void)arg;
     char *args[] = {"game", NULL};
+    if (!windows_vk_start()) _exit(13);
     int status = kd_probe(1, args);
     fprintf(stderr, "[kd] ended with %d\n", status);
     fflush(NULL);
-    _exit(0);
+    _exit(status);
 }
 
 // The picture is drawn on a layer of our own, which stays when Android takes the window away (as in the

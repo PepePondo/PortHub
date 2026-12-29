@@ -102,6 +102,12 @@ static int mapped(const char *path) {
     return found;
 }
 
+static void sampled(PFN_vkGetPhysicalDeviceFormatProperties properties, VkPhysicalDevice device, VkFormat format, const char *key) {
+    VkFormatProperties p;
+    properties(device, format, &p);
+    line(key, p.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT ? "1" : "0");
+}
+
 static void vulkan(void *lib, const char *driver) {
     if (!lib) { line("vulkan", "none"); return; }
     PFN_vkGetInstanceProcAddr get = (PFN_vkGetInstanceProcAddr)dlsym(lib, "vkGetInstanceProcAddr");
@@ -155,9 +161,16 @@ static void vulkan(void *lib, const char *driver) {
         line("vulkan.driverInfo", d.driverInfo);
     }
     for (uint32_t i = 0; ext && i < n; i++) line("vulkan.extension", ext[i].extensionName);
-    VkFormatProperties bc7;
-    vkGetPhysicalDeviceFormatProperties(device, VK_FORMAT_BC7_UNORM_BLOCK, &bc7);
-    line("vulkan.bc7", bc7.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT ? "1" : "0");
+    if (driver && !vkGetPhysicalDeviceFormatProperties) return;
+    if (vkGetPhysicalDeviceFormatProperties) {
+        sampled(vkGetPhysicalDeviceFormatProperties, device, VK_FORMAT_BC7_UNORM_BLOCK, "vulkan.bc7");
+        // Only the hardware report uses these. Leave imported driver checks as they are.
+        if (!driver) {
+            sampled(vkGetPhysicalDeviceFormatProperties, device, VK_FORMAT_BC7_SRGB_BLOCK, "vulkan.bc7.srgb");
+            sampled(vkGetPhysicalDeviceFormatProperties, device, VK_FORMAT_BC3_UNORM_BLOCK, "vulkan.bc3");
+            sampled(vkGetPhysicalDeviceFormatProperties, device, VK_FORMAT_BC3_SRGB_BLOCK, "vulkan.bc3.srgb");
+        }
+    }
     if (driver) line("driver.works", works(instance, device, get) ? "1" : "0");
 }
 

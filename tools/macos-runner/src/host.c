@@ -21,7 +21,7 @@
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, TAG, __VA_ARGS__)
 
 extern int m0_main(int argc, char **argv, char **envp);
-extern ANativeWindow *volatile m0_window;
+extern void m0_set_window(ANativeWindow *window);
 extern char **environ;
 
 // The game got going, or ended by itself: PortHub needn't offer a safe start (dev.porthub.bridge.Starts).
@@ -123,10 +123,10 @@ static void start_game(struct android_app *app) {
 static void on_cmd(struct android_app *app, int32_t cmd) {
     switch (cmd) {
     case APP_CMD_INIT_WINDOW:
-        m0_window = app->window;
+        m0_set_window(app->window);
         if (!g_started && app->window) { g_started = 1; start_game(app); }
         break;
-    case APP_CMD_TERM_WINDOW: m0_window = NULL; break;
+    case APP_CMD_TERM_WINDOW: m0_set_window(NULL); break;
     case APP_CMD_GAINED_FOCUS: break;
     default: break;
     }

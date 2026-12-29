@@ -2,6 +2,8 @@ package dev.porthub.device
 
 import dev.porthub.ports.ApkSource
 import dev.porthub.ports.DesktopSpec
+import dev.porthub.ports.GodotSpec
+import dev.porthub.ports.LibsSpec
 import dev.porthub.ports.PortJson
 import dev.porthub.ports.Recipe
 import dev.porthub.ports.DataSpec
@@ -59,6 +61,20 @@ class CompatibilityTest {
         assertEquals(listOf("Needs Android 12. This device has Android 11."), of(retroid.copy(sdk = 30)).blocks)
         assertEquals(listOf("Needs Vulkan 1.1. This device has Vulkan 1.0."), of(retroid.copy(vulkan = "1.0")).blocks)
         assertEquals(Fit.UNKNOWN, of(retroid.copy(vulkan = null)).fit)
+    }
+
+    @Test fun godotChecksTheRendererChosenByTheRecipe() {
+        val spec = GodotSpec("p", "4.2.2", LibsSpec("engine", emptyMap()), "game.pck", "PortHub/Saves")
+        fun of(d: DeviceProfile, opengl: Boolean) = check(d, CompatibilityRules(), null,
+            port.copy(apk = ApkSource(packageName = "p"), godot = spec.copy(opengl = opengl)))
+
+        val glOnly = retroid.copy(gles = "3.0", vulkan = DeviceProfile.NONE)
+        assertEquals(Fit.MEETS, of(glOnly, opengl = true).fit)
+        assertEquals(Fit.BLOCKED, of(glOnly, opengl = false).fit)
+        assertEquals(Fit.UNKNOWN, of(glOnly.copy(gles = null), opengl = true).fit)
+        val oldGl = retroid.copy(gles = "2.0")
+        assertEquals(listOf("Needs OpenGL ES 3.0. This device has OpenGL ES 2.0."), of(oldGl, opengl = true).blocks)
+        assertEquals(Fit.MEETS, of(retroid, opengl = false).fit)
     }
 
     @Test fun whatIsntKnownNeverBlocks() {
@@ -155,6 +171,13 @@ class CompatibilityTest {
     }
 
     // ------------------------------------------------------------------ drivers
+
+    @Test fun bothDesktopRunnersCanUseThePlayersDriver() {
+        val files = DesktopSpec("p", "PortHub/Game", "Game.exe", "PortHub/Saves")
+        assertTrue(port.copy(windows = files).drivers)
+        assertTrue(port.copy(macos = files).drivers)
+        assertFalse(port.drivers)
+    }
 
     @Test fun theSystemDriverIsTheFallback() {
         val usable = { id: String -> id == "good" }

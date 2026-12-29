@@ -298,8 +298,9 @@ internal fun SupportedGamesScreen(back: () -> Unit, open: (String) -> Unit) {
     var guide by rememberSaveable { mutableStateOf(false) }
     val fits = remember(games, profile) { games.associate { it.game.key to s.device.check(it.recipe).fit } }
     val shown = remember(games, fits, query, picks, backwards) {
+        val search = GameSearch(query)
         games.filter { g ->
-            g.game.name.contains(query.trim(), ignoreCase = true) && picks.all { p ->
+            search.matches(g.game.name, g.recipe) && picks.all { p ->
                 when (Pick.valueOf(p)) {
                     Pick.EASY -> SetupLevel.of(g.recipe) == SetupLevel.ONE_CLICK
                     Pick.TESTED -> g.recipe.verified
@@ -910,6 +911,18 @@ private fun MatchCard(m: LocalMatch, modifier: Modifier, onClick: () -> Unit) = 
         )
     }
     Icon(Icons.Outlined.ChevronRight, null)
+}
+
+/** Keep the pending source and match while the player makes room for this copy. */
+@Composable
+internal fun ImportStorageScreen(back: () -> Unit, open: (String) -> Unit) = AddPage("Free up space", back) { _, first ->
+    Column(Modifier.widthIn(max = Dim.column).verticalScroll(rememberScrollState()).padding(bottom = 16.dp), Arrangement.spacedBy(10.dp)) {
+        LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+        SecondaryButton("Return to file check", Modifier.focusRequester(first), onClick = back)
+        StorageList(open)
+        StorageCard()
+        DownloadRules()
+    }
 }
 
 /** The player's own console backups. Keys and firmware are only mentioned: few ports need them. */

@@ -42,4 +42,13 @@ class StartScreenTest {
     }
 
     @Test fun backFromAnImportedGameGoesHome() = assertEquals(listOf("library"), StartScreen.back(StartScreen.imported("STEAM:1")))
+
+    @Test fun storageCleanupReturnsToTheSameFileCheck() {
+        val check = StartScreen.open(StartScreen.afterSetup(StartScreen.After.FILES), StartScreen.ADD_CHECK)
+        val cleanup = StartScreen.open(check, StartScreen.ADD_STORAGE)
+        val game = StartScreen.open(cleanup, "game:STEAM:70")
+        assertEquals(cleanup, StartScreen.back(game))
+        assertEquals(check, StartScreen.back(cleanup))
+        assertEquals(check, StartScreen.open(game, StartScreen.ADD_CHECK))
+    }
 }

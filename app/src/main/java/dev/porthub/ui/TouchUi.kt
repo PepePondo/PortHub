@@ -64,16 +64,31 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
+/** The shared touch layout, in Settings > Controller & touch. */
+@Composable
+internal fun GlobalTouchSetting() {
+    val s = PortHubApp.services
+    val settings = remember { s.actions.globalTouchSettings() }
+    Text(
+        "One touch layout for every game. Changing the layout in a game, or in its Controls tab, gives that game its own.",
+        style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle,
+    )
+    TouchEditor(settings, "Saved. Games use it the next time they're opened.") { s.actions.saveGlobalTouch(it) }
+}
+
 /** The touch controls of a game PortHub built, in its Controls tab. [status]: what its app said, null while it hasn't. */
 @Composable
 internal fun TouchSetting(recipe: Recipe, installed: Boolean, status: Result<PortStatus?>?, onSetUp: () -> Unit) {
     val s = PortHubApp.services
+    val scope = rememberCoroutineScope()
     var kept by remember(recipe.id) { mutableStateOf<Result<TouchSettings?>?>(null) }
+    var custom by remember(recipe.id) { mutableStateOf(s.actions.gameTouchCustom(recipe)) }
+    val ctx = LocalContext.current
     val ready = status?.getOrNull()?.touch == true
-    LaunchedEffect(recipe.id, ready) { if (ready) kept = Result.success(s.actions.touch(recipe)) }
+    LaunchedEffect(recipe.id, ready) { if (ready) kept = Result.success(s.actions.gameTouchSettings(recipe)) }
     when {
         !installed -> Text("Set the game up first. Its touch controls can be changed here after that.", color = PanelColors.subtle)
-        status == null || ready && kept == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
+        status == null || (ready && kept == null) -> LinearProgressIndicator(Modifier.fillMaxWidth())
         !ready -> {
             Text("This game was set up before it had touch controls. Set it up again to use them; your saves stay.", color = PanelColors.subtle)
             PanelButton("Set up again", onSetUp, primary = true)
@@ -81,10 +96,37 @@ internal fun TouchSetting(recipe: Recipe, installed: Boolean, status: Result<Por
         else -> {
             val settings = kept?.getOrNull()
             if (settings == null) Text("The game's app didn't answer. Close this page and open it again.", color = PanelColors.subtle)
-            else key(settings) {
-                TouchEditor(settings) { changed ->
-                    if (s.actions.portStatus(recipe)?.running == true) "The game is open. Quit it first, or use the PortHub button in the game."
-                    else s.actions.touch(recipe, changed)?.let { kept = Result.success(it); null } ?: if (kept?.getOrNull() !== settings) null else "The game's app didn't take the changes."
+            else {
+                Text(
+                    if (custom) "This game has its own touch layout." else "This game uses the shared layout from Settings > Controller & touch. Changing it here gives this game its own.",
+                    style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle,
+                )
+                key(settings) {
+                    TouchEditor(settings) { changed ->
+                        if (s.actions.portStatus(recipe)?.running == true) "The game is open. Quit it first, or use the PortHub button in the game."
+                        else {
+                            val error = s.actions.saveGameTouch(recipe, changed)
+                            if (error == null) { kept = Result.success(changed); custom = s.actions.gameTouchCustom(recipe) }
+                            error
+                        }
+                    }
+                }
+                if (custom) {
+                    PanelButton("Use the shared layout", {
+                        scope.launch {
+                            if (s.actions.useGlobalTouch(recipe)) {
+                                kept = Result.success(s.actions.gameTouchSettings(recipe))
+                                custom = false
+                            }
+                        }
+                    })
+                    PanelButton("Use this layout in every game", {
+                        scope.launch {
+                            val error = s.actions.saveGlobalTouch(settings)
+                            custom = s.actions.gameTouchCustom(recipe)
+                            Toast.makeText(ctx, error ?: "Saved. Games without their own layout use it too.", Toast.LENGTH_SHORT).show()
+                        }
+                    })
                 }
             }
         }
@@ -95,7 +137,7 @@ private val COLORS = listOf("Usual" to -1, "Green" to 0x3E8E5A, "Red" to 0xA8404
 
 /** V7 page 35. [onSave] returns what went wrong, or null. */
 @Composable
-internal fun TouchEditor(saved: TouchSettings, onSave: suspend (TouchSettings) -> String?) {
+internal fun TouchEditor(saved: TouchSettings, done: String = "Saved. The game uses it the next time it's opened.", onSave: suspend (TouchSettings) -> String?) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val settings = remember { saved.copy() }
@@ -224,7 +266,7 @@ internal fun TouchEditor(saved: TouchSettings, onSave: suspend (TouchSettings) -
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         FlowRow(Modifier.weight(1f)) {
             val kinds = listOf("D-pad" to (TouchControl.DPAD to "DPAD"), "Left stick" to (TouchControl.STICK to "LEFT"), "Right stick" to (TouchControl.STICK to "RIGHT")) +
-                TouchControl.BUTTONS.map { it to (TouchControl.BUTTON to it) }
+                TouchControl.BUTTONS.map { TouchControl.display(it) to (TouchControl.BUTTON to it) }
             Picker("Add control", kinds.map { it.first }, -1, { i ->
                 if (edit.add(kinds[i].second.first, kinds[i].second.second)) touched() else said = "A layout can have ${TouchProfile.MOST_CONTROLS} controls."
             }) { open -> Link("Add control", !testing, open) }
@@ -239,7 +281,7 @@ internal fun TouchEditor(saved: TouchSettings, onSave: suspend (TouchSettings) -
                     keep()
                     val now = settings.copy()
                     said = onSave(now)
-                    if (said == null) { kept = now.toJson(); Toast.makeText(ctx, "Saved. The game uses it the next time it's opened.", Toast.LENGTH_SHORT).show() }
+                    if (said == null) { kept = now.toJson(); Toast.makeText(ctx, done, Toast.LENGTH_SHORT).show() }
                 } finally { saving = false }
             }
         }, Modifier.width(160.dp), primary = changed, enabled = changed && !saving)
@@ -255,7 +297,8 @@ private fun ControlCard(edit: TouchEdit, c: TouchControl, touched: () -> Unit) {
     Column(Modifier.fillMaxWidth().background(PanelColors.item.copy(alpha = 0.6f), PanelItemShape).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Rows(buildList {
             if (binds.size > 1) add {
-                Picker("Does", binds, binds.indexOf(c.bind), { i -> edit.begin(); edit.control()?.bind = binds[i]; touched() }) { open -> SettingRow("Does", c.bind, onClick = open) }
+
+                Picker("Does", binds.map { TouchControl.display(it) }, binds.indexOf(c.bind), { i -> edit.begin(); edit.control()?.bind = binds[i]; touched() }) { open -> SettingRow("Does", TouchControl.display(c.bind), onClick = open) }
             }
             if (!menu) add {
                 var label by remember(edit, edit.selected) { mutableStateOf(c.label.orEmpty()) }
@@ -305,12 +348,12 @@ private fun Link(label: String, enabled: Boolean = true, onClick: () -> Unit) = 
     color = MaterialTheme.colorScheme.primary.copy(alpha = if (enabled) 1f else 0.4f), fontWeight = FontWeight.SemiBold,
 )
 
-/** "A, L2, left stick 80%" for the test. */
+/** "A, LT, left stick 80%" for the test. */
 private fun inputNames(buttons: Int, axes: FloatArray): String = buildList {
-    val names = listOf("A", "B", "X", "Y", "SELECT", "GUIDE", "START", "L3", "R3", "L1", "R1", "up", "down", "left", "right")
+    val names = listOf("A", "B", "X", "Y", "SELECT", "GUIDE", "START", "L3", "R3", "LB", "RB", "up", "down", "left", "right")
     names.forEachIndexed { i, n -> if (buttons shr i and 1 == 1) add(n) }
-    if (axes[4] > 0) add("L2")
-    if (axes[5] > 0) add("R2")
+    if (axes[4] > 0) add("LT")
+    if (axes[5] > 0) add("RT")
     fun stick(name: String, x: Float, y: Float) { val m = kotlin.math.hypot(x, y); if (m > 0) add("$name ${(m * 100).roundToInt()}%") }
     stick("left stick", axes[0], axes[1])
     stick("right stick", axes[2], axes[3])

@@ -26,15 +26,43 @@ Steam's functions are left out, so a game sees what it would when Steam isn't ru
 
 Android 12 (for a picture that survives leaving the game) and Vulkan 1.1. PortHub checks both before Set up.
 
+## Graphics drivers
+
+Android's own driver is the default. Set up the game again in place to update an older game app.
+The Graphics tab can use a driver the player added and PortHub tested on this device, including
+Android builds of PanVK on compatible Mali devices. No driver is bundled.
+
+The runner checks that the selected library actually loaded and found a Vulkan 1.1 GPU before
+giving Box64 any commands. If that fails it uses Android's driver. After a startup crash the
+existing safe-start logic also keeps the failed driver off until the player retries it. The same
+happens when the driver stops working during play (`VK_ERROR_DEVICE_LOST`): the game closes, because
+DXVK can't go on. OTXO does this with Mesa Turnip 26.0.0 R1 on an Adreno 650; HoloCure doesn't.
+
+For a launch failure, keep `PortHub/<game>/Logs/game.log` before starting again. Look for the
+driver, the GPU features before the BC workaround, the D3D11 result and the first presentation.
+Compare with a safe start on the same game files. Passing the driver test alone doesn't tell us
+whether DXVK can draw the game.
+
 ## Building
 
-Build Box64 0.4.4 for Android first, as in `../unity-runner/il2cpp/build.sh`. Then, with CMake and Ninja:
+Build Box64 0.4.4 for Android first, as in `../unity-runner/il2cpp/build.sh`. Use the same
+[AdrenoTools](https://github.com/bylaws/libadrenotools) checkout as `../gpu-probe/build.sh`
+(commit `8fae8ce254dfc1344527e05301e43f37dea2df80` with its submodule). That script builds
+the two hook libraries already shipped in PortHub. With CMake and Ninja:
 
 ```sh
-ANDROID_NDK=<android-ndk-r27c> BOX64=<box64 source tree> sh build.sh
+ANDROID_NDK=<android-ndk-r27c> BOX64=<box64 source tree> ADRENOTOOLS=<checkout> sh build.sh
 ```
 
 This writes the library into `app/src/main/jniLibs`. The two DXVK files are in `app/src/main/assets/windows` and come unchanged from DXVK's 1.10.3 release.
+
+Rebuild the native library before assembling PortHub. Gradle builds the Java template but
+doesn't build the native runner. To test loader selection and fallback on Linux with Vulkan headers:
+
+```sh
+cc -I"$ADRENOTOOLS/include" test_vk.c src/windows_vk.c -Wl,--wrap=dlopen,--wrap=dlsym -ldl -o /tmp/windows-vk-test
+/tmp/windows-vk-test
+```
 
 ## Adding a game
 

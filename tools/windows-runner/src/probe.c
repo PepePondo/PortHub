@@ -168,5 +168,5 @@ int kd_probe(int argc, char **argv)
     dev_blocks();
     u32 code = bx_call(img.base + img.entry_rva, 0);
     fprintf(stderr, "[kd] %s returned %u\n", exe, code);
-    return 9;
+    return (int)code;
 }
