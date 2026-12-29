@@ -30,6 +30,15 @@ class DownloadCompatibilityTest {
         assertEquals(0, latestFix(listOf("port-legacy.apk", "port-0.3.4v2.apk"), 0))
     }
 
+    @Test fun preallocatedCardFilesDoNotReleaseProgressBeforeChunksArrive() {
+        val size = 64L shl 20
+        val start = SteamDownloads.startingBytes(card = true, allocated = size)
+        assertEquals(0f, SteamDownloads.progressFraction(start, size))
+        val received = SteamDownloads.receivedBytes(mapOf(1 to size / 4), emptyMap())
+        assertEquals(.25f, SteamDownloads.progressFraction(start + received, size))
+        assertEquals(size / 4, SteamDownloads.startingBytes(card = false, allocated = size / 4))
+    }
+
     @Test fun quickFailuresWaitForTheNextAllowedConnection() {
         assertEquals(5_000L, SteamManager.retryDelay(0))
         assertEquals(4_000L, SteamManager.retryDelay(1_000))

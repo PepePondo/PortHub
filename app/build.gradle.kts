@@ -193,7 +193,37 @@ abstract class BufferedManifest : AsmClassVisitorFactory<InstrumentationParamete
         }
 }
 
+/** Only depot chunks use the platform AES provider. JavaSteam's TCP sign-in keeps its own provider. */
+abstract class ChunkCiphers : AsmClassVisitorFactory<InstrumentationParameters.None> {
+    override fun isInstrumentable(classData: ClassData) = classData.className == "in.dragonbra.javasteam.steam.cdn.DepotChunk"
+
+    override fun createClassVisitor(classContext: ClassContext, nextClassVisitor: ClassVisitor): ClassVisitor =
+        object : ClassVisitor(Opcodes.ASM9, nextClassVisitor) {
+            private var replaced = 0
+
+            override fun visitMethod(access: Int, name: String, descriptor: String, signature: String?, exceptions: Array<out String>?): MethodVisitor? {
+                val next = super.visitMethod(access, name, descriptor, signature, exceptions)
+                if (name != "process") return next
+                return object : MethodVisitor(Opcodes.ASM9, next) {
+                    override fun visitMethodInsn(opcode: Int, owner: String, name: String, descriptor: String, isInterface: Boolean) {
+                        if (opcode == Opcodes.INVOKESTATIC && owner == "javax/crypto/Cipher" && name == "getInstance" &&
+                            descriptor == "(Ljava/lang/String;Ljava/lang/String;)Ljavax/crypto/Cipher;") {
+                            replaced++
+                            super.visitMethodInsn(opcode, "dev/porthub/steam/SteamCrypto", "chunkCipher", descriptor, false)
+                        } else super.visitMethodInsn(opcode, owner, name, descriptor, isInterface)
+                    }
+                }
+            }
+
+            override fun visitEnd() {
+                check(replaced == 2) { "JavaSteam's DepotChunk.process changed: check ChunkCiphers" }
+                super.visitEnd()
+            }
+        }
+}
+
 androidComponents {
+    onVariants { it.instrumentation.transformClassesWith(ChunkCiphers::class.java, InstrumentationScope.ALL) {} }
     onVariants { it.instrumentation.transformClassesWith(BufferedManifest::class.java, InstrumentationScope.ALL) {} }
     onVariants { it.instrumentation.transformClassesWith(PacedWrites::class.java, InstrumentationScope.ALL) {} }
     onVariants { variant ->

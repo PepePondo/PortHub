@@ -40,7 +40,6 @@ class PortHubApp : Application(), coil.ImageLoaderFactory {
         CrashReports.install(this)
         CrashReports.logStart(this)
         installFullBouncyCastle()
-        dev.porthub.steam.SteamCrypto.preferPlatformAes()
         dev.porthub.steam.LzmaWindows.install()
         dev.porthub.diagnostics.Log.i("PortHubApp", "LZMA windows capped: ${dev.porthub.steam.LzmaWindows.installed()}")
         services = Services(this)

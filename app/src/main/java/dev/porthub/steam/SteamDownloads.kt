@@ -118,10 +118,12 @@ class SteamDownloads(private val steam: SteamManager) {
                         val selected = if (wanted.isEmpty()) listed.toList() else listed.filter { path -> wanted.any { it.matches(path) } }
                         val taken = selected.sumOf { path ->
                             val bytes = dev.porthub.work.Space.taken(dir, listOf(path))
-                            if (bytes > 0) existing[File(dir, path).absolutePath] = bytes
+                            if (!card && bytes > 0) existing[File(dir, path).absolutePath] = bytes
                             bytes
                         }
-                        initialDisk.set(taken)
+                        // exFAT reserves a file's full length before its first chunk. That space is
+                        // already allocated, but only completed callbacks count towards card progress.
+                        initialDisk.set(startingBytes(card, taken))
                         val total = depotSizes.values.sum()
                         try {
                             onSize(total, (total - taken).coerceAtLeast(0))
@@ -324,6 +326,8 @@ class SteamDownloads(private val steam: SteamManager) {
         private const val TIMEOUT_ATTEMPTS = 10
         private const val STALL_MS = 120_000L
         private const val STALL_RETRIES = 3
+
+        internal fun startingBytes(card: Boolean, allocated: Long): Long = if (card) 0L else allocated
 
         // JavaSteam sends only onFileCompleted for the last chunk of each file. The next cumulative
         // chunk count includes those files too, so take the larger count for each depot.

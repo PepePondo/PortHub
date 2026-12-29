@@ -1,29 +1,15 @@
 package dev.porthub.steam
 
-import android.util.Log
-import java.security.MessageDigest
+import java.security.GeneralSecurityException
 import javax.crypto.Cipher
 
-/**
- * JavaSteam 1.8.0 installs BouncyCastle and sends every depot chunk's AES-CBC decryption through its pure-Java
- * provider ("BC"), which measured 16 MB/s on the S24 FE against 769 MB/s for Android's Conscrypt provider.
- * That capped real downloads near 3 MiB/s. Keep BouncyCastle for the manifest/crypto helpers that ask for it,
- * but point CryptoHelper.SEC_PROV at AndroidOpenSSL so chunk decryption uses native AES.
- */
+/** Called only by DepotChunk.process (see ChunkCiphers in build.gradle.kts).
+ * JavaSteam also uses its own provider for TCP sign-in. Leave that provider in place. */
 object SteamCrypto {
-    private const val TAG = "SteamCrypto"
-    private const val PROVIDER = "AndroidOpenSSL"
-
-    fun preferPlatformAes() {
-        runCatching {
-            // SEC_PROV is shared by all three operations in JavaSteam 1.8.0's CryptoHelper.
-            MessageDigest.getInstance("SHA-1", PROVIDER)
-            Cipher.getInstance("AES/ECB/NoPadding", PROVIDER)
-            Cipher.getInstance("AES/CBC/PKCS7Padding", PROVIDER)
-            val helper = Class.forName("in.dragonbra.javasteam.util.crypto.CryptoHelper")
-            val field = helper.getDeclaredField("SEC_PROV").apply { isAccessible = true }
-            field.set(null, PROVIDER)
-            Log.i(TAG, "JavaSteam AES provider: ${field.get(null)}")
-        }.onFailure { Log.w(TAG, "couldn't switch JavaSteam AES to $PROVIDER", it) }
+    @JvmStatic
+    fun chunkCipher(transformation: String, fallback: String): Cipher = try {
+        Cipher.getInstance(transformation, "AndroidOpenSSL")
+    } catch (_: GeneralSecurityException) {
+        Cipher.getInstance(transformation, fallback)
     }
 }

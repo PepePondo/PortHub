@@ -217,12 +217,7 @@ class SteamManager(context: Context, private val scope: CoroutineScope) {
     }
 
     private fun startConnect() {
-        if (client.isConnected) {
-            connecting.set(false)
-            onConnected()
-            return
-        }
-        if (!connecting.compareAndSet(false, true)) return
+        if (client.isConnected || !connecting.compareAndSet(false, true)) return
         lastConnect.set(android.os.SystemClock.elapsedRealtime())
         scope.launch {
             try {
@@ -336,8 +331,11 @@ class SteamManager(context: Context, private val scope: CoroutineScope) {
         pending = p
         wantOnline = true
         _state.value = SteamState.Connecting
-        // connect() resolves the CM server list over HTTP, so keep it off the main thread.
-        if (client.isConnected) onConnected() else startConnect()
+        // Both connecting and signing in on an existing connection can do I/O.
+        scope.launch {
+            if (!wantOnline || pending !== p) return@launch
+            if (client.isConnected) onConnected() else startConnect()
+        }
     }
 
     private fun onConnected() {
