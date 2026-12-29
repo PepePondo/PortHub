@@ -683,6 +683,11 @@ val PortJson = Json { ignoreUnknownKeys = true; isLenient = true; coerceInputVal
 class RecipeRepository(val all: List<Recipe>) {
     constructor(context: Context) : this(buildList {
         addAll(context.assets.open("recipes.json").use { parse(it.readBytes().decodeToString()) })
+        if (dev.porthub.BuildConfig.DEBUG && "arm64-v8a" in android.os.Build.SUPPORTED_ABIS &&
+            android.os.Build.VERSION.SDK_INT >= 29 && context.assets.list("rf3")?.contains("runner.apk") == true) {
+            val i = indexOfFirst { it.id == Rf3Setup.ID }
+            if (i >= 0) set(i, Rf3Setup.bundled(get(i)))
+        }
         if (context.assets.list("hades")?.contains("runner.apk") == true) {
             val recipe = context.assets.open("hades/recipe.json").use { parse(it.readBytes().decodeToString()).single() }
             add(recipe.copy(unavailable = recipe.unavailable ?: HadesSetup.incompatibility(context)))
