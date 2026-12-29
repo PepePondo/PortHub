@@ -1,0 +1,367 @@
+diff --git a/app/build.gradle b/app/build.gradle
+index 48d7f7e..7042dd4 100644
+--- a/app/build.gradle
++++ b/app/build.gradle
+@@ -12,12 +12,8 @@ def dotnetEngineEnabled = (project.findProperty("dotnetEngine") ?: {
+ android {
+     namespace 'com.kenshidroid'
+     compileSdk 36
+-    // Pin the exact NDK the working build used; r27 supports 16 KB page size when
+-    // opted in via ANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES below (Android 15+ requirement).
+-    ndkVersion "27.0.12077973"
+-
+     defaultConfig {
+-        applicationId "com.kenshidroid"
++        applicationId "com.kenshidroid.porthub"
+         minSdk = 30
+         targetSdk = 35
+         versionCode 10
+@@ -26,32 +22,23 @@ android {
+         // native multidex, but the build still needs this flag to split the dex.
+         multiDexEnabled true
+
+-        externalNativeBuild {
+-            cmake {
+-                cppFlags "-std=c++17"
+-                // ANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON => link with
+-                // -Wl,-z,max-page-size=16384 so our libs load on 16 KB-page devices.
+-                arguments "-DANDROID_STL=c++_shared",
+-                          "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON"
+-            }
+-        }
+         ndk {
+             abiFilters "arm64-v8a"
+         }
+     }
+
++    packaging {
++        jniLibs {
++            useLegacyPackaging = true
++            keepDebugSymbols += ['**/*.so']
++        }
++    }
++
+     buildFeatures {
+         viewBinding true
+         buildConfig true   // expose BuildConfig.VERSION_NAME/CODE (used in the launch-config log)
+     }
+
+-    externalNativeBuild {
+-        cmake {
+-            path "src/main/cpp/CMakeLists.txt"
+-            version "3.22.1"
+-        }
+-    }
+-
+     // A debug keystore of your own choosing, for a phone that already has the app signed with another debug key
+     // (Android refuses to install over a different signature, and uninstalling deletes the game files the app
+     // holds). local.properties: debugKeystore=<path> (not committed); alias androiddebugkey, passwords "android",
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index fa5e9a1..ae8180a 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -55,6 +55,7 @@
+              Settings was typed blind. Applies to every launcher screen with a text field. -->
+         <activity
+             android:name=".LauncherActivity"
++            android:launchMode="singleTop"
+             android:exported="true"
+             android:windowSoftInputMode="adjustResize"
+             android:theme="@style/AppTheme">
+@@ -98,7 +99,7 @@
+
+         <provider
+             android:name=".AppStorageProvider"
+-            android:authorities="com.kenshidroid.STORAGE_PROVIDER_AUTHORITY"
++            android:authorities="${applicationId}.STORAGE_PROVIDER_AUTHORITY"
+             android:exported="true"
+             android:grantUriPermissions="true"
+             android:permission="android.permission.MANAGE_DOCUMENTS">
+@@ -110,7 +111,7 @@
+         <!-- Shares the bug-report log zip (from cache) as a content:// URI an email app can attach. -->
+         <provider
+             android:name="androidx.core.content.FileProvider"
+-            android:authorities="com.kenshidroid.fileprovider"
++            android:authorities="${applicationId}.fileprovider"
+             android:exported="false"
+             android:grantUriPermissions="true">
+             <meta-data
+diff --git a/app/src/main/java/com/kenshidroid/AppStorage.java b/app/src/main/java/com/kenshidroid/AppStorage.java
+index 9a63fc4..aeee348 100644
+--- a/app/src/main/java/com/kenshidroid/AppStorage.java
++++ b/app/src/main/java/com/kenshidroid/AppStorage.java
+@@ -13,7 +13,30 @@ public class AppStorage {
+     private final String LIBRARY_DIR_PATH;
+     private static AppStorage singleton;
+
++    public static final String MANAGED = "PortHub";
++    private final Context app;
++
++    // Only look in this build's own media roots. Never accept a path from a caller.
++    @SuppressWarnings("deprecation")
++    @Nullable
++    public File managedGame() {
++        File match = null;
++        for (File volume : app.getExternalMediaDirs()) {
++            if (volume == null) continue;
++            File root = new File(volume, "Kenshi");
++            if (new File(root, ".porthub-ready").isFile()
++                    && new File(root, "data/gamedata.base").length() > 0
++                    && new File(root, "resources.cfg").length() > 0
++                    && new File(root, "kenshi_x64.exe").length() > 0) {
++                if (match != null) return null; // ambiguous, never guess a volume
++                match = root;
++            }
++        }
++        return match;
++    }
++
+     private AppStorage(Context applicationContext) {
++        app = applicationContext;
+         HOME_DIR_PATH    = applicationContext.getFilesDir().getAbsolutePath();
+         CACHE_DIR_PATH   = applicationContext.getCacheDir().getAbsolutePath();
+         LIBRARY_DIR_PATH = applicationContext.getApplicationInfo().nativeLibraryDir;
+diff --git a/app/src/main/java/com/kenshidroid/C.java b/app/src/main/java/com/kenshidroid/C.java
+index 9d0ab9f..8743478 100644
+--- a/app/src/main/java/com/kenshidroid/C.java
++++ b/app/src/main/java/com/kenshidroid/C.java
+@@ -2,7 +2,7 @@ package com.kenshidroid;
+
+ public class C {
+
+-    public static final String STORAGE_PROVIDER_AUTHORITY = "com.kenshidroid.STORAGE_PROVIDER_AUTHORITY";
++    public static final String STORAGE_PROVIDER_AUTHORITY = BuildConfig.APPLICATION_ID + ".STORAGE_PROVIDER_AUTHORITY";
+
+     public static class deps {
+         public static final String ROOT = "dependencies";
+diff --git a/app/src/main/java/com/kenshidroid/ClrActivity.java b/app/src/main/java/com/kenshidroid/ClrActivity.java
+index d256211..d3fed94 100644
+--- a/app/src/main/java/com/kenshidroid/ClrActivity.java
++++ b/app/src/main/java/com/kenshidroid/ClrActivity.java
+@@ -101,7 +101,9 @@ public class ClrActivity extends Activity {
+         // turns Kenshi's camera, which the stick already does.
+         kenshiGame = instanceName != null && com.kenshidroid.game.KenshiEngine.isKenshi(new GameInstance(instanceName));
+         dragPan = (settings == null || settings.isDragPan()) && !kenshiGame;
+-        if (kenshiGame && savedInstanceState == null) askForMicrophone();
++        // Managed single-player starts never request voice chat permissions.
++        if (kenshiGame && savedInstanceState == null && !AppStorage.MANAGED.equals(instanceName))
++            askForMicrophone();
+         float refresh = useFastestRefreshRate(settings == null ? 0 : !kenshiGame ? settings.getFpsCap()
+                 : Math.max(0, new com.kenshidroid.game.KenshiGraphics(new GameInstance(instanceName)).fps()));
+         surface = new android.view.SurfaceView(this);
+diff --git a/app/src/main/java/com/kenshidroid/InstanceNameDialog.java b/app/src/main/java/com/kenshidroid/InstanceNameDialog.java
+index fcfdd60..a53d7aa 100644
+--- a/app/src/main/java/com/kenshidroid/InstanceNameDialog.java
++++ b/app/src/main/java/com/kenshidroid/InstanceNameDialog.java
+@@ -54,7 +54,7 @@ public final class InstanceNameDialog {
+                 field.setError(activity.getString(R.string.error_name_too_long, MAX_NAME_LEN));
+                 return;
+             }
+-            if (AppStorage.requireSingleton().getInstanceDir(name).exists()) {
++            if (AppStorage.MANAGED.equals(name) || AppStorage.requireSingleton().getInstanceDir(name).exists()) {
+                 field.setError(activity.getString(R.string.error_name_exists));
+                 return;
+             }
+diff --git a/app/src/main/java/com/kenshidroid/LauncherActivity.java b/app/src/main/java/com/kenshidroid/LauncherActivity.java
+index 10b43e4..b3e9cbd 100644
+--- a/app/src/main/java/com/kenshidroid/LauncherActivity.java
++++ b/app/src/main/java/com/kenshidroid/LauncherActivity.java
+@@ -66,7 +66,8 @@ public class LauncherActivity extends AppCompatActivity {
+     }
+
+     private void readLaunchRequest(Intent intent) {
+-        if (intent != null && ACTION_LAUNCH_INSTANCE.equals(intent.getAction())) {
++        if (intent != null && (ACTION_LAUNCH_INSTANCE.equals(intent.getAction())
++                || AppStorage.MANAGED.equals(intent.getStringExtra(EXTRA_LAUNCH_INSTANCE)))) {
+             pendingLaunchInstance = intent.getStringExtra(EXTRA_LAUNCH_INSTANCE);
+             pendingLaunchIsRestart = intent.getBooleanExtra("restart", false);
+         }
+diff --git a/app/src/main/java/com/kenshidroid/LogExporter.java b/app/src/main/java/com/kenshidroid/LogExporter.java
+index 66fe097..0ca8762 100644
+--- a/app/src/main/java/com/kenshidroid/LogExporter.java
++++ b/app/src/main/java/com/kenshidroid/LogExporter.java
+@@ -98,7 +98,7 @@ public final class LogExporter {
+                 zos.closeEntry();
+                 r.items.add(f.getName());
+             }
+-            addKenshiLogs(zos, buf, r, gamePath, ctx);
++            addKenshiLogs(zos, buf, r, gamePath, com.kenshidroid.game.KenshiEngine.dataDir(gi), ctx);
+             addLogcat(zos, buf, r);
+             if (ctx != null) addExitInfo(ctx, zos, buf, r);
+         } catch (Exception e) {
+@@ -116,7 +116,7 @@ public final class LogExporter {
+      * Kenshi's settings.cfg (the language) and data/mods.cfg (the mods and their order). Entries are prefixed
+      * "game_"; logs are tail-capped.
+      */
+-    private static void addKenshiLogs(ZipOutputStream zos, byte[] buf, Result r, File gamePath, android.content.Context ctx)
++    private static void addKenshiLogs(ZipOutputStream zos, byte[] buf, Result r, File gamePath, File data, android.content.Context ctx)
+             throws java.io.IOException {
+         java.util.List<File> files = new java.util.ArrayList<>();
+         if (ctx != null) {
+@@ -124,7 +124,6 @@ public final class LogExporter {
+             files.add(new File(meitou, "log.txt"));
+             files.add(new File(meitou, "log_actions.txt"));
+         }
+-        File data = new File(gamePath, "Meitou");
+         files.add(new File(data, "meitou.user.json"));
+         files.add(new File(gamePath, "settings.cfg"));
+         files.add(new File(gamePath, "data/mods.cfg"));
+diff --git a/app/src/main/java/com/kenshidroid/fragments/BugReportFragment.java b/app/src/main/java/com/kenshidroid/fragments/BugReportFragment.java
+index 1dc1202..9317876 100644
+--- a/app/src/main/java/com/kenshidroid/fragments/BugReportFragment.java
++++ b/app/src/main/java/com/kenshidroid/fragments/BugReportFragment.java
+@@ -149,7 +149,7 @@ public class BugReportFragment extends Fragment {
+                     try (OutputStream out = new FileOutputStream(zip)) {
+                         LogExporter.export(app, instance, out);
+                     }
+-                    if (zip.length() > 0) attach = FileProvider.getUriForFile(app, "com.kenshidroid.fileprovider", zip);
++                    if (zip.length() > 0) attach = FileProvider.getUriForFile(app, app.getPackageName() + ".fileprovider", zip);
+                 }
+             } catch (Throwable t) {
+                 attach = null;   // no logs: the text report still goes
+diff --git a/app/src/main/java/com/kenshidroid/fragments/LauncherFragment.java b/app/src/main/java/com/kenshidroid/fragments/LauncherFragment.java
+index fbbbf6f..450fe79 100644
+--- a/app/src/main/java/com/kenshidroid/fragments/LauncherFragment.java
++++ b/app/src/main/java/com/kenshidroid/fragments/LauncherFragment.java
+@@ -97,7 +97,8 @@ public class LauncherFragment extends Fragment {
+         // and refuses to overwrite). The launcher's name-less install button was a redundant subset.
+         btnClearLog.setOnClickListener(v -> clearLog());
+
+-        maybeShowReleaseNotes();
++        if (!AppStorage.MANAGED.equals(requireActivity().getIntent().getStringExtra(LauncherActivity.EXTRA_LAUNCH_INSTANCE)))
++            maybeShowReleaseNotes();
+         showNews(view);
+     }
+
+@@ -276,6 +277,10 @@ public class LauncherFragment extends Fragment {
+                         androidx.core.content.ContextCompat.getColor(requireContext(), R.color.md_theme_error)),
+                 0, delTitle.length(), 0);
+         del.setTitle(delTitle);
++        if (AppStorage.MANAGED.equals(gi.getName())) {
++            del.setVisible(false);
++            pm.getMenu().findItem(R.id.action_instance_backup).setVisible(false);
++        }
+         pm.setOnMenuItemClickListener(item -> {
+             int id = item.getItemId();
+             if (id == R.id.action_instance_storage)  { openInstanceStorage(gi); return true; }
+@@ -419,6 +424,7 @@ public class LauncherFragment extends Fragment {
+     }
+
+     private void deleteInstance(GameInstance gi) {
++        if (AppStorage.MANAGED.equals(gi.getName())) return;
+         final String name = gi.getName();
+         final java.io.File dir = AppStorage.requireSingleton().getInstanceDir(name);
+         appendLog("Deleting instance: " + name + "…");
+diff --git a/app/src/main/java/com/kenshidroid/fragments/NewInstanceFragment.java b/app/src/main/java/com/kenshidroid/fragments/NewInstanceFragment.java
+index 0b7ee77..2bec310 100644
+--- a/app/src/main/java/com/kenshidroid/fragments/NewInstanceFragment.java
++++ b/app/src/main/java/com/kenshidroid/fragments/NewInstanceFragment.java
+@@ -157,7 +157,7 @@ public class NewInstanceFragment extends Fragment {
+         // Refuse a name whose instance directory already exists, so we never install over (or beside)
+         // an existing instance. InstallerService double-checks, but catching it here gives a clear
+         // field error instead of a late broadcast failure.
+-        if (com.kenshidroid.AppStorage.requireSingleton().getInstanceDir(instanceName).exists()) {
++        if (com.kenshidroid.AppStorage.MANAGED.equals(instanceName) || com.kenshidroid.AppStorage.requireSingleton().getInstanceDir(instanceName).exists()) {
+             etInstanceName.setError(getString(R.string.error_name_exists));
+             return;
+         }
+diff --git a/app/src/main/java/com/kenshidroid/fragments/TransferFragment.java b/app/src/main/java/com/kenshidroid/fragments/TransferFragment.java
+index f031982..756884e 100644
+--- a/app/src/main/java/com/kenshidroid/fragments/TransferFragment.java
++++ b/app/src/main/java/com/kenshidroid/fragments/TransferFragment.java
+@@ -273,7 +273,7 @@ public class TransferFragment extends Fragment {
+      */
+     private static File dataRoot(GameInstance gi, String part) {
+         File game = new File(gi.getGamePath());
+-        return GameDataTransfer.SAVES.equals(part) ? new File(game, "Meitou") : game;
++        return GameDataTransfer.SAVES.equals(part) ? com.kenshidroid.game.KenshiEngine.dataDir(gi) : game;
+     }
+
+     private static String[] dataParts(GameInstance gi, String part) {
+diff --git a/app/src/main/java/com/kenshidroid/game/GameInstance.java b/app/src/main/java/com/kenshidroid/game/GameInstance.java
+index 2496773..c4d2ebe 100644
+--- a/app/src/main/java/com/kenshidroid/game/GameInstance.java
++++ b/app/src/main/java/com/kenshidroid/game/GameInstance.java
+@@ -21,6 +21,10 @@ public class GameInstance {
+     }
+
+     public String getGamePath() {
++        if (AppStorage.MANAGED.equals(name)) {
++            File root = AppStorage.requireSingleton().managedGame();
++            if (root != null) return root.getAbsolutePath();
++        }
+         return AppStorage.requireSingleton().getInstanceDir(name).getAbsolutePath();
+     }
+
+diff --git a/app/src/main/java/com/kenshidroid/game/GameInstanceManager.java b/app/src/main/java/com/kenshidroid/game/GameInstanceManager.java
+index b331c1f..3f74174 100644
+--- a/app/src/main/java/com/kenshidroid/game/GameInstanceManager.java
++++ b/app/src/main/java/com/kenshidroid/game/GameInstanceManager.java
+@@ -22,11 +22,14 @@ public class GameInstanceManager {
+
+     public void reload() {
+         instances.clear();
++        if (AppStorage.requireSingleton().managedGame() != null)
++            instances.add(new GameInstance(AppStorage.MANAGED));
+         File instancesDir = AppStorage.requireSingleton().getInstancesDir();
+         if (!instancesDir.exists()) return;
+         File[] dirs = instancesDir.listFiles(File::isDirectory);
+         if (dirs == null) return;
+         for (File dir : dirs) {
++            if (AppStorage.MANAGED.equals(dir.getName())) continue;
+             GameInstance gi = new GameInstance(dir.getName());
+             if (gi.isInstalled()) instances.add(gi);
+         }
+diff --git a/app/src/main/java/com/kenshidroid/game/KenshiEngine.java b/app/src/main/java/com/kenshidroid/game/KenshiEngine.java
+index 4a4d15b..fa8b091 100644
+--- a/app/src/main/java/com/kenshidroid/game/KenshiEngine.java
++++ b/app/src/main/java/com/kenshidroid/game/KenshiEngine.java
+@@ -165,9 +165,9 @@ public final class KenshiEngine {
+         return new File(meitouDir(context), MAIN_ASSEMBLY);
+     }
+
+-    /** MeitouClient's own data (saves, caches, settings, log) inside the instance, next to the game's files. */
++    /** MeitouClient's own data stays private, even when PortHub placed the game on a card. */
+     public static File dataDir(GameInstance gi) {
+-        return new File(gi.getGamePath(), "Meitou");
++        return new File(com.kenshidroid.AppStorage.requireSingleton().getInstanceDir(gi.getName()), "Meitou");
+     }
+
+     /**
+diff --git a/app/src/main/java/com/kenshidroid/game/KenshiGraphics.java b/app/src/main/java/com/kenshidroid/game/KenshiGraphics.java
+index 21e6d2e..5bd890f 100644
+--- a/app/src/main/java/com/kenshidroid/game/KenshiGraphics.java
++++ b/app/src/main/java/com/kenshidroid/game/KenshiGraphics.java
+@@ -54,7 +54,7 @@ public final class KenshiGraphics {
+     private final String writtenId;
+
+     public KenshiGraphics(GameInstance gi) {
+-        this(gi.settings(), new File(gi.getGamePath()));
++        this(gi.settings(), KenshiEngine.dataDir(gi).getParentFile());
+     }
+
+     public KenshiGraphics(InstanceSettings settings, File game) {
+diff --git a/app/src/main/res/values-zh-rCN/strings.xml b/app/src/main/res/values-zh-rCN/strings.xml
+index 0987807..9ace252 100644
+--- a/app/src/main/res/values-zh-rCN/strings.xml
++++ b/app/src/main/res/values-zh-rCN/strings.xml
+@@ -1,6 +1,6 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
+-    <string name="app_name">KenshiDroid</string>
++    <string name="app_name">KenshiDroid (PortHub QA)</string>
+     <string name="launch">启动</string>
+     <string name="stop">停止</string>
+     <string name="install_instance">安装实例（ZIP）…</string>
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+index 01169d4..e2303b8 100644
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -1,6 +1,6 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
+-    <string name="app_name">KenshiDroid</string>
++    <string name="app_name">KenshiDroid (PortHub QA)</string>
+     <string name="launch">Launch</string>
+     <string name="stop">Stop</string>
+     <string name="install_instance">Install Instance (ZIP)…</string>

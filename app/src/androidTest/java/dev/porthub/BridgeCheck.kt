@@ -5,6 +5,7 @@ import android.app.Instrumentation
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
+import dev.porthub.ports.KenshiSetup
 import dev.porthub.ports.PortBridge
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -21,6 +22,7 @@ import kotlinx.coroutines.runBlocking
  */
 class BridgeCheck : Instrumentation() {
     private lateinit var pkg: String
+    private var kenshi: String? = null
     private var panel: String? = null
     private var drivers: List<String> = emptyList()
     private var safe = false
@@ -29,12 +31,31 @@ class BridgeCheck : Instrumentation() {
     private var clean: String? = null
     private var update: String? = null
     override fun onCreate(arguments: Bundle) { super.onCreate(arguments); pkg = arguments.getString("pkg").orEmpty(); panel = arguments.getString("panel")
+        kenshi = arguments.getString("kenshi")
         drivers = arguments.getString("drivers").orEmpty().split(',').filter { it.isNotEmpty() }; safe = arguments.getString("safe") != null; touch = arguments.getString("touch"); access = arguments.getString("access"); clean = arguments.getString("clean"); update = arguments.getString("update"); start()
     }
 
     @Suppress("DEPRECATION")
     override fun onStart() {
         val out = Bundle()
+        kenshi?.let { mode ->
+            waitForIdleSync()
+            val services = PortHubApp.services
+            val recipe = services.recipes.all.single { it.id == KenshiSetup.ID }
+            check(recipe.apk.packageName == KenshiSetup.PACKAGE && recipe.unavailable == null)
+            val runner = runBlocking { KenshiSetup.extract(targetContext, services.installer) }
+            try {
+                out.putString("bundled", services.installer.packageNameOf(runner))
+                val trusted = KenshiSetup.trusted(targetContext)
+                out.putBoolean("trusted", trusted)
+                if (mode == "launch" && trusted) runOnMainSync {
+                    out.putBoolean("launched", services.actions.launchPort(recipe))
+                }
+            } finally {
+                runner.delete()
+            }
+            return finish(Activity.RESULT_OK, out)
+        }
         if (touch == "check") pkg = targetContext.packageName
         panel?.let { PanelShots.show(this, it); return finish(Activity.RESULT_OK, out) }
         clean?.let {

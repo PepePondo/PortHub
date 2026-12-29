@@ -33,6 +33,7 @@ import dev.porthub.ports.DataSpec
 import dev.porthub.ports.EsdeExport
 import dev.porthub.ports.Recipe
 import dev.porthub.ports.HadesSetup
+import dev.porthub.ports.KenshiSetup
 import dev.porthub.ports.HadesSaves
 import dev.porthub.providers.ApkProvider
 import dev.porthub.providers.GameBuild
@@ -866,6 +867,7 @@ class Actions(private val ctx: Context) {
 
     private fun openPort(recipe: Recipe, game: LibraryGame?, safe: Boolean, steam: Boolean? = null): Boolean {
         val pkg = s.installer.knownPackage(recipe) ?: return false
+        if (pkg == KenshiSetup.PACKAGE && !KenshiSetup.trusted(ctx)) return false
         // A companion is what reads the game files, and only its own first screen asks for access to them.
         val waiting = companions(recipe).mapNotNull(s.installer::knownPackage)
             .firstOrNull { s.installer.isInstalled(it) && !dev.porthub.ports.FileAccess.granted(ctx, it) }
@@ -2284,6 +2286,17 @@ class Actions(private val ctx: Context) {
     }
 
     private suspend fun doInstall(recipe: Recipe, key: String): String {
+        if (recipe.id == KenshiSetup.ID && recipe.apk.packageName == KenshiSetup.PACKAGE) {
+            val runner = KenshiSetup.extract(ctx, s.installer)
+            try {
+                val pkg = installSaying(runner, key)
+                check(pkg == KenshiSetup.PACKAGE)
+                s.installer.rememberPackage(recipe.id, pkg)
+                return "Installed $pkg"
+            } finally {
+                runner.delete()
+            }
+        }
         val apk = s.installer.resolve(recipe.apk)
         s.jobs.update(key) { it.copy(message = "Downloading ${apk.fileName} ${apk.version}") }
         val file = s.installer.download(apk) { p -> s.jobs.update(key) { it.copy(progress = p) } }
@@ -2308,6 +2321,9 @@ class Actions(private val ctx: Context) {
     private fun needsInstall(recipe: Recipe): Boolean {
         val pkg = s.installer.knownPackage(recipe)
         if (pkg == null || !s.installer.isInstalled(pkg)) return true
+        if (pkg == KenshiSetup.PACKAGE) check(KenshiSetup.trusted(ctx)) {
+            "An unrelated app uses the KenshiDroid test package. It was left in place."
+        }
         return recipe.apk.patch != null && (s.unityBuilder.signingCertificate()?.let { s.installer.signedByOtherKey(pkg, it) } ?: true)
     }
 
@@ -2363,6 +2379,9 @@ class Actions(private val ctx: Context) {
         }
         // Some missing files may only be another edition's; none of them at all is another game or build.
         val required = recipe.data.requiredFiles
+        if (recipe.id == KenshiSetup.ID && plan.missing.isNotEmpty()) {
+            throw WrongBuildException("Kenshi needs the Windows Steam files. Missing ${plan.missing.joinToString()}.")
+        }
         if (required.isNotEmpty() && plan.missing.size == required.size) throw WrongBuildException(
             "This copy of ${game.name} has none of the files ${recipe.name} needs (${required.joinToString()}). Your download was kept.",
         )

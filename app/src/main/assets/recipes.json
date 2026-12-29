@@ -634,24 +634,41 @@
         "packageName": "com.kenshidroid"
       },
       "data": {
-        "mode": "stage",
-        "target": "PortHub/Kenshi",
+        "mode": "shared",
+        "target": "Android/media/com.kenshidroid.porthub/Kenshi",
+        "remove": [
+          ".porthub-ready"
+        ],
+        "defaults": {
+          ".porthub-ready": [
+            "1"
+          ]
+        },
+        "besideDownload": true,
         "include": [
-          "**"
+          "data/**",
+          "locale/**",
+          "resources.cfg",
+          "kenshi_x64.exe"
+        ],
+        "exclude": [
+          "**/*.dll",
+          "**/*.bat",
+          "**/*.cmd",
+          "**/*.log",
+          "**/*.ps1",
+          "**/mods.cfg",
+          "**/__mods.list",
+          "data/**/*.exe",
+          "locale/**/*.exe"
         ],
         "requiredFiles": [
+          "resources.cfg",
           "kenshi_x64.exe",
-          "data"
-        ],
-        "zipAs": "Kenshi.zip",
-        "exclude": [
-          "save/**",
-          "logs/**",
-          "_screens/**",
-          "mods/**"
+          "data/gamedata.base"
         ]
       },
-      "notes": "Needs ARM64, Vulkan, at least 6 GB RAM and about 13 GB per instance plus room for the ZIP. Local saves, logs, screenshots and mods stay out of the archive. Mali texture conversion may require more memory.",
+      "notes": "Steam for Windows. PortHub reads the game on the download volume and leaves PC saves, mods and settings alone. Allow about 12 GB for the placed files in addition to the download. Requires Android 11+, ARM64, Vulkan and at least 6 GB RAM. Mali texture conversion can need more memory.",
       "experimental": true,
       "verified": false,
       "steamAppIds": [
@@ -663,7 +680,7 @@
           "public"
         ]
       },
-      "unavailable": "Kenshi (KenshiDroid) still requires a separate ZIP import. Automatic setup is pending."
+      "unavailable": "Automatic setup needs the PortHub build of KenshiDroid. This build of PortHub does not include it."
     },
     {
       "id": "rimdroid",
