@@ -3,6 +3,8 @@
 // so every wcs* entry here works on WCHAR16 arrays, never on native wcs*.
 #include "shim.h"
 #include "startup.h"
+#include "worker.h"
+#include "msvc_runtime.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -259,25 +261,12 @@ static u64 kd_beginthreadex(u64 sa, u64 stack, u64 start, u64 arg, u64 flags, u6
     u64 (*fn)(u64, u64, u64, u64, u64, u64) = (void *)p->fn;
     return fn(sa, stack, start, arg, flags, tid);
 }
-static void kd_endthreadex(u64 code) { pthread_exit((void *)(uintptr_t)code); }
+static void kd_endthreadex(u64 code) { kd_exit_thread(code); }
 static void kd_abort(void) { abort(); }
 
 // As in hades_extra's _get_initial_narrow_environment, don't hand Android's
 // environment to the executable. The empty vector needs no setup.
 static int kd_init_environment(void) { return 0; }
-
-// The executable registers its main-thread TLS destructor after _initterm.
-// Normal CRT exit runs it once. _exit and ExitProcess skip CRT cleanup.
-extern void game_over(int code);
-static void *tls_dtor;
-static void kd_register_tls_dtor(void *fn) { tls_dtor = fn; }
-static void kd_cexit(void)
-{
-    void *fn = tls_dtor;
-    tls_dtor = NULL;
-    if (fn) bx_call(fn, 3, (u64)0, (u64)0 /* DLL_PROCESS_DETACH */, (u64)0);
-}
-static void kd_exit(int code) { kd_cexit(); game_over(code); }
 
 // The generic import bridge only moves integer registers.
 static u64 kd_logf(void)
@@ -333,6 +322,15 @@ bx_import_t kd_crt_table[] = {
     CRTD("runtime", "__p___argc", kd_argc), CRTD("runtime", "__p___argv", kd_argv),
     CRTD("runtime", "_get_narrow_winmain_command_line", kd_winmain_args),
     CRTD("runtime", "_register_thread_local_exe_atexit_callback", kd_register_tls_dtor),
+    CRTD("runtime", "_crt_atexit", kd_atexit), CRTD("runtime", "_crt_at_quick_exit", kd_at_quick_exit),
+    CRTD("runtime", "quick_exit", kd_quick_exit), CRTD("runtime", "_c_exit", kd_c_exit),
+    CRTD("runtime", "_set_invalid_parameter_handler", kd_set_invalid_parameter_handler),
+    CRTD("runtime", "_invalid_parameter_noinfo_noreturn", kd_invalid_parameter),
+    {"VCRUNTIME140.dll", "__std_exception_copy", (void *)kd_exception_copy, 0},
+    {"VCRUNTIME140.dll", "__C_specific_handler", (void *)seh_c_specific_handler, 0},
+    {"VCRUNTIME140.dll", "__std_exception_destroy", (void *)kd_exception_destroy, 0},
+    {"VCRUNTIME140.dll", "_set_purecall_handler", (void *)kd_set_purecall_handler, 0},
+    {"VCRUNTIME140.dll", "_purecall", (void *)kd_purecall, 0},
     CRTD("runtime", "exit", kd_exit), CRTD("runtime", "_cexit", kd_cexit),
     CRTD("math", "logf", kd_logf),
     CRTD("convert", "mbrtowc", kd_mbrtowc), CRTD("convert", "mbsrtowcs", kd_mbsrtowcs),

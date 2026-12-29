@@ -90,10 +90,22 @@ order matters. LoadLibrary and GetModuleHandle look up a preloaded image by file
 returns its x64 export by name or ordinal. Missing declared exports never fall back to unrelated shims.
 
 Images stay loaded for the process lifetime. Cyclic direct imports and export forwarding are unsupported.
-There is no general DLL search, unloading or DllMain thread notification support. Keep platform, Steam
-and graphics integration with the existing runner. The startup code covers part of the MSVC runtime.
-Unreal Engine startup remains unverified. Rebuild both the native runner and the Windows template before
-testing a new recipe.
+There is no general DLL search or unloading. Keep platform, Steam and graphics integration with the
+existing runner. Rebuild both the native runner and Windows template before testing a new recipe.
+
+### MSVC and worker threads
+
+The executable, declared libraries and DXVK register separate x64 exception tables. Each frame uses
+the owning image's base for function lookup, filters and cleanup. The runner supports common MSVC
+structured exception scopes (`__try`, `__except`, `__finally`) for software exceptions. C++ message
+copying and destruction are separate from C++ throw and catch. The MSVC C++ frame handlers, nested
+or collided unwinds and translation of hardware faults remain unsupported.
+
+Process-wide normal and quick exit callbacks have separate lists. Worker threads get their own TEB
+and TLS data before calling guest code. Declared DLLs receive thread notifications in dependency
+order on attach and reverse order on detach. A DLL with static TLS cannot opt out. DXVK retains its
+own initialization path. The runner does not retrofit late DXVK TLS onto other running threads.
+Unreal Engine startup remains unverified.
 
 Run the startup and PE relocation tests on a 64-bit host from this folder with a C11 compiler.
 
@@ -102,12 +114,10 @@ cc -std=c11 -Wall -Wextra -Werror test_startup.c src/startup.c -o /tmp/test-star
 /tmp/test-startup
 ```
 
-On Linux, test guest library loading with synthetic PE files and stubbed Box64 calls.
+On Linux, run the whole suite with synthetic PE images, real pthreads and mock guest calls.
 
 ```sh
-cc -std=gnu11 -Wall -Wextra -Werror -I../unity-runner/il2cpp/src \
-  test_game_dll.c src/game_dll.c src/peload.c -o /tmp/test-game-dll
-/tmp/test-game-dll
+sh test_runtime.sh
 ```
 
 ## Adding a game

@@ -3,11 +3,11 @@
 // the Hades WSI bridge (dispatch.c + wsi.c), which maps Win32 surfaces onto
 // the Android window. GameMaker games import only D3D11CreateDevice.
 #include "shim.h"
+#include "game_dll.h"
 #include <limits.h>
 #include <unistd.h>
 
 extern void shim_add_image(uint8_t *base, size_t size, uint32_t tls_rva);
-extern void shim_call_image_callbacks(uint8_t *base, uint32_t reason);
 extern void *hades_loader_proc(const char *name);
 
 static pe_image_t dxgi_img, d3d11_img;
@@ -30,6 +30,7 @@ static int find_dll(const char *name, char *out, size_t cap)
 
 static int attach_image(pe_image_t *img, const char *name)
 {
+    if (seh_add_image(img)) return -1;
     shim_add_image(img->base, img->size, img->tls_rva);
     shim_call_image_callbacks(img->base, 1 /* DLL_PROCESS_ATTACH */);
     if (img->entry_rva) {
@@ -40,9 +41,8 @@ static int attach_image(pe_image_t *img, const char *name)
     return 0;
 }
 
-int kd_dxvk_load(void)
+static int load_dxvk_images(void)
 {
-    if (loaded) return 0;
     char path[PATH_MAX];
     if (find_dll("dxgi.dll", path, sizeof path) || pe_load(path, &dxgi_img)) {
         fprintf(stderr, "[kd] cannot load DXVK dxgi.dll (KD_DXVK_DIR=%s)\n", getenv("KD_DXVK_DIR") ? getenv("KD_DXVK_DIR") : "(null)");
@@ -55,8 +55,20 @@ int kd_dxvk_load(void)
     }
     if (attach_image(&d3d11_img, "d3d11.dll")) return -1;
     fprintf(stderr, "[kd] DXVK loaded: dxgi at %p, d3d11 at %p\n", dxgi_img.base, d3d11_img.base);
-    loaded = 1;
     return 0;
+}
+
+int kd_dxvk_load(void)
+{
+    kd_loader_enter();
+    if (!loaded) {
+        // Never attach a partly initialized pair a second time.
+        loaded = -1;
+        if (!load_dxvk_images()) loaded = 1;
+    }
+    int rc = loaded == 1 ? 0 : -1;
+    kd_loader_leave();
+    return rc;
 }
 
 // PE import hook: d3d11.dll's import of dxgi.dll!CreateDXGIFactory1 must point

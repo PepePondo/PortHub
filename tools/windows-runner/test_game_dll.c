@@ -12,6 +12,15 @@
 
 static uint8_t *registered[2];
 static int registrations, callbacks, calls, reject;
+static uint32_t notification = 1;
+static int unwind_images;
+
+int seh_add_image(const pe_image_t *img)
+{
+    assert(img->base && img->size == 0x2000 && registrations == unwind_images);
+    ++unwind_images;
+    return 0;
+}
 
 void RecordEnvMappings(uintptr_t p, size_t n, int fd) { (void)p; (void)n; (void)fd; }
 void bx_register_code(void *p, size_t n, int prot) { (void)p; (void)n; (void)prot; }
@@ -29,8 +38,9 @@ void shim_add_image(uint8_t *base, size_t size, uint32_t tls)
 }
 void shim_call_image_callbacks(uint8_t *base, uint32_t reason)
 {
-    assert(reason == 1 && callbacks == calls && callbacks < registrations);
-    assert(registered[callbacks++] == base);
+    assert(reason == notification && callbacks == calls && callbacks < registrations);
+    assert(registered[reason == 3 ? 1 - callbacks : callbacks] == base);
+    ++callbacks;
 }
 uint64_t bx_call(void *fn, int nargs, ...)
 {
@@ -38,9 +48,10 @@ uint64_t bx_call(void *fn, int nargs, ...)
     va_list ap;
     va_start(ap, nargs);
     uint8_t *base = (uint8_t *)va_arg(ap, uint64_t);
-    assert(va_arg(ap, uint64_t) == 1 && va_arg(ap, uint64_t) == 0);
+    assert(va_arg(ap, uint64_t) == notification && va_arg(ap, uint64_t) == 0);
     va_end(ap);
-    assert(registered[calls++] == base && fn == base + 0x1400);
+    assert(registered[notification == 3 ? 1 - calls : calls] == base && fn == base + 0x1400);
+    ++calls;
     return !reject;
 }
 
@@ -93,7 +104,7 @@ static void expect_failure(const char *list, int during_attach)
         int rc = kd_libraries_prepare(".", list);
         if (during_attach) {
             assert(!rc);
-            kd_libraries_register_tls();
+            assert(!kd_libraries_register());
             reject = 1;
             rc = kd_libraries_attach();
             assert(calls == 1);
@@ -151,9 +162,24 @@ int main(void)
     assert(*(uint64_t *)(client + 0x1180) == (uintptr_t)core + 0x1500);
     assert(*(uint64_t *)(client + 0x1188) == (uintptr_t)core + 0x1500);
     assert(*(uint64_t *)(core + 0x1310) == (uintptr_t)core + 0x1350);
-    kd_libraries_register_tls();
+    assert(!kd_libraries_register() && unwind_images == 2);
     assert(registrations == 2 && registered[0] == core && registered[1] == client);
     assert(!kd_libraries_attach() && calls == 2);
+    kd_loader_enter();
+    assert(!kd_disable_thread_calls(core) && !kd_disable_thread_calls(NULL));
+    for (notification = 2; notification <= 3; ++notification) {
+        calls = callbacks = 0;
+        kd_libraries_thread(notification);
+        assert(calls == 2);
+    }
+    // Simulate a library without static TLS requesting the opt-out.
+    kd_library_image(client)->tls_rva = 0;
+    assert(kd_disable_thread_calls(client));
+    calls = callbacks = 0;
+    notification = 2;
+    kd_libraries_thread(2);
+    assert(calls == 1);
+    kd_loader_leave();
     assert(!unlink("Link") && !unlink("Link.dll") && !unlink("Client.dll") && !unlink("Bad.dll"));
     assert(!unlink("kernel32.dll") && !unlink("Shared Files/Core.dll") && !rmdir("Shared Files"));
     assert(!chdir("/") && !rmdir(tmp));

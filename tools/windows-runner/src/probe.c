@@ -172,15 +172,14 @@ int kd_probe(int argc, char **argv)
     shim_set_image(img.base, img.size, img.tls_rva);
     shim_note_image(img.base, img.size);
     seh_set_image(&img);
-    kd_libraries_register_tls();
+    if (kd_libraries_register()) return 3;
     shim_thread_attach(1);
-    if (kd_libraries_attach()) return 3;
-
-    if (img.tls_rva) {
-        u64 *cb = *(u64 **)(img.base + img.tls_rva + 24);
-        for (; cb && *cb; ++cb)
-            bx_call((void *)*cb, 3, (u64)img.base, (u64)1, (u64)0);
-    }
+    if (!cur_teb()) return 3;
+    kd_loader_enter();
+    int failed = kd_libraries_attach();
+    if (!failed) shim_call_image_callbacks(img.base, 1);
+    kd_loader_leave();
+    if (failed) return 3;
 
     fprintf(stderr, "[kd] entering %s at %p\n", exe, img.base + img.entry_rva);
     if (getenv("KD_GAMEPAD_PRESENT")) {

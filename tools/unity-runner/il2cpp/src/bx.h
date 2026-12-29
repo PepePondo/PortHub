@@ -48,6 +48,9 @@ void bx_thread_setup_on(void* lo, size_t size);
 #include <pthread.h>
 int shim_spawn(void* (*fn)(void*), void* arg, pthread_t* out);
 void seh_set_image(pe_image_t* img);
+int seh_add_image(const pe_image_t* img);
+uintptr_t seh_image_base(uintptr_t pc);
+uint64_t seh_c_specific_handler(uint64_t record, uint64_t frame, uint64_t context, uint64_t dispatcher);
 
 // M3: bridges with C handlers
 void* bx_bridge_cb(void (*h)(void* emu, void* data), void* data, const char* name);

@@ -2,13 +2,13 @@
 // like DXVK. No host dlopen, PATH search or current directory changes.
 #include "game_dll.h"
 #include <fcntl.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
 #include <unistd.h>
 
 void shim_add_image(uint8_t *base, size_t size, uint32_t tls_rva);
-void shim_call_image_callbacks(uint8_t *base, uint32_t reason);
 
 #define MAX_LIBRARIES 32
 #define MAX_PATH_BYTES 512
@@ -16,11 +16,32 @@ typedef struct {
     char path[MAX_PATH_BYTES], windows_path[sizeof("C:\\Game\\") + MAX_PATH_BYTES];
     const char *name;
     pe_image_t image;
+    int skip_threads;
     enum { DECLARED, MAPPING, MAPPED } state;
 } library_t;
 
 static library_t libraries[MAX_LIBRARIES], *order[MAX_LIBRARIES];
 static int count, mapped, root_fd = -1;
+static int attached;
+
+// Serialize DllMain, TLS callbacks and late DXVK registration. Callbacks
+// may re-enter the loader, including DisableThreadLibraryCalls.
+static pthread_once_t lock_once = PTHREAD_ONCE_INIT;
+static pthread_mutex_t loader_lock;
+static void init_lock(void)
+{
+    pthread_mutexattr_t attr;
+    pthread_mutexattr_init(&attr);
+    pthread_mutexattr_settype(&attr, PTHREAD_MUTEX_RECURSIVE);
+    pthread_mutex_init(&loader_lock, &attr);
+    pthread_mutexattr_destroy(&attr);
+}
+void kd_loader_enter(void)
+{
+    pthread_once(&lock_once, init_lock);
+    pthread_mutex_lock(&loader_lock);
+}
+void kd_loader_leave(void) { pthread_mutex_unlock(&loader_lock); }
 
 static library_t *lookup(const char *name)
 {
@@ -134,26 +155,43 @@ int kd_library_import(const char *dll, const char *name, void **target)
     return -1;
 }
 
-void kd_libraries_register_tls(void)
+int kd_libraries_register(void)
 {
     for (int i = 0; i < mapped; ++i) {
         pe_image_t *img = &order[i]->image;
+        if (seh_add_image(img)) return -1;
         shim_add_image(img->base, img->size, img->tls_rva);
     }
+    return 0;
+}
+
+static int notify_image(pe_image_t *img, uint32_t reason)
+{
+    shim_call_image_callbacks(img->base, reason);
+    return !img->entry_rva || (uint32_t)bx_call(img->base + img->entry_rva, 3,
+                (uint64_t)img->base, (uint64_t)reason, (uint64_t)0);
 }
 
 int kd_libraries_attach(void)
 {
     for (int i = 0; i < mapped; ++i) {
         pe_image_t *img = &order[i]->image;
-        shim_call_image_callbacks(img->base, 1);
-        if (img->entry_rva && !(uint32_t)bx_call(img->base + img->entry_rva, 3,
-                (uint64_t)img->base, (uint64_t)1, (uint64_t)0)) {
+        if (!notify_image(img, 1)) {
             fprintf(stderr, "[pe] %s rejected DLL_PROCESS_ATTACH\n", order[i]->name);
             return -1;
         }
+        ++attached;
     }
     return 0;
+}
+
+// Called under the loader lock. Unwind dependencies in reverse on detach.
+void kd_libraries_thread(uint32_t reason)
+{
+    for (int i = 0; i < attached; ++i) {
+        library_t *lib = order[reason == 2 ? i : attached - 1 - i];
+        if (!lib->skip_threads) notify_image(&lib->image, reason);
+    }
 }
 
 void *kd_library_handle(const char *name)
@@ -176,6 +214,16 @@ static library_t *by_handle(void *handle)
     for (int i = 0; i < mapped; ++i)
         if (order[i]->image.base == handle) return order[i];
     return NULL;
+}
+
+int kd_disable_thread_calls(void *handle)
+{
+    library_t *lib = by_handle(handle);
+    if (!lib || lib->image.tls_rva) return 0;
+    kd_loader_enter();
+    lib->skip_threads = 1;
+    kd_loader_leave();
+    return 1;
 }
 
 const char *kd_library_path(void *handle)

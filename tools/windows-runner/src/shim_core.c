@@ -11,6 +11,8 @@
 #include <sys/mman.h>
 #include <signal.h>
 #include "shim.h"
+#include "game_dll.h"
+#include "worker.h"
 
 static pthread_key_t teb_key;
 static pthread_once_t teb_once = PTHREAD_ONCE_INIT;
@@ -137,21 +139,56 @@ static void call_one_image_tls(int i, u32 reason)
     for (u64* p = (u64*)cbs; p && *p; p++)
         bx_call((void*)*p, 3, (u64)tls_images[i].base, (u64)reason, (u64)0);
 }
-static void call_tls_callbacks(u32 reason)
-{
-    for (int i = 0; i < ntls_images; ++i) call_one_image_tls(i, reason);
-}
-void shim_call_tls_callbacks(u32 reason) { call_tls_callbacks(reason); }
 void shim_call_image_callbacks(uint8_t* base, u32 reason)
 {
     for (int i = 0; i < ntls_images; ++i)
         if (tls_images[i].base == base) call_one_image_tls(i, reason);
 }
 
+// DLL callbacks run with the emulator and TEB still installed, never from
+// a pthread key destructor (Box64 may have destroyed its state by then).
+static _Thread_local int worker_active;
+static void worker_attach(void)
+{
+    kd_loader_enter();
+    setup_static_tls(cur_teb());
+    kd_libraries_thread(2);
+    for (int i = 0; i < ntls_images; ++i)
+        if (!kd_library_image(tls_images[i].base)) call_one_image_tls(i, 2);
+    worker_active = 1;
+    kd_loader_leave();
+}
+
+static void worker_finish(u32 code)
+{
+    if (!worker_active) return;
+    worker_active = 0;
+    thread_obj_t *th = cur_teb()->thr;
+    kd_loader_enter();
+    u64 *slots = (u64*)cur_teb()->tls_pointer;
+    for (int i = ntls_images - 1; i >= 0; --i)
+        if (slots && slots[i] && !kd_library_image(tls_images[i].base)) call_one_image_tls(i, 3);
+    kd_libraries_thread(3);
+    kd_loader_leave();
+    pthread_mutex_lock(&hlock);
+    th->exit_code = code;
+    __atomic_store_n(&th->done, 1, __ATOMIC_RELEASE);
+    pthread_cond_broadcast(&hcond);
+    pthread_mutex_unlock(&hlock);
+}
+
+_Noreturn void kd_exit_thread(uint64_t code)
+{
+    worker_finish((u32)code);
+    pthread_exit((void *)(uintptr_t)code);
+}
+
 static thread_obj_t* new_thread_obj(void)
 {
     thread_obj_t* th = calloc(1, sizeof *th);
+    if (!th) return NULL;
     th->handle = h_new(H_THREAD);
+    if (!th->handle) { free(th); return NULL; }
     h_get(th->handle)->thr = th;
     return th;
 }
@@ -159,15 +196,16 @@ static thread_obj_t* new_thread_obj(void)
 static teb_t* make_teb(thread_obj_t* th, void* lo, void* hi)
 {
     teb_t* t = mmap(NULL, sizeof(teb_t) + 4096, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-    *(u64*)(fake_peb + 0x20) = (u64)fake_parameters;
     t->self = (u64)t; t->pid = getpid(); t->tid = gettid_(); t->peb = (u64)fake_peb;
     t->stack_base = (u64)hi; t->stack_limit = (u64)lo;
     t->thr = th; t->emu = bx_current_emu();
-    th->teb = t; th->tid = t->tid; th->emu = t->emu;
-    setup_static_tls(t);
+    th->teb = t; th->emu = t->emu;
     pthread_once(&teb_once, mk_key);
     pthread_setspecific(teb_key, t);
     bx_set_gs(t);
+    // Publish the ID before taking the loader lock. DllMain can create a
+    // thread but its guest entry must wait for initialization to complete.
+    __atomic_store_n(&th->tid, t->tid, __ATOMIC_RELEASE);
     return t;
 }
 
@@ -184,6 +222,12 @@ static void thread_gone(void* p)
 {
     teb_t* t = p; thread_obj_t* th = t->thr;
     if (th->gone++ < 2) { pthread_setspecific(teb_key, t); return; }
+    u64 *slots = (u64*)t->tls_pointer;
+    if (slots) {
+        for (int i = 0; i < MAX_TLS_IMAGES; ++i) free((void*)slots[i]);
+        free(slots);
+        t->tls_pointer = 0;
+    }
     pthread_mutex_lock(&hlock);
     th->emu = NULL;
     static int logged;
@@ -196,16 +240,17 @@ static void thread_gone(void* p)
         spare_stack[n_spare++] = th->attach_stack;
     }
     pthread_mutex_unlock(&hlock);
+    h_close(th->handle); // release the running thread's reference
 }
 
 static void install_suspend_handler(void);
-void shim_thread_attach(int is_main)
+static void attach_native(thread_obj_t *th, int is_main)
 {
-    if (cur_teb()) return;
-    install_suspend_handler();
     void *lo = NULL, *hi = NULL, *spare = NULL;
-    thread_obj_t* th = new_thread_obj();
-    if (is_main) { bx_main_stack(&lo, &hi); shim_note_stack(lo, hi); }
+    if (is_main) {
+        *(u64*)(fake_peb + 0x20) = (u64)fake_parameters;
+        bx_main_stack(&lo, &hi); shim_note_stack(lo, hi);
+    }
     else
     {
         pthread_mutex_lock(&hlock);
@@ -217,6 +262,16 @@ void shim_thread_attach(int is_main)
         th->attach_stack = lo;
     }
     make_teb(th, lo, hi);
+    if (is_main) setup_static_tls(cur_teb());
+    else worker_attach();
+}
+
+void shim_thread_attach(int is_main)
+{
+    if (cur_teb()) return;
+    install_suspend_handler();
+    thread_obj_t *th = new_thread_obj();
+    if (th) attach_native(th, is_main);
 }
 
 // ---------------- threads ----------------
@@ -248,26 +303,31 @@ static void* thread_tramp(void* arg)
     pthread_mutex_lock(&hlock);
     while (th->suspended) pthread_cond_wait(&hcond, &hlock);
     pthread_mutex_unlock(&hlock);
-    call_tls_callbacks(2 /*DLL_THREAD_ATTACH*/);
+    worker_attach();
     u32 rc = (u32)bx_call((void*)th->start, 1, th->param);
-    call_tls_callbacks(3 /*DLL_THREAD_DETACH*/);
-    pthread_mutex_lock(&hlock);
-    th->exit_code = rc; th->done = 1;
-    pthread_cond_broadcast(&hcond);
-    pthread_mutex_unlock(&hlock);
+    worker_finish(rc);
     return NULL;
 }
 
 W(CreateThread)(u64 sa, u64 stack, u64 start, u64 param, u64 flags, u64 tidp)
 {
     thread_obj_t* th = new_thread_obj();
+    if (!th) { set_last_error(8); return 0; }
     th->start = start; th->param = param; th->suspended = (flags & 4) ? 1 : 0;
     h_get(th->handle)->refs++;        // one ref for the running thread
     pthread_t pt; pthread_attr_t at; pthread_attr_init(&at);
     pthread_attr_setdetachstate(&at, PTHREAD_CREATE_DETACHED);
-    shared_stack(th, &at);
-    pthread_create(&pt, &at, thread_tramp, th);
-    while (!th->tid) sched_yield();
+    int error = shared_stack(th, &at) || pthread_create(&pt, &at, thread_tramp, th);
+    pthread_attr_destroy(&at);
+    if (error) {
+        if (th->stack_lo) munmap(th->stack_lo, th->total_size);
+        h_close(th->handle);
+        h_close(th->handle);
+        free(th);
+        set_last_error(8);
+        return 0;
+    }
+    while (!__atomic_load_n(&th->tid, __ATOMIC_ACQUIRE)) sched_yield();
     if (tidp) *(u32*)tidp = (u32)th->tid;
     return th->handle;
 }
@@ -277,19 +337,45 @@ struct spawn_arg { thread_obj_t* th; void* (*fn)(void*); void* arg; };
 static void* spawn_tramp(void* p)
 {
     struct spawn_arg sa = *(struct spawn_arg*)p; free(p);
-    attach_shared(sa.th);
+    if (sa.th->stack_lo) {
+        attach_shared(sa.th);
+        worker_attach();
+    } else attach_native(sa.th, 0);
     void* r = sa.fn(sa.arg);
-    sa.th->done = 1;
+    worker_finish((u32)(uintptr_t)r);
     return r;
 }
-int shim_spawn(void* (*fn)(void*), void* arg, pthread_t* out)
+static int spawn_worker(void* (*fn)(void*), void* arg, pthread_t* out, int detached)
 {
     install_suspend_handler();
     struct spawn_arg* sa = malloc(sizeof *sa);
+    if (!sa) return ENOMEM;
     sa->th = new_thread_obj(); sa->fn = fn; sa->arg = arg;
+    if (!sa->th) { free(sa); return ENOMEM; }
     pthread_attr_t at; pthread_attr_init(&at);
-    if (shared_stack(sa->th, &at)) return -1;
-    return pthread_create(out, &at, spawn_tramp, sa);
+    int rc = detached ? pthread_attr_setdetachstate(&at, PTHREAD_CREATE_DETACHED) :
+                        shared_stack(sa->th, &at);
+    if (!rc) rc = pthread_create(out, &at, spawn_tramp, sa);
+    pthread_attr_destroy(&at);
+    if (rc) {
+        if (sa->th->stack_lo) munmap(sa->th->stack_lo, sa->th->total_size);
+        h_close(sa->th->handle);
+        free(sa->th);
+        free(sa);
+    }
+    return rc;
+}
+
+int shim_spawn(void* (*fn)(void*), void* arg, pthread_t* out)
+{
+    return spawn_worker(fn, arg, out, 0);
+}
+
+// Short-lived pool tasks use the reusable Box64 stacks of attached threads.
+int kd_spawn_callback(void *(*fn)(void *), void *arg)
+{
+    pthread_t pt;
+    return spawn_worker(fn, arg, &pt, 1);
 }
 
 // ---------------- suspension for the GC ----------------
@@ -394,7 +480,7 @@ int shim_suspend_retries(void) { return susp_stats_retries; }
 W(GetExitCodeThread)(u64 h, u64 out)
 {
     hobj_t* o = h_get(h); if (!o || !o->thr) return 0;
-    *(u32*)out = o->thr->done ? o->thr->exit_code : 259 /*STILL_ACTIVE*/;
+    *(u32*)out = __atomic_load_n(&o->thr->done, __ATOMIC_ACQUIRE) ? o->thr->exit_code : 259 /*STILL_ACTIVE*/;
     return 1;
 }
 W(GetCurrentThread)(void) { return (u64)-2; }
@@ -672,6 +758,7 @@ bx_import_t shim_core_table[] = {
     E(WaitForSingleObjectEx), E(WaitForMultipleObjectsEx), E(SleepEx), E(Sleep), E(QueueUserAPC),
     E(InitializeSRWLock), E(AcquireSRWLockExclusive), E(ReleaseSRWLockExclusive), E(AcquireSRWLockShared), E(ReleaseSRWLockShared),
     E(InitializeCriticalSection), E(InitializeCriticalSectionEx), E(InitializeCriticalSectionAndSpinCount), E(DeleteCriticalSection),
+    {"VCRUNTIME140.dll", "__vcrt_InitializeCriticalSectionEx", (void*)InitializeCriticalSectionEx, 0},
     E(SetCriticalSectionSpinCount),
     E(EnterCriticalSection), E(LeaveCriticalSection),
     E(InitializeConditionVariable), E(WakeConditionVariable), E(WakeAllConditionVariable), E(SleepConditionVariableCS),

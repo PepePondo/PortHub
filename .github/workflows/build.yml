@@ -36,14 +36,9 @@ jobs:
       - name: Check that the Gradle wrapper is Gradle's own
         run: echo "81a82aaea5abcc8ff68b3dfcb58b3c3c429378efd98e7433460610fecd7ae45f  gradle/wrapper/gradle-wrapper.jar" | sha256sum --check
 
-      - name: Windows runner startup, relocation and DLL tests
+      - name: Windows runner startup, DLLs, exceptions and workers
         working-directory: tools/windows-runner
-        run: |
-          cc -std=c11 -Wall -Wextra -Werror test_startup.c src/startup.c -o "$RUNNER_TEMP/test-startup"
-          "$RUNNER_TEMP/test-startup"
-          cc -std=gnu11 -Wall -Wextra -Werror -I../unity-runner/il2cpp/src \
-            test_game_dll.c src/game_dll.c src/peload.c -o "$RUNNER_TEMP/test-game-dll"
-          "$RUNNER_TEMP/test-game-dll"
+        run: sh test_runtime.sh
 
       - name: Template app, which some tests read
         run: sh gradlew :unity-template:assembleRelease --console=plain
