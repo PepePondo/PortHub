@@ -4,7 +4,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.porthub.PortHubApp
-import dev.porthub.setup.Readiness
 import dev.porthub.steam.SteamState
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.input.InputMode
@@ -164,7 +163,11 @@ internal fun HomeScreen(
     val fresh = remember(ports) { ports.filter { !it.installed && it.played == 0L }.sortedByDescending { it.added } }
     val newPorts = fresh.filter { System.currentTimeMillis() - it.added < 30L * 86_400_000 }
     val shelves = buildList {
-        if (ready.size > 1) add(Triple("Installed games", ready.drop(1), installed))
+        val remaining = ready.drop(1)
+        val recent = remaining.filter { it.played > 0 }
+        val unplayed = remaining.filter { it.played == 0L }
+        if (recent.isNotEmpty()) add(Triple("Recently played", recent, installed))
+        if (unplayed.isNotEmpty()) add(Triple("Installed games", unplayed, installed))
         ports.filter { it.isFavourite(favourites) }.takeIf { it.isNotEmpty() }?.let { add(Triple("Favourites", it, null)) }
         if (newPorts.isNotEmpty() && hero != null) add(Triple("Recently added", newPorts, null))
         if (hero == null && fresh.isNotEmpty()) add(Triple("Games you can set up", fresh, { browse(null) }))
@@ -186,7 +189,7 @@ internal fun HomeScreen(
     val connected by services.storeConnected.collectAsStateWithLifecycle()
     val colors = MaterialTheme.colorScheme
     // Nothing here yet, upright: the page fills the screen, with its buttons in thumb reach.
-    if (!rail && hero == null && shelves.isEmpty() && !connected && owned.isEmpty() && tasks.count == 0) return Column(Modifier.fillMaxSize().dpadEntry(homeEntry) { first.requestFocus() }.padding(horizontal = 14.dp)) {
+    if (!rail && hero == null && shelves.isEmpty() && !connected && owned.isEmpty() && tasks.count == 0 && tasks.paused.isEmpty()) return Column(Modifier.fillMaxSize().dpadEntry(homeEntry) { first.requestFocus() }.padding(horizontal = 14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = menu, modifier = Modifier.focusRing()) { Icon(Icons.Outlined.Menu, "Navigation") }
             Text("Home", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
@@ -231,8 +234,17 @@ internal fun HomeScreen(
             if (hero == null && shelves.isEmpty()) StartButtons(Modifier.widthIn(max = 520.dp).fillMaxWidth().padding(vertical = 8.dp), add, discover, first = Modifier.focusRequester(first))
             else if (hero == null && rail) AddGamesButton(onClick = add)
             if (hero != null) Hero(hero, rail, Modifier.focusRequester(first), open, add)
-            // Beside the menu, Activity's own number says it.
-            if (tasks.count > 0 && !rail) LinkCard("Activity", tasks.summary, Modifier.padding(top = 12.dp), onClick = activity)
+            val task = tasks.attention.firstOrNull() ?: tasks.active.firstOrNull()
+                ?: tasks.paused.firstOrNull() ?: tasks.queued.firstOrNull()
+            if (task != null) {
+                val state = when {
+                    tasks.attention.isNotEmpty() -> "Needs attention"
+                    tasks.active.isNotEmpty() -> "In progress"
+                    tasks.paused.isNotEmpty() -> "Paused"
+                    else -> "Queued"
+                }
+                LinkCard("$state · ${task.title}", tasks.summary, Modifier.padding(top = 12.dp), onClick = activity)
+            }
             shelves.forEachIndexed { at, (name, list, all) ->
                 Spacer(Modifier.height(12.dp))
                 Heading(name, all)
@@ -330,17 +342,29 @@ internal fun HeroContent(game: dev.porthub.store.LibraryGame, played: Long, acti
             corner?.invoke()
         }
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val size = if (rail) Modifier.height(minOf(maxWidth / 3.1f, high * 0.45f).coerceAtLeast(120.dp)) else Modifier.aspectRatio(616f / 353f)
-            Box(Modifier.fillMaxWidth().then(size).focusRing(tile).clip(tile).clickable(onClick = open)) {
-                // Held sideways there's only room for the wide art; its name is right below it.
-                if (rail) WideCover(game, Modifier.fillMaxSize()) else StoreArt(game, Modifier.fillMaxSize())
+            val height = if (rail) minOf(maxWidth / 3.1f, high * 0.45f).coerceIn(144.dp, 240.dp)
+                else (maxWidth / 1.55f).coerceIn(196.dp, 272.dp)
+            Box(Modifier.fillMaxWidth().heightIn(min = height).focusRing(tile).clip(tile)
+                .background(Color(0xFF17171D)).clickable(onClickLabel = "View game details", onClick = open)) {
+                if (rail) WideCover(game, Modifier.matchParentSize()) else StoreArt(game, Modifier.matchParentSize())
+                Row(Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.84f), Color.Black.copy(alpha = 0.94f))))
+                    .padding(start = 16.dp, end = 12.dp, top = 44.dp, bottom = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text(game.name, color = Color.White, fontSize = 24.sp, lineHeight = 29.sp, fontWeight = FontWeight.Bold)
+                        if (played > 0) Text(playedAgo(played).replaceFirst("Played", "Last played"), color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodyMedium)
+                    }
+                    Icon(Icons.Outlined.ChevronRight, null, tint = Color.White)
+                }
             }
         }
-        Column(Modifier.padding(horizontal = 4.dp)) {
-            Text(game.name, color = Color.White, fontSize = 24.sp, lineHeight = 29.sp, fontWeight = FontWeight.Bold)
-            if (played > 0) Text(playedAgo(played).replaceFirst("Played", "Last played"), color = PanelColors.subtle, style = MaterialTheme.typography.bodyMedium)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            PrimaryButton(action.label, modifier.weight(1f), icon = if (action.launch) Icons.Outlined.PlayCircle else null, onClick = act)
+            OutlinedButton(onClick = open, modifier = Modifier.focusRing(tile).padding(4.dp).heightIn(min = 48.dp), shape = tile) {
+                Text("Details")
+            }
         }
-        PrimaryButton(action.label, modifier, icon = if (action.launch) Icons.Outlined.PlayCircle else null, onClick = act)
     }
 }
 
