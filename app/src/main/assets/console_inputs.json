@@ -1415,5 +1415,18 @@
  "junminlee2004/gr2port": {
   "pick": "folder",
   "needs": "Your PS4 dump of Gravity Rush 2 with update 1.11 (any region): the game folder, or the extracted archives. Set it in the port's launcher under Setup > Paths, which can also verify the files."
+ },
+ "molotovman1263/competingworlds-recomp": {
+  "pick": "folder",
+  "needs": "A folder containing both of your USA GameCube discs (GQSEAF revision 0) as ISO or RVZ. The port builds the game on the device; keep the discs in the folder for play."
+ },
+ "rages4calm/breathoffire3psxrecomp": {
+  "pick": "file",
+  "needs": "Your own PS1 disc backup: CHD or Track 1 BIN (SLUS-00422, SLPS-00990, SLES-01319 or SLES-01320). The UK disc is unsupported."
+ },
+ "christopher0309/mua-android": {
+  "pick": "folder",
+  "needs": "Extracted files from your own US Xbox 360 disc, Media ID 26848425, with default.xex alongside z, movies and sounds.",
+  "iso": true
  }
 }
