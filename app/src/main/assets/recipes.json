@@ -293,6 +293,41 @@
       ]
     },
     {
+      "id": "openmohaa-android",
+      "name": "Medal of Honor: Allied Assault (OpenMoHAA)",
+      "game": "Medal of Honor: Allied Assault",
+      "apk": {
+        "repo": "cricastrocoli/openmohaa-android",
+        "tag": "latest",
+        "assetPattern": "^OpenMoHAA-Android-.*\\.apk$",
+        "packageName": "io.github.cricastrocoli.openmohaa"
+      },
+      "data": {
+        "mode": "stage",
+        "target": "PortHub/Medal of Honor Allied Assault",
+        "include": [
+          "**"
+        ],
+        "requiredFiles": [
+          "main/pak0.pk3"
+        ]
+      },
+      "notes": "Requires your own original or GOG War Chest game. Supports Allied Assault and the Spearhead and Breakthrough expansions when present. Controller and gyro support. The upstream launcher also imports a GOG offline installer directly.",
+      "experimental": true,
+      "verified": false,
+      "aliases": [
+        "Medal of Honor: Allied Assault War Chest",
+        "Medal of Honor Allied Assault War Chest"
+      ],
+      "storeLinks": [
+        {
+          "store": "gog",
+          "url": "https://www.gog.com/en/game/medal_of_honor_allied_assault_war_chest"
+        }
+      ],
+      "unavailable": "Medal of Honor: Allied Assault (OpenMoHAA) still requires a separate folder selection. Automatic setup is pending."
+    },
+    {
       "id": "serious-sam-tfe",
       "catalogId": "serious-sam-android",
       "name": "Serious Sam: The First Encounter (Serious-Sam-Android)",
