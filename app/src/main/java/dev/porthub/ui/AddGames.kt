@@ -912,6 +912,18 @@ private fun MatchCard(m: LocalMatch, modifier: Modifier, onClick: () -> Unit) = 
     Icon(Icons.Outlined.ChevronRight, null)
 }
 
+/** Keep the pending source and match while the player makes room for this copy. */
+@Composable
+internal fun ImportStorageScreen(back: () -> Unit, open: (String) -> Unit) = AddPage("Free up space", back) { _, first ->
+    Column(Modifier.widthIn(max = Dim.column).verticalScroll(rememberScrollState()).padding(bottom = 16.dp), Arrangement.spacedBy(10.dp)) {
+        LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+        SecondaryButton("Return to file check", Modifier.focusRequester(first), onClick = back)
+        StorageList(open)
+        StorageCard()
+        DownloadRules()
+    }
+}
+
 /** The player's own console backups. Keys and firmware are only mentioned: few ports need them. */
 @Composable
 internal fun ImportConsoleScreen(back: () -> Unit, system: () -> Unit) = AddPage("Import console games", back) { _, first ->

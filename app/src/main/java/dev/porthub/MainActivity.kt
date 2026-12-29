@@ -315,9 +315,13 @@ class MainActivity : ComponentActivity() {
                         fun leave() { back(); services.imports.clear() }
                         BackHandler { leave() }
                         dev.porthub.ui.FileCheckScreen(
-                            ::leave, list = { go(StartScreen.ADD_LIST) }, storage = { services.imports.clear(); hub(dev.porthub.ui.HubGo.To.STORAGE) },
+                            ::leave, list = { go(StartScreen.ADD_LIST) }, storage = { go(StartScreen.ADD_STORAGE) },
                             done = { pages = StartScreen.imported(it); services.imports.clear() },
                         )
+                    }
+                    screen == StartScreen.ADD_STORAGE -> {
+                        BackHandler { back() }
+                        dev.porthub.ui.ImportStorageScreen({ back() }) { go("game:$it") }
                     }
                     screen == StartScreen.ADD_CONSOLE -> {
                         BackHandler { back() }
