@@ -5486,6 +5486,46 @@
       "notes": "Runs the Linux version on Unity's own Android player, with PortHub's patches and its own sound player in place of Wwise. PortHub builds the game's app on this device: the first time it downloads Unity's Android player from Unity (about 360 MB). Allow storage access when the game asks. The sound mix is muddier than the PC version. No Steam achievements or cloud saves. arm64."
     },
     {
+      "id": "mouse-pi-mousedroid",
+      "name": "MOUSE: P.I. For Hire (MouseDroid)",
+      "game": "MOUSE: P.I. For Hire",
+      "steamAppIds": [
+        2416450
+      ],
+      "steam": {
+        "os": "windows",
+        "branches": [
+          "public"
+        ],
+        "depots": [
+          2416451
+        ]
+      },
+      "apk": {
+        "repo": "cybric7/MouseDroid",
+        "tag": "latest",
+        "assetPattern": "^MouseDroid-v.*\\.apk$",
+        "packageName": "dev.mousedroid"
+      },
+      "data": {
+        "mode": "stage",
+        "target": "PortHub/MOUSE PI For Hire",
+        "include": [
+          "**"
+        ],
+        "requiredFiles": [
+          "MOUSE.exe",
+          "UnityPlayer.dll",
+          "MOUSE_Data/boot.config",
+          "MOUSE_Data/data.unity3d"
+        ]
+      },
+      "notes": "Requires Android 10+ and ARM64. MouseDroid builds its own Android files from the PC game and needs additional internal space for conversion. Wwise and Lossless Scaling are optional and are not supplied.",
+      "experimental": true,
+      "verified": false,
+      "unavailable": "MOUSE: P.I. For Hire (MouseDroid) still requires a separate folder selection. Automatic setup is pending."
+    },
+    {
       "id": "tunic-unity",
       "verified": true,
       "name": "TUNIC (PortHub Unity runner)",
