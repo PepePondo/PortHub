@@ -8,7 +8,6 @@
 #include "widescreen.h"
 #include "ws_rules.h"
 #include <ctype.h>
-#include <dirent.h>
 #include <errno.h>
 #include <limits.h>
 #include <math.h>
@@ -214,13 +213,6 @@ static Value *num_new_double(double d)
 
 static void num_clear_raw(Value *v) { free(v->u.num.raw); v->u.num.raw = NULL; }
 
-static void num_assign_int(Value *v, long long n)
-{
-    num_clear_raw(v);
-    v->u.num.is_int = 1;
-    v->u.num.ival = n;
-    v->u.num.num = (double)n;
-}
 
 static void num_assign_double(Value *v, double d)
 {
@@ -913,7 +905,7 @@ static int load_base_source(const char *root, const char *rel, const char *marke
     int has_cur = read_file(path, &cur, &cur_len);
     int has_bak = read_file(orig, &bak, &bak_len);
     if (!has_bak) {
-        if (!has_cur) { free(cur); free(bak); return 0; }
+        if (!has_cur || contains_bytes(cur, cur_len, marker)) { free(cur); free(bak); return 0; }
         if (!mkdir_parent(orig) || !write_file_atomic(orig, cur, cur_len)) {
             free(cur); free(bak); return 0;
         }
@@ -946,72 +938,6 @@ static void compute_hud_box(void)
     vignette_x = (double)virt_w / 1920.0;
     vignette_y = (double)virt_h / 1080.0;
     dim_growth = fmax(1.0, fmax(virt_w / 4800.0, virt_h / 2700.0));
-}
-
-static int set_profile_int(Value *root, const char *key, long long value)
-{
-    Value *f = obj_get(root, key);
-    if (!f) {
-        f = num_new_int(value);
-        if (!f || !obj_add(root, key, f)) { if (f) val_free(f); return 0; }
-        return 1;
-    }
-    if (f->type != V_NUM) return 0;
-    num_assign_int(f, value);
-    return 1;
-}
-
-static void patch_profiles(const char *root)
-{
-    char dir[PATH_MAX];
-    if (snprintf(dir, sizeof dir, "%s/Users/Player/AppData/LocalLow/Saved Games/Hades", root) >= (int)sizeof dir)
-        return;
-    DIR *d = opendir(dir);
-    if (!d) return;
-    struct dirent *e;
-    while ((e = readdir(d))) {
-        const char *name = e->d_name;
-        size_t n = strlen(name);
-        if (strncmp(name, "Profile", 7) || n < 12 || strcmp(name + n - 5, ".sjson")) continue;
-        char path[PATH_MAX];
-        if (snprintf(path, sizeof path, "%s/%s", dir, name) >= (int)sizeof path) continue;
-        char *src = NULL;
-        size_t len = 0;
-        if (!read_file(path, &src, &len)) continue;
-        Value *rootv = parse_sjson(src, len);
-        if (!rootv || rootv->type != V_OBJ) {
-            fprintf(stderr, "[hades] widescreen: cannot parse %s\n", path);
-            free(src); val_free(rootv);
-            continue;
-        }
-        int ok = set_profile_int(rootv, "X", screen_w) &&
-                 set_profile_int(rootv, "Y", screen_h) &&
-                 set_profile_int(rootv, "WindowWidth", screen_w) &&
-                 set_profile_int(rootv, "WindowHeight", screen_h);
-        if (ok) {
-            Value *wx = obj_get(rootv, "WindowX");
-            Value *wy = obj_get(rootv, "WindowY");
-            if (!wx) ok = set_profile_int(rootv, "WindowX", 100);
-            else if (wx->type == V_NUM && wx->u.num.num >= 32767) num_assign_int(wx, 100);
-            if (ok) {
-                if (!wy) ok = set_profile_int(rootv, "WindowY", 100);
-                else if (wy->type == V_NUM && wy->u.num.num >= 32767) num_assign_int(wy, 100);
-            }
-        }
-        if (ok) {
-            Buf b;
-            buf_init(&b);
-            write_value(&b, rootv, 0);
-            buf_put(&b, "\n", 1);
-            if (!b.oom && (b.len != len || memcmp(b.data, src, len)))
-                pending_add(path, b.data, b.len);
-            else
-                buf_free(&b);
-        }
-        free(src);
-        val_free(rootv);
-    }
-    closedir(d);
 }
 
 static int write_pending(void)
@@ -1074,7 +1000,6 @@ static int patch_files(const char *root)
         if (!ok) goto fail;
         if (!pending_add(path, out, out_len)) goto fail;
     }
-    patch_profiles(root); // best effort; a bad save file never aborts the patch
     if (!write_pending()) goto fail;
     pending_free();
     return 1;
@@ -1204,6 +1129,8 @@ static int copy_file(const char *src, const char *dst)
 
 void widescreen_restore_files(const char *root)
 {
+    active = 0;
+    if (!root) return;
     static const char uid_rel[] = "Content/Scripts/UIData.lua";
     for (size_t i = 0; i <= sizeof ws_files / sizeof ws_files[0]; ++i) {
         char rel[PATH_MAX], src[PATH_MAX], dst[PATH_MAX];
@@ -1214,7 +1141,14 @@ void widescreen_restore_files(const char *root)
         }
         if (!build_orig_path(root, rel, src, sizeof src)) continue;
         if (snprintf(dst, sizeof dst, "%s/%s", root, rel) >= (int)sizeof dst) continue;
-        if (access(src, R_OK) == 0) copy_file(src, dst);
+        // The game may have been updated since we made this backup. Only undo our own output.
+        char *cur = NULL;
+        size_t len = 0;
+        if (access(src, R_OK) || !read_file(dst, &cur, &len)) continue;
+        const char *marker = !strcmp(rel, uid_rel) ? LUA_MARKER : SJSON_MARKER;
+        if (contains_bytes(cur, len, marker) && !copy_file(src, dst))
+            fprintf(stderr, "[hades] widescreen: cannot restore %s\n", dst);
+        free(cur);
     }
 }
 
@@ -1226,6 +1160,7 @@ int widescreen_prepare(const char *root, int width, int height)
     double aspect = (double)width / height;
     double standard = 16.0 / 9.0;
     if (fabs(aspect - standard) < 0.005) {
+        widescreen_restore_files(root);
         fprintf(stderr, "[hades] widescreen: %dx%d is 16:9, native scaling\n", width, height);
         return 0;
     }

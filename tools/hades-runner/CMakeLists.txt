@@ -15,6 +15,9 @@ else()
     add_executable(wsi_test test.c wsi.c)
     target_include_directories(wsi_test PRIVATE "${VULKAN_HEADERS}")
     add_test(NAME hades_wsi COMMAND wsi_test)
+    add_executable(widescreen_test test_widescreen.c widescreen.c)
+    target_link_libraries(widescreen_test PRIVATE m)
+    add_test(NAME hades_widescreen COMMAND widescreen_test)
 endif()
 
 # Developer-only executable. Point BOX64 at a built v0.4.4 tree and ADRENOTOOLS at a libadrenotools checkout.

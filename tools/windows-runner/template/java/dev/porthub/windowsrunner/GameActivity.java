@@ -48,9 +48,16 @@ public class GameActivity extends NativeActivity {
     }
 
     @Override protected void onCreate(Bundle state) {
-        Starts.begin(this);
+        Starts start = Starts.begin(this);
         try {
             prepare();
+            if (start.driverDir != null) {
+                Os.setenv("PORTHUB_DRIVER_DIR", start.driverDir + "/", true);
+                Os.setenv("PORTHUB_DRIVER_LIB", start.driverLibrary, true);
+                Os.setenv("PORTHUB_DRIVER_HOOKS", getApplicationInfo().nativeLibraryDir, true);
+                Os.setenv("PORTHUB_DRIVER_USED", Starts.usedFile(this), true);
+                Os.setenv("PORTHUB_DRIVER_STATUS", Starts.statusFile(this), true);
+            }
         } catch (java.io.IOException | android.system.ErrnoException e) {
             throw new IllegalStateException("Can't prepare the Windows runner", e);
         }

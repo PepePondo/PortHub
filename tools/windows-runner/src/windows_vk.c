@@ -1,0 +1,102 @@
+#include "windows_vk.h"
+#include <adrenotools/driver.h>
+#include <dlfcn.h>
+#include <limits.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define DEFINE(n) PFN_##n n;
+WINDOWS_VK(DEFINE)
+#undef DEFINE
+
+static int custom;
+
+// Called on the game thread, before Box64 gets any pointers. Never switch
+// loaders once the game has a Vulkan handle or has cached a command.
+static int bind_loader(void *lib)
+{
+    if (!lib) return 0;
+#define LOAD(n) n = (PFN_##n)dlsym(lib, #n); if (!n) { fprintf(stderr, "[kd] missing " #n "\n"); return 0; }
+    WINDOWS_VK(LOAD)
+#undef LOAD
+    return 1;
+}
+
+// As in tools/gpu-probe, a successful open can mean Android silently
+// substituted its own driver. Check after the loader has enumerated GPUs.
+static int mapped(const char *dir, const char *name)
+{
+    char path[PATH_MAX], resolved[PATH_MAX], line[PATH_MAX + 256];
+    if (snprintf(path, sizeof path, "%s%s", dir, name) >= (int)sizeof path || !realpath(path, resolved)) return 0;
+    FILE *maps = fopen("/proc/self/maps", "r");
+    if (!maps) return 0;
+    int found = 0;
+    while (fgets(line, sizeof line, maps)) {
+        char *file = strchr(line, '/');
+        if (!file) continue;
+        file[strcspn(file, "\n")] = 0;
+        if (!strcmp(file, resolved)) { found = 1; break; }
+    }
+    fclose(maps);
+    return found;
+}
+
+static const char *try_driver(const char *dir, const char *name, const char *hooks)
+{
+    if (!hooks || !*hooks || !bind_loader(adrenotools_open_libvulkan(RTLD_NOW, ADRENOTOOLS_DRIVER_CUSTOM,
+            NULL, hooks, dir, name, NULL, NULL))) return "Couldn't load the selected driver.";
+    VkApplicationInfo app = { .sType = VK_STRUCTURE_TYPE_APPLICATION_INFO, .apiVersion = VK_API_VERSION_1_1 };
+    VkInstanceCreateInfo ci = { .sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO, .pApplicationInfo = &app };
+    VkInstance instance;
+    VkResult result = vkCreateInstance(&ci, NULL, &instance);
+    if (result != VK_SUCCESS) {
+        fprintf(stderr, "[kd] driver test vkCreateInstance returned %d\n", result);
+        return "Couldn't start Vulkan with the selected driver.";
+    }
+    VkPhysicalDevice gpu;
+    uint32_t count = 1;
+    result = vkEnumeratePhysicalDevices(instance, &count, &gpu);
+    VkPhysicalDeviceProperties p = {0};
+    if ((result == VK_SUCCESS || result == VK_INCOMPLETE) && count) vkGetPhysicalDeviceProperties(gpu, &p);
+    int loaded = mapped(dir, name);
+    vkDestroyInstance(instance, NULL);
+    if (!loaded) return "Android didn't load the selected driver.";
+    if (!p.apiVersion) return "The selected driver found no GPU.";
+    if (p.apiVersion < VK_API_VERSION_1_1) return "The selected driver needs Vulkan 1.1.";
+    return NULL;
+}
+
+int windows_vk_start(void)
+{
+    custom = 0;
+    const char *dir = getenv("PORTHUB_DRIVER_DIR"), *name = getenv("PORTHUB_DRIVER_LIB");
+    if (dir && *dir && name && *name) {
+        fprintf(stderr, "[kd] trying graphics driver %s\n", name);
+        const char *error = try_driver(dir, name, getenv("PORTHUB_DRIVER_HOOKS"));
+        if (!error) {
+            custom = 1;
+            return 1;
+        }
+        fprintf(stderr, "[kd] %s Falling back to Android.\n", error);
+        // Starts.begin skips this driver until the player asks to retry it.
+        const char *path = getenv("PORTHUB_DRIVER_STATUS");
+        FILE *f = path ? fopen(path, "w") : NULL;
+        if (f) {
+            fprintf(f, "state=fallback\ndir=%s\nerror=%s\n", dir, error);
+            fclose(f);
+        }
+    }
+    fprintf(stderr, "[kd] using Android's Vulkan loader\n");
+    if (bind_loader(dlopen("libvulkan.so", RTLD_NOW))) return 1;
+    fprintf(stderr, "[kd] couldn't start Android's Vulkan loader\n");
+    return 0;
+}
+
+void windows_vk_used(const char *gpu)
+{
+    if (!custom) return;
+    const char *path = getenv("PORTHUB_DRIVER_USED");
+    FILE *f = path ? fopen(path, "w") : NULL;
+    if (f) { fprintf(f, "%s\n", gpu); fclose(f); }
+}

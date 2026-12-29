@@ -415,13 +415,13 @@ int hades_probe(int argc, char **argv)
     char stub[PATH_MAX], root[PATH_MAX];
     if (!realpath("stub-x64", stub) || !getcwd(root, sizeof root)) return 1;
     hades_vk_ensure();
+    if (!hades_vk_ready()) return 1;
     fprintf(stderr, "[hades] Vulkan loader: %s\n", hades_vk_using_custom() ? "custom driver" : "Android system");
     snprintf(hades_fps_file, sizeof hades_fps_file, "%s/porthub_fps.txt", root);
     read_fps_choice();
     extern void display_size(int *width, int *height);
     int display_w = 0, display_h = 0;
     display_size(&display_w, &display_h);
-    int widescreen = widescreen_prepare(root, display_w, display_h);
     setenv("BOX64_NOBANNER", "1", 1);
     setenv("BOX64_SHOWSEGV", "1", 1);
     setenv("BOX64_DYNAREC_FASTNAN", "0", 1);
@@ -442,10 +442,9 @@ int hades_probe(int argc, char **argv)
     if (status) return 2;
     pe_image_t img = {0};
     if (pe_load("EngineWin64sv.dll", &img) || !img.export_rva) return 3;
-    if (widescreen && !widescreen_patch_engine(img.base, img.size)) {
+    if (widescreen_prepare(root, display_w, display_h) && !widescreen_patch_engine(img.base, img.size)) {
         fprintf(stderr, "[hades] widescreen: engine patch failed; restoring 16:9 UI\n");
         widescreen_restore_files(root);
-        widescreen = 0;
     }
     install_fps_menu(&img, root, hades_fps_choice);
     install_resolution_modes(&img);

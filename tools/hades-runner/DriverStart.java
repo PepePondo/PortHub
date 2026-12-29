@@ -24,8 +24,7 @@ final class DriverStart {
             Os.setenv("TMPDIR", c.getCacheDir().getAbsolutePath(), true);
             Os.setenv("PORTHUB_STARTING", Starts.startingFile(c), true);
             Os.setenv("PORTHUB_DRIVER_USED", Starts.usedFile(c), true);
-            // Same file name the bridge reads (Starts.DRIVER_STATUS in the app's bridge).
-            Os.setenv("PORTHUB_DRIVER_STATUS", new java.io.File(c.getFilesDir(), "porthub_driver_status").getAbsolutePath(), true);
+            Os.setenv("PORTHUB_DRIVER_STATUS", Starts.statusFile(c), true);
             // Hades installed with BC3 packages: hide BC7 from the engine even if the driver advertises it.
             if ("on".equals(dev.porthub.bridge.BridgeProvider.property(c, "bc3"))) {
                 Os.setenv("PORTHUB_HADES_BC3", "1", true);
