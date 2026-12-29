@@ -253,6 +253,7 @@ class DataPlacer(private val context: Context) {
                 .filter { (_, rel) -> globs.any { it.matches(rel) } && left.none { it.matches(rel) } }
                 .filterNot { (_, rel) -> rel.startsWith(".DepotDownloader") || rel.startsWith("depotdownloader") }
                 .toList()
+                .let { inFolders(it, spec.folders) }
             BuildPaths.unique(files, { it.second }, { it.first })
             val names = files.map { it.second.lowercase() }
             val missing = spec.requiredFiles.filter { req ->
@@ -261,6 +262,18 @@ class DataPlacer(private val context: Context) {
                 names.none { it == r || it.endsWith("/$r") || it.startsWith("$r/") || "/$r/" in it }
             }
             return Plan(files, files.sumOf { it.first.length() }, missing)
+        }
+
+        /** [files] with their paths changed by [DataSpec.folders]. */
+        private fun inFolders(files: List<Pair<File, String>>, folders: Map<String, String>): List<Pair<File, String>> {
+            if (folders.isEmpty()) return files
+            val order = folders.keys.toList()
+            val moved = files.map { (file, rel) ->
+                val from = order.indexOfFirst { rel.startsWith("$it/", ignoreCase = true) }
+                Triple(file, if (from < 0) rel else folders.getValue(order[from]) + rel.substring(order[from].length), from)
+            }
+            val last = moved.groupBy { it.second.lowercase() }.mapValues { (_, same) -> same.maxOf { it.third } }
+            return moved.filter { it.third == last[it.second.lowercase()] }.map { it.first to it.second }
         }
 
         /**

@@ -100,7 +100,7 @@ class HadesSaves(private val ctx: Context, private val bridge: PortBridge, priva
         runCatching {
             ParcelFileDescriptor.open(copy, ParcelFileDescriptor.MODE_WRITE_ONLY or ParcelFileDescriptor.MODE_CREATE or ParcelFileDescriptor.MODE_TRUNCATE).use { fd ->
                 val extras = Bundle().apply { putParcelable("out:log", fd) }
-                ctx.contentResolver.call(Uri.parse("content://$authority"), "log", null, extras)
+                ctx.contentResolver.ask(Uri.parse("content://$authority"), "log", extras)
             }
             copy.takeIf { it.length() > 0 }
         }.getOrNull()
@@ -136,7 +136,7 @@ class HadesSaves(private val ctx: Context, private val bridge: PortBridge, priva
                 descriptors.add(fd)
                 extras.putParcelable(name, fd)
             }
-            val result = ctx.contentResolver.call(Uri.parse("content://$authority"), method, null, extras)
+            val result = ctx.contentResolver.ask(Uri.parse("content://$authority"), method, extras)
             val message = result?.getString("message") ?: throw IOException(result?.getString("error") ?: "Hades did not respond")
             completed = true
             return message

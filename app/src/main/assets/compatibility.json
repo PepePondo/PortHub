@@ -60,6 +60,16 @@
  ],
  "tested": [
   {
+   "recipe": "holocure-windows",
+   "model": "Retroid Pocket 5",
+   "date": "2026-12-26"
+  },
+  {
+   "recipe": "otxo-windows",
+   "model": "Retroid Pocket 5",
+   "date": "2026-12-26"
+  },
+  {
    "recipe": "monomoon-godot",
    "model": "Retroid Pocket 5",
    "date": "2026-12-24"
@@ -697,6 +707,15 @@
   "noitadroid-gog": {
    "release": "v0.3.0",
    "apk": "noitadroid-0.3.0.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 30,
+   "gles": "3.0"
+  },
+  "noitadroid-steam": {
+   "release": "porthub-3",
+   "apk": "noitadroid-steam-porthub.apk",
    "abis": [
     "arm64-v8a"
    ],

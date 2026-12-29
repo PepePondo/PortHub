@@ -378,6 +378,10 @@ class ApkInstaller(private val context: Context, private val http: OkHttpClient)
     fun launchIntent(pkg: String): Intent? = context.packageManager.getLaunchIntentForPackage(pkg)
 
     fun rememberPackage(recipeId: String, pkg: String) = prefs.edit().putString(recipeId, pkg).apply()
+
+    /** Every package PortHub installed for a recipe id, as [rememberPackage] recorded it (`release_*` keys excluded). */
+    fun recordedPackages(): Map<String, String> =
+        prefs.all.filterKeys { !it.startsWith("release_") }.mapValues { it.value.toString() }
     fun knownPackage(recipe: Recipe): String? = recipe.apk.packageName ?: prefs.getString(recipe.id, null)
 
     companion object {

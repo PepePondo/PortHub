@@ -78,7 +78,9 @@ data class Recipe(
     /** Set for ports that import a game built into their own APK: PortHub adds the game to the port's APK on the device. */
     val embed: EmbedSpec? = null,
     /** Set for macOS games run by PortHub's macOS runner (tools/macos-runner): PortHub builds the game's app on the device. */
-    val macos: MacosSpec? = null,
+    val macos: DesktopSpec? = null,
+    /** Set for Windows games run by PortHub's Windows runner (tools/windows-runner), the same way. */
+    val windows: DesktopSpec? = null,
     /** Set for games run on Godot's own Android player (tools/godot-runner): PortHub builds the game's app on the device. */
     val godot: GodotSpec? = null,
     /** The port is a GameMaker runner: it plays bytecode, so a game compiled into its own program (YYC) is refused. */
@@ -106,6 +108,8 @@ data class Recipe(
      * the other fields ask for.
      */
     val builds: List<dev.porthub.builds.BuildVariant> = emptyList(),
+    /** The version to download from GOG, by GOG's name for it, when the port can't use the newest. For Windows builds. */
+    val gogVersion: String? = null,
 ) {
     val gameId: String get() = canonicalGameId ?: steamAppIds.firstOrNull()?.let { "steam:$it" } ?: id
 
@@ -113,17 +117,20 @@ data class Recipe(
     val platform: dev.porthub.builds.Platform get() =
         dev.porthub.builds.Platform.of(steam.os) ?: dev.porthub.builds.Platform.WINDOWS
 
-    /** What to ask [g]'s store for. GOG and Epic have no branches, depots or file lists to choose from. */
+    /** What to ask [g]'s store for. GOG and Epic have no branches, depots or file lists to choose from; GOG keeps old versions. */
     fun buildRequest(g: dev.porthub.store.LibraryGame, branch: String) =
         if (g.store == dev.porthub.store.Store.STEAM) {
             dev.porthub.builds.BuildRequest(g.product, platform, steam.osArch, branch, steam.depots, steam.files)
-        } else dev.porthub.builds.BuildRequest(g.product, platform)
+        } else dev.porthub.builds.BuildRequest(g.product, platform, version = gogVersion.takeIf { g.store == dev.porthub.store.Store.GOG })
 
     /** "none" recipes are launchers that fetch the game from Steam themselves. */
     val needsGameFiles: Boolean get() = data.mode != "none"
 
+    /** A game that runs from its Mac or Windows files in shared storage. */
+    val desktop: DesktopSpec? get() = macos ?: windows
+
     /** The game's app, when PortHub builds it: those answer over the bridge ([PortBridge]). */
-    val bridgePackage: String? get() = unity?.packageName ?: macos?.packageName ?: godot?.packageName
+    val bridgePackage: String? get() = unity?.packageName ?: desktop?.packageName ?: godot?.packageName
 
     /** The game's number on Steam, when it only runs once Steam has confirmed that the player has it ([GodotSpec.needsSteam], [Il2cppSpec.needsSteam], [LaunchSpec.needsSteam]). */
     val steamCheck: Int? get() = steamAppIds.firstOrNull()?.takeIf { godot?.needsSteam == true || unity?.il2cpp?.needsSteam == true || launch?.needsSteam == true }
@@ -138,8 +145,8 @@ data class Recipe(
     /** The game can load a graphics driver other than Android's own. So far only the macOS runner's games. */
     val drivers: Boolean get() = macos != null
 
-    /** PortHub's touch controls work in this game: the macOS and Unity runners have them. Stacklands is played by touch, with its own buttons as a mod. */
-    val touch: Boolean get() = macos != null || unity != null && !ownTouch
+    /** PortHub's touch controls work in this game: the macOS, Windows and Unity runners have them. Stacklands is played by touch, with its own buttons as a mod. */
+    val touch: Boolean get() = desktop != null || unity != null && !ownTouch
     val ownTouch: Boolean get() = unity?.mods.orEmpty().any { "touch" in it }
 
     /** Whether the game's Settings page lists its mods: what the "Mod support" badge stands for. */
@@ -151,7 +158,7 @@ data class Recipe(
      * A shared-folder port that still lists [portSteps] (a notice to accept, a tap to add the game) isn't.
      */
     val automatic: Boolean get() =
-        (data.mode == "shared" || gameIncluded || unity != null || embed != null || macos != null || godot != null) && unavailable == null && portSteps.isEmpty()
+        (data.mode == "shared" || gameIncluded || unity != null || embed != null || desktop != null || godot != null) && unavailable == null && portSteps.isEmpty()
 
     /** The steps to finish inside the port: [portSteps], or generic ones for a staged or picked folder. */
     fun stepsInPort(): List<String> = portSteps.ifEmpty {
@@ -250,11 +257,20 @@ data class SaveSpec(
     val gog: String? = null,
     /** [upload], for GOG. */
     val gogUpload: Boolean = false,
+    /**
+     * Files and folders ("save00/world/") in the save folder that are one save together, like a world in pieces and its character. When any
+     * of them is replaced, the old save's others go too (into the backup), so two saves never mix. Uploads can't do that yet: leave [upload]
+     * off with these.
+     */
+    val whole: List<String> = emptyList(),
 ) {
     private val newPaths by lazy { new.map { p -> Regex(p.split('*').joinToString("[^/]*") { Regex.escape(it) }, RegexOption.IGNORE_CASE) } }
 
     /** Whether [path], in the save folder, may be new in Steam Cloud. */
     fun mayBeNew(path: String) = newPaths.any { it.matches(path) }
+
+    /** Whether [path] is part of the save that [whole] describes. */
+    fun inWhole(path: String) = whole.any { path.equals(it, ignoreCase = true) || it.endsWith('/') && path.startsWith(it, ignoreCase = true) }
 
     /** The same for the player's GOG copy. Null: PortHub doesn't know which of GOG's files belong here. */
     fun forGog(): SaveSpec? = (gog ?: cloud.takeIf { it.startsWith('%') })?.let { copy(cloud = it, upload = gogUpload) }
@@ -373,6 +389,11 @@ data class DataSpec(
     val defaults: Map<String, List<String>> = emptyMap(),
     /** "shared" and "stage": files the port wants under another name, path in the download to path in [target]. */
     val rename: Map<String, String> = emptyMap(),
+    /**
+     * Folders of the download that go elsewhere in [target], from and to. When several bring the same file, the last folder here wins.
+     * [include] names the folders as they are in the download, and [requiredFiles] as they end up.
+     */
+    val folders: Map<String, String> = emptyMap(),
     /** "shared" and "stage": folders of the download to put in [target] as one uncompressed ZIP each, folder to ZIP name. */
     val pack: Map<String, String> = emptyMap(),
     /** "shared" and "stage": changes to small text files as they're copied, path in the download to [from, to] pairs. */
@@ -727,18 +748,20 @@ class RecipeRepository(val all: List<Recipe>) {
 
 /**
  * A macOS (arm64) build run by PortHub's macOS runner, libporthub_macos.so: the game's own executable and dylibs,
- * loaded on Android stand-ins for macOS's libraries (tools/macos-runner). The game files go to [DataSpec.target];
- * PortHub builds a small app for the game on the device (MacBuilder) that runs them from there.
+ * loaded on Android stand-ins for macOS's libraries (tools/macos-runner). Or a 64-bit Windows build run by its Windows
+ * runner, libporthub_windows.so: Box64 runs the game's code, DXVK draws its Direct3D 11 with Vulkan, and Android stand-ins
+ * take the place of Windows (tools/windows-runner). The game files go to [DataSpec.target]; PortHub builds a small app for
+ * the game on the device (DesktopBuilder) that runs them from there.
  */
 @Serializable
-data class MacosSpec(
+data class DesktopSpec(
     /** Package of the game's app; one per game. */
     val packageName: String,
-    /** The folder holding the game's .app, relative to shared storage, e.g. "PortHub/Hades II/Game". */
+    /** The folder holding the game's .app or .exe, relative to shared storage, e.g. "PortHub/Hades II/Game". */
     val root: String,
     /** The executable, relative to [root], e.g. "Hades II.app/Contents/MacOS/Hades II". */
     val exe: String,
-    /** The game's home folder (its saves and settings), relative to shared storage. */
+    /** The game's home folder (its saves and settings), relative to shared storage. For a Windows game that's C:\\Users\\<name>. */
     val home: String,
 )
 

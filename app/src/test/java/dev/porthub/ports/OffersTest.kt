@@ -94,13 +94,25 @@ class OffersTest {
         assertTrue("gta-iv-liberty-recomp" in o.consoleIds())
     }
 
-    @Test fun `Noita and Prison Architect get the GOG recipe on GOG and the explanation on Steam`() {
+    @Test fun `Noita gets each store's own port`() {
         assertEquals(setOf("noitadroid-steam"), offers(steam(881100, "Noita")).recipeIds())
         assertEquals(setOf("noitadroid-gog"), offers(gog("Noita")).recipeIds())
-        assertEquals(setOf("pridroid-steam"), offers(steam(233450, "Prison Architect")).recipeIds())
+        assertTrue(offers(steam(881100, "Noita")).recipes.all { it.unavailable == null })
+    }
+
+    @Test fun `Prison Architect gets PriDroid on Steam and GOG, each with its own sign-in`() {
+        val onSteam = offers(steam(233450, "Prison Architect")).recipes.single()
+        assertEquals("pridroid-steam", onSteam.id)
+        assertEquals(null, onSteam.unavailable)
         // A launcher-only recipe with no Steam app ids (PriDroid signs in to GOG) still matches GOG copies.
         assertEquals(setOf("pridroid-gog"), offers(gog("Prison Architect")).recipeIds())
-        assertTrue(offers(steam(881100, "Noita")).recipes.all { it.unavailable != null })
+    }
+
+    @Test fun `System Shock asks GOG for the version with loose files, and Steam for no version`() {
+        val onGog = gog("System Shock: Enhanced Edition")
+        val recipe = offers(onGog).recipes.single()
+        assertEquals("1.1.8", recipe.buildRequest(onGog, "public").version)
+        assertEquals(null, recipe.buildRequest(steam(410710, "System Shock: Enhanced Edition"), "public").version)
     }
 
     @Test fun `Linux recipes take GOG's Linux build but not Epic's Windows one, and are verified per store`() {
@@ -152,7 +164,7 @@ class OffersTest {
             if (r.data.mode == "unity") assertNotNull("${r.id}: unity mode without a unity block", r.unity)
             if (r.data.mode == "shared" || r.data.mode == "stage") assertFalse("${r.id}: no data.target", r.data.target.isNullOrBlank())
             r.unavailable?.let { assertTrue("${r.id}: blank unavailable reason", it.isNotBlank()) }
-            if (r.unavailable == null && r.unity == null && r.macos == null && r.godot == null) assertTrue("${r.id}: no APK source", r.apk.repo != null || r.apk.directUrl != null)  // Unity and macOS games are built on the device
+            if (r.unavailable == null && r.unity == null && r.desktop == null && r.godot == null) assertTrue("${r.id}: no APK source", r.apk.repo != null || r.apk.directUrl != null)  // Unity and macOS games are built on the device
             // The app compiles these as Kotlin (Java) regexes; a pattern that only works in Python would crash setup.
             for (p in listOf(r.apk.assetPattern) + r.apk.extraAssets) {
                 runCatching { Regex(p) }.onFailure { throw AssertionError("${r.id}: pattern $p doesn't compile: ${it.message}") }

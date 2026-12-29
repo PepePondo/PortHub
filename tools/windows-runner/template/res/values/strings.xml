@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- PortHub replaces this with the game's title when it builds the game (WindowsBuilder.TEMPLATE_TITLE). -->
+    <string name="app_name">PortHub Windows game title placeholder</string>
+</resources>

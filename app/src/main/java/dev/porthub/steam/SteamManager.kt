@@ -201,7 +201,7 @@ class SteamManager(context: Context, private val scope: CoroutineScope) {
         false
     }
 
-    private val lastConnect = java.util.concurrent.atomic.AtomicLong(0)
+    private val lastConnect = java.util.concurrent.atomic.AtomicLong(-CONNECT_SPACING_MS)
     private val connecting = java.util.concurrent.atomic.AtomicBoolean(false)
 
     /**
@@ -211,7 +211,7 @@ class SteamManager(context: Context, private val scope: CoroutineScope) {
      */
     private fun reconnect() {
         if (!wantOnline || client.isConnected || connecting.get()) return
-        val now = System.currentTimeMillis()
+        val now = android.os.SystemClock.elapsedRealtime()
         if (now - lastConnect.get() < CONNECT_SPACING_MS) return
         startConnect()
     }
@@ -223,7 +223,7 @@ class SteamManager(context: Context, private val scope: CoroutineScope) {
             return
         }
         if (!connecting.compareAndSet(false, true)) return
-        lastConnect.set(System.currentTimeMillis())
+        lastConnect.set(android.os.SystemClock.elapsedRealtime())
         scope.launch {
             try {
                 if (wantOnline && !client.isConnected) client.connect() else connecting.set(false)
@@ -231,7 +231,7 @@ class SteamManager(context: Context, private val scope: CoroutineScope) {
                 connecting.set(false)
                 Log.w(TAG, "Steam connect failed", t)
                 if (wantOnline && t !is kotlinx.coroutines.CancellationException) {
-                    delay(3000)
+                    delay(retryDelay(android.os.SystemClock.elapsedRealtime() - lastConnect.get()))
                     reconnect()
                 }
             }
@@ -447,7 +447,7 @@ class SteamManager(context: Context, private val scope: CoroutineScope) {
             // An auth session dies with its connection; a fresh one starts on reconnect.
             if (pending is Pending.Qr || pending is Pending.Password) authJob?.cancel()
             scope.launch {
-                delay(3000)
+                delay(retryDelay(android.os.SystemClock.elapsedRealtime() - lastConnect.get()))
                 if (wantOnline && !client.isConnected) reconnect()
             }
         }
@@ -808,6 +808,10 @@ class SteamManager(context: Context, private val scope: CoroutineScope) {
         private const val DEVICE_NAME = "PortHub (Android)"
         private const val KEY_LOGIN_ID = "login_id"
         private const val CONNECT_SPACING_MS = 5_000L
+
+        // A quick failure mustn't wake up while reconnect() still ignores the attempt.
+        internal fun retryDelay(elapsed: Long): Long = maxOf(3_000L, CONNECT_SPACING_MS - elapsed)
+
         private const val CHUNK = 200
         private const val PARALLEL = 3
         private const val APP_INFO_CHUNK = 40

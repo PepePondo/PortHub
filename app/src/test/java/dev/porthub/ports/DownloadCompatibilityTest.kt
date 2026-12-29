@@ -1,6 +1,7 @@
 package dev.porthub.ports
 
 import dev.porthub.steam.SteamDownloads
+import dev.porthub.steam.SteamManager
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -29,7 +30,19 @@ class DownloadCompatibilityTest {
         assertEquals(0, latestFix(listOf("port-legacy.apk", "port-0.3.4v2.apk"), 0))
     }
 
-    @Test fun progressComesFromBytesActuallyOnDisk() {
+    @Test fun quickFailuresWaitForTheNextAllowedConnection() {
+        assertEquals(5_000L, SteamManager.retryDelay(0))
+        assertEquals(4_000L, SteamManager.retryDelay(1_000))
+        assertEquals(3_000L, SteamManager.retryDelay(10_000))
+    }
+
+    @Test fun smallFilesAdvanceProgressWithoutCountingThemTwice() {
+        val files = mapOf(1 to 100L, 2 to 50L)
+        assertEquals(150L, SteamDownloads.receivedBytes(emptyMap(), files))
+        assertEquals(250L, SteamDownloads.receivedBytes(mapOf(1 to 200L, 2 to 10L), files))
+    }
+
+    @Test fun onlySuccessCanReportCompletion() {
         assertEquals(0f, SteamDownloads.progressFraction(0, 0))
         assertEquals(0f, SteamDownloads.progressFraction(0, 4_830))
         assertEquals(.25f, SteamDownloads.progressFraction(1_000, 4_000))

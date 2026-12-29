@@ -236,7 +236,9 @@ class GogClient(context: Context, private val http: OkHttpClient, private val sc
             val builds = getJson("$CONTENT/products/${game.id}/os/windows/builds?&generation=2").jsonObject
             val items = builds["items"]?.jsonArray?.map { it.jsonObject }.orEmpty()
             check(items.isNotEmpty()) { "GOG has no Windows build of ${game.name} for the Galaxy downloader" }
-            val build = items.firstOrNull { it["branch"] == null || it["branch"] is kotlinx.serialization.json.JsonNull } ?: items[0]
+            val build = checkNotNull(GogBuild.pick(items, request.version)) {
+                "GOG no longer has version ${request.version} of ${game.name}, the one this port needs"
+            }
             check(build["generation"]?.jsonPrimitive?.intOrNull != 1) {
                 "${game.name} only has an old-style (generation 1) GOG build, which PortHub can't download yet"
             }
@@ -251,6 +253,7 @@ class GogClient(context: Context, private val http: OkHttpClient, private val sc
 
             val endpoints = secureLinks(baseProduct)
             val listed = ArrayList<GogFile>()
+            val support = ArrayList<GogFile>()
             for (depot in depots) {
                 onProgress(0f, "Reading file list…")
                 val dm = getZlibJson("$CDN/content-system/v2/meta/${galaxyPath(depot.str("manifest")!!)}")
@@ -259,18 +262,19 @@ class GogClient(context: Context, private val http: OkHttpClient, private val sc
                 val sfcFile = sfc?.let { GogFile(".sfc/${depot.str("manifest")}", it, null) }
                 if (sfcFile != null) listed += sfcFile
                 for (item in dm["items"]!!.jsonArray.map { it.jsonObject }) {
-                    val path = BuildPaths.normalize(item.str("path")!!)
+                    val listedPath = BuildPaths.normalize(item.str("path")!!)
                     when (item.str("type")) {
                         "DepotFile" -> {
-                            val flags = item["flags"]?.jsonArray?.map { it.jsonPrimitive.content }.orEmpty()
-                            if ("support" in flags) continue // installer support files, not game data
+                            val flags = flags(item)
+                            val forInstaller = "support" in flags
+                            val path = if (forInstaller) GogBuild.supportPath(listedPath, flags) ?: continue else listedPath
                             val ref = item["sfcRef"]?.jsonObject
                             val chunks = parseChunks(item["chunks"])
-                            listed += if (ref != null && chunks.isEmpty() && sfcFile != null) {
+                            (if (forInstaller) support else listed) += if (ref != null && chunks.isEmpty() && sfcFile != null) {
                                 GogFile(path, emptyList(), SfcRef(sfcFile, ref.long("offset"), ref.long("size")))
                             } else GogFile(path, chunks, null)
                         }
-                        "DepotDirectory" -> File(dir, path).mkdirs()
+                        "DepotDirectory" -> File(dir, listedPath).mkdirs()
                         else -> Unit // DepotLink: symlinks aren't needed by ports
                     }
                 }
@@ -278,7 +282,7 @@ class GogClient(context: Context, private val http: OkHttpClient, private val sc
 
             // GOG's own notes about a game (goggame-<id>.info) can differ between its depots, as Serious Sam: The Second
             // Encounter's do. No port reads them, so the first one is kept.
-            val files = BuildPaths.unique(listed, { it.path }, { if (BuildPaths.isGogNote(it.path)) null else it.hash })
+            val files = BuildPaths.unique(GogBuild.withSupport(listed, support) { it.path }, { it.path }, { if (BuildPaths.isGogNote(it.path)) null else it.hash })
             val total = files.sumOf { f -> f.chunks.sumOf { it.compressedSize } }.coerceAtLeast(1)
             val done = AtomicLong(0)
             val meter = SpeedMeter()
@@ -330,12 +334,15 @@ class GogClient(context: Context, private val http: OkHttpClient, private val sc
         }
     }
 
+    private fun flags(item: JsonObject) = item["flags"]?.jsonArray?.map { it.jsonPrimitive.content }.orEmpty()
+
     private suspend fun depotFiles(id: String): List<Pair<String, Original>> =
         getZlibJson("$CDN/content-system/v2/meta/${galaxyPath(id)}").jsonObject["depot"]?.jsonObject?.get("items")?.jsonArray.orEmpty()
             .map { it.jsonObject }.filter { it.str("type") == "DepotFile" }.map { f ->
                 val chunks = parseChunks(f["chunks"])
                 val size = if (chunks.isEmpty()) f["sfcRef"]?.jsonObject?.long("size") ?: 0 else chunks.sumOf { it.size }
-                f.str("path")!! to Original(size, pieces = chunks.map { Piece(it.size, it.md5) }.ifEmpty { null })
+                val path = f.str("path")!!.replace('\\', '/')
+                (flags(f).takeIf { "support" in it }?.let { GogBuild.supportPath(path, it) } ?: path) to Original(size, pieces = chunks.map { Piece(it.size, it.md5) }.ifEmpty { null })
             }
 
     /**

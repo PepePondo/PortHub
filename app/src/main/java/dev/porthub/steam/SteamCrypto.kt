@@ -1,6 +1,7 @@
 package dev.porthub.steam
 
 import android.util.Log
+import java.security.MessageDigest
 import javax.crypto.Cipher
 
 /**
@@ -15,6 +16,9 @@ object SteamCrypto {
 
     fun preferPlatformAes() {
         runCatching {
+            // SEC_PROV is shared by all three operations in JavaSteam 1.8.0's CryptoHelper.
+            MessageDigest.getInstance("SHA-1", PROVIDER)
+            Cipher.getInstance("AES/ECB/NoPadding", PROVIDER)
             Cipher.getInstance("AES/CBC/PKCS7Padding", PROVIDER)
             val helper = Class.forName("in.dragonbra.javasteam.util.crypto.CryptoHelper")
             val field = helper.getDeclaredField("SEC_PROV").apply { isAccessible = true }

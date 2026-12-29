@@ -1,0 +1,172 @@
+// Starts Box64 inside the game's Android process, loads the game's Windows x64 program and enters it.
+// First written by santigt11 for Keep Driving (PepePondo/PortHub PR 30).
+#define _GNU_SOURCE
+#include "shim.h"
+#include "wsi.h"
+#include <unistd.h>
+#include <limits.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <ctype.h>
+#include <errno.h>
+#include <sched.h>
+#include <sys/stat.h>
+
+extern bx_import_t hades_crt[], hades_math[], hades_platform[], hades_jump[];
+extern bx_import_t hades_extra[], hades_kernel[], hades_display[], hades_stdio[];
+extern bx_import_t kd_imports[], more_shims[];
+extern bx_import_t kd_crt_table[];
+
+// embed.c (shared with PortHub's IL2CPP loader) asks for IL2CPP loader options; there are none here.
+const char* loader_cfg(const char* key)
+{
+    (void)key;
+    return NULL;
+}
+
+void shim_note_image(uint8_t *, size_t);
+void kd_set_image(uint8_t *, size_t);
+int kd_probe(int argc, char **argv);
+
+void *__real_bx_import_bridge(bx_import_t *);
+void *__wrap_bx_import_bridge(bx_import_t *im)
+{
+    return __real_bx_import_bridge(im);
+}
+
+bx_import_t *__wrap_shim_lookup(const char *dll, const char *name)
+{
+    bx_import_t *tables[] = {
+        more_shims,
+        kd_imports,
+        kd_crt_table,
+        hades_stdio, hades_display, hades_extra, hades_kernel, hades_jump,
+        hades_crt, hades_math, hades_platform, shim_seh_table, shim_core_table,
+        shim_misc_table, shim_extra_table
+    };
+    for (size_t i = 0; i < sizeof tables / sizeof tables[0]; ++i)
+        for (bx_import_t *p = tables[i]; p->name; ++p)
+            if (!strcasecmp(dll, p->dll) && !strcmp(name, p->name)) return p;
+    // UCRT aliases the same entry points from several api-ms-win-crt DLLs and
+    // VCRUNTIME140 (setjmp/longjmp/memcpy...). Match by name as a fallback.
+    if (strcasestr(dll, "api-ms-win-crt") || strcasestr(dll, "vcruntime") || !strcasecmp(dll, "msvcrt.dll") || !strcmp(name, "__C_specific_handler")) {
+        for (size_t i = 0; i < sizeof tables / sizeof tables[0]; ++i)
+            for (bx_import_t *p = tables[i]; p->name; ++p)
+                if (!strcmp(name, p->name)) return p;
+    }
+    bx_import_t *im = calloc(1, sizeof *im);
+    if (!im) abort();
+    im->dll = strdup(dll);
+    im->name = strdup(name);
+    return im;
+}
+
+// The player's folder (KD_HOME, "C:\\Users\\Player"). Games and DXVK expect the folders above their own to be there.
+static void prepare_home(const char *home)
+{
+    static const char *parts[] = {"", "/AppData", "/AppData/Local", "/AppData/Roaming", "/AppData/LocalLow", "/Documents", "/Saved Games"};
+    char path[PATH_MAX];
+    for (size_t i = 0; i < sizeof parts / sizeof parts[0]; ++i) {
+        snprintf(path, sizeof path, "%s%s", home, parts[i]);
+        if (mkdir(path, 0755) && errno != EEXIST)
+            fprintf(stderr, "[kd] cannot create %s: %s\n", path, strerror(errno));
+    }
+}
+
+// The game's program: KD_EXE, or the largest .exe in the game's folder.
+#include <dirent.h>
+#include <sys/stat.h>
+static char exe[256], game_dir[PATH_MAX];
+const char *kd_game_dir(void) { return game_dir; }
+const char *kd_exe(void) { return exe; }
+static int find_exe(void)
+{
+    const char *given = getenv("KD_EXE");
+    if (given && *given) { snprintf(exe, sizeof exe, "%s", given); return 0; }
+    DIR *d = opendir(".");
+    off_t best = 0;
+    for (struct dirent *e; d && (e = readdir(d));) {
+        size_t n = strlen(e->d_name);
+        struct stat st;
+        if (n < 5 || n >= sizeof exe || strcasecmp(e->d_name + n - 4, ".exe") || stat(e->d_name, &st) || st.st_size <= best) continue;
+        best = st.st_size;
+        strcpy(exe, e->d_name);
+    }
+    if (d) closedir(d);
+    return !best;
+}
+
+int kd_probe(int argc, char **argv)
+{
+    (void)argc; (void)argv;
+    char stub[PATH_MAX], root[PATH_MAX];
+    const char *env_stub = getenv("KD_STUB");
+    if ((!env_stub || !realpath(env_stub, stub)) && !realpath("stub-x64", stub)) {
+        fprintf(stderr, "[kd] no stub-x64\n");
+        return 1;
+    }
+    if (!getcwd(root, sizeof root)) return 1;
+    setenv("BOX64_NOBANNER", "1", 1);
+    setenv("BOX64_SHOWSEGV", "1", 1);
+    // Fast NaN and rounding, and rest on PAUSE. Translated code is kept in BOX64_DYNACACHE_FOLDER (activity.c).
+    setenv("BOX64_DYNAREC_FASTNAN", "1", 0);
+    setenv("BOX64_DYNAREC_FASTROUND", "1", 0);
+    setenv("BOX64_DYNAREC_PAUSE", "1", 0);
+    setenv("BOX64_DYNACACHE", "1", 0);
+    setenv("M1_LIST_MISSING", "1", 1);
+    const char *home = getenv("KD_HOME");
+    if (!home || !*home) { fprintf(stderr, "[kd] no KD_HOME\n"); return 1; }
+    shim_set_folder("C:/Game", root);
+    shim_set_folder("C:/Users/Player", home);
+    shim_set_root(home);   // anything else on C:
+    prepare_home(home);
+    snprintf(game_dir, sizeof game_dir, "%s", root);
+    if (find_exe()) { fprintf(stderr, "[kd] no game program (.exe) in %s\n", root); return 1; }
+    char win[300];
+    snprintf(win, sizeof win, "Game\\%s", exe);
+    shim_set_exe(win);
+
+    extern char **environ;
+    size_t count = 0;
+    while (environ[count]) ++count;
+    char **saved = calloc(count + 1, sizeof *saved);
+    if (!saved) return 2;
+    for (size_t i = 0; i < count; ++i)
+        if (!(saved[i] = strdup(environ[i]))) return 2;
+    int status = bx_init(stub);
+    environ = saved;
+    if (status) {
+        fprintf(stderr, "[kd] bx_init failed: %d\n", status);
+        return 2;
+    }
+
+    pe_image_t img = {0};
+    if (pe_load(exe, &img) || !img.entry_rva) {
+        fprintf(stderr, "[kd] cannot load %s\n", exe);
+        return 3;
+    }
+    kd_set_image(img.base, img.size);
+    shim_set_image(img.base, img.size, img.tls_rva);
+    shim_note_image(img.base, img.size);
+    seh_set_image(&img);
+    shim_thread_attach(1);
+
+    if (img.tls_rva) {
+        u64 *cb = *(u64 **)(img.base + img.tls_rva + 24);
+        for (; cb && *cb; ++cb)
+            bx_call((void *)*cb, 3, (u64)img.base, (u64)1, (u64)0);
+    }
+
+    fprintf(stderr, "[kd] entering %s at %p\n", exe, img.base + img.entry_rva);
+    if (getenv("KD_GAMEPAD_PRESENT")) {
+        extern void kd_pad_mark_connected(void);
+        kd_pad_mark_connected();
+        fprintf(stderr, "[kd] gamepad present at startup\n");
+    }
+    extern void dev_blocks(void);
+    dev_blocks();
+    u32 code = bx_call(img.base + img.entry_rva, 0);
+    fprintf(stderr, "[kd] %s returned %u\n", exe, code);
+    return 9;
+}

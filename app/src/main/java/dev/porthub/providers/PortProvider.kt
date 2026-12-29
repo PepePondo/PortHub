@@ -107,7 +107,7 @@ interface UnityTools {
     suspend fun build(recipe: Recipe, folder: String, from: GameBuild): File
 }
 
-/** The one of PortHub's runners that the game needs: macOS or Godot. */
+/** The one of PortHub's runners that the game needs: macOS, Windows or Godot. */
 interface RunnerTools {
     /** Whether all the game's files are where the runner reads them. */
     var placed: Boolean
@@ -139,7 +139,7 @@ interface EmbedTools {
 }
 
 object Providers {
-    val all: List<PortProvider> = listOf(MacProvider, GodotProvider, UnityProvider, HadesProvider, EmbedProvider, ApkProvider)
+    val all: List<PortProvider> = listOf(MacProvider, WindowsProvider, GodotProvider, UnityProvider, HadesProvider, EmbedProvider, ApkProvider)
 
     /** The provider for [recipe]. Everything without a special kind is a plain port. */
     fun of(recipe: Recipe): PortProvider = all.first { it.handles(recipe) }

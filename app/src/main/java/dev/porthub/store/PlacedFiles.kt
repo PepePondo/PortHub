@@ -14,6 +14,7 @@ object PlacedFiles {
         for (path in paths) generateSequence(path.replace('\\', '/')) { it.substringAfter('/', "").ifEmpty { null } }.take(DEPTH).forEach { rel ->
             out += rel
             spec.rename[rel]?.let(out::add)
+            spec.folders.forEach { (from, to) -> if (rel.startsWith("$from/", ignoreCase = true)) out += to + rel.substring(from.length) }
         }
         out += spec.pack.values
         spec.zipAs?.let(out::add)

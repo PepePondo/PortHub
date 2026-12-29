@@ -1,6 +1,7 @@
 package dev.porthub.device
 
 import dev.porthub.ports.ApkSource
+import dev.porthub.ports.DesktopSpec
 import dev.porthub.ports.PortJson
 import dev.porthub.ports.Recipe
 import dev.porthub.ports.DataSpec
@@ -49,6 +50,15 @@ class CompatibilityTest {
         assertEquals(Fit.BLOCKED, check(old, release = null, recipe = port.copy(apk = ApkSource(repo = "a/b", tag = "v1"))).fit)
         val moving = rules(needs.copy(release = "continuous"))
         assertEquals(Fit.LIMITED, check(old, moving, null, port.copy(apk = ApkSource(repo = "a/b", tag = "continuous"))).fit)
+    }
+
+    @Test fun aWindowsGameNeedsAndroid12AndVulkan11() {
+        val game = port.copy(apk = ApkSource(packageName = "p"), windows = DesktopSpec("p", "PortHub/Game", "Game.exe", "PortHub/Saves"))
+        fun of(d: DeviceProfile) = check(d, CompatibilityRules(), null, game)
+        assertEquals(Fit.MEETS, of(retroid).fit)
+        assertEquals(listOf("Needs Android 12. This device has Android 11."), of(retroid.copy(sdk = 30)).blocks)
+        assertEquals(listOf("Needs Vulkan 1.1. This device has Vulkan 1.0."), of(retroid.copy(vulkan = "1.0")).blocks)
+        assertEquals(Fit.UNKNOWN, of(retroid.copy(vulkan = null)).fit)
     }
 
     @Test fun whatIsntKnownNeverBlocks() {

@@ -25,7 +25,7 @@ class ProvidersTest {
 
     /** What the setup did for each kind of port before there were providers. */
     private fun stepsBefore(r: Recipe) = when {
-        r.macos != null || r.godot != null -> listOf(SetupStep.PREPARE, SetupStep.BUILD, SetupStep.INSTALL)
+        r.desktop != null || r.godot != null -> listOf(SetupStep.PREPARE, SetupStep.BUILD, SetupStep.INSTALL)
         r.unity != null || r.hadesAudio != null -> listOf(SetupStep.BUILD, SetupStep.INSTALL)
         r.embed != null -> listOf(SetupStep.BUILD)
         else -> if (r.needsGameFiles) listOf(SetupStep.INSTALL, SetupStep.PREPARE) else listOf(SetupStep.INSTALL)
@@ -45,7 +45,7 @@ class ProvidersTest {
             assertEquals(r.id, stepsBefore(r), p.steps(r))
             assertEquals(r.id, nextBefore(r), p.nextStep(r, game))
             assertEquals(r.id, if (r.unity != null) "PortHub/F" else r.data.target, p.sharedFolder(r, "F"))
-            assertEquals(r.id, r.unity != null || r.macos != null || r.godot != null || r.hadesAudio != null, p.ownApp)
+            assertEquals(r.id, r.unity != null || r.desktop != null || r.godot != null || r.hadesAudio != null, p.ownApp)
         }
         assertEquals("every kind is covered", Providers.all.toSet(), recipes.map(Providers::of).toSet())
         assertEquals(Providers.all.size, Providers.all.map { it.id }.toSet().size)
@@ -98,6 +98,14 @@ class ProvidersTest {
         val cut = FakeHost(mac, placeFails = true)
         assertThrows(IllegalStateException::class.java) { runBlocking { MacProvider.prepare(cut) } }
         assertEquals("a move that was cut off doesn't count, and nothing is built from it", listOf("PREPARE", "placed=false"), cut.did)
+    }
+
+    @Test fun `a Windows game goes through the same steps, with its own runner`() {
+        val windows = recipes.first { it.windows != null }
+        val host = FakeHost(windows)
+        assertEquals(WindowsProvider, Providers.of(windows))
+        runBlocking { WindowsProvider.prepare(host) }
+        assertEquals(listOf("PREPARE", "placed=false", "place", "placed=true", "BUILD", "make ${windows.windows!!.packageName}", "driver"), host.did)
     }
 
     @Test fun `building a Mac game again only moves files that aren't in place`() {

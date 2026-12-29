@@ -486,6 +486,9 @@
     "pepepondo/fields-of-mistria-android": {
       "forkOf": "zwaetschge/fields-of-mistria-android"
     },
+    "pepepondo/noitadroid": {
+      "forkOf": "zhouwuqi/noitadroid"
+    },
     "pepepondo/openjkdf2": {
       "forkOf": "shinyquagsire23/OpenJKDF2"
     },

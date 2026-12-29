@@ -38,16 +38,18 @@ data class BuildRequest(
     val files: List<String> = emptyList(),
     /** The files come from a folder of the player's own, not from [product]'s store. */
     val local: Boolean = false,
+    /** The one version wanted, by the name GOG gives it; null: the newest. */
+    val version: String? = null,
 ) {
     /** Two requests with the same selection are answered by the same download. The order of depots and globs doesn't matter. */
     val selection: String get() = listOf(
         product.store.name, product.id, product.namespace.orEmpty(), product.catalogItemId.orEmpty(), platform.name,
         arch.orEmpty(), branch.orEmpty(), depots.distinct().sorted().joinToString(","), files.distinct().sorted().joinToString("\n"),
-    ).joinToString("|") + if (local) "|local" else ""
+    ).joinToString("|") + (if (local) "|local" else "") + version?.let { "|version $it" }.orEmpty()
 
     /** "the Linux build (branch beta)", for messages. */
     val label: String get() = "the ${platform.label} build" +
-        (branch?.takeIf { it != "public" }?.let { " (branch $it)" } ?: "")
+        (branch?.takeIf { it != "public" }?.let { " (branch $it)" } ?: "") + (version?.let { " (version $it)" } ?: "")
 }
 
 /** One file of a build. [hash] is "algorithm:hex" as the store lists it; empty when it lists none. */

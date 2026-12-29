@@ -37,11 +37,11 @@ internal fun logoOf(platform: Platform): Logo = when (platform) {
     Platform.MACOS -> Logo(R.drawable.logo_apple, "Mac version")
 }
 
-/** What runs the game. PortHub's Hades runner has no logo of its own, and Godot's isn't in the app yet. */
+/** What runs the game. PortHub's own Windows runners have no logo, and Godot's isn't in the app yet. */
 internal fun runnerLogo(recipe: Recipe): Logo? = when {
     recipe.macos != null -> Logo(R.drawable.logo_apple, runsOn(recipe))
     recipe.unity != null -> Logo(R.drawable.logo_unity, runsOn(recipe))
-    recipe.hadesAudio != null || recipe.godot != null -> null
+    recipe.hadesAudio != null || recipe.godot != null || recipe.windows != null -> null
     else -> Logo(R.drawable.logo_android, runsOn(recipe))
 }
 
