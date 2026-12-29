@@ -411,20 +411,28 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
         when {
             view != null -> SetupStageContent(view, first, onChecklist = { page = GamePage.PROGRESS }, onPause = { actions.pause(settingUp) },
                 onMobile = if (hold == dev.porthub.work.Hold.MOBILE && view.message == dev.porthub.work.Hold.MOBILE.message) ({ s.work.mobileThisTime() }) else null) { actions.cancel(game, settingUp) }
-            game.isUnowned && (port == null || !takesFolder(port) || selected == null && gameKey !in ownFolders) -> {
-                val store = { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://store.steampowered.com/app/${game.id}/"))) }
-                val own = port?.takeIf { takesFolder(it) && s.device.check(it).blocks.isEmpty() }
-                val blocked = port?.let { p -> p.unavailable ?: s.device.check(p).blocks.joinToString(" ").ifEmpty { null } }
-                if (blocked != null) StatusLine(blocked, error)
-                else StatusLine(if (own == null) "Connect the store you have it on, and you can set it up here." else "Use your existing PC copy to set up this port.")
-                if (own == null) PrimaryButton("Get the game on Steam", first, onClick = store) else {
-                    PrimaryButton("Choose game files", first) { ownFilesId = own.id }
-                    LinkText("Get the game on Steam", onClick = store)
-                }
-            }
             port == null -> {
                 StatusLine("No Android port for this game yet.")
                 if (listed.isNotEmpty() || consolePorts.isNotEmpty()) LinkText("See what's listed", first, onClick = toDetails)
+            }
+            game.isUnowned && (!takesFolder(port) || selected == null && gameKey !in ownFolders) -> {
+                val profile by s.device.profile.collectAsStateWithLifecycle()
+                val fit = remember(port, profile) { s.device.check(port) }
+                val blocked = port.unavailable ?: fit.blocks.joinToString(" ").ifEmpty { null }
+                if (blocked != null) {
+                    StatusLine(blocked, error)
+                    if (page != GamePage.DETAILS) PrimaryButton("View installers", first, onClick = toDetails)
+                } else {
+                    val store = { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://store.steampowered.com/app/${game.id}/"))) }
+                    if (takesFolder(port)) {
+                        StatusLine("Use your existing PC copy to set up this port.")
+                        PrimaryButton("Choose game files", first) { ownFilesId = port.id }
+                        LinkText("View on Steam", onClick = store)
+                    } else {
+                        StatusLine("Connect the store you have it on, and you can set it up here.")
+                        PrimaryButton("View on Steam", first, onClick = store)
+                    }
+                }
             }
             selected != null -> {
                 when {
