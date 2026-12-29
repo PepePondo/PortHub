@@ -709,6 +709,41 @@
       ]
     },
     {
+      "id": "raft-recomp",
+      "name": "Raft (Raft Recomp)",
+      "game": "Raft",
+      "apk": {
+        "repo": "arieco57/raft-recomp",
+        "tag": "latest",
+        "assetPattern": "^RaftRecomp-Installer\\.apk$",
+        "packageName": "com.raftrecomp.raft"
+      },
+      "data": {
+        "mode": "stage",
+        "target": "PortHub/Raft",
+        "include": [
+          "**"
+        ],
+        "requiredFiles": [
+          "Raft_Data/globalgamemanagers",
+          "Raft.exe"
+        ]
+      },
+      "notes": "Experimental ARM64 single-player port of the Steam Unity 2021.3 build. The upstream APK accepts only the exact compatible PC game version. Approximately 7.3 GB staged data plus 4 GB free for conversion; upstream reports ~20 minutes. Single player with controller support.",
+      "experimental": true,
+      "verified": false,
+      "steamAppIds": [
+        648800
+      ],
+      "steam": {
+        "os": "windows",
+        "branches": [
+          "public"
+        ]
+      },
+      "unavailable": "This installer includes translated game code. Distribution rights need review before PortHub can offer it."
+    },
+    {
       "id": "zomdroid",
       "catalogId": "project-zomboid-android",
       "name": "Project Zomboid (Zomdroid)",
