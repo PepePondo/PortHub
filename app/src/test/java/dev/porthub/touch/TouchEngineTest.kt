@@ -69,6 +69,51 @@ class TouchEngineTest {
         assertEquals("a finger can't slide onto a control", 0, engine.buttons())
     }
 
+    @Test fun theDefaultLayoutIsTheXboxStyleGamepad() {
+        assertEquals("Standard gamepad", TouchSettings.standard().profile().name)
+    }
+
+    @Test fun playersSeeTheXboxNames() {
+        val names = listOf("L1" to "LB", "R1" to "RB", "L2" to "LT", "R2" to "RT", "START" to "MENU", "A" to "A")
+        for ((bind, name) in names) assertEquals(name, TouchControl(TouchControl.BUTTON, bind, 0f, 0f, 1f).text())
+    }
+
+    /** Games built with an earlier PortHub refuse a layout with a name they don't know. */
+    @Test fun layoutsAreSavedWithTheNamesEarlierGamesKnow() {
+        val known = setOf("A", "B", "X", "Y", "L1", "R1", "L2", "R2", "L3", "R3", "START", "SELECT", "LEFT", "RIGHT", "DPAD", "MENU")
+        for (p in TouchProfile.presets()) for (c in p.controls) assertTrue("${p.name}: ${c.bind}", c.bind in known)
+        assertTrue(known.containsAll(TouchControl.BUTTONS))
+        assertEquals(listOf("L1", "R1", "L2", "R2"), listOf("LB", "RB", "LT", "RT").map { TouchControl(TouchControl.BUTTON, it, 0f, 0f, 1f).bind })
+    }
+
+    @Test fun theFormerStandardHasTheBumpersOnTop() {
+        val p = TouchSettings.formerStandard().profile()
+        assertEquals("Action", p.name)
+        assertEquals(listOf(0.07f, 0.07f, 0.2f, 0.2f), listOf("L1", "R1", "L2", "R2").map { b -> p.controls.first { it.bind == b }.y })
+    }
+
+    @Test fun triggersSitAboveTheBumpers() {
+        val p = TouchSettings.standard().profile()
+        fun y(bind: String) = p.controls.first { it.bind == bind }.y
+        assertTrue("LT above LB", y("L2") < y("L1"))
+        assertTrue("RT above RB", y("R2") < y("R1"))
+    }
+
+    @Test fun bumpersAndTriggersKeepTheirBitsAndAxes() {
+        val p = TouchProfile("T").apply {
+            controls += TouchControl(TouchControl.BUTTON, "LB", 0.1f, 0.1f, 1f)
+            controls += TouchControl(TouchControl.BUTTON, "RB", 0.9f, 0.1f, 1f)
+            controls += TouchControl(TouchControl.BUTTON, "LT", 0.1f, 0.3f, 1f)
+            controls += TouchControl(TouchControl.BUTTON, "RT", 0.9f, 0.3f, 1f)
+        }
+        val e = TouchEngine(p).apply { area(0f, 0f, 2000f, 1000f) }
+        fun press(i: Int) { val c = p.controls[i]; e.down(i, e.x(c), e.y(c)) }
+        press(0); press(1); press(2); press(3)
+        assertEquals((1 shl 9) or (1 shl 10), e.buttons())
+        assertEquals(1f, e.axes()[4], 0f)
+        assertEquals(1f, e.axes()[5], 0f)
+    }
+
     @Test fun presetsFitEveryScreen() {
         for (p in TouchProfile.presets()) {
             assertEquals(p.name, 1, p.controls.count { it.kind == TouchControl.MENU })

@@ -49,6 +49,18 @@ class HadesPlanTest {
         assertEquals(listOf(engine), DataPlacer.planFiles(source, recipe.data).missing)
     }
 
+    @Test fun hadesUsesThePortHubDriverBridge() {
+        assertTrue(recipe.drivers)
+        assertTrue(recipe.touch)
+        assertEquals(HadesSetup.PACKAGE, recipe.bridgePackage)
+        assertEquals("drivers=on\ntouch=on\nhost=dev.porthub\nhostCert=abc\n", HadesSetup.driverProperties("host=dev.porthub\nhostCert=abc\n"))
+        assertEquals("drivers=on\ntouch=on\nbc3=on\nhost=dev.porthub\nhostCert=abc\n", HadesSetup.driverProperties("host=dev.porthub\nhostCert=abc\n", bc3 = true))
+        val noHades = recipe.copy(hadesAudio = null, embed = null)
+        assertFalse(noHades.drivers)
+        assertNull(noHades.bridgePackage)
+        assertEquals(listOf("libhook_impl.so", "libmain_hook.so"), HadesSetup.DRIVER_HOOKS)
+    }
+
     @Test fun driversWithoutBc7GetTheBc3Textures() {
         assertSame(recipe, HadesSetup.fitted(recipe, true))
         assertSame(recipe, HadesSetup.fitted(recipe, null))

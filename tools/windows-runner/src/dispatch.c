@@ -343,9 +343,7 @@ static int memory_type(u32 allowed)
 {
     VkPhysicalDeviceMemoryProperties m;
     vkGetPhysicalDeviceMemoryProperties(chain.gpu, &m);
-    for (u32 i = 0; i < m.memoryTypeCount; ++i)
-        if (allowed & (1u << i) && m.memoryTypes[i].propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) return i;
-    return -1;
+    return hades_copy_memory(&m, allowed);
 }
 static VkResult make_chain(VkDevice d, VkSwapchainKHR swap, const VkSwapchainCreateInfoKHR *ci, unsigned count)
 {
@@ -415,15 +413,24 @@ static VkResult make_swap(VkDevice d, const VkSwapchainCreateInfoKHR *ci, const 
     local.imageFormat = VK_FORMAT_R8G8B8A8_UNORM;
     local.presentMode = kd_choose_present_mode(ci->surface, ci->presentMode);
     local.minImageCount = imitate("debug.porthub.hades.images", ci->minImageCount);
-    fprintf(stderr, "[hades] swap format %u, transform %u alpha %u\n", ci->imageFormat, ci->preTransform, ci->compositeAlpha);
-    local.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
     VkSurfaceCapabilitiesKHR caps;
-    int copies = !vkGetPhysicalDeviceSurfaceCapabilitiesKHR(chain.gpu, ci->surface, &caps) &&
-        caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    VkResult result = vkGetPhysicalDeviceSurfaceCapabilitiesKHR(chain.gpu, ci->surface, &caps);
+    if (result != VK_SUCCESS) return result;
+    result = hades_swap_options(&local, &caps);
+    if (result != VK_SUCCESS) return result;
+    fprintf(stderr, "[hades] swap format %u, transform %u alpha %u\n", local.imageFormat, local.preTransform, local.compositeAlpha);
+    int copies = caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_DST_BIT;
     if (copies && !direct) local.imageUsage |= VK_IMAGE_USAGE_TRANSFER_DST_BIT;
     VkResult r = vkCreateSwapchainKHR(d, &local, NULL, out);
     u32 count = 0;
-    if (!r) vkGetSwapchainImagesKHR(d, *out, &count, NULL);
+    if (!r) {
+        VkResult counted = vkGetSwapchainImagesKHR(d, *out, &count, NULL);
+        if (counted != VK_SUCCESS || !count) {
+            vkDestroySwapchainKHR(d, *out, NULL);
+            *out = VK_NULL_HANDLE;
+            return counted != VK_SUCCESS ? counted : VK_ERROR_INITIALIZATION_FAILED;
+        }
+    }
     fprintf(stderr, "[hades] swapchain %ux%u result %d, asked for %u images, got %u\n",
             ci->imageExtent.width, ci->imageExtent.height, r, local.minImageCount, count);
     if (r || count <= GUEST_IMAGES) return r;

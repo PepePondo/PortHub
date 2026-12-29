@@ -781,7 +781,7 @@ private fun uninstallWarning(recipe: Recipe): String {
     val s = PortHubApp.services
     val pkg = s.installer.knownPackage(recipe)
     val shared = s.recipes.all.any { it.steamAppIds != recipe.steamAppIds && s.installer.knownPackage(it) == pkg }
-    return (if (recipe.bridgePackage != null) "Removes the game's app. Your saves stay in Internal storage/PortHub."
+    return (if (recipe.bridgePackage != null && recipe.hadesAudio == null) "Removes the game's app. Your saves stay in Internal storage/PortHub."
         else "Removes ${recipe.name}. Saves the port keeps inside its own app are deleted with it, so export them first if you want them.") +
         (if (shared) " Other games that run in this app stop working too." else "") +
         " Files under Storage stay."

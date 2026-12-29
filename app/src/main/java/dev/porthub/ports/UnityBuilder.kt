@@ -88,7 +88,7 @@ class UnityBuilder(
         if (recipe.unity?.il2cpp != null) buildIl2cpp(recipe, download, folder, unchanged, fromSteam, progress) else withContext(Dispatchers.IO) {
             val spec = requireNotNull(recipe.unity)
             check(tool.exists()) { "This PortHub build doesn't include the Unity tools (arm64 devices only)" }
-            if (spec.gles3.isNotEmpty()) check(shaderTool.exists()) { "This PortHub build doesn't include the shader translator" }
+            if (spec.gles3.isNotEmpty() || spec.gles3Bundles) check(shaderTool.exists()) { "This PortHub build doesn't include the shader translator" }
             if (spec.player.mono64) check(mono64Libs.values.all { it.exists() }) { "This PortHub build doesn't include the 64-bit Mono" }
             val player = playerFiles.ensure(spec.player, progress)
             val libs = spec.classLibs?.let { classLibs.ensure(it, progress) }
@@ -361,16 +361,22 @@ class UnityBuilder(
     }
 
     /**
-     * The bundles in shared storage converted so far, as "path<TAB>size<TAB>modified" of the game's own copy, so a
-     * rebuild neither copies nor converts them again. The first line names the converter; a newer one ([CONVERTER])
-     * converts everything again.
+     * Each line has the relative path, then size and modification time of both the original and the converted
+     * bundle. The original can be unchanged even after a copy on shared storage was truncated or replaced.
      */
     private fun convertedFile(dest: File) = File(dest, ".porthub-converted")
 
     private fun readConverted(dest: File): Map<String, String> {
         val lines = convertedFile(dest).takeIf { it.isFile }?.readLines() ?: return emptyMap()
         if (lines.firstOrNull() != CONVERTER) return emptyMap()
-        return lines.drop(1).mapNotNull { l -> l.split('\t').takeIf { it.size == 3 }?.let { it[0] to "${it[1]}\t${it[2]}" } }.toMap()
+        return lines.drop(1).mapNotNull { line ->
+            val parts = line.split('\t', limit = 2)
+            if (parts.size == 2) parts[0] to parts[1] else null
+        }.toMap()
+    }
+
+    private fun writeConverted(dest: File, map: Map<String, String>) {
+        convertedFile(dest).writeText((listOf(CONVERTER) + map.map { (k, v) -> "$k\t$v" }).joinToString("\n", postfix = "\n"))
     }
 
     /**
@@ -383,16 +389,17 @@ class UnityBuilder(
         for (f in files) f.setLastModified(now)
     }
 
-    private fun stamp(f: File) = "${f.length()}\t${f.lastModified()}"
+    private fun stamp(from: File, to: File) = "${from.length()}\t${from.lastModified()}\t${to.length()}\t${to.lastModified()}"
 
     private fun markConverted(dest: File, game: File, converted: List<File>) {
+        if (converted.isEmpty()) return
         val src = File(game, "StreamingAssets")
         val map = readConverted(dest).toMutableMap()
         for (f in converted) {
             val rel = f.relativeTo(dest).path
-            map[rel] = stamp(File(src, rel))
+            map[rel] = stamp(File(src, rel), f)
         }
-        convertedFile(dest).writeText((listOf(CONVERTER) + map.map { (k, v) -> "$k\t$v" }).joinToString("\n", postfix = "\n"))
+        writeConverted(dest, map)
     }
 
     /**
@@ -431,24 +438,29 @@ class UnityBuilder(
             f to File(dest, to)
         }
         val all = files.map { it to File(dest, it.relativeTo(src).path) } + extras
-        val total = all.sumOf { it.first.length() }.coerceAtLeast(1)
-        var done = 0L
         val converted = if (spec.gles3Bundles) readConverted(dest) else emptyMap()
-        val copied = mutableListOf<File>()
-        for ((from, to) in all) {
+        val pending = all.filterNot { (from, to) ->
             coroutineContext.ensureActive()
-            val rel = to.relativeTo(dest).path
-            val same = unchanged(from) && if (spec.gles3Bundles && from.startsWith(src) && isBundle(from)) to.exists() && converted[rel] == stamp(from)
-                else to.exists() && to.length() == from.length() && to.lastModified() >= from.lastModified()
-            if (!same) {
-                to.parentFile?.mkdirs()
-                from.copyTo(to, overwrite = true)
-                copied += to
-            }
+            unchanged(from) && to.isFile && if (spec.gles3Bundles && from.startsWith(src) && isBundle(from))
+                converted[to.relativeTo(dest).path] == stamp(from, to)
+            else to.length() == from.length() && to.lastModified() >= from.lastModified()
+        }
+        // Forget these before replacing any files. If conversion is interrupted, even a same-size
+        // unconverted copy must go through the converter on the next build.
+        if (converted.isNotEmpty()) {
+            val keep = converted - pending.map { it.second.relativeTo(dest).path }.toSet()
+            if (keep.size != converted.size) writeConverted(dest, keep)
+        }
+        val total = pending.sumOf { it.first.length() }.coerceAtLeast(1)
+        var done = 0L
+        for ((from, to) in pending) {
+            coroutineContext.ensureActive()
+            to.parentFile?.mkdirs()
+            from.copyTo(to, overwrite = true)
             done += from.length()
             progress(done.toFloat() / total, "Copying the game's bundles: ${done / (1024 * 1024)} of ${total / (1024 * 1024)} MB")
         }
-        return copied
+        return pending.map { it.second }
     }
 
     /**
@@ -707,7 +719,7 @@ class UnityBuilder(
         /** Largest data zip: tested with Unity 5.3's player up to 2.1 GB, and well clear of the zip format's 4 GB. */
         private const val ZIP_LIMIT = 2_000_000_000L
         /** Names the bundle converter in .porthub-converted; raise it when the conversion changes, so bundles are converted again. */
-        private const val CONVERTER = "gles3 1"
+        private const val CONVERTER = "gles3 2"
         private const val KEY_ALIAS = "porthub-game-signing"
         /** Gives a game the touch controls as a controller (tools/bridge/pad). */
         private const val TOUCH_LIB = "libporthub_pad.so"

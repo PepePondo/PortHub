@@ -26,7 +26,7 @@ data class DeviceProfile(
     val vulkan: String? = null,
     val vulkanDriver: String? = null,
     val vulkanExtensions: List<String> = emptyList(),
-    /** Whether Vulkan can read BC7 textures, which many PC games use. Null: not known. */
+    /** Whether the system Vulkan driver can sample BC7 UNORM textures. Null means unknown. */
     val bc7: Boolean? = null,
     /** What every core can do, in Linux's names ("i8mm"). Empty: not known. */
     val cpuFeatures: List<String> = emptyList(),
@@ -34,9 +34,14 @@ data class DeviceProfile(
     val probed: Boolean = false,
     /** [SCHEMA] when made by this version. Not the default: PortJson leaves defaults out, and old files must not pass for new. */
     val schema: Int = 0,
+    /** Additional texture formats for the hardware report. They don't decide which game files to install. */
+    val bc7Srgb: Boolean? = null,
+    val bc3: Boolean? = null,
+    val bc3Srgb: Boolean? = null,
+    val glesDriver: String? = null,
 ) {
     companion object {
-        const val SCHEMA = 3
+        const val SCHEMA = 4
         const val NONE = "none"
     }
 }
@@ -139,7 +144,11 @@ object CompatibilityResolver {
                 if (device.sdk < 31) blocks += "Needs Android 12. This device has Android ${androidName(device.sdk)}."
                 graphics("Vulkan", "1.1", device.vulkan, certain = true, source = "")
             }
-            if (recipe.godot != null) graphics("Vulkan", "1.0", device.vulkan, certain = true, source = "")
+            recipe.godot?.let { godot ->
+                // GodotBuilder sets the compatibility renderer for games that opt into OpenGL.
+                if (godot.opengl) graphics("OpenGL ES", "3.0", device.gles, certain = true, source = "")
+                else graphics("Vulkan", "1.0", device.vulkan, certain = true, source = "")
+            }
             if (!recipe.unity?.gles3.isNullOrEmpty()) graphics("OpenGL ES", "3.0", device.gles, certain = true, source = "")
         }
         rules.needs.filter { it.recipe == recipe.id }.forEach { n ->

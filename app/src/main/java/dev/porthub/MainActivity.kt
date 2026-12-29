@@ -35,6 +35,8 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         PortHubApp.services.actions.foreground.value = true
+        // The player may have changed the touch controls in the game.
+        PortHubApp.services.actions.adoptTouchOnReturn()
     }
 
     override fun onPause() {

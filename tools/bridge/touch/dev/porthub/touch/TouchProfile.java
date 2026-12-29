@@ -34,8 +34,9 @@ public final class TouchProfile {
     private TouchProfile face(double x, double y) {
         return button("Y", x, y - 0.14).button("X", x - 0.065, y).button("B", x + 0.065, y).button("A", x, y + 0.14);
     }
-    private TouchProfile shoulders() { return button("L1", 0.07, 0.07).button("R1", 0.93, 0.07); }
-    private TouchProfile triggers() { return button("L2", 0.07, 0.2).button("R2", 0.93, 0.2); }
+    // The triggers are above the bumpers, as on a controller.
+    private TouchProfile shoulders() { return button("L1", 0.07, 0.2).button("R1", 0.93, 0.2); }
+    private TouchProfile triggers() { return button("L2", 0.07, 0.07).button("R2", 0.93, 0.07); }
     private TouchProfile menu() { return button("START", 0.58, 0.93).add(TouchControl.MENU, "MENU", 0.5, 0.07, 1); }
 
     /** The layouts PortHub comes with (V7 pages 35 and 36). The first is the recommended one. */

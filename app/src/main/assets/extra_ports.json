@@ -5630,7 +5630,8 @@
    "originalSystems": [
     "Xbox 360"
    ],
-   "notes": "A playable preview of Forza Horizon static recompilation"
+   "notes": "Requires Android 13+ and the USA Xbox 360 base game without Title Update 4. Accepts the original ISO or the complete extracted folder.",
+   "apkPattern": "^FH4Droid-[0-9.]+-arm64\\.apk$"
   },
   {
    "id": "x-deivid22srk-flatout2-portmaster-flatout-2",
@@ -6254,7 +6255,8 @@
    "originalSystems": [
     "PlayStation 4"
    ],
-   "notes": "Unofficial P.T. port for Android with customizable touch controls and controller support. Requires your own game files."
+   "notes": "Requires your own PS4 P.T. package (.pkg). The reference release is the US version CUSA01127. Allow about 1.4 GB for game files plus temporary space.",
+   "apkPattern": "^pt4droid-v[0-9A-Za-z.-]+-arm64\\.apk$"
   },
   {
    "id": "x-phobos665-rainbow-six-three-recomp-tom-clancy-s-rainbow-six-3",
@@ -6686,7 +6688,8 @@
    "originalSystems": [
     "Xbox 360"
    ],
-   "notes": "Unofficial GTA IV port for Android with customizable touch controls, controller support, and graphics settings."
+   "notes": "Requires both the USA Xbox 360 disc image and Title Update 8 (0.0.8.5). Keep the disc image intact.",
+   "apkPattern": "^XHYN-IV-[0-9A-Za-z.-]+\\.apk$"
   },
   {
    "id": "x-xg-hinata-zdr-android-metroid-dread",
