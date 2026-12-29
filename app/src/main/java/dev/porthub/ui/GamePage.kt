@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
@@ -38,6 +39,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.porthub.PortHubApp
@@ -88,6 +90,8 @@ internal fun LaunchLayout(
     action: @Composable ColumnScope.() -> Unit, marks: @Composable () -> Unit = {}, stores: @Composable () -> Unit = {}, content: @Composable () -> Unit,
 ) = BoxWithConstraints(Modifier.fillMaxSize(), Alignment.TopCenter) {
     val wide = maxWidth >= 600.dp && maxWidth > maxHeight
+    // Keep the action full width on phones, even when the title wraps.
+    val beside = maxWidth >= 360.dp && LocalDensity.current.fontScale <= 1.3f
     val big = if (compact) 22.sp else 26.sp
     val words: @Composable (Modifier, Boolean) -> Unit = { size, withAction ->
         Column(size, verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -115,11 +119,14 @@ internal fun LaunchLayout(
             words(Modifier.weight(0.38f), false)
             Column(Modifier.weight(0.42f), Arrangement.spacedBy(6.dp), content = action)
         } else if (wide) Row(horizontalArrangement = apart, verticalAlignment = Alignment.CenterVertically) {
-            art(Modifier.weight(0.42f).then(shape))
-            words(Modifier.weight(0.58f), true)
-        } else if (compact) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            art(Modifier.weight(0.4f).then(shape))
-            words(Modifier.weight(0.6f), true)
+            art(Modifier.width(166.dp).height(116.dp).clip(Corner))
+            words(Modifier.weight(1f), true)
+        } else if (beside) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                art(Modifier.width(105.dp).height(108.dp).clip(Corner))
+                words(Modifier.weight(1f), false)
+            }
+            Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), content = action)
         } else {
             art(Modifier.fillMaxWidth().then(shape))
             words(Modifier.fillMaxWidth(), true)
