@@ -28,9 +28,7 @@ python fps_menu.py "$NDK/toolchains/llvm/prebuilt/<host>/bin"
 
 Two offsets in `probe.c` (`FPS_UPDATE_OFF` and `FPS_STATE_OFF`) must match the source.
 
-## Widescreen and drivers
-
-The runner adapts the UI to the display aspect ratio and offers render heights of 1080, 720 and 540 where supported. It keeps original UI resources under `.porthub-widescreen/orig` in the private game copy. On a 16:9 display or a failed engine patch, it restores files carrying the widescreen marker and leaves newer game files and save profiles alone.
+## Graphics drivers
 
 Android's Vulkan loader is the default. PortHub can supply an imported driver through the existing bridge. The runner checks the loader and GPU before starting the game and falls back to Android if the selected driver fails those checks.
 

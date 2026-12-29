@@ -15,9 +15,6 @@ else()
     add_executable(wsi_test test.c wsi.c)
     target_include_directories(wsi_test PRIVATE "${VULKAN_HEADERS}")
     add_test(NAME hades_wsi COMMAND wsi_test)
-    add_executable(widescreen_test test_widescreen.c widescreen.c)
-    target_link_libraries(widescreen_test PRIVATE m)
-    add_test(NAME hades_widescreen COMMAND widescreen_test)
 endif()
 
 # Developer-only executable. Point BOX64 at a built v0.4.4 tree and ADRENOTOOLS at a libadrenotools checkout.
@@ -42,7 +39,7 @@ if(ANDROID AND BOX64)
         ${ADRENOTOOLS}/include ${ADRENOTOOLS} ${ADRENOTOOLS}/lib/linkernsbypass)
     target_compile_options(adrenotools PRIVATE -O2 -fPIC -fvisibility=hidden)
     add_library(probe_core OBJECT probe.c video.c input.c ../macos-runner/src/sdl.c stdio_win.c dispatch.c present.c display.c
-        launch.c crt.c math_win.c platform.c audio.c vkload.c widescreen.c
+        launch.c crt.c math_win.c platform.c audio.c vkload.c
         ${SRC}/embed.c ${SRC}/peload.c ${SRC}/shim_core.c
         ${SRC}/shim_misc.c ${SRC}/shim_extra.c diagnostics.c)
     target_compile_definitions(probe_core PRIVATE HADES_VK_DYNAMIC VK_NO_PROTOTYPES)

@@ -1,5 +1,6 @@
 package dev.porthub.ports
 
+import dev.porthub.hadesprobe.GameFiles
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -60,6 +61,31 @@ class HadesRunnerTest {
         ZipOutputStream(f.outputStream()).use { z ->
             z.putNextEntry(ZipEntry("assets/install/files.bin")); z.write(filesBin(*paths)); z.closeEntry()
         }
+    }
+
+    @Test fun rebuildingAnOlder720pInstallKeepsItsTexturesAndSave() {
+        val game = tmp.newFolder().canonicalFile
+        val path = "Content/Win/Packages/720p/Launch.pkg"
+        val texture = File(game, path).apply { parentFile!!.mkdirs(); writeText("existing texture") }
+        val save = File(game, "Users/Profile1.sav").apply { parentFile!!.mkdirs(); writeText("progress") }
+        val old = tmp.newFile()
+        ZipOutputStream(old.outputStream()).use { zip ->
+            zip.putNextEntry(ZipEntry("assets/install/files.bin"))
+            HadesSetup.inventory(listOf(texture to path), java.io.DataOutputStream(zip)) {}
+            zip.closeEntry()
+            for (name in all.drop(1)) {
+                zip.putNextEntry(ZipEntry("assets/install/$name"))
+                zip.write(name.toByteArray())
+                zip.closeEntry()
+            }
+        }
+        val files = HadesSetup.carriedBy(old, tmp.newFolder())
+        val properties = HadesSetup.driverProperties("host=dev.porthub\n", checkNotNull(HadesSetup.installedBc3(old)))
+        assertFalse("bc3=on" in properties)
+        val inventory = files.single { it.second == "files.bin" }.first
+        GameFiles.importAll(game, inventory.inputStream(), { error("Existing texture should be reused") }, { _, _, _, _ -> })
+        assertEquals("existing texture", texture.readText())
+        assertEquals("progress", save.readText())
     }
 
     @Test fun knowsWhetherAnInstalledHadesUsesBc3Textures() {
