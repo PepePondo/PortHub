@@ -37,8 +37,9 @@ jobs:
           java-version: '17'
       - name: Install Android build tools
         run: |
-          sdkmanager 'ndk;27.2.12479018' 'platforms;android-36' 'build-tools;36.0.0'
-          command -v ninja || sudo apt-get install -y ninja-build
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            'ndk;27.2.12479018' 'platforms;android-36' 'build-tools;36.0.0'
+          command -v ninja || { sudo apt-get update -qq && sudo apt-get install -y ninja-build; }
       - name: Build and inspect runner files
         run: bash tools/build-runners.sh "${{ matrix.target }}" "$RUNNER_TEMP/artifact"
       - uses: actions/upload-artifact@v7
