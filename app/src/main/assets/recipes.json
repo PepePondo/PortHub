@@ -391,6 +391,43 @@
       "experimental": true
     },
     {
+      "id": "open-rune-android",
+      "name": "Rune Classic (Open Rune)",
+      "game": "Rune Classic",
+      "apk": {
+        "repo": "Mokomis/open-rune",
+        "tag": "latest",
+        "assetPattern": "^open-rune-.*-android-arm64\\.apk$",
+        "packageName": "org.runeclassic.port"
+      },
+      "data": {
+        "mode": "stage",
+        "target": "PortHub/Rune Classic",
+        "include": [
+          "**"
+        ],
+        "requiredFiles": [
+          "System/Rune.exe"
+        ]
+      },
+      "notes": "Requires Rune Classic 1.10/1.11 (Steam), or Rune Gold 1.07 (GOG). Android 9+, ARM64, Vulkan 1.1, 4 GB RAM. Remastered settings require stronger hardware. Import copies game files.",
+      "experimental": true,
+      "verified": false,
+      "steamAppIds": [
+        210950
+      ],
+      "steam": {
+        "os": "windows",
+        "branches": [
+          "public"
+        ]
+      },
+      "aliases": [
+        "Rune Gold"
+      ],
+      "unavailable": "Rune Classic (Open Rune) still requires a separate folder selection. Automatic setup is pending."
+    },
+    {
       "id": "unreal-gold",
       "catalogId": "unreal-android",
       "name": "Unreal (Unreal-Android)",
