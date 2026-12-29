@@ -682,7 +682,10 @@ val PortJson = Json { ignoreUnknownKeys = true; isLenient = true; coerceInputVal
 
 class RecipeRepository(val all: List<Recipe>) {
     constructor(context: Context) : this(buildList {
-        addAll(context.assets.open("recipes.json").use { parse(it.readBytes().decodeToString()) })
+        val bundled = context.assets.open("recipes.json").use { parse(it.readBytes().decodeToString()) }
+        // Keep public setup blocked pending review of the upstream runtime's distribution rights.
+        val qa = dev.porthub.BuildConfig.DEBUG && context.packageName == "dev.porthub.thorqa"
+        addAll(bundled.map { RaftSetup.forBuild(it, qa) })
         if (context.assets.list("hades")?.contains("runner.apk") == true) {
             val recipe = context.assets.open("hades/recipe.json").use { parse(it.readBytes().decodeToString()).single() }
             add(recipe.copy(unavailable = recipe.unavailable ?: HadesSetup.incompatibility(context)))

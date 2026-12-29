@@ -72,13 +72,17 @@ class EmbedBuilder(
                             if (e.isDirectory || e.name.startsWith("META-INF/") || e.name.startsWith("assets/${spec.assetsDir}/") ||
                                 e.name in extraAssets || e.name in extraFiles) continue
                             // The runner's only PNG is its launcher icon.
-                            val bytes = if (icon != null && e.name.startsWith("res/") && e.name.endsWith(".png")) icon else src.readBytes()
+                            val replacement = icon?.takeIf { e.name.startsWith("res/") && e.name.endsWith(".png") }
                             val out = ZipEntry(e.name)
                             if (e.method == ZipEntry.STORED) {
-                                // Kept stored and 4-byte aligned (Android 11+ refuses an unaligned resources.arsc).
-                                signer.storedEntry(out, bytes.size.toLong(), CRC32().apply { update(bytes) }.value, counter.count, e.name)
+                                val size = replacement?.size?.toLong() ?: e.size
+                                val crc = replacement?.let { CRC32().apply { update(it) }.value } ?: e.crc
+                                signer.storedEntry(out, size, crc, counter.count, e.name)
                             }
-                            zip.putNextEntry(out); zip.write(bytes); zip.closeEntry()
+                            // The Raft IL2CPP library alone is over 200 MiB uncompressed.
+                            zip.putNextEntry(out)
+                            if (replacement == null) src.copyTo(zip, 1 shl 16) else zip.write(replacement)
+                            zip.closeEntry()
                         }
                     }
                     // Runner-provided files added at setup time (porthub.properties, AdrenoTools hooks).

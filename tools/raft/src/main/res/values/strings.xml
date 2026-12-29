@@ -1,0 +1,6 @@
+<resources>
+    <string name="app_name">Raft</string>
+    <!-- Unity resolves these by name using the installed package, not the upstream package. -->
+    <string name="game_view_content_description">Raft game view</string>
+    <item type="id" name="unitySurfaceView" />
+</resources>
