@@ -1,4 +1,4 @@
-// M2: Windows x64 structured exception handling for the translated GameAssembly.dll.
+// Windows x64 structured exception handling for translated PE images.
 // Own implementation from Microsoft's documented x64 unwind format (.pdata / UNWIND_INFO);
 // no Wine code. Handlers (MSVC __CxxFrameHandler4 etc.) are x86 code run through Box64.
 #include <stdint.h>
@@ -10,14 +10,28 @@
 typedef uint64_t u64; typedef uint32_t u32; typedef uint16_t u16; typedef uint8_t u8;
 typedef struct { u32 begin, end, info; } rf_t;
 
-static u8* B; static size_t BSZ; static rf_t* PD; static u32 NPD;
+// Images stay mapped for the lifetime of the runner. The loader serializes
+// additions and publishes complete copies to threads already walking stacks.
+static pe_image_t images[64];
+static unsigned image_count;
 int seh_trace;
 int seh_raise_count;
 
+int seh_add_image(const pe_image_t* img)
+{
+    unsigned n = __atomic_load_n(&image_count, __ATOMIC_RELAXED);
+    if (!img->base || !img->size || n == sizeof images / sizeof images[0] ||
+        img->pdata_rva > img->size || img->pdata_size > img->size - img->pdata_rva ||
+        (img->pdata_size && !img->pdata_rva)) return -1;
+    images[n] = *img;
+    __atomic_store_n(&image_count, n + 1, __ATOMIC_RELEASE);
+    return 0;
+}
+
 void seh_set_image(pe_image_t* img)
 {
-    B = img->base; BSZ = img->size;
-    PD = (rf_t*)(B + img->pdata_rva); NPD = img->pdata_size / sizeof(rf_t);
+    __atomic_store_n(&image_count, 0, __ATOMIC_RELAXED);
+    if (seh_add_image(img)) fprintf(stderr, "[seh] invalid main image\n");
     seh_trace = getenv("M2_TRACE_SEH") != NULL;
 }
 
@@ -39,18 +53,31 @@ typedef struct { u32 code, flags; u64 record, address; u32 nparams, pad; u64 inf
 typedef struct { u64 control_pc, image_base, function_entry, establisher_frame, target_ip, context_record,
                  language_handler, handler_data, history_table; u32 scope_index, fill0; } dispctx_t;
 
-static int in_image(u64 pc) { return pc >= (u64)B && pc < (u64)B + BSZ; }
-static rf_t* lookup(u64 pc)
+static const pe_image_t* image_for(u64 pc)
 {
-    if (!in_image(pc)) return NULL;
-    u32 rva = (u32)(pc - (u64)B);
-    u32 lo = 0, hi = NPD;
+    unsigned n = __atomic_load_n(&image_count, __ATOMIC_ACQUIRE);
+    for (unsigned i = 0; i < n; ++i)
+        if (pc - (u64)images[i].base < images[i].size) return &images[i];
+    return NULL;
+}
+
+uintptr_t seh_image_base(uintptr_t pc)
+{
+    const pe_image_t* img = image_for(pc);
+    return img ? (uintptr_t)img->base : 0;
+}
+
+static rf_t* lookup(const pe_image_t* img, u64 pc)
+{
+    u32 rva = (u32)(pc - (u64)img->base);
+    rf_t* pd = (rf_t*)(img->base + img->pdata_rva);
+    u32 lo = 0, hi = img->pdata_size / sizeof(rf_t);
     while (lo < hi)
     {
         u32 mid = (lo + hi) / 2;
-        if (rva < PD[mid].begin) hi = mid;
-        else if (rva >= PD[mid].end) lo = mid + 1;
-        else return &PD[mid];
+        if (rva < pd[mid].begin) hi = mid;
+        else if (rva >= pd[mid].end) lo = mid + 1;
+        else return &pd[mid];
     }
     return NULL;
 }
@@ -67,7 +94,7 @@ static int code_slots(u8 op, u8 info)
 }
 
 // pc inside an epilog? then finish it on ctx and return 1
-static int try_epilog(u64 pc, rf_t* fe, u8* ui, u8* ctx)
+static int try_epilog(u64 image_base, u64 pc, rf_t* fe, u8* ui, u8* ctx)
 {
     u8* p = (u8*)pc;
     u8 freg = ui[3] & 15, foff = ui[3] >> 4;
@@ -95,7 +122,7 @@ static int try_epilog(u64 pc, rf_t* fe, u8* ui, u8* ctx)
         if (npop >= 16) return 0;
     }
     int ok = 0;
-    u64 fbeg = (u64)B + fe->begin, fend = (u64)B + fe->end;
+    u64 fbeg = image_base + fe->begin, fend = image_base + fe->end;
     if (q[0] == 0xC3 || (q[0] == 0xF3 && q[1] == 0xC3) || q[0] == 0xC2) ok = 1;
     else if (q[0] == 0xE9) { u64 t = (u64)q + 5 + *(int32_t*)(q + 1); ok = t < fbeg || t >= fend; }
     else if (q[0] == 0xEB) { u64 t = (u64)q + 2 + (int8_t)q[1]; ok = t < fbeg || t >= fend; }
@@ -117,7 +144,7 @@ static u64 vunwind(u32 type, u64 base, u64 pc, rf_t* fe, u8* ctx, u64* data, u64
     u8 prolog = ui[1];
     *data = 0;
     *frame = RSP_(ctx);
-    if (off >= prolog && try_epilog(pc, fe, ui, ctx)) return 0;
+    if (off >= prolog && try_epilog(base, pc, fe, ui, ctx)) return 0;
 
     int primary = 1, machframe = 0, frame_set = 0;
     u8 freg0 = 0, foff0 = 0;
@@ -183,10 +210,11 @@ static int step_plain(u8* ctx)
         memcpy(ctx, parent, CTXSZ);
         return 1;
     }
-    if (!in_image(pc)) return 0;
-    rf_t* fe = lookup(pc);
+    const pe_image_t* img = image_for(pc);
+    if (!img) return 0;
+    rf_t* fe = lookup(img, pc);
     if (!fe) { RIP_(ctx) = *(u64*)RSP_(ctx); RSP_(ctx) += 8; return 1; }
-    u64 d, f; vunwind(0, (u64)B, pc, fe, ctx, &d, &f);
+    u64 d, f; vunwind(0, (u64)img->base, pc, fe, ctx, &d, &f);
     return 1;
 }
 
@@ -208,7 +236,7 @@ static void dump_unhandled(exrec_t* rec, u8* ctx, const char* why)
     u8 c[CTXSZ]; memcpy(c, ctx, CTXSZ);
     for (int i = 0; i < 24; i++)
     {
-        fprintf(stderr, "      #%d %p%s\n", i, (void*)RIP_(c), in_image(RIP_(c)) ? "" : " (outside GameAssembly)");
+        fprintf(stderr, "      #%d %p image %p\n", i, (void*)RIP_(c), (void*)seh_image_base(RIP_(c)));
         if (!step_plain(c)) break;
     }
 }
@@ -228,15 +256,16 @@ static int dispatch(exrec_t* rec, u8* raise_ctx)
             memcpy(cur, parent, CTXSZ);
             continue;
         }
-        if (!in_image(pc)) { dump_unhandled(rec, raise_ctx, "frame outside GameAssembly"); return 0; }
-        rf_t* fe = lookup(pc);
+        const pe_image_t* img = image_for(pc);
+        if (!img) { dump_unhandled(rec, raise_ctx, "frame outside PE images"); return 0; }
+        rf_t* fe = lookup(img, pc);
         if (!fe) { RIP_(cur) = *(u64*)RSP_(cur); RSP_(cur) += 8; continue; }
         memcpy(nxt, cur, CTXSZ);
         u64 data, frame;
-        u64 handler = vunwind(1, (u64)B, pc, fe, nxt, &data, &frame);
+        u64 handler = vunwind(1, (u64)img->base, pc, fe, nxt, &data, &frame);
         if (handler)
         {
-            dispctx_t dc = {pc, (u64)B, (u64)fe, frame, 0, (u64)cur, handler, data, 0, 0, 0};
+            dispctx_t dc = {pc, (u64)img->base, (u64)fe, frame, 0, (u64)cur, handler, data, 0, 0, 0};
             if (seh_trace) fprintf(stderr, "[seh] dispatch 0x%x: frame %p pc %p handler %p\n", rec->code, (void*)frame, (void*)pc, (void*)handler);
             u32 r = (u32)bx_call_ctx(raise_ctx, (void*)handler, 4, (u64)rec, frame, (u64)raise_ctx, (u64)&dc);
             if (r == 0)
@@ -255,7 +284,7 @@ static int dispatch(exrec_t* rec, u8* raise_ctx)
 static u64 RaiseException_(u64 code, u64 flags, u64 n, u64 args)
 {
     if ((u32)code == 0x406D1388) return 0;   // MSVC SetThreadName
-    seh_raise_count++;
+    __atomic_fetch_add(&seh_raise_count, 1, __ATOMIC_RELAXED);
     u8 ctx[CTXSZ]; bx_capture(ctx);
     exrec_t rec; memset(&rec, 0, sizeof rec);
     rec.code = (u32)code; rec.flags = (u32)flags & EXC_NONCONTINUABLE; rec.address = RIP_(ctx);
@@ -268,10 +297,11 @@ static u64 RaiseException_(u64 code, u64 flags, u64 n, u64 args)
 }
 
 // phase 2
-static u64 RtlUnwindEx_(u64 target_frame, u64 target_ip, u64 recp, u64 retval, u64 ctxrec, u64 hist)
+static u64 unwind_from(const void* start, u64 target_frame, u64 target_ip, u64 recp, u64 retval, u64 hist)
 {
     u8 cur[CTXSZ], nxt[CTXSZ];
-    bx_capture(cur);
+    if (start) memcpy(cur, start, CTXSZ);
+    else bx_capture(cur);
     exrec_t local; exrec_t* rec = (exrec_t*)recp;
     if (!rec) { memset(&local, 0, sizeof local); local.code = STATUS_UNWIND; local.address = RIP_(cur); rec = &local; }
     rec->flags |= EXC_UNWINDING;
@@ -288,17 +318,18 @@ static u64 RtlUnwindEx_(u64 target_frame, u64 target_ip, u64 recp, u64 retval, u
             memcpy(cur, parent, CTXSZ);
             continue;
         }
-        if (!in_image(pc)) { fprintf(stderr, "[seh] unwind left GameAssembly at %p\n", (void*)pc); abort(); }
-        rf_t* fe = lookup(pc);
+        const pe_image_t* img = image_for(pc);
+        if (!img) { fprintf(stderr, "[seh] unwind left PE images at %p\n", (void*)pc); abort(); }
+        rf_t* fe = lookup(img, pc);
         if (!fe) { RIP_(cur) = *(u64*)RSP_(cur); RSP_(cur) += 8; continue; }
         memcpy(nxt, cur, CTXSZ);
         u64 data, frame;
-        u64 handler = vunwind(2, (u64)B, pc, fe, nxt, &data, &frame);
+        u64 handler = vunwind(2, (u64)img->base, pc, fe, nxt, &data, &frame);
         if (target_frame && frame > target_frame) { fprintf(stderr, "[seh] unwind passed target frame %p (at %p)\n", (void*)target_frame, (void*)frame); abort(); }
         if (handler)
         {
             if (frame == target_frame) rec->flags |= EXC_TARGET_UNWIND;
-            dispctx_t dc = {pc, (u64)B, (u64)fe, frame, target_ip, (u64)cur, handler, data, hist, 0, 0};
+            dispctx_t dc = {pc, (u64)img->base, (u64)fe, frame, target_ip, (u64)cur, handler, data, hist, 0, 0};
             if (seh_trace) fprintf(stderr, "[seh]   unwind frame %p pc %p handler %p%s\n", (void*)frame, (void*)pc, (void*)handler, frame == target_frame ? " (target)" : "");
             u32 r = (u32)bx_call_ctx(cur, (void*)handler, 4, (u64)rec, frame, (u64)cur, (u64)&dc);
             if (r != 1) fprintf(stderr, "[seh] unwind handler returned %u\n", r);
@@ -319,10 +350,56 @@ static u64 RtlUnwindEx_(u64 target_frame, u64 target_ip, u64 recp, u64 retval, u
     else RIP_(cur) = target_ip;
     bx_resume(cur);
 }
+static u64 RtlUnwindEx_(u64 target_frame, u64 target_ip, u64 recp, u64 retval, u64 ctxrec, u64 hist)
+{
+    (void)ctxrec;
+    return unwind_from(NULL, target_frame, target_ip, recp, retval, hist);
+}
 static u64 RtlUnwind_(u64 target_frame, u64 target_ip, u64 rec, u64 retval) { return RtlUnwindEx_(target_frame, target_ip, rec, retval, 0, 0); }
+
+// MSVC AMD64 SCOPE_TABLE. Search uses __except filters. Only the second
+// pass calls __finally, and only for scopes the unwind actually leaves.
+typedef struct { u32 begin, end, handler, jump; } scope_t;
+u64 seh_c_specific_handler(u64 record, u64 frame, u64 context, u64 dispatcher)
+{
+    exrec_t* rec = (exrec_t*)record;
+    dispctx_t* dc = (dispctx_t*)dispatcher;
+    const pe_image_t* img = image_for(dc->control_pc);
+    if (!img || dc->image_base != (u64)img->base) return 1;
+    u64 base = dc->image_base, off = dc->handler_data - base;
+    if (off > img->size || img->size - off < 4) return 1;
+    u32 count = *(u32*)dc->handler_data;
+    if (count > (img->size - off - 4) / sizeof(scope_t)) return 1;
+    const scope_t* scopes = (const scope_t*)(dc->handler_data + 4);
+    u64 pc = dc->control_pc - base, target = dc->target_ip - base;
+    for (u32 i = dc->scope_index; i < count; ++i) {
+        const scope_t* s = &scopes[i];
+        if (pc < s->begin || pc >= s->end) continue;
+        if (!s->handler || s->handler >= img->size || s->jump >= img->size) return 1;
+        if (rec->flags & (EXC_UNWINDING | EXC_EXIT_UNWIND)) {
+            if ((rec->flags & EXC_TARGET_UNWIND) &&
+                ((target >= s->begin && target < s->end) || (s->jump && target == s->jump))) break;
+            if (!s->jump && s->handler != 1) {
+                dc->scope_index = i + 1;
+                bx_call_ctx((void*)context, (void*)(base + s->handler), 2, (u64)1, frame);
+            }
+        } else if (s->jump) {
+            u64 pointers[2] = {record, context};
+            int32_t decision = s->handler == 1 ? 1 :
+                (int32_t)bx_call_ctx((void*)context, (void*)(base + s->handler), 2, (u64)pointers, frame);
+            if (decision < 0) return 0;
+            // This handler is native. Start from the original exception
+            // context, not the import bridge's own callback stack.
+            if (decision > 0)
+                return unwind_from((void*)context, frame, base + s->jump, record, rec->code, dc->history_table);
+        }
+    }
+    return 1;
+}
 
 static u64 RtlVirtualUnwind_(u64 type, u64 base, u64 pc, u64 fe, u64 ctx, u64 datap, u64 framep, u64 ptrs)
 {
+    (void)ptrs;
     u64 d = 0, f = 0;
     u64 h = vunwind((u32)type, base, pc, (rf_t*)fe, (u8*)ctx, &d, &f);
     if (datap) *(u64*)datap = d;
@@ -331,8 +408,10 @@ static u64 RtlVirtualUnwind_(u64 type, u64 base, u64 pc, u64 fe, u64 ctx, u64 da
 }
 static u64 RtlLookupFunctionEntry_(u64 pc, u64 basep, u64 hist)
 {
-    rf_t* fe = lookup(pc);
-    if (basep) *(u64*)basep = fe ? (u64)B : 0;
+    (void)hist;
+    const pe_image_t* img = image_for(pc);
+    rf_t* fe = img ? lookup(img, pc) : NULL;
+    if (basep) *(u64*)basep = fe ? (u64)img->base : 0;
     return (u64)fe;
 }
 static u64 RtlCaptureContext_(u64 ctx) { bx_capture((void*)ctx); return 0; }

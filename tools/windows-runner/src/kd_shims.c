@@ -5,6 +5,7 @@
 #include "shim.h"
 #include "startup.h"
 #include "game_dll.h"
+#include "worker.h"
 #include "kd_audio.h"
 #include <ctype.h>
 #include <time.h>
@@ -161,6 +162,20 @@ static u64 kd_LoadLibraryExA(const char *name, u64 file, u64 flags)
 static u64 kd_LoadLibraryExW(const WCHAR16 *name, u64 file, u64 flags)
 { (void)file; (void)flags; return kd_LoadLibraryW(name); }
 
+static u64 kd_DisableThreadLibraryCalls(void *handle)
+{
+    if (kd_disable_thread_calls(handle)) return 1;
+    set_last_error(87);
+    return 0;
+}
+
+static u64 kd_RtlPcToFileHeader(u64 pc, u64 *out)
+{
+    u64 base = seh_image_base(pc);
+    if (out) *out = base;
+    return base;
+}
+
 static u64 kd_GetModuleHandleA(const char *name)
 { return name ? module_handle(name) : (u64)kd_image; }
 static u64 kd_GetModuleHandleW(const WCHAR16 *name)
@@ -213,7 +228,7 @@ static u64 kd_GetModuleFileNameW(u64 mod, WCHAR16 *buf, u64 n)
 
 static u64 kd_FreeLibrary(u64 m) { (void)m; return 1; }
 static void kd_FreeLibraryAndExitThread(u64 m, u64 code)
-{ (void)m; pthread_exit((void *)(uintptr_t)code); }
+{ (void)m; kd_exit_thread(code); }
 
 static u64 kd_GetProcAddress(u64 mod, const char *name)
 {
@@ -476,117 +491,10 @@ static u64 kd_WaitForSingleObject(u64 h, u64 ms)
     u64 (*fn)(u64, u64, u64) = (void *)find_fn("KERNEL32.dll", "WaitForSingleObjectEx");
     return fn ? fn(h, ms, 0) : 0xFFFFFFFF;
 }
-static u64 kd_ExitThread(u64 code) { pthread_exit((void *)(uintptr_t)code); }
+static void kd_ExitThread(u64 code) { kd_exit_thread(code); }
 
-// Minimal threadpool wrappers. Work items really run; timers run on a detached
-// pthread. Enough for UCRT's internal threadpool usage.
-typedef struct { u64 callback, ctx, work; } tp_work;
-static u64 kd_CreateThreadpoolWork(u64 callback, u64 ctx, u64 env)
-{
-    (void)env;
-    tp_work *w = calloc(1, sizeof *w);
-    if (!w) return 0;
-    w->callback = callback; w->ctx = ctx; w->work = (u64)w;
-    return (u64)w;
-}
-static void *work_tramp(void *arg)
-{
-    tp_work *w = arg;
-    bx_call((void *)w->callback, 3, 0, w->ctx, w->work);
-    return NULL;
-}
-static u64 kd_SubmitThreadpoolWork(u64 work)
-{
-    tp_work *w = (tp_work *)work;
-    if (!w) return 0;
-    pthread_t th; pthread_attr_t at; pthread_attr_init(&at);
-    pthread_attr_setdetachstate(&at, PTHREAD_CREATE_DETACHED);
-    if (pthread_create(&th, &at, work_tramp, w)) { pthread_attr_destroy(&at); return 0; }
-    pthread_attr_destroy(&at);
-    return 1;
-}
-static u64 kd_CloseThreadpoolWork(u64 work) { free((void *)work); return 0; }
 static u64 kd_FreeLibraryWhenCallbackReturns(u64 inst, u64 mod)
 { (void)inst; (void)mod; return 0; }
-
-typedef struct {
-    u64 callback, ctx, timer;
-    pthread_mutex_t lock;
-    pthread_cond_t cv;
-    int stop, has_timer;
-    u64 due_ms, period_ms;
-} tp_timer;
-static void *timer_tramp(void *arg)
-{
-    tp_timer *t = arg;
-    pthread_mutex_lock(&t->lock);
-    while (!t->stop) {
-        if (!t->has_timer) { pthread_cond_wait(&t->cv, &t->lock); continue; }
-        u64 due = t->due_ms, period = t->period_ms;
-        pthread_mutex_unlock(&t->lock);
-        if (due == 0xFFFFFFFFFFFFFFFFull) { pthread_mutex_lock(&t->lock); t->has_timer = 0; continue; }
-        struct timespec ts = { (time_t)(due / 1000), (long)(due % 1000) * 1000000L };
-        while (nanosleep(&ts, &ts) && errno == EINTR) {
-            if (__atomic_load_n(&t->stop, __ATOMIC_RELAXED)) break;
-        }
-        pthread_mutex_lock(&t->lock);
-        if (t->stop) break;
-        if (period) t->due_ms = period;
-        else t->has_timer = 0;
-        pthread_mutex_unlock(&t->lock);
-        bx_call((void *)t->callback, 3, 0, t->timer, t->ctx);
-        pthread_mutex_lock(&t->lock);
-        if (due == 0) due = 1; // yield once
-        if (!t->has_timer) continue;
-        // relative wait for subsequent periods
-        pthread_mutex_unlock(&t->lock);
-        struct timespec ps = { (time_t)(t->period_ms / 1000), (long)(t->period_ms % 1000) * 1000000L };
-        if (t->period_ms) while (nanosleep(&ps, &ps) && errno == EINTR) {}
-        pthread_mutex_lock(&t->lock);
-    }
-    pthread_mutex_unlock(&t->lock);
-    return NULL;
-}
-static u64 kd_CreateThreadpoolTimer(u64 callback, u64 ctx, u64 env)
-{
-    (void)env;
-    tp_timer *t = calloc(1, sizeof *t);
-    if (!t) return 0;
-    t->callback = callback; t->ctx = ctx; t->timer = (u64)t;
-    pthread_mutex_init(&t->lock, NULL);
-    pthread_cond_init(&t->cv, NULL);
-    pthread_t th; pthread_attr_t at; pthread_attr_init(&at);
-    pthread_attr_setdetachstate(&at, PTHREAD_CREATE_DETACHED);
-    if (pthread_create(&th, &at, timer_tramp, t)) { pthread_attr_destroy(&at); free(t); return 0; }
-    pthread_attr_destroy(&at);
-    return (u64)t;
-}
-static u64 kd_SetThreadpoolTimer(u64 timer, u64 due_ft, u64 period_ms, u64 window)
-{
-    (void)window;
-    tp_timer *t = (tp_timer *)timer;
-    if (!t) return 0;
-    pthread_mutex_lock(&t->lock);
-    if (!due_ft) { t->has_timer = 0; }
-    else {
-        // due is a relative FILETIME (100 ns); -1 cancels
-        u64 ft = *(u64 *)due_ft;
-        if (ft == 0xFFFFFFFFFFFFFFFFull) t->has_timer = 0;
-        else { t->due_ms = ft / 10000; t->period_ms = (u32)period_ms; t->has_timer = 1; }
-    }
-    pthread_cond_signal(&t->cv);
-    pthread_mutex_unlock(&t->lock);
-    return 0;
-}
-static u64 kd_WaitForThreadpoolTimerCallbacks(u64 timer, u64 cancel)
-{ (void)timer; (void)cancel; return 0; }
-static u64 kd_CloseThreadpoolTimer(u64 timer)
-{
-    tp_timer *t = (tp_timer *)timer;
-    if (!t) return 0;
-    pthread_mutex_lock(&t->lock); t->stop = 1; pthread_cond_signal(&t->cv); pthread_mutex_unlock(&t->lock);
-    return 0;
-}
 static u64 kd_CreateThreadpoolWait(u64 cb, u64 ctx, u64 env)
 { (void)cb; (void)ctx; (void)env; return (u64)calloc(1, 16); }
 static u64 kd_SetThreadpoolWait(u64 wait, u64 handle, u64 timeout)
@@ -711,13 +619,6 @@ typedef struct {
 } kd_timer_t;
 static kd_timer_t kd_timers[KD_MAX_TIMERS];
 static pthread_mutex_t kd_timer_lock = PTHREAD_MUTEX_INITIALIZER;
-static void kd_ts_add_ns(struct timespec *ts, int64_t ns)
-{
-    ts->tv_sec += ns / 1000000000ll;
-    ts->tv_nsec += (long)(ns % 1000000000ll);
-    if (ts->tv_nsec >= 1000000000L) { ts->tv_sec++; ts->tv_nsec -= 1000000000L; }
-    if (ts->tv_nsec < 0) { ts->tv_sec--; ts->tv_nsec += 1000000000L; }
-}
 static void *kd_timer_worker(void *arg)
 {
     kd_timer_t *t = arg;
@@ -2033,6 +1934,7 @@ bx_import_t kd_imports[] = {
     K(GlobalLock, kd_GlobalLock), K(GlobalUnlock, kd_GlobalUnlock), K(CreateProcessW, kd_CreateProcessW),
     K(LoadLibraryExA, kd_LoadLibraryExA), K(LoadLibraryExW, kd_LoadLibraryExW),
     K(GetModuleHandleA, kd_GetModuleHandleA), K(GetModuleHandleW, kd_GetModuleHandleW),
+    K(DisableThreadLibraryCalls, kd_DisableThreadLibraryCalls), K(RtlPcToFileHeader, kd_RtlPcToFileHeader),
     K(GetModuleHandleExA, kd_GetModuleHandleExA), K(GetModuleHandleExW, kd_GetModuleHandleExW),
     K(GetModuleFileNameA, kd_GetModuleFileNameA), K(GetModuleFileNameW, kd_GetModuleFileNameW),
     K(FreeLibrary, kd_FreeLibrary), K(FreeLibraryAndExitThread, kd_FreeLibraryAndExitThread),

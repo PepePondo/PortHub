@@ -3,8 +3,13 @@
 
 // One set per game process. Only the recipe supplies paths, never guest code.
 int kd_libraries_prepare(const char *root, const char *list);
-void kd_libraries_register_tls(void);
+int kd_libraries_register(void);
 int kd_libraries_attach(void);
+void kd_libraries_thread(uint32_t reason);
+int kd_disable_thread_calls(void *handle);
+void kd_loader_enter(void);
+void kd_loader_leave(void);
+void shim_call_image_callbacks(uint8_t *base, uint32_t reason);
 
 // 0 = use normal shim lookup, 1 = guest address, -1 = declared but unavailable.
 int kd_library_import(const char *dll, const char *name, void **target);
