@@ -771,7 +771,15 @@ data class DesktopSpec(
     val exe: String,
     /** The game's home folder (its saves and settings), relative to shared storage. For a Windows game that's C:\\Users\\<name>. */
     val home: String,
-)
+    /** Windows command line after the executable, including any quoting. Never passed to a shell. */
+    val arguments: String = "",
+) {
+    init {
+        require(arguments.none { it == '\n' || it == '\r' || it == '\u0000' }) {
+            "Windows arguments must fit on one line"
+        }
+    }
+}
 
 /**
  * A desktop build of a Godot game, run by Godot's own Android player. The game file goes to [DataSpec.target] as it is; PortHub builds a

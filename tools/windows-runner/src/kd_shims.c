@@ -3,7 +3,7 @@
 // Modeled after tools/hades-runner: Box64 runs the game's x64 code and this
 // file supplies the Windows APIs GameMaker's runner imports.
 #include "shim.h"
-const char *kd_exe(void);
+#include "startup.h"
 #include "kd_audio.h"
 #include <ctype.h>
 #include <time.h>
@@ -189,27 +189,23 @@ static u64 kd_GetModuleHandleExW(u64 flags, const WCHAR16 *name, u64 out)
     return h != 0;
 }
 
-static const char *exe_path(void)
-{
-    static char path[300];
-    if (!*path) snprintf(path, sizeof path, "C:\\Game\\%s", kd_exe());
-    return path;
-}
 static u64 kd_GetModuleFileNameA(u64 mod, char *buf, u64 n)
 {
     (void)mod;
-    const char *src = exe_path();
+    const char *src = kd_module_path();
     size_t len = strlen(src);
     if (!buf || !n) return 0;
     size_t c = len < n - 1 ? len : n - 1;
     memcpy(buf, src, c); buf[c] = 0;
+    if (len >= n) { set_last_error(ERROR_INSUFFICIENT_BUFFER); return n; }
     return (u64)c;
 }
 static u64 kd_GetModuleFileNameW(u64 mod, WCHAR16 *buf, u64 n)
 {
     (void)mod;
     if (!buf || !n) return 0;
-    size_t len = u2w(exe_path(), buf, n - 1);
+    size_t len = u2w(kd_module_path(), buf, n - 1);
+    if (len >= n) { buf[n - 1] = 0; set_last_error(ERROR_INSUFFICIENT_BUFFER); return n; }
     buf[len] = 0;
     return len;
 }
@@ -2004,6 +2000,7 @@ static bx_import_t kd_xinput_table[] = {
 #define NET(n, f) {"WININET.dll", #n, (void *)(f), 0}
 
 bx_import_t kd_imports[] = {
+    K(GetCommandLineA, kd_command_line), K(GetCommandLineW, kd_command_line_w),
     K(LoadLibraryA, kd_LoadLibraryA), K(LoadLibraryW, kd_LoadLibraryW),
     K(GetConsoleWindow, kd_GetConsoleWindow),
     K(CreateEventA, kd_CreateEventA), K(CreateSemaphoreA, kd_CreateSemaphoreA),

@@ -2,6 +2,7 @@
 // strings are UTF-16 (2 bytes per code unit), while bionic's wchar_t is 32-bit,
 // so every wcs* entry here works on WCHAR16 arrays, never on native wcs*.
 #include "shim.h"
+#include "startup.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -260,6 +261,34 @@ static u64 kd_beginthreadex(u64 sa, u64 stack, u64 start, u64 arg, u64 flags, u6
 }
 static void kd_endthreadex(u64 code) { pthread_exit((void *)(uintptr_t)code); }
 static void kd_abort(void) { abort(); }
+
+// As in hades_extra's _get_initial_narrow_environment, don't hand Android's
+// environment to the executable. The empty vector needs no setup.
+static int kd_init_environment(void) { return 0; }
+
+// The executable registers its main-thread TLS destructor after _initterm.
+// Normal CRT exit runs it once. _exit and ExitProcess skip CRT cleanup.
+extern void game_over(int code);
+static void *tls_dtor;
+static void kd_register_tls_dtor(void *fn) { tls_dtor = fn; }
+static void kd_cexit(void)
+{
+    void *fn = tls_dtor;
+    tls_dtor = NULL;
+    if (fn) bx_call(fn, 3, (u64)0, (u64)0 /* DLL_PROCESS_DETACH */, (u64)0);
+}
+static void kd_exit(int code) { kd_cexit(); game_over(code); }
+
+// The generic import bridge only moves integer registers.
+static u64 kd_logf(void)
+{
+    uint8_t *xmm = bx_emu_xmm(bx_current_emu());
+    float value;
+    memcpy(&value, xmm, sizeof value);
+    value = logf(value);
+    memcpy(xmm, &value, sizeof value);
+    return 0;
+}
 static char *kd_strerror(int err) { return strerror(err); }
 static int kd_rand_s(unsigned *out)
 {
@@ -294,6 +323,18 @@ static size_t kd_strnlen_wrap(const char *s, size_t n) { return strnlen(s, n); }
 
 #define CRTD(part, name, fn) {"api-ms-win-crt-" part "-l1-1-0.dll", name, (void *)(fn), 0}
 bx_import_t kd_crt_table[] = {
+    CRTD("stdio", "__p__commode", kd_commode), CRTD("stdio", "__p__fmode", kd_fmode),
+    CRTD("stdio", "_set_fmode", kd_set_fmode),
+    CRTD("heap", "_set_new_mode", kd_set_new_mode), CRTD("heap", "_query_new_mode", kd_query_new_mode),
+    CRTD("locale", "_configthreadlocale", kd_configthreadlocale),
+    CRTD("runtime", "_set_app_type", kd_set_app_type), CRTD("runtime", "_query_app_type", kd_get_app_type),
+    CRTD("runtime", "_configure_narrow_argv", kd_configure_argv),
+    CRTD("runtime", "_initialize_narrow_environment", kd_init_environment),
+    CRTD("runtime", "__p___argc", kd_argc), CRTD("runtime", "__p___argv", kd_argv),
+    CRTD("runtime", "_get_narrow_winmain_command_line", kd_winmain_args),
+    CRTD("runtime", "_register_thread_local_exe_atexit_callback", kd_register_tls_dtor),
+    CRTD("runtime", "exit", kd_exit), CRTD("runtime", "_cexit", kd_cexit),
+    CRTD("math", "logf", kd_logf),
     CRTD("convert", "mbrtowc", kd_mbrtowc), CRTD("convert", "mbsrtowcs", kd_mbsrtowcs),
     CRTD("convert", "strtoul", kd_strtoul), CRTD("convert", "strtoull", kd_strtoull),
     CRTD("convert", "wcrtomb", kd_wcrtomb),

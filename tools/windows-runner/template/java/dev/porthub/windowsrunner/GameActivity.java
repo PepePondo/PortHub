@@ -90,6 +90,8 @@ public class GameActivity extends NativeActivity {
         Os.setenv("KD_GAME_DIR", BridgeProvider.property(this, "root"), true);
         Os.setenv("KD_HOME", BridgeProvider.property(this, "home"), true);
         Os.setenv("KD_EXE", BridgeProvider.property(this, "exe"), true);
+        String args = BridgeProvider.property(this, "arguments");
+        Os.setenv("KD_ARGS", args == null ? "" : args, true);
         Os.setenv("KD_GAMEPAD_PRESENT", "1", true);
         // Its log files would land among the game's.
         Os.setenv("DXVK_LOG_PATH", "none", true);

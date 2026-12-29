@@ -2,6 +2,7 @@
 // First written by santigt11 for Keep Driving (PepePondo/PortHub PR 30).
 #define _GNU_SOURCE
 #include "shim.h"
+#include "startup.h"
 #include "wsi.h"
 #include <unistd.h>
 #include <limits.h>
@@ -79,11 +80,14 @@ static void prepare_home(const char *home)
 #include <sys/stat.h>
 static char exe[256], game_dir[PATH_MAX];
 const char *kd_game_dir(void) { return game_dir; }
-const char *kd_exe(void) { return exe; }
 static int find_exe(void)
 {
     const char *given = getenv("KD_EXE");
-    if (given && *given) { snprintf(exe, sizeof exe, "%s", given); return 0; }
+    if (given && *given) {
+        if (strlen(given) >= sizeof exe) return -1;
+        strcpy(exe, given);
+        return 0;
+    }
     DIR *d = opendir(".");
     off_t best = 0;
     for (struct dirent *e; d && (e = readdir(d));) {
@@ -123,9 +127,10 @@ int kd_probe(int argc, char **argv)
     prepare_home(home);
     snprintf(game_dir, sizeof game_dir, "%s", root);
     if (find_exe()) { fprintf(stderr, "[kd] no game program (.exe) in %s\n", root); return 1; }
-    char win[300];
-    snprintf(win, sizeof win, "Game\\%s", exe);
-    shim_set_exe(win);
+    if (kd_startup(exe, getenv("KD_ARGS"))) {
+        fprintf(stderr, "[kd] invalid Windows executable or command line\n");
+        return 1;
+    }
 
     extern char **environ;
     size_t count = 0;

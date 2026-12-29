@@ -64,6 +64,27 @@ cc -I"$ADRENOTOOLS/include" test_vk.c src/windows_vk.c -Wl,--wrap=dlopen,--wrap=
 /tmp/windows-vk-test
 ```
 
+## Windows startup
+
+Keep `windows.root` at the install directory. `windows.exe` may point to a nested executable, for example
+`Example/Binaries/Win64/Example.exe`. Use forward slashes in the recipe. The runner supplies the Windows
+module path and quotes it in the command line when it contains spaces.
+
+Optional `windows.arguments` is the single-line text after the executable, with Windows quoting. For example,
+`"arguments": "Example -windowed"` passes two arguments. Omit it for the existing games. WinMain gets the
+argument text alone, while the narrow CRT gets writable argument strings including the executable. Wildcard
+expansion is unsupported. Only use a launch path that preserves the game's ownership and prerequisite checks.
+
+The startup code covers part of the MSVC runtime. It does not provide general Windows DLL loading or establish
+Unreal Engine compatibility. Rebuild both the native runner and the Windows template before testing a new recipe.
+
+Run the startup and PE relocation tests on a 64-bit host from this folder with a C11 compiler.
+
+```sh
+cc -std=c11 -Wall -Wextra -Werror test_startup.c src/startup.c -o /tmp/test-startup
+/tmp/test-startup
+```
+
 ## Adding a game
 
 1. Check that the program is x64 and imports `d3d11.dll`. A 32-bit game won't run.

@@ -8,6 +8,7 @@
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include "bx.h"
+#include "relocate.h"
 
 // Optional hook for imports that live in another guest PE module (DXVK's
 // d3d11.dll imports dxgi.dll directly). Return an already callable x64 address.
@@ -45,25 +46,16 @@ int pe_load(const char* path, pe_image_t* img)
         if (n) memcpy(base + va, file + rawptr, n);
     }
 
-    // base relocations
-    int64_t delta = (int64_t)(base - (uint8_t*)pref);
-    if (delta)
-    {
-        uint32_t rva = U32(dd + 5 * 8), sz = U32(dd + 5 * 8 + 4), off = 0, nrel = 0;
-        while (off < sz)
-        {
-            uint32_t page = U32(base + rva + off), bsz = U32(base + rva + off + 4);
-            for (uint32_t k = 8; k < bsz; k += 2)
-            {
-                uint16_t e = U16(base + rva + off + k);
-                if ((e >> 12) == 10) { U64(base + page + (e & 0xFFF)) += delta; nrel++; }
-                else if ((e >> 12) != 0) { fprintf(stderr, "[pe] reloc type %d\n", e >> 12); return -1; }
-            }
-            off += bsz;
-        }
-        fprintf(stderr, "[pe] %u relocations applied\n", nrel);
-        U64(base + U32(base + 0x3C) + 24 + 24) = (uint64_t)base;  // ImageBase in mapped header
+    int nrel = pe_relocate(base, imgsize, pref, U32(dd + 5 * 8), U32(dd + 5 * 8 + 4));
+    if (nrel < 0) {
+        fprintf(stderr, "[pe] missing or invalid base relocations for %s\n", path);
+        munmap(base, imgsize);
+        munmap(file, st.st_size);
+        close(fd);
+        return -1;
     }
+    if (nrel) fprintf(stderr, "[pe] %d relocations applied\n", nrel);
+    U64(base + U32(base + 0x3C) + 24 + 24) = (uint64_t)base;
 
     // imports
     uint32_t irva = U32(dd + 1 * 8);
@@ -102,21 +94,10 @@ int pe_load(const char* path, pe_image_t* img)
         bx_register_code(base + va, len, prot);
     }
 
-    // TLS directory holds VAs based on the preferred image base. If the image
-    // was mapped elsewhere, rebase its start/end/index/callback pointers.
-    uint32_t tls_rva = U32(dd + 9 * 8);
-    if (tls_rva && delta) {
-        uint8_t* tls = base + tls_rva;
-        for (int f = 0; f < 4; ++f) {
-            uint64_t* field = (uint64_t*)(tls + f * 8);
-            if (*field) *field = (uint64_t)((int64_t)(*field - pref) + (int64_t)base);
-        }
-    }
-
     img->base = base; img->size = imgsize;
     img->entry_rva = U32(opt + 16);
     img->export_rva = U32(dd); img->export_size = U32(dd + 4);
-    img->tls_rva = tls_rva;
+    img->tls_rva = U32(dd + 9 * 8);
     img->pdata_rva = U32(dd + 3 * 8); img->pdata_size = U32(dd + 3 * 8 + 4);
     // Name this image for Box64 so DynaCache can restore its JIT blocks next start.
     RecordEnvMappings((uintptr_t)base, imgsize, fd);
