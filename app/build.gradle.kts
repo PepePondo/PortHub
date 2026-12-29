@@ -165,6 +165,31 @@ abstract class PacedWrites : AsmClassVisitorFactory<InstrumentationParameters.No
     }
 }
 
+/** Makes JavaSteam's DepotChunk take its cipher from dev.porthub.steam.SteamCrypto, which prefers Android's fast one. */
+abstract class NativeChunkAes : AsmClassVisitorFactory<InstrumentationParameters.None> {
+    override fun isInstrumentable(classData: ClassData) = classData.className == "in.dragonbra.javasteam.steam.cdn.DepotChunk"
+
+    override fun createClassVisitor(classContext: ClassContext, nextClassVisitor: ClassVisitor): ClassVisitor =
+        object : ClassVisitor(Opcodes.ASM9, nextClassVisitor) {
+            private var replaced = 0
+
+            override fun visitMethod(access: Int, name: String, descriptor: String, signature: String?, exceptions: Array<out String>?): MethodVisitor =
+                object : MethodVisitor(Opcodes.ASM9, super.visitMethod(access, name, descriptor, signature, exceptions)) {
+                    override fun visitFieldInsn(opcode: Int, owner: String, name: String, descriptor: String) {
+                        if (opcode == Opcodes.GETSTATIC && name == "SEC_PROV") {
+                            replaced++
+                            visitMethodInsn(Opcodes.INVOKESTATIC, "dev/porthub/steam/SteamCrypto", "chunkProvider", "()Ljava/lang/String;", false)
+                        } else super.visitFieldInsn(opcode, owner, name, descriptor)
+                    }
+                }
+
+            override fun visitEnd() {
+                check(replaced > 0) { "JavaSteam's DepotChunk changed: see whether NativeChunkAes is still needed" }
+                super.visitEnd()
+            }
+        }
+}
+
 /** Makes JavaSteam's DepotManifest.saveToFile write through dev.porthub.steam.ManifestFile, which says why. */
 abstract class BufferedManifest : AsmClassVisitorFactory<InstrumentationParameters.None> {
     override fun isInstrumentable(classData: ClassData) = classData.className == "in.dragonbra.javasteam.types.DepotManifest"
@@ -195,6 +220,7 @@ abstract class BufferedManifest : AsmClassVisitorFactory<InstrumentationParamete
 
 androidComponents {
     onVariants { it.instrumentation.transformClassesWith(BufferedManifest::class.java, InstrumentationScope.ALL) {} }
+    onVariants { it.instrumentation.transformClassesWith(NativeChunkAes::class.java, InstrumentationScope.ALL) {} }
     onVariants { it.instrumentation.transformClassesWith(PacedWrites::class.java, InstrumentationScope.ALL) {} }
     onVariants { variant ->
         godotTemplateAssets.forEach { variant.sources.assets?.addGeneratedSourceDirectory(it, TemplateAsset::outDir) }

@@ -16,6 +16,8 @@ internal object StartScreen {
     const val ADD_CONSOLE = "add:console"
     /** What PortHub found in the chosen files. */
     const val ADD_CHECK = "add:check"
+    /** Storage opened from a file check. Back returns to the checked files. */
+    const val ADD_STORAGE = "add:storage"
 
     /** How the first-run guide was left. */
     enum class After { STORES, FILES, CONSOLE, BROWSE, SKIP }

@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
@@ -38,6 +41,8 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.porthub.PortHubApp
@@ -55,6 +60,8 @@ internal enum class GamePage(val title: String) {
         val tabs = listOf(LAUNCH, DETAILS, STORAGE)
         /** The tab the next game page starts on, when it isn't the first (the list of what takes space opens Storage). */
         var next: GamePage? = null
+        /** The installer the next game page is about, by recipe id: the one Discover's filters matched. */
+        var installer: String? = null
     }
 }
 
@@ -63,15 +70,15 @@ private val TabCorner = androidx.compose.foundation.shape.RoundedCornerShape(top
 
 /** Three equal tabs, each with its own line. */
 @Composable
-private fun GameTabs(page: GamePage, onPage: (GamePage) -> Unit) = Row(Modifier.fillMaxWidth().selectableGroup(), Arrangement.spacedBy(8.dp)) {
+private fun GameTabs(page: GamePage, onPage: (GamePage) -> Unit) = Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).selectableGroup(), Arrangement.spacedBy(8.dp)) {
     for (t in GamePage.tabs) {
         val on = t == page
         val ink = MaterialTheme.colorScheme.primary
         Column(
-            Modifier.weight(1f).focusRing(TabCorner).clip(TabCorner).selectable(on, role = Role.Tab) { onPage(t) }.heightIn(min = Dim.touch),
+            Modifier.weight(1f).fillMaxHeight().focusRing(TabCorner).clip(TabCorner).selectable(on, role = Role.Tab) { onPage(t) }.heightIn(min = Dim.touch),
             Arrangement.SpaceBetween, Alignment.CenterHorizontally,
         ) {
-            Text(t.title, Modifier.padding(vertical = 10.dp), maxLines = 1, style = MaterialTheme.typography.bodyMedium, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = if (on) ink else Color.White)
+            Text(t.title, Modifier.padding(vertical = 10.dp), textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = if (on) ink else Color.White)
             Box(Modifier.fillMaxWidth().height(3.dp).background(if (on) ink else PanelColors.item, CircleShape))
         }
     }
@@ -80,6 +87,7 @@ private fun GameTabs(page: GamePage, onPage: (GamePage) -> Unit) = Row(Modifier.
 /**
  * The game's first screen: art, its name with the [status] beside it, the one thing to do next ([action]), then the tabs and
  * the open tab's [content]. Held sideways the art goes beside the name, so the tabs are in view without scrolling.
+ * Held upright, [action] stays at the bottom in thumb reach and the rest scrolls above it.
  * [compact]: small art, which leaves the room to the tab. [marks]: logos before [meta]. [stores]: the line below them.
  */
 @Composable
@@ -88,6 +96,10 @@ internal fun LaunchLayout(
     action: @Composable ColumnScope.() -> Unit, marks: @Composable () -> Unit = {}, stores: @Composable () -> Unit = {}, content: @Composable () -> Unit,
 ) = BoxWithConstraints(Modifier.fillMaxSize(), Alignment.TopCenter) {
     val wide = maxWidth >= 600.dp && maxWidth > maxHeight
+    val upright = !wide && maxHeight > maxWidth
+    val large = LocalDensity.current.fontScale > 1.3f
+    // However much there is to say above the button, half the screen is left to the page.
+    val reach = maxHeight * 0.5f
     val big = if (compact) 22.sp else 26.sp
     val words: @Composable (Modifier, Boolean) -> Unit = { size, withAction ->
         Column(size, verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -95,7 +107,8 @@ internal fun LaunchLayout(
                 Text(title, fontSize = big, lineHeight = big * 1.2f, fontWeight = FontWeight.Bold)
                 status?.let { (text, color) -> Text(text, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium, color = color) }
             }
-            Row(Modifier.padding(horizontal = 4.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            FlowRow(Modifier.fillMaxWidth().padding(horizontal = 4.dp), Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                 marks()
                 if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle)
             }
@@ -103,29 +116,42 @@ internal fun LaunchLayout(
             if (withAction) action()
         }
     }
-    Column(
-        Modifier.widthIn(max = if (wide) 1100.dp else 620.dp).fillMaxSize().verticalScroll(rememberScrollState())
-            .padding(horizontal = if (wide) Dim.gutter else 16.dp).padding(top = 4.dp, bottom = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(Dim.gap),
-    ) {
-        val shape = Modifier.aspectRatio(616f / 353f).clip(Corner)
-        val apart = Arrangement.spacedBy(20.dp)
-        if (wide && compact) Row(horizontalArrangement = apart, verticalAlignment = Alignment.CenterVertically) {
-            art(Modifier.weight(0.2f).then(shape))
-            words(Modifier.weight(0.38f), false)
-            Column(Modifier.weight(0.42f), Arrangement.spacedBy(6.dp), content = action)
-        } else if (wide) Row(horizontalArrangement = apart, verticalAlignment = Alignment.CenterVertically) {
-            art(Modifier.weight(0.42f).then(shape))
-            words(Modifier.weight(0.58f), true)
-        } else if (compact) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            art(Modifier.weight(0.4f).then(shape))
-            words(Modifier.weight(0.6f), true)
-        } else {
-            art(Modifier.fillMaxWidth().then(shape))
-            words(Modifier.fillMaxWidth(), true)
+    Column(Modifier.widthIn(max = if (wide) 1100.dp else 620.dp).fillMaxSize()) {
+        Column(
+            Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
+                .padding(horizontal = if (wide) Dim.gutter else 16.dp).padding(top = 4.dp, bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(Dim.gap),
+        ) {
+            val shape = Modifier.aspectRatio(616f / 353f).clip(Corner)
+            val apart = Arrangement.spacedBy(20.dp)
+            if (wide && compact && !large) Row(horizontalArrangement = apart, verticalAlignment = Alignment.CenterVertically) {
+                art(Modifier.weight(0.2f).then(shape))
+                words(Modifier.weight(0.38f), false)
+                Column(Modifier.weight(0.42f), Arrangement.spacedBy(6.dp), content = action)
+            } else if (wide) Row(horizontalArrangement = apart, verticalAlignment = Alignment.CenterVertically) {
+                // Large text needs more of the width, so the art gives some up.
+                val share = if (large) 0.3f else 0.42f
+                art(Modifier.weight(share).then(shape))
+                words(Modifier.weight(1f - share), true)
+            } else if (compact && !large) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    art(Modifier.weight(0.4f).then(shape))
+                    words(Modifier.weight(0.6f), !upright)
+                }
+            } else if (compact) {
+                art(Modifier.fillMaxWidth(0.4f).then(shape))
+                words(Modifier.fillMaxWidth(), !upright)
+            } else {
+                art(Modifier.fillMaxWidth().then(shape))
+                words(Modifier.fillMaxWidth(), !upright)
+            }
+            GameTabs(page, onPage)
+            content()
         }
-        GameTabs(page, onPage)
-        content()
+        if (upright) Column(
+            Modifier.fillMaxWidth().heightIn(max = reach).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 10.dp),
+            Arrangement.spacedBy(6.dp), content = action,
+        )
     }
 }
 

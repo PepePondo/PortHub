@@ -5,6 +5,7 @@
 // set 1 = fragment; buffer(i) -> binding i (storage buffer), texture(i) -> 32+i, sampler(i) -> 48+i.
 #include <android/native_window.h>
 #include "vkload.h"
+#include "vk_memory.h"
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -46,6 +47,8 @@ static VkPhysicalDevice g_pd;
 static VkDevice g_dev;
 static VkQueue g_queue;
 static uint32_t g_qfam;
+static VkPhysicalDeviceMemoryProperties g_memory;
+static VkDeviceSize g_storage_align;
 static uint32_t g_mt_host, g_mt_local, g_mt_read;
 static std::mutex g_qlock;
 static PFN_vkCmdPushDescriptorSetKHR p_push;
@@ -58,32 +61,38 @@ static PFN_vkCmdSetDepthCompareOpEXT p_dcmp;
 static PFN_vkCmdSetStencilTestEnableEXT p_ste;
 static PFN_vkCmdSetStencilOpEXT p_sop;
 
-static uint32_t memtype(uint32_t bits, VkMemoryPropertyFlags want, VkMemoryPropertyFlags avoid) {
-    VkPhysicalDeviceMemoryProperties mp; vkGetPhysicalDeviceMemoryProperties(g_pd, &mp);
-    // Lazily allocated memory is only for transient attachments. Turnip lists such a type, and has no other that isn't host visible.
-    for (uint32_t i = 0; i < mp.memoryTypeCount; i++) if (mp.memoryTypes[i].propertyFlags & VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT) bits &= ~(1u << i);
-    for (uint32_t i = 0; i < mp.memoryTypeCount; i++)
-        if ((bits & (1u << i)) && (mp.memoryTypes[i].propertyFlags & want) == want && !(mp.memoryTypes[i].propertyFlags & avoid)) return i;
-    for (uint32_t i = 0; i < mp.memoryTypeCount; i++)
-        if ((bits & (1u << i)) && (mp.memoryTypes[i].propertyFlags & want) == want) return i;
-    return ~0u;
+static uint32_t resource_type(uint32_t bits, MemoryUse use) {
+    uint32_t type = memtype(g_memory, bits, use);
+    if (type == ~0u) { LOG("no compatible Vulkan memory for mask %#x, use %d\n", bits, (int)use); abort(); }
+    return type;
 }
 
 static void make_dummies(void);
-// False when the player's driver can't be used; with Android's own there's nothing to fall back on.
-static bool vk_open(const std::string &driver) {
-    if (!(driver.empty() ? vk_load_system() : vk_load_driver())) return false;
+static const char *vk_open(const std::string &driver) {
+    if (!(driver.empty() ? vk_load_system() : vk_load_driver())) return "Could not load the Vulkan library";
     VkApplicationInfo ai = { VK_STRUCTURE_TYPE_APPLICATION_INFO }; ai.apiVersion = VK_API_VERSION_1_1; ai.pApplicationName = "h2m0";
     VkInstanceCreateInfo ici = { VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO }; ici.pApplicationInfo = &ai;
     const char *iext[] = { "VK_KHR_surface", "VK_KHR_android_surface" };
     ici.enabledExtensionCount = 2; ici.ppEnabledExtensionNames = iext;
-    if (vkCreateInstance(&ici, nullptr, &g_inst) != VK_SUCCESS) return false;
-    uint32_t n = 1; vkEnumeratePhysicalDevices(g_inst, &n, &g_pd);
-    if (!n || !g_pd) return false;
-    if (!driver.empty() && !vk_driver_loaded(driver)) return false;
+    VkInstance instance;
+    VkResult r = vkCreateInstance(&ici, nullptr, &instance);
+    if (r != VK_SUCCESS) { LOG("vkCreateInstance: %d\n", r); return "Could not start Vulkan"; }
+    g_inst = instance;
+    uint32_t n = 1;
+    VkResult found = vkEnumeratePhysicalDevices(g_inst, &n, &g_pd);
+    if ((found != VK_SUCCESS && found != VK_INCOMPLETE) || !n || !g_pd) return "No Vulkan device found";
+    if (!driver.empty() && !vk_driver_loaded(driver)) return "Android did not load the selected driver";
     uint32_t nq = 0; vkGetPhysicalDeviceQueueFamilyProperties(g_pd, &nq, nullptr);
+    if (!nq) return "No Vulkan queues";
     std::vector<VkQueueFamilyProperties> qf(nq); vkGetPhysicalDeviceQueueFamilyProperties(g_pd, &nq, qf.data());
-    for (uint32_t i = 0; i < nq; i++) if (qf[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) { g_qfam = i; break; }
+    g_qfam = 0;
+    while (g_qfam < nq && (!qf[g_qfam].queueCount || !(qf[g_qfam].queueFlags & VK_QUEUE_GRAPHICS_BIT))) ++g_qfam;
+    if (g_qfam == nq) return "No graphics queue";
+    vkGetPhysicalDeviceMemoryProperties(g_pd, &g_memory);
+    g_mt_host = memtype(g_memory, ~0u, MemoryUse::Upload);
+    g_mt_read = memtype(g_memory, ~0u, MemoryUse::Readback);
+    g_mt_local = memtype(g_memory, ~0u, MemoryUse::Image);
+    if (g_mt_host == ~0u || g_mt_read == ~0u || g_mt_local == ~0u) return "No compatible Vulkan memory";
     float prio = 1;
     VkDeviceQueueCreateInfo qci = { VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO }; qci.queueFamilyIndex = g_qfam; qci.queueCount = 1; qci.pQueuePriorities = &prio;
     VkPhysicalDeviceFeatures have; vkGetPhysicalDeviceFeatures(g_pd, &have);
@@ -96,25 +105,49 @@ static bool vk_open(const std::string &driver) {
     VkDeviceCreateInfo dci = { VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO }; dci.pNext = &eds;
     dci.queueCreateInfoCount = 1; dci.pQueueCreateInfos = &qci; dci.pEnabledFeatures = &f;
     dci.enabledExtensionCount = 3; dci.ppEnabledExtensionNames = dext;
-    VkResult r = vkCreateDevice(g_pd, &dci, nullptr, &g_dev);
-    if (r != VK_SUCCESS) { LOG("vkCreateDevice: %d\n", r); g_dev = VK_NULL_HANDLE; return false; }
-    return true;
-}
-static void vk_init(void) {
-    if (g_dev) return;
-    std::string driver = vk_driver_path();
-    bool own = !driver.empty() && vk_open(driver);
-    if (!driver.empty()) LOG("graphics driver %s: %s\n", driver.c_str(), own ? "in use" : "can't be used, Android's own instead");
-    if (!own) { g_inst = VK_NULL_HANDLE; g_pd = VK_NULL_HANDLE; if (!vk_open("")) { LOG("no usable Vulkan driver\n"); abort(); } }
-    vkGetDeviceQueue(g_dev, g_qfam, 0, &g_queue);
-#define GP(v, n) v = (decltype(v))vkGetDeviceProcAddr(g_dev, n); if (!v) { LOG("missing %s\n", n); abort(); }
+    r = vkCreateDevice(g_pd, &dci, nullptr, &g_dev);
+    if (r != VK_SUCCESS) { LOG("vkCreateDevice: %d\n", r); g_dev = VK_NULL_HANDLE; return "Could not create the Vulkan device"; }
+#define GP(v, n) v = (decltype(v))vkGetDeviceProcAddr(g_dev, n); if (!v) return "Missing Vulkan command " n
     GP(p_push, "vkCmdPushDescriptorSetKHR"); GP(p_cull, "vkCmdSetCullModeEXT"); GP(p_front, "vkCmdSetFrontFaceEXT");
     GP(p_topo, "vkCmdSetPrimitiveTopologyEXT"); GP(p_dte, "vkCmdSetDepthTestEnableEXT"); GP(p_dwe, "vkCmdSetDepthWriteEnableEXT");
     GP(p_dcmp, "vkCmdSetDepthCompareOpEXT"); GP(p_ste, "vkCmdSetStencilTestEnableEXT"); GP(p_sop, "vkCmdSetStencilOpEXT");
-    g_mt_host = memtype(~0u, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, VK_MEMORY_PROPERTY_HOST_CACHED_BIT);
-    g_mt_read = memtype(~0u, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT, 0);
+#undef GP
+    return nullptr;
+}
+
+// Finish with this loader before replacing its entry points with Android's.
+static bool vk_start(const std::string &driver) {
+    const char *error = vk_open(driver);
+    if (!error) return true;
+    LOG("%s: %s\n", driver.empty() ? "Android driver" : "selected driver", error);
+    if (g_dev) vkDestroyDevice(g_dev, nullptr);
+    if (g_inst) vkDestroyInstance(g_inst, nullptr);
+    g_dev = VK_NULL_HANDLE;
+    g_inst = VK_NULL_HANDLE;
+    g_pd = VK_NULL_HANDLE;
+    if (!driver.empty()) {
+        // Starts skips this driver until the player asks to try again.
+        const char *path = getenv("PORTHUB_DRIVER_STATUS");
+        const char *dir = getenv("PORTHUB_DRIVER_DIR");
+        if (path && dir) {
+            if (FILE *f = fopen(path, "w")) {
+                fprintf(f, "state=fallback\ndir=%s\nerror=%s\n", dir, error);
+                fclose(f);
+            }
+        }
+    }
+    return false;
+}
+
+static void vk_init(void) {
+    if (g_dev) return;
+    std::string driver = vk_driver_path();
+    bool own = !driver.empty() && vk_start(driver);
+    if (!own && !vk_start("")) { LOG("no usable Vulkan driver\n"); abort(); }
+    LOG("using %s Vulkan driver\n", own ? "selected" : "Android");
+    vkGetDeviceQueue(g_dev, g_qfam, 0, &g_queue);
     VkPhysicalDeviceProperties p; vkGetPhysicalDeviceProperties(g_pd, &p);
-    g_mt_local = memtype(~0u, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT);
+    g_storage_align = p.limits.minStorageBufferOffsetAlignment;
     if (const char *used = own ? getenv("PORTHUB_DRIVER_USED") : nullptr)
         if (FILE *uf = fopen(used, "w")) { fprintf(uf, "%s\n", p.deviceName); fclose(uf); }
     LOG("Vulkan device %s, queue family %u, memtypes host %u local %u read %u\n", p.deviceName, g_qfam, g_mt_host, g_mt_local, g_mt_read);
@@ -133,11 +166,11 @@ static thread_local VkMemoryRequirements *t_probe;                              
 static uint64_t g_mem_total, g_mem_logged, g_placed;
 extern "C" long long m0_found_data_bytes(void);
 static uint64_t g_nh_buf, g_nh_buf_n, g_nh_tex, g_nh_tex_n;   // outside heaps: bytes / count
-static Mem mem_alloc(VkMemoryRequirements r, uint32_t type) {
+static Mem mem_alloc(VkMemoryRequirements r, MemoryUse use) {
     if (Heap *h = t_place) {
         t_place = nullptr;
         VkDeviceSize o = t_place_off;
-        if ((r.memoryTypeBits & (1u << h->type)) && o % r.alignment == 0 && o + r.size <= h->size) {
+        if ((r.memoryTypeBits & (1u << h->type)) && o % r.alignment == 0 && o <= h->size && r.size <= h->size - o) {
             g_placed += r.size;
             return { h->m, o, h->map ? h->map + o : nullptr, false };
         }
@@ -149,7 +182,9 @@ static Mem mem_alloc(VkMemoryRequirements r, uint32_t type) {
     if (g_mem_total - g_mem_logged >= (256ull << 20)) { g_mem_logged = g_mem_total; LOG("GPU memory allocated outside heaps: %llu MB (placed in heaps %llu MB); non-heap buffers %llu MB in %llu, textures %llu MB in %llu\n", (unsigned long long)(g_mem_total >> 20), (unsigned long long)(g_placed >> 20),
         (unsigned long long)(g_nh_buf >> 20), (unsigned long long)g_nh_buf_n, (unsigned long long)(g_nh_tex >> 20), (unsigned long long)g_nh_tex_n);
         struct mallinfo mi = mallinfo(); LOG("  malloc in use %zu MB, NSData made %lld MB\n", (size_t)mi.uordblks >> 20, m0_found_data_bytes() >> 20); }
-    bool host = type == g_mt_host || type == g_mt_read;
+    bool host = use != MemoryUse::Image;
+    uint32_t type = host ? g_mt_host : g_mt_local;
+    if (!(r.memoryTypeBits & (1u << type))) type = resource_type(r.memoryTypeBits, use);
     if (r.size >= (256u << 10)) {   // dedicated: can be freed when the resource is released
         VkMemoryAllocateInfo a = { VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO }; a.allocationSize = r.size; a.memoryTypeIndex = type;
         Mem m = {}; m.own = true; VK(vkAllocateMemory(g_dev, &a, nullptr, &m.m));
@@ -157,7 +192,8 @@ static Mem mem_alloc(VkMemoryRequirements r, uint32_t type) {
         return m;
     }
     for (auto &c : g_chunks) {
-        if (c.type != type) continue;
+        // Keep optimal images and mapped buffers in separate chunks on unified memory.
+        if (c.type != type || (c.map != nullptr) != host) continue;
         VkDeviceSize o = (c.used + r.alignment - 1) / r.alignment * r.alignment;
         if (o + r.size <= c.size) { c.used = o + r.size; return { c.m, o, c.map ? c.map + o : nullptr, false }; }
     }
@@ -265,11 +301,11 @@ static Fmt fmt_of(uint64_t pf) {
 
 // ===================================================================== resources
 struct Buf { VkBuffer b; Mem m; VkDeviceSize len; uint64_t opts; };
-static VkBuffer mkbuf(VkDeviceSize len, VkBufferUsageFlags use, uint32_t type, Mem *out) {
+static VkBuffer mkbuf(VkDeviceSize len, VkBufferUsageFlags use, Mem *out) {
     VkBufferCreateInfo bi = { VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO }; bi.size = len; bi.usage = use;
     VkBuffer b; VK(vkCreateBuffer(g_dev, &bi, nullptr, &b));
     VkMemoryRequirements r; vkGetBufferMemoryRequirements(g_dev, b, &r);
-    *out = mem_alloc(r, type);
+    *out = mem_alloc(r, MemoryUse::Upload);
     VK(vkBindBufferMemory(g_dev, b, out->m, out->off));
     return b;
 }
@@ -280,7 +316,7 @@ static id new_buffer(size_t len, uint64_t opts) {
     Buf *s = new Buf(); s->len = len ? len : 4; s->opts = opts;
     s->b = mkbuf((s->len + 15) & ~15ull, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
                  VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT |
-                 VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT, g_mt_host, &s->m);
+                 VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT, &s->m);
     return mk(C_buffer, s);
 }
 
@@ -355,7 +391,7 @@ static Tex *make_tex(uint64_t pf, uint64_t type, uint64_t w, uint64_t h, uint64_
     if (t_probe) { *t_probe = mr; vkDestroyImage(g_dev, t->img, nullptr); delete t; return nullptr; }
     if (!t_place) { g_nh_tex += mr.size; g_nh_tex_n++; if (mr.size >= (8u << 20)) LOG("non-heap texture %llux%llu fmt %llu usage %#llx: %llu MB\n",
         (unsigned long long)w, (unsigned long long)h, (unsigned long long)pf, (unsigned long long)usage, (unsigned long long)(mr.size >> 20)); }
-    Mem m = mem_alloc(mr, g_mt_local);
+    Mem m = mem_alloc(mr, MemoryUse::Image);
     VK(vkBindImageMemory(g_dev, t->img, m.m, m.off));
     VkImageAspectFlags va = ds ? (t->f.depth ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_STENCIL_BIT) : VK_IMAGE_ASPECT_COLOR_BIT;
     t->view = mkview(t, view_type(type), t->f.vk, va, 0, (uint32_t)t->mips, 0, ii.arrayLayers, t->f.sw);
@@ -744,7 +780,7 @@ struct Slot {
     std::vector<void *> handlers; std::vector<Drawable *> presents;
     double t0, t1; id self; id renc, benc, cenc;
     bool committed, done;
-    VkSemaphore acq, rel; int swap_img;          // window present: acquire / render-done semaphores, acquired image (-1 none)
+    VkSemaphore acq; int swap_img;               // acquire semaphore and image index (-1 if none)
     std::mutex lk; std::condition_variable cv;
     std::vector<std::pair<VkBuffer, uint8_t *>> dumps; std::vector<Mem> dumpmem; std::vector<int> dumpframe;
 };
@@ -767,7 +803,7 @@ static Slot *slot_get(void) {
     VK(vkAllocateCommandBuffers(g_dev, &ai, &s->cb));
     VkFenceCreateInfo fi = { VK_STRUCTURE_TYPE_FENCE_CREATE_INFO }; VK(vkCreateFence(g_dev, &fi, nullptr, &s->fence));
     s->scratch.len = 4u << 20;
-    s->scratch.b = mkbuf(s->scratch.len, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT, g_mt_host, &s->scratch.m);
+    s->scratch.b = mkbuf(s->scratch.len, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT, &s->scratch.m);
     s->self = mk(C_cmdbuf, s);
     s->renc = mk(C_renc, nullptr); s->benc = mk(C_benc, s); s->cenc = mk(C_cenc, s);
     static int nslots; LOG("command buffer slot %d created\n", ++nslots);
@@ -885,15 +921,16 @@ static id cmdbuf_new(void) {
     return s->self;
 }
 
-// scratch copy for constant buffers bound at offsets the device cannot use directly (minStorageBufferOffsetAlignment 64)
+// scratch copy for constant buffers bound at offsets the device cannot use directly
 static void bind_info(Slot *s, Buf *b, VkDeviceSize off, VkDescriptorBufferInfo *bi) {
-    if (!b) { Buf *d = X<Buf>(g_dummy_buf); *bi = { d->b, 0, VK_WHOLE_SIZE }; return; }
+    if (!b || off >= b->len) { Buf *d = X<Buf>(g_dummy_buf); *bi = { d->b, 0, VK_WHOLE_SIZE }; return; }
     VkDeviceSize full = ((b->len + 15) & ~15ull);
-    if ((off & 63) == 0) { VkDeviceSize n = full > off ? full - off : 16; if (n > (128u << 20)) n = 128u << 20; *bi = { b->b, off, n }; return; }
-    if (!b->m.map) { ONCE("unaligned constant offset in GPU-only memory: bound aligned down (wrong data)\n"); *bi = { b->b, off & ~63ull, VK_WHOLE_SIZE }; return; }
+    VkDeviceSize mask = g_storage_align - 1;   // Vulkan guarantees a power of two.
+    if ((off & mask) == 0) { VkDeviceSize n = full - off; if (n > (128u << 20)) n = 128u << 20; *bi = { b->b, off, n }; return; }
+    if (!b->m.map) { ONCE("unaligned constant offset in GPU-only memory: bound aligned down (wrong data)\n"); *bi = { b->b, off & ~mask, VK_WHOLE_SIZE }; return; }
     VkDeviceSize n = b->len - off; if (n > 65536) n = 65536;
-    if (s->sused + n + 64 > s->scratch.len) { ONCE("scratch ring full: binding unaligned offset directly (wrong data)\n"); *bi = { b->b, off & ~63ull, VK_WHOLE_SIZE }; return; }
-    VkDeviceSize o = (s->sused + 63) & ~63ull;
+    VkDeviceSize o = (s->sused + mask) & ~mask;
+    if (o + n > s->scratch.len) { ONCE("scratch ring full: bound aligned down (wrong data)\n"); *bi = { b->b, off & ~mask, VK_WHOLE_SIZE }; return; }
     memcpy(s->scratch.m.map + o, b->m.map + off, n);
     s->sused = o + n;
     *bi = { s->scratch.b, o, n };
@@ -1120,10 +1157,10 @@ static id dev_newheap(id, SEL _c, id d) {
     U;
     Heap *hp = new Heap(); hp->size = P(d, "size"); if (!hp->size) hp->size = 1 << 20;
     uint64_t opts = P(d, "resourceOptions", 0), storage = P(d, "storageMode", (opts >> 4) & 15);
-    hp->type = storage == 2 ? g_mt_local : g_mt_read;   // host-visible + cached: the type that also takes optimal images (Adreno: 0x11)
+    hp->type = storage == 2 ? g_mt_local : g_mt_read;   // prefer cached coherent memory for shared heaps
     VkMemoryAllocateInfo a = { VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO }; a.allocationSize = hp->size; a.memoryTypeIndex = hp->type;
     VK(vkAllocateMemory(g_dev, &a, nullptr, &hp->m));
-    if (hp->type != g_mt_local) VK(vkMapMemory(g_dev, hp->m, 0, VK_WHOLE_SIZE, 0, (void **)&hp->map));
+    if (storage != 2) VK(vkMapMemory(g_dev, hp->m, 0, VK_WHOLE_SIZE, 0, (void **)&hp->map));
     id h = m0_alloc(C_heap); m0_bagset(h, "size", hp->size);   // bag class: its hidden pointer holds the properties
     m0_bagset(h, "m0heap", (uint64_t)(uintptr_t)hp);
     static uint64_t tot; static int n; tot += P(d, "size"); n++;
@@ -1240,68 +1277,20 @@ static void cb_present(id self, SEL _c, id drawable) {
     if (++n % 300 == 0) { LOG("%d frames presented, %.1f fps\n", n, 300.0 / (t - t0)); t0 = t; }
 }
 static void cb_handler(id self, SEL _c, void *blk) { U; SL(self)->handlers.push_back(m0_block_copy(blk)); }
-// ---- window present: the drawable is blitted into an Android swapchain image (the host sets m0_window)
-extern "C" { ANativeWindow *volatile m0_window; }
-static VkSurfaceKHR g_surf; static VkSwapchainKHR g_swap; static ANativeWindow *g_swap_win;
-static std::vector<VkImage> g_swap_imgs; static VkExtent2D g_swap_ext; static bool g_swap_bad;
-static bool swap_ensure(void) {
-    ANativeWindow *w = m0_window;
-    if (!w) return false;
-    if (g_swap && w == g_swap_win && !g_swap_bad) return true;
-    vkDeviceWaitIdle(g_dev);
-    if (w != g_swap_win) {
-        if (g_swap) { vkDestroySwapchainKHR(g_dev, g_swap, nullptr); g_swap = VK_NULL_HANDLE; }
-        if (g_surf) { vkDestroySurfaceKHR(g_inst, g_surf, nullptr); g_surf = VK_NULL_HANDLE; }
-        VkAndroidSurfaceCreateInfoKHR si = { VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR }; si.window = w;
-        if (vkCreateAndroidSurfaceKHR(g_inst, &si, nullptr, &g_surf) != VK_SUCCESS) { LOG("vkCreateAndroidSurfaceKHR failed\n"); return false; }
-        g_swap_win = w;
-        VkBool32 ok = 0; vkGetPhysicalDeviceSurfaceSupportKHR(g_pd, g_qfam, g_surf, &ok);
-        if (!ok) LOG("queue family cannot present to the window?\n");
-    }
-    VkSurfaceCapabilitiesKHR c; vkGetPhysicalDeviceSurfaceCapabilitiesKHR(g_pd, g_surf, &c);
-    uint32_t nf = 0; vkGetPhysicalDeviceSurfaceFormatsKHR(g_pd, g_surf, &nf, nullptr);
-    std::vector<VkSurfaceFormatKHR> fm(nf); vkGetPhysicalDeviceSurfaceFormatsKHR(g_pd, g_surf, &nf, fm.data());
-    VkSurfaceFormatKHR f = fm[0];
-    for (auto &x : fm) if (x.format == VK_FORMAT_R8G8B8A8_UNORM || x.format == VK_FORMAT_B8G8R8A8_UNORM) { f = x; break; }
-    VkExtent2D e = c.currentExtent;
-    if (e.width == 0xffffffffu) { e.width = (uint32_t)ANativeWindow_getWidth(w); e.height = (uint32_t)ANativeWindow_getHeight(w); }
-    VkSwapchainCreateInfoKHR ci = { VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR };
-    ci.surface = g_surf; ci.minImageCount = c.minImageCount < 3 ? 3 : c.minImageCount;
-    if (c.maxImageCount && ci.minImageCount > c.maxImageCount) ci.minImageCount = c.maxImageCount;
-    ci.imageFormat = f.format; ci.imageColorSpace = f.colorSpace; ci.imageExtent = e; ci.imageArrayLayers = 1;
-    ci.imageUsage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
-    ci.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
-    ci.preTransform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;   // the compositor rotates if the panel is not landscape
-    if (!(c.supportedTransforms & ci.preTransform)) ci.preTransform = c.currentTransform;
-    ci.compositeAlpha = (c.supportedCompositeAlpha & VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR) ? VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR : VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR;
-    ci.presentMode = getenv("H2_NOVSYNC") ? VK_PRESENT_MODE_MAILBOX_KHR : VK_PRESENT_MODE_FIFO_KHR;
-    uint32_t npm = 0; vkGetPhysicalDeviceSurfacePresentModesKHR(g_pd, g_surf, &npm, nullptr);
-    std::vector<VkPresentModeKHR> pm(npm); vkGetPhysicalDeviceSurfacePresentModesKHR(g_pd, g_surf, &npm, pm.data());
-    bool have = false; for (auto m : pm) if (m == ci.presentMode) have = true;
-    if (!have) ci.presentMode = VK_PRESENT_MODE_FIFO_KHR;
-    ci.clipped = VK_TRUE; ci.oldSwapchain = g_swap;
-    VkSwapchainKHR ns;
-    if (vkCreateSwapchainKHR(g_dev, &ci, nullptr, &ns) != VK_SUCCESS) { LOG("vkCreateSwapchainKHR failed\n"); return false; }
-    if (g_swap) vkDestroySwapchainKHR(g_dev, g_swap, nullptr);
-    g_swap = ns; g_swap_ext = e; g_swap_bad = false;
-    uint32_t ni = 0; vkGetSwapchainImagesKHR(g_dev, g_swap, &ni, nullptr);
-    g_swap_imgs.resize(ni); vkGetSwapchainImagesKHR(g_dev, g_swap, &ni, g_swap_imgs.data());
-    LOG("swapchain %ux%u format %d, %u images, transform %#x (current %#x), present mode %d\n", e.width, e.height, f.format, ni,
-        ci.preTransform, c.currentTransform, ci.presentMode);
-    return true;
-}
+#include "swapchain.h"
+
 // records the blit of drawable d into an acquired swapchain image; returns false when there is no window / image
 static bool swap_record(Slot *s, Drawable *d) {
     s->swap_img = -1;
     if (!swap_ensure()) return false;
     if (!s->acq) {
         VkSemaphoreCreateInfo sc = { VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO };
-        VK(vkCreateSemaphore(g_dev, &sc, nullptr, &s->acq)); VK(vkCreateSemaphore(g_dev, &sc, nullptr, &s->rel));
+        VK(vkCreateSemaphore(g_dev, &sc, nullptr, &s->acq));
     }
     uint32_t idx;
     VkResult r = vkAcquireNextImageKHR(g_dev, g_swap, 1000000000ull, s->acq, VK_NULL_HANDLE, &idx);
-    if (r == VK_ERROR_OUT_OF_DATE_KHR) { g_swap_bad = true; return false; }
-    if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR) { ONCE("vkAcquireNextImageKHR: %d\n", r); return false; }
+    if (r == VK_TIMEOUT || r == VK_NOT_READY) return false;
+    if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR) return swap_failed(r);
     Tex *t = d->tex; VkImage si = g_swap_imgs[idx];
     barrier_img(s->cb, si, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
     barrier_img(s->cb, t->img, t->aspect, t->rest, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
@@ -1335,7 +1324,7 @@ static void cb_commit(id self, SEL _c) {
             VkBufferCreateInfo bi = { VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO }; bi.size = n; bi.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
             VkBuffer b; VK(vkCreateBuffer(g_dev, &bi, nullptr, &b));
             VkMemoryRequirements r; vkGetBufferMemoryRequirements(g_dev, b, &r);
-            VkMemoryAllocateInfo ai = { VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO }; ai.allocationSize = r.size; ai.memoryTypeIndex = g_mt_read;
+            VkMemoryAllocateInfo ai = { VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO }; ai.allocationSize = r.size; ai.memoryTypeIndex = resource_type(r.memoryTypeBits, MemoryUse::Readback);
             VK(vkAllocateMemory(g_dev, &ai, nullptr, &m.m)); m.off = 0; VK(vkMapMemory(g_dev, m.m, 0, VK_WHOLE_SIZE, 0, (void **)&m.map));
             VK(vkBindBufferMemory(g_dev, b, m.m, 0));
             barrier_img(s->cb, t->img, t->aspect, t->rest, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
@@ -1345,13 +1334,13 @@ static void cb_commit(id self, SEL _c) {
             s->dumps.push_back({ b, m.map }); s->dumpmem.push_back(m); s->dumpframe.push_back(f);
         }
     }
+    std::lock_guard<std::mutex> ql(g_qlock);   // keep the acquired image and its semaphore until present
     s->swap_img = -1;
     if (!s->presents.empty()) swap_record(s, s->presents.back());
     VkMemoryBarrier mb = { VK_STRUCTURE_TYPE_MEMORY_BARRIER }; mb.srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT; mb.dstAccessMask = VK_ACCESS_HOST_READ_BIT;
     vkCmdPipelineBarrier(s->cb, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &mb, 0, nullptr, 0, nullptr);
     VK(vkEndCommandBuffer(s->cb));
     VkCommandBuffer cbs[2]; uint32_t ncb = 0;
-    std::lock_guard<std::mutex> ql(g_qlock);   // also orders init commands ahead of everything submitted later
     {
         std::lock_guard<std::mutex> l(g_initlock);
         if (g_initcb) { VK(vkEndCommandBuffer(g_initcb)); s->initcb = g_initcb; g_initcb = VK_NULL_HANDLE; cbs[ncb++] = s->initcb; }
@@ -1359,19 +1348,22 @@ static void cb_commit(id self, SEL _c) {
     cbs[ncb++] = s->cb;
     VkSubmitInfo si = { VK_STRUCTURE_TYPE_SUBMIT_INFO }; si.commandBufferCount = ncb; si.pCommandBuffers = cbs;
     VkPipelineStageFlags ws = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
-    if (s->swap_img >= 0) { si.waitSemaphoreCount = 1; si.pWaitSemaphores = &s->acq; si.pWaitDstStageMask = &ws; si.signalSemaphoreCount = 1; si.pSignalSemaphores = &s->rel; }
+    if (s->swap_img >= 0) { si.waitSemaphoreCount = 1; si.pWaitSemaphores = &s->acq; si.pWaitDstStageMask = &ws; si.signalSemaphoreCount = 1; si.pSignalSemaphores = &g_present[s->swap_img]; }
     s->t0 = now_s(); s->committed = true;
     VK(vkQueueSubmit(g_queue, 1, &si, s->fence));
     g_submitted++;
     if (s->swap_img >= 0) {
         uint32_t idx = (uint32_t)s->swap_img;
         VkPresentInfoKHR pi = { VK_STRUCTURE_TYPE_PRESENT_INFO_KHR };
-        pi.waitSemaphoreCount = 1; pi.pWaitSemaphores = &s->rel; pi.swapchainCount = 1; pi.pSwapchains = &g_swap; pi.pImageIndices = &idx;
+        pi.waitSemaphoreCount = 1; pi.pWaitSemaphores = &g_present[idx]; pi.swapchainCount = 1; pi.pSwapchains = &g_swap; pi.pImageIndices = &idx;
         VkResult pr = vkQueuePresentKHR(g_queue, &pi);
-        if (pr == VK_ERROR_OUT_OF_DATE_KHR) g_swap_bad = true;   // SUBOPTIMAL every frame on a portrait panel (compositor rotates): ignore
-        else if (pr != VK_SUCCESS) ONCE("vkQueuePresentKHR: %d\n", pr);
-        // Five seconds of pictures: the start went well.
-        static int shown; if (shown < 300 && ++shown == 300) m0_started_ok();
+        // Portrait-native panels can stay suboptimal throughout landscape play.
+        if (pr == VK_SUCCESS || pr == VK_SUBOPTIMAL_KHR) {
+            static int shown; if (shown < 300 && ++shown == 300) m0_started_ok();
+        } else {
+            g_swap_error = pr;
+            ONCE("vkQueuePresentKHR: %d\n", pr);
+        }
     }
     {
         std::lock_guard<std::mutex> l(g_inflight_lk); g_inflight.push_back(s);
@@ -1496,6 +1488,7 @@ static uint64_t layer_pf(id self, SEL _c) { U; return P(self, "pixelFormat", 80)
 static id layer_device(id self, SEL _c) { U; return (id)P(self, "device", (uint64_t)(uintptr_t)g_device); }
 static id layer_next(id self, SEL _c) {
     U; Layer *L = LY(self);
+    window_wait();
     uint64_t w = (uint64_t)PD(self, "dw", m0_screen_w()), h = (uint64_t)PD(self, "dh", m0_screen_h()), pf = P(self, "pixelFormat", 80);
     if (!w) w = m0_screen_w();
     if (!h) h = m0_screen_h();

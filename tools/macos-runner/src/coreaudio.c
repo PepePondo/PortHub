@@ -89,9 +89,12 @@ static int ac_new(void *comp, struct au **out) {
     u->maxframes = 4096;
     *out = u; return 0;
 }
+extern int m0_has_window(void);
 static aaudio_data_callback_result_t au_cb(AAudioStream *s, void *ud, void *data, int32_t frames) {
     (void)s; struct au *u = ud;
     uint32_t ch = u->fmt.ch ? u->fmt.ch : 2;
+    // In the background the game waits for its window (window_wait), and its sound with it.
+    if (!m0_has_window()) { memset(data, 0, frames * ch * 4); return AAUDIO_CALLBACK_RESULT_CONTINUE; }
     int nonint = (u->fmt.flags & 0x20) != 0;      // kAudioFormatFlagIsNonInterleaved
     struct ablist l; memset(&l, 0, sizeof l);
     static __thread float *planar; static __thread int32_t pcap;

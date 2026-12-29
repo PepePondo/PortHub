@@ -96,6 +96,9 @@ fun Modifier.focusTint(): Modifier = composed {
 /** What a ring takes up around a thing. */
 internal val RingRoom = 10.dp
 
+/** Room above the first thing on a scrolling page, so its ring isn't cut off. */
+internal val RingTop = 6.dp
+
 /**
  * Scrolls sideways, with room at both ends so the first and last things' rings aren't cut off. An end with more behind it fades out,
  * so it doesn't look like the last one.

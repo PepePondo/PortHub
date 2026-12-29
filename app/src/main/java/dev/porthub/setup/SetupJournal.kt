@@ -143,7 +143,7 @@ enum class Readiness {
 
     companion object {
         /**
-         * [signer]: the installed app's, null when not installed. [placing]: files are part-way into the port's folder.
+         * [signer]: the installed app's, null when not installed. [placing]: files are part-way into the port's folder, or gone from it.
          * [automatic]: the port needs nothing done inside it.
          */
         fun of(record: SetupRecord?, signer: String?, placing: Boolean, automatic: Boolean): Readiness = when {

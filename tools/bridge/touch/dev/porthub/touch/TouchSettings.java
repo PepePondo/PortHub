@@ -14,10 +14,22 @@ public final class TouchSettings {
     public int active;
     public final List<TouchProfile> profiles = new ArrayList<>();
 
-    /** The recommended layout, with nothing changed. */
+    /** The recommended layout (Xbox-style gamepad), with nothing changed. */
     public static TouchSettings standard() {
         TouchSettings s = new TouchSettings();
-        s.profiles.add(TouchProfile.presets().get(0));
+        for (TouchProfile p : TouchProfile.presets()) if ("Standard gamepad".equals(p.name)) s.profiles.add(p);
+        return s;
+    }
+
+    /** What games built with PortHub 0.5.3 or earlier use until something is changed: the Action layout, with the bumpers on top. */
+    public static TouchSettings formerStandard() {
+        TouchSettings s = new TouchSettings();
+        TouchProfile p = TouchProfile.presets().get(0);
+        for (TouchControl c : p.controls) {
+            if ("L1".equals(c.bind) || "R1".equals(c.bind)) c.y = 0.07f;
+            if (c.trigger() >= 0) c.y = 0.2f;
+        }
+        s.profiles.add(p);
         return s;
     }
 

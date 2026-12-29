@@ -669,6 +669,45 @@
       ]
     },
     {
+      "id": "the-forest-peninsula",
+      "name": "The Forest (Project Peninsula)",
+      "game": "The Forest",
+      "steamAppIds": [
+        242760
+      ],
+      "steam": {
+        "os": "windows",
+        "branches": [
+          "public"
+        ]
+      },
+      "apk": {
+        "repo": "XHYN-PH/project-peninsula",
+        "tag": "latest",
+        "assetPattern": "^ProjectPeninsula-Android-Lazy-.*\\.apk$",
+        "packageName": "ch.plum.theforest"
+      },
+      "data": {
+        "mode": "shared",
+        "target": "Android/obb/ch.plum.theforest",
+        "include": [
+          "TheForest.exe",
+          "TheForest_Data/**",
+          "UnityPlayer.dll",
+          "*.dll"
+        ],
+        "requiredFiles": [
+          "TheForest.exe",
+          "TheForest_Data/globalgamemanagers",
+          "TheForest_Data/Managed/Assembly-CSharp.dll",
+          "TheForest_Data/Plugins/fmod.dll"
+        ]
+      },
+      "notes": "Project Peninsula reads the 64-bit Windows game from its OBB folder. Android 10+, ARM64 and Vulkan are required. The runtime uses on-device code translation and DXVK. Single player only. Keep saves backed up before switching builds.",
+      "experimental": true,
+      "verified": false
+    },
+    {
       "id": "valdroid",
       "catalogId": "valdroid",
       "name": "Valheim (ValDroid)",
@@ -2087,6 +2126,46 @@
         "extras": {
           "game": "quake4"
         }
+      }
+    },
+    {
+      "id": "resident-evil-2-xhyn",
+      "name": "Resident Evil 2 (Project Raccoon)",
+      "game": "Resident Evil 2",
+      "steamAppIds": [
+        883710
+      ],
+      "apk": {
+        "repo": "XHYN-PH/project-raccoon",
+        "tag": "latest",
+        "assetPattern": "^(ResidentEvil2|ProjectRaccoon)-Android-Lazy-[0-9.]+\\.apk$",
+        "packageName": "ch.plum.re2recomp"
+      },
+      "data": {
+        "mode": "shared",
+        "target": "Android/media/ch.plum.re2recomp/game",
+        "requiredFiles": [
+          "re2.exe",
+          "re_chunk_000.pak"
+        ],
+        "besideDownload": true,
+        "exclude": [
+          "_CommonRedist/**",
+          "directx/**",
+          "dotnet/**",
+          "redist/**",
+          "**.part",
+          "installscript.vdf"
+        ]
+      },
+      "experimental": true,
+      "verified": false,
+      "notes": "Requires the DirectX 11 non-RT PC build and matching patches. The Android 10+ ARM64 compatibility runtime translates code on the device and uses DXVK with Vulkan. The ray tracing build is incompatible.",
+      "steam": {
+        "os": "windows",
+        "branches": [
+          "dx11_non-rt"
+        ]
       }
     },
     {
@@ -6270,6 +6349,46 @@
       "portSteps": [
         "Allow file access, then tap Check Again."
       ]
+    },
+    {
+      "id": "resident-evil-7-xhyn",
+      "name": "Resident Evil 7 Biohazard (Project Biohazard)",
+      "game": "Resident Evil 7 Biohazard",
+      "steamAppIds": [
+        418370
+      ],
+      "apk": {
+        "repo": "XHYN-PH/project-biohazard",
+        "tag": "latest",
+        "assetPattern": "^(ResidentEvil7|ProjectBiohazard)-Android-Lazy-[0-9.]+\\.apk$",
+        "packageName": "ch.plum.re7recomp"
+      },
+      "data": {
+        "mode": "shared",
+        "target": "Android/media/ch.plum.re7recomp/game",
+        "requiredFiles": [
+          "re7.exe",
+          "re_chunk_000.pak"
+        ],
+        "besideDownload": true,
+        "exclude": [
+          "_CommonRedist/**",
+          "directx/**",
+          "dotnet/**",
+          "redist/**",
+          "**.part",
+          "installscript.vdf"
+        ]
+      },
+      "experimental": true,
+      "verified": false,
+      "notes": "Requires the DirectX 11 non-RT PC build and matching patches. The Android 10+ ARM64 compatibility runtime translates code on the device and uses DXVK with Vulkan. The ray tracing build is incompatible.",
+      "steam": {
+        "os": "windows",
+        "branches": [
+          "dx11_non-rt"
+        ]
+      }
     },
     {
       "id": "re5-recomp",

@@ -8,7 +8,10 @@ import java.util.List;
 public final class TouchControl {
     public static final String BUTTON = "button", STICK = "stick", DPAD = "dpad", MENU = "menu";
     public static final float SMALLEST = 0.5f, BIGGEST = 2.5f;
-    /** The place in the list is the button's bit, as SDL numbers them. L2 and R2 are axes. */
+    /**
+     * The place in the list is the button's bit, as SDL numbers them. L2 and R2 are axes. These are the names in saved layouts: a game keeps the
+     * PortHub code it was built with, and refuses a layout with a name that code doesn't have. Players see [display].
+     */
     private static final List<String> BITS = Arrays.asList("A", "B", "X", "Y", "SELECT", "GUIDE", "START", "L3", "R3", "L1", "R1");
     public static final List<String> BUTTONS = Collections.unmodifiableList(Arrays.asList("A", "B", "X", "Y", "L1", "R1", "L2", "R2", "L3", "R3", "START", "SELECT"));
     public static final List<String> STICKS = Collections.unmodifiableList(Arrays.asList("LEFT", "RIGHT"));
@@ -23,7 +26,18 @@ public final class TouchControl {
     public int color = -1;
 
     public TouchControl(String kind, String bind, float x, float y, float size) {
-        this.kind = kind; this.bind = bind; this.x = x; this.y = y; this.size = size;
+        this.kind = kind; this.bind = saved(bind); this.x = x; this.y = y; this.size = size;
+    }
+
+    /** The name to save for [bind], which may be the one players see. */
+    static String saved(String bind) {
+        switch (bind) {
+            case "LB": return "L1";
+            case "RB": return "R1";
+            case "LT": return "L2";
+            case "RT": return "R2";
+            default: return bind;
+        }
     }
 
     public TouchControl copy() {
@@ -57,13 +71,25 @@ public final class TouchControl {
     float halfWidth(float h) { return size * h * (MENU.equals(kind) ? 0.1f : wide() ? 0.085f : BUTTON.equals(kind) ? 0.07f : 0.15f); }
     float halfHeight(float h) { return wide() ? size * h * 0.045f : halfWidth(h); }
 
+    /** The name a player sees for [bind], as on an Xbox controller. */
+    public static String display(String bind) {
+        switch (bind) {
+            case "L1": return "LB";
+            case "R1": return "RB";
+            case "L2": return "LT";
+            case "R2": return "RT";
+            case "START": return "MENU";
+            default: return bind;
+        }
+    }
+
     public String text() {
         if (label != null && !label.isEmpty()) return label;
         switch (kind) {
             case MENU: return "PortHub";
             case DPAD: return "+";
             case STICK: return bind.substring(0, 1);
-            default: return bind.equals("START") ? "MENU" : bind;
+            default: return display(bind);
         }
     }
 }

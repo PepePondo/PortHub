@@ -1,6 +1,7 @@
 package dev.porthub.ui
 
 import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.PlayCircle
 import android.content.Context
@@ -320,7 +321,7 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
     val setup = hades?.let { jobs[actions.setupKey(it)] }
     val journal by s.journal.records.collectAsStateWithLifecycle()
     val working = setup?.running == true
-    val saving = hades != null && jobs[actions.cloudKey(game)]?.running == true
+    val saving = jobs[actions.cloudKey(game)]?.running == true
     val installedRecipes = remember(recipes, tick, working) {
         recipes.filter(s::isInstalled)
             .distinctBy { s.installer.knownPackage(it) }
@@ -333,7 +334,7 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
     val rootFocus = remember { FocusRequester() }
     var manage by remember { mutableStateOf(false) }
     var page by rememberSaveable(gameKey) { mutableStateOf(GamePage.next ?: GamePage.LAUNCH) }
-    LaunchedEffect(gameKey) { GamePage.next = null }
+    LaunchedEffect(gameKey) { GamePage.next = null; GamePage.installer = null }
     val pageEntry = remember { FocusRequester() }
     // Changing tabs leaves the D-pad where it is.
     LaunchedEffect(gameKey, if (page in GamePage.tabs) GamePage.LAUNCH else page) {
@@ -353,7 +354,7 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
     val allCopies by s.copies.collectAsStateWithLifecycle()
     val copies = listOf(gameKey) + allCopies[gameKey].orEmpty().filter { it != gameKey }
     // Play starts one port: the one chosen under Installers, or the first that's installed.
-    var chosen by rememberSaveable(gameKey) { mutableStateOf(copies.firstNotNullOfOrNull(s.shelf::port)) }
+    var chosen by rememberSaveable(gameKey) { mutableStateOf(GamePage.installer ?: copies.firstNotNullOfOrNull(s.shelf::port)) }
     LaunchedEffect(working) { if (!working) s.shelf.port(gameKey)?.let { chosen = it } }
     val selected = installedRecipes.firstOrNull { it.id == chosen } ?: installedRecipes.firstOrNull()
     val port = selected ?: recipes.firstOrNull { it.id == chosen && it.unavailable == null } ?: bestRecipe ?: recipes.firstOrNull()
@@ -367,25 +368,38 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
         if (r in installedRecipes || installedRecipes.isEmpty()) chosen = r.id
     }
     val settingUp = recipes.firstOrNull { jobs[actions.setupKey(it)]?.running == true }
-    val play = { r: Recipe -> if (!saving && jobs[actions.setupKey(r)]?.running != true) actions.launchPort(r, game); Unit }
     /** The setup of [r] as the checklist shows it: running, or where the last one stopped. */
     fun setupOf(r: Recipe) = SetupStages.view(
         r, journal[r.id], jobs[actions.setupKey(r)], actions.setupPart(game, r, jobs), backup = game.store == dev.porthub.store.Store.BACKUP,
         own = actions.ownFolder(r, game) != null,
     )
-    val check = rememberPortCheck(game, port, selected != null, tick, port?.let { jobs[actions.setupKey(it)] })
-    val canPlay = selected != null && settingUp != selected && !saving && !deleting
+    // A status read for another installed copy must not enable this port's recovery actions.
+    val check = androidx.compose.runtime.key(gameKey, port?.id) {
+        rememberPortCheck(game, port, selected != null, tick, port?.let { jobs[actions.setupKey(it)] })
+    }
 
     val view = settingUp?.let(::setupOf)
     val hold by s.work.hold.collectAsStateWithLifecycle()
     val paused = port != null && journal[port.id]?.status == SetupStatus.PAUSED
     val played = copies.any { s.history.lastPlayed(it) > 0 }
-    val whole = selected != null && view == null && !saving && check.problem == null
+    val showSource = game.isUnowned && port != null && (!takesFolder(port) || selected == null && gameKey !in ownFolders)
+    val idle = selected != null && !showSource && !actions.launchBusy(game, recipes, jobs)
+    val shortcut = idle && launchAllowed(check.ready, played, LaunchChoice.SHORTCUT)
+    fun play(r: Recipe, choice: LaunchChoice) {
+        if (!idle || actions.launchBusy(game, recipes)) return
+        val now = actions.readiness(game, r)
+        if (now != check.ready || !launchAllowed(now, played, choice)) {
+            tick++
+            return
+        }
+        actions.launchPort(r, game)
+    }
+    val whole = selected != null && view == null && idle && check.problem == null && check.ready != Readiness.NOT_INSTALLED
     val status: Pair<String, Color>? = when {
         !whole -> null
         check.status?.running == true -> "Open now" to PanelColors.good
         check.ready == Readiness.READY -> "Ready to play" to PanelColors.good
-        check.ready == Readiness.UNFINISHED -> "Setup not finished" to MaterialTheme.colorScheme.tertiary
+        check.ready == Readiness.STEPS_LEFT && !played -> "First launch" to MaterialTheme.colorScheme.tertiary
         else -> "Installed" to PanelColors.subtle
     }
 
@@ -400,7 +414,7 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
         val saves = jobs[actions.cloudKey(game)]
         // How much setting up takes, until it's done.
         if (selected == null && view == null) port?.let { p ->
-            Row(Modifier.padding(horizontal = 4.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+            FlowRow(Modifier.padding(horizontal = 4.dp), Arrangement.spacedBy(6.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
                 SetupLevel.of(p, if (game.store == dev.porthub.store.Store.BACKUP) s.backups.inputFor(p) else null)?.let { LevelPill(it) }
                 if (!p.verified) UnverifiedPill()
                 if (takesFolder(p)) FilesPill(p)
@@ -411,20 +425,28 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
         when {
             view != null -> SetupStageContent(view, first, onChecklist = { page = GamePage.PROGRESS }, onPause = { actions.pause(settingUp) },
                 onMobile = if (hold == dev.porthub.work.Hold.MOBILE && view.message == dev.porthub.work.Hold.MOBILE.message) ({ s.work.mobileThisTime() }) else null) { actions.cancel(game, settingUp) }
-            game.isUnowned && (port == null || !takesFolder(port) || selected == null && gameKey !in ownFolders) -> {
-                val store = { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://store.steampowered.com/app/${game.id}/"))) }
-                val own = port?.takeIf { takesFolder(it) && s.device.check(it).blocks.isEmpty() }
-                val blocked = port?.let { p -> p.unavailable ?: s.device.check(p).blocks.joinToString(" ").ifEmpty { null } }
-                if (blocked != null) StatusLine(blocked, error)
-                else StatusLine(if (own == null) "Connect the store you have it on, and you can set it up here." else "Use your existing PC copy to set up this port.")
-                if (own == null) PrimaryButton("Get the game on Steam", first, onClick = store) else {
-                    PrimaryButton("Choose game files", first) { ownFilesId = own.id }
-                    LinkText("Get the game on Steam", onClick = store)
-                }
-            }
             port == null -> {
                 StatusLine("No Android port for this game yet.")
                 if (listed.isNotEmpty() || consolePorts.isNotEmpty()) LinkText("See what's listed", first, onClick = toDetails)
+            }
+            showSource -> {
+                val profile by s.device.profile.collectAsStateWithLifecycle()
+                val fit = remember(port, profile) { s.device.check(port) }
+                val blocked = port.unavailable ?: fit.blocks.joinToString(" ").ifEmpty { null }
+                if (blocked != null) {
+                    StatusLine(blocked, error)
+                    if (page != GamePage.DETAILS) PrimaryButton("View installers", first, onClick = toDetails)
+                } else {
+                    val store = { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://store.steampowered.com/app/${game.id}/"))) }
+                    if (takesFolder(port)) {
+                        StatusLine("Use your existing PC copy to set up this port.")
+                        PrimaryButton("Choose game files", first) { ownFilesId = port.id }
+                        LinkText("View on Steam", onClick = store)
+                    } else {
+                        StatusLine("Connect the store you have it on, and you can set it up here.")
+                        PrimaryButton("View on Steam", first, onClick = store)
+                    }
+                }
             }
             selected != null -> {
                 when {
@@ -435,9 +457,15 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                 if (check.ready == Readiness.UNFINISHED) {
                     PrimaryButton(if (paused) "Resume setup" else "Continue setup", first, enabled = !deleting && !saving) { startSetup(selected) }
                     if (actions.ownFolder(selected, game) != null) LinkText("Choose other files", arrow = false) { ownFilesId = selected.id }
-                    LinkText("Play anyway", arrow = false) { if (canPlay) play(selected) }
+                    if (idle) LinkText("Play anyway", arrow = false) { play(selected, LaunchChoice.PLAY_ANYWAY) }
                     if (s.files.dir(game).exists()) LinkText("Free up its space", arrow = false) { page = GamePage.STORAGE }
-                } else PrimaryButton("Play", first, enabled = canPlay, icon = Icons.Outlined.PlayCircle) { play(selected) }
+                } else if (!launchAllowed(check.ready, played, LaunchChoice.PLAY)) {
+                    if (check.ready == Readiness.NOT_INSTALLED) StatusLine("Installation not found. Check the available installers.", warn)
+                    if (page != GamePage.DETAILS) PrimaryButton("View installers", first, onClick = toDetails)
+                    // The player may have put that app there themself.
+                    if (idle && launchAllowed(check.ready, played, LaunchChoice.PLAY_ANYWAY)) LinkText("Play anyway", arrow = false) { play(selected, LaunchChoice.PLAY_ANYWAY) }
+                } else PrimaryButton(if (check.ready == Readiness.STEPS_LEFT && !played) "Open for setup" else "Play",
+                    first, enabled = idle, icon = Icons.Outlined.PlayCircle) { play(selected, LaunchChoice.PLAY) }
                 check.FailedStartCard(game, selected)
                 if (installedRecipes.size > 1 && page != GamePage.DETAILS) LinkText("${dev.porthub.ports.PortNames.short(selected.name, game.name, repoOf(selected))} / ${installedRecipes.size} installed", onClick = toDetails)
             }
@@ -482,6 +510,20 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
     telling?.let { r -> PlayReportDialog(game, r) { telling = null } }
     if (cloud) CloudSavesPanel(game, recipes) { cloud = false }
     val overview: @Composable () -> Unit = {
+        var recovering by rememberSaveable(gameKey, selected?.id) { mutableStateOf(false) }
+        val report = selected?.let { jobs[actions.reportKey(it)] }
+        if (recovering && selected != null) {
+            val busy = settingUp != null || deleting || jobs[actions.cloudKey(game)]?.running == true ||
+                jobs[actions.downloadKey(game)]?.running == true || report?.running == true
+            RecoveryPanel(game, selected, check, busy, { recovering = false }, { next ->
+                recovering = false
+                page = next
+                if (next in GamePage.tabs) keepFocus()
+            }) {
+                recovering = false
+                actions.reviewReport(game, selected)
+            }
+        }
         RowCard(buildList<@Composable () -> Unit> {
             // Until it's set up, this is above the button.
             port?.takeIf { selected != null || view != null }?.let { p -> add { CompatibilityRow(p, if (p == selected) { { telling = p } } else null) } }
@@ -497,6 +539,14 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                 val by = developerOf(p, catalogOf(p, catalogPorts))
                 IconRow(Icons.Outlined.Inventory2, "Port and credits", listOfNotNull(dev.porthub.ports.PortNames.short(p.name, game.name, repoOf(p)), by?.let { "by $it" }).joinToString(", ")) { page = GamePage.DETAILS }
             } }
+            if (selected != null) add {
+                val detail = when {
+                    report?.running == true -> "Preparing report…"
+                    report?.error != null -> report.error
+                    else -> "Launch issues, settings and reports"
+                }
+                IconRow(Icons.Outlined.Build, "Troubleshooting", detail) { recovering = true }
+            }
             if (isEmpty()) add { Text("No Android port for this game yet.", Modifier.padding(12.dp)) }
         })
     }
@@ -714,7 +764,7 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                     GamePage.tabs.getOrNull(GamePage.tabs.indexOf(page) + if (Gamepad.button(e) == Gamepad.Button.L1) -1 else 1)?.let { val held = onAction; page = it; if (held) keepFocus() }
                     true
                 }
-                Gamepad.button(e) == Gamepad.Button.START && page in GamePage.tabs && canPlay -> { selected?.let(play); true }
+                Gamepad.button(e) == Gamepad.Button.START && page in GamePage.tabs && shortcut -> { selected?.let { play(it, LaunchChoice.SHORTCUT) }; true }
                 // Compose spends the first Back on dropping focus (a TV habit), which made B need two presses here.
                 e.key == Key.Back || e.key == Key.ButtonB -> { if (e.type == KeyEventType.KeyUp) { if (page !in GamePage.tabs) page = GamePage.LAUNCH else onBack() }; true }
                 else -> false
@@ -754,7 +804,7 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                     LaunchLayout(
                         { StoreArt(game, it) }, game.name, status, listOfNotNull(about?.genre?.replaceFirstChar { it.uppercase() }, about?.publisher).joinToString(" · "),
                         page, { page = it }, page != GamePage.LAUNCH && view == null, action,
-                        marks = { SourceMarks(game, port?.takeIf { it.needsGameFiles }, PanelColors.subtle); port?.let { RunnerMark(it, PanelColors.subtle); if (it.supportsMods) ModsPill() } },
+                        marks = { SourceMarks(game, port?.takeIf { it.needsGameFiles }, PanelColors.subtle); port?.let { if (!sameMark(game, it)) RunnerMark(it, PanelColors.subtle); if (it.supportsMods) ModsPill() } },
                         stores = { StoreLinksRow(remember(game, recipes) { s.storeLinks.of(game, recipes) }) },
                     ) { when (page) { GamePage.DETAILS -> details(); GamePage.STORAGE -> storage(); else -> overview() } }
                 } else Column(
@@ -769,7 +819,7 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                     "A" to "Select",
                     "B" to "Back",
                     ("L1/R1" to "Tab").takeIf { inSettings || page in GamePage.tabs },
-                    ("Start" to "Play").takeIf { page in GamePage.tabs && canPlay },
+                    ("Start" to "Play").takeIf { page in GamePage.tabs && shortcut },
                 )
             )
         }
@@ -781,7 +831,7 @@ private fun uninstallWarning(recipe: Recipe): String {
     val s = PortHubApp.services
     val pkg = s.installer.knownPackage(recipe)
     val shared = s.recipes.all.any { it.steamAppIds != recipe.steamAppIds && s.installer.knownPackage(it) == pkg }
-    return (if (recipe.bridgePackage != null) "Removes the game's app. Your saves stay in Internal storage/PortHub."
+    return (if (recipe.bridgePackage != null && recipe.hadesAudio == null) "Removes the game's app. Your saves stay in Internal storage/PortHub."
         else "Removes ${recipe.name}. Saves the port keeps inside its own app are deleted with it, so export them first if you want them.") +
         (if (shared) " Other games that run in this app stop working too." else "") +
         " Files under Storage stay."
@@ -1193,3 +1243,38 @@ private fun Step(
 internal fun extractedDisc(relative: String): Boolean =
     java.io.File(android.os.Environment.getExternalStorageDirectory(), relative).list()
         ?.any { it.equals("default.xbe", ignoreCase = true) || it.equals("default.xex", ignoreCase = true) } == true
+
+/** Navigation and diagnostics only. Changes still go through their original confirmation screens. */
+@Composable
+private fun RecoveryPanel(
+    game: LibraryGame, recipe: Recipe, check: PortCheck, busy: Boolean,
+    close: () -> Unit, navigate: (GamePage) -> Unit, review: () -> Unit,
+) {
+    val actions = PortHubApp.services.actions
+    PanelDialog(close, bottom = true) {
+        Text("Troubleshooting", style = MaterialTheme.typography.titleLarge)
+        Text(game.name, style = MaterialTheme.typography.titleMedium)
+        Text(recipe.name, style = MaterialTheme.typography.bodySmall, color = PanelColors.subtle)
+        check.problem?.let { StatusLine(it, MaterialTheme.colorScheme.tertiary) }
+        val running = check.status?.running == true
+        if (busy) Text("Wait for the current task to finish before launching or preparing a report.")
+        else if (running) Text("Close the game before trying another launch.")
+        if (!busy && !running && check.ready !in listOf(Readiness.UNFINISHED, Readiness.REPLACED, Readiness.NOT_INSTALLED)
+            && actions.canStartSafe(recipe, check.status)) {
+            val start = rememberSafeStart(recipe, game, close)
+            FlatRow("Safe mode", "Review changes before launching", onClick = start)
+        }
+        FlatRow("Game settings", "Review this game's configuration") { navigate(GamePage.SETTINGS) }
+        FlatRow("Installers", "Check setup steps and available versions") { navigate(GamePage.DETAILS) }
+        val previous by androidx.compose.runtime.produceState(false, game.key, recipe.id, busy) {
+            value = !busy && withContext(Dispatchers.IO) {
+                actions.previous(game, recipe)?.let { it.installed && it.fits != false } == true
+            }
+        }
+        FlatRow("Storage", if (previous && !busy) "Review the previous version before restoring" else "Review installed files and space") {
+            navigate(GamePage.STORAGE)
+        }
+        FlatRow("Report a problem", "Review the report before sharing", enabled = !busy, onClick = review)
+        PanelButton("Close", close)
+    }
+}

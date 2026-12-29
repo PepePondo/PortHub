@@ -77,6 +77,10 @@ internal fun RunnerMark(recipe: Recipe, tint: Color = Color.White) {
     if (logo != null) LogoMark(logo, tint = tint) else Text(runsOn(recipe), style = MaterialTheme.typography.bodyMedium, color = tint)
 }
 
+/** Whether the port runs on what its files are for, so [SourceMarks] and [RunnerMark] side by side would show one logo twice. */
+internal fun sameMark(game: LibraryGame, recipe: Recipe) =
+    recipe.needsGameFiles && logoOf(game.store) != null && runnerLogo(recipe)?.art == logoOf(recipe.platform).art
+
 /** Where the game comes from, and which version of it the port uses. */
 @Composable
 internal fun SourceMarks(game: LibraryGame, recipe: Recipe?, tint: Color = Color.White) =

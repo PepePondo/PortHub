@@ -2,6 +2,7 @@
 // The guest loader also queries optional commands, which must remain NULL
 // when the driver doesn't expose them.
 #include "shim.h"
+#include "windows_vk.h"
 #include "wsi.h"
 #include <unistd.h>
 #include <pthread.h>
@@ -81,7 +82,7 @@ static void missing(void *emu, void *data)
     fprintf(stderr, "[hades] renderer needs %s\n", (char *)data);
     _Exit(14);
 }
-static void *resolve(const char *name);
+static void *resolve(const char *name, PFN_vkVoidFunction fn);
 static void *native_bridge(const char *name, void *fn);
 static void *instance_proc(VkInstance instance, const char *name);
 static void *device_proc(VkDevice device, const char *name);
@@ -179,9 +180,23 @@ static void drop_device(VkDevice d, const void *guest)
 // uncompressed texture pages don't use BC formats. Report BC on feature query
 // and strip it from the vkCreateDevice feature set so the real driver accepts.
 static int kd_real_bc = -1;
-static void kd_fake_features(VkPhysicalDeviceFeatures *f)
+static void kd_fake_features(VkPhysicalDevice gpu, VkPhysicalDeviceFeatures *f)
 {
     if (!f) return;
+    // DXVK can reject the adapter before vkCreateDevice. Record the real features first.
+    static int logged;
+    if (!__atomic_exchange_n(&logged, 1, __ATOMIC_RELAXED)) {
+        VkPhysicalDeviceProperties p;
+        vkGetPhysicalDeviceProperties(gpu, &p);
+        fprintf(stderr, "[kd] %s Vulkan %u.%u driver 0x%x\n", p.deviceName,
+                VK_VERSION_MAJOR(p.apiVersion), VK_VERSION_MINOR(p.apiVersion), p.driverVersion);
+        fprintf(stderr, "[kd] Vulkan BC=%u geometryShader=%u shaderStorageImageWriteWithoutFormat=%u "
+                "depthClamp=%u depthBiasClamp=%u fillModeNonSolid=%u sampleRateShading=%u "
+                "shaderClipDistance=%u shaderCullDistance=%u multiViewport=%u\n",
+                f->textureCompressionBC, f->geometryShader, f->shaderStorageImageWriteWithoutFormat,
+                f->depthClamp, f->depthBiasClamp, f->fillModeNonSolid, f->sampleRateShading,
+                f->shaderClipDistance, f->shaderCullDistance, f->multiViewport);
+    }
     if (!f->textureCompressionBC) {
         kd_real_bc = 0;
         f->textureCompressionBC = VK_TRUE;
@@ -190,12 +205,12 @@ static void kd_fake_features(VkPhysicalDeviceFeatures *f)
 static void kd_get_features(VkPhysicalDevice gpu, VkPhysicalDeviceFeatures *f)
 {
     vkGetPhysicalDeviceFeatures(gpu, f);
-    kd_fake_features(f);
+    kd_fake_features(gpu, f);
 }
 static void kd_get_features2(VkPhysicalDevice gpu, VkPhysicalDeviceFeatures2 *f2)
 {
     vkGetPhysicalDeviceFeatures2(gpu, f2);
-    kd_fake_features(&f2->features);
+    kd_fake_features(gpu, &f2->features);
 }
 
 static VkResult create_device(VkPhysicalDevice gpu, const VkDeviceCreateInfo *info,
@@ -221,7 +236,10 @@ static VkResult create_device(VkPhysicalDevice gpu, const VkDeviceCreateInfo *in
     vkGetPhysicalDeviceProperties(gpu, &props);
     VkResult r = vkCreateDevice(gpu, &local, NULL, out);
     chain.gpu = gpu;
-    if (r == VK_SUCCESS && !warm_device) open_cache(*out, &props);
+    if (r == VK_SUCCESS && !warm_device) {
+        windows_vk_used(props.deviceName);
+        open_cache(*out, &props);
+    }
     fprintf(stderr, "[hades] engine vkCreateDevice on %s returned %d\n", props.deviceName, r);
     return r;
 }
@@ -343,9 +361,7 @@ static int memory_type(u32 allowed)
 {
     VkPhysicalDeviceMemoryProperties m;
     vkGetPhysicalDeviceMemoryProperties(chain.gpu, &m);
-    for (u32 i = 0; i < m.memoryTypeCount; ++i)
-        if (allowed & (1u << i) && m.memoryTypes[i].propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) return i;
-    return -1;
+    return hades_copy_memory(&m, allowed);
 }
 static VkResult make_chain(VkDevice d, VkSwapchainKHR swap, const VkSwapchainCreateInfoKHR *ci, unsigned count)
 {
@@ -415,15 +431,24 @@ static VkResult make_swap(VkDevice d, const VkSwapchainCreateInfoKHR *ci, const 
     local.imageFormat = VK_FORMAT_R8G8B8A8_UNORM;
     local.presentMode = kd_choose_present_mode(ci->surface, ci->presentMode);
     local.minImageCount = imitate("debug.porthub.hades.images", ci->minImageCount);
-    fprintf(stderr, "[hades] swap format %u, transform %u alpha %u\n", ci->imageFormat, ci->preTransform, ci->compositeAlpha);
-    local.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
     VkSurfaceCapabilitiesKHR caps;
-    int copies = !vkGetPhysicalDeviceSurfaceCapabilitiesKHR(chain.gpu, ci->surface, &caps) &&
-        caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    VkResult result = vkGetPhysicalDeviceSurfaceCapabilitiesKHR(chain.gpu, ci->surface, &caps);
+    if (result != VK_SUCCESS) return result;
+    result = hades_swap_options(&local, &caps);
+    if (result != VK_SUCCESS) return result;
+    fprintf(stderr, "[hades] swap format %u, transform %u alpha %u\n", local.imageFormat, local.preTransform, local.compositeAlpha);
+    int copies = caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_DST_BIT;
     if (copies && !direct) local.imageUsage |= VK_IMAGE_USAGE_TRANSFER_DST_BIT;
     VkResult r = vkCreateSwapchainKHR(d, &local, NULL, out);
     u32 count = 0;
-    if (!r) vkGetSwapchainImagesKHR(d, *out, &count, NULL);
+    if (!r) {
+        VkResult counted = vkGetSwapchainImagesKHR(d, *out, &count, NULL);
+        if (counted != VK_SUCCESS || !count) {
+            vkDestroySwapchainKHR(d, *out, NULL);
+            *out = VK_NULL_HANDLE;
+            return counted != VK_SUCCESS ? counted : VK_ERROR_INITIALIZATION_FAILED;
+        }
+    }
     fprintf(stderr, "[hades] swapchain %ux%u result %d, asked for %u images, got %u\n",
             ci->imageExtent.width, ci->imageExtent.height, r, local.minImageCount, count);
     if (r || count <= GUEST_IMAGES) return r;
@@ -545,7 +570,9 @@ static VkResult pipelines(VkDevice d, VkPipelineCache cache, u32 n,
 static VkResult queue_submit(VkQueue q, u32 submitCount, const VkSubmitInfo *submits, VkFence fence)
 {
     __atomic_add_fetch(&kd_submit_calls, submitCount, __ATOMIC_RELAXED);
-    return vkQueueSubmit(q, submitCount, submits, fence);
+    VkResult r = vkQueueSubmit(q, submitCount, submits, fence);
+    if (r == VK_ERROR_DEVICE_LOST) windows_vk_lost();
+    return r;
 }
 // A landscape SurfaceView on a portrait-native display can remain
 // suboptimal for its entire lifetime. Its images are still presentable.
@@ -646,16 +673,17 @@ static void drop_swap(VkDevice d, VkSwapchainKHR s, const void *a)
 }
 
 #define ENTRY(n, f) {{"vulkan-1.dll", #n, (void *)(f), 0}, NULL}
-#define DIRECT(n) ENTRY(n, n)
+// Direct commands use the address the selected loader returned for this name.
+#define DIRECT(n) ENTRY(n, NULL)
 static struct { bx_import_t im; void *bridge; } commands[] = {
     ENTRY(vkCreateDebugReportCallbackEXT, create_report),
     ENTRY(vkEnumerateInstanceExtensionProperties, hades_extensions),
     ENTRY(vkGetPhysicalDeviceFeatures2KHR, kd_get_features2),
     ENTRY(vkGetPhysicalDeviceFeatures2, kd_get_features2),
-    ENTRY(vkGetPhysicalDeviceProperties2KHR, vkGetPhysicalDeviceProperties2),
-    ENTRY(vkGetPhysicalDeviceMemoryProperties2KHR, vkGetPhysicalDeviceMemoryProperties2),
-    ENTRY(vkGetPhysicalDeviceFormatProperties2KHR, vkGetPhysicalDeviceFormatProperties2),
-    ENTRY(vkGetPhysicalDeviceQueueFamilyProperties2KHR, vkGetPhysicalDeviceQueueFamilyProperties2),
+    DIRECT(vkGetPhysicalDeviceProperties2KHR),
+    DIRECT(vkGetPhysicalDeviceMemoryProperties2KHR),
+    DIRECT(vkGetPhysicalDeviceFormatProperties2KHR),
+    DIRECT(vkGetPhysicalDeviceQueueFamilyProperties2KHR),
     ENTRY(vkCreateInstance, create_instance),
     ENTRY(vkGetInstanceProcAddr, instance_proc),
     ENTRY(vkGetDeviceProcAddr, device_proc),
@@ -693,14 +721,14 @@ static struct { bx_import_t im; void *bridge; } commands[] = {
     DIRECT(vkBeginCommandBuffer), DIRECT(vkEndCommandBuffer), DIRECT(vkResetCommandBuffer),
     ENTRY(vkCreateDescriptorUpdateTemplateKHR, make_DescriptorUpdateTemplate),
     ENTRY(vkDestroyDescriptorUpdateTemplateKHR, drop_DescriptorUpdateTemplate),
-    ENTRY(vkUpdateDescriptorSetWithTemplateKHR, vkUpdateDescriptorSetWithTemplate),
+    DIRECT(vkUpdateDescriptorSetWithTemplateKHR),
     DIRECT(vkUpdateDescriptorSetWithTemplate),
     DIRECT(vkAllocateDescriptorSets), DIRECT(vkUpdateDescriptorSets), DIRECT(vkFreeDescriptorSets),
     DIRECT(vkResetDescriptorPool), DIRECT(vkGetFenceStatus), DIRECT(vkWaitForFences), DIRECT(vkResetFences),
     DIRECT(vkGetBufferMemoryRequirements), DIRECT(vkGetImageMemoryRequirements),
     DIRECT(vkGetBufferMemoryRequirements2), DIRECT(vkGetImageMemoryRequirements2),
-    ENTRY(vkGetBufferMemoryRequirements2KHR, vkGetBufferMemoryRequirements2),
-    ENTRY(vkGetImageMemoryRequirements2KHR, vkGetImageMemoryRequirements2),
+    DIRECT(vkGetBufferMemoryRequirements2KHR),
+    DIRECT(vkGetImageMemoryRequirements2KHR),
     DIRECT(vkBindBufferMemory), DIRECT(vkBindImageMemory), DIRECT(vkMapMemory), DIRECT(vkUnmapMemory),
     DIRECT(vkFlushMappedMemoryRanges), DIRECT(vkInvalidateMappedMemoryRanges),
     DIRECT(vkCmdPipelineBarrier), DIRECT(vkCmdClearColorImage), DIRECT(vkCmdClearDepthStencilImage),
@@ -719,16 +747,17 @@ static void *instance_proc(VkInstance instance, const char *name)
     if (wsi && strcmp(name, "vkCreateInstance")) return wsi;
     PFN_vkVoidFunction fn = vkGetInstanceProcAddr(instance, name);
     if (!fn) return NULL;
-    void *r = resolve(name);
+    void *r = resolve(name, fn);
     return r ? r : native_bridge(name, (void *)fn);
 }
 
-static void *resolve(const char *name)
+static void *resolve(const char *name, PFN_vkVoidFunction fn)
 {
     static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
     for (size_t i = 0; i < sizeof commands / sizeof commands[0]; ++i) {
         if (strcmp(commands[i].im.name, name)) continue;
         pthread_mutex_lock(&lock);
+        if (!commands[i].im.fn) commands[i].im.fn = (void *)fn;
         if (!commands[i].bridge) commands[i].bridge = bx_import_bridge(&commands[i].im);
         void *p = commands[i].bridge;
         pthread_mutex_unlock(&lock);
@@ -742,7 +771,7 @@ static void *device_proc(VkDevice device, const char *name)
     if (!name) return NULL;
     PFN_vkVoidFunction fn = vkGetDeviceProcAddr(device, name);
     if (!fn) return NULL;
-    void *r = resolve(name);
+    void *r = resolve(name, fn);
     return r ? r : native_bridge(name, (void *)fn);
 }
 

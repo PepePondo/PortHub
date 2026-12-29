@@ -54,4 +54,17 @@ class SteamDownloadsTest {
         assertEquals(false, SteamDownloads.retryStall(10, 0, false))
         assertEquals(false, SteamDownloads.retryStall(1, 0, true))
     }
+
+    @Test fun chunksUseAndroidsCipherOnlyWhenItHasBothModes() {
+        val asked = mutableListOf<String>()
+        assertEquals("AndroidOpenSSL", SteamCrypto.choose { asked += it })
+        assertEquals(listOf("AES/ECB/NoPadding", "AES/CBC/PKCS7Padding"), asked)
+        assertEquals("BC", SteamCrypto.choose { if ("CBC" in it) throw java.security.NoSuchAlgorithmException(it) })
+    }
+
+    @Test fun connectsAgainAsSoonAsTheSpacingAllows() {
+        assertEquals(5_000L, SteamManager.reconnectDelay(0))
+        assertEquals(4_000L, SteamManager.reconnectDelay(1_000))
+        assertEquals(3_000L, SteamManager.reconnectDelay(60_000))
+    }
 }

@@ -34,6 +34,7 @@ class GodotBuilder(
     private fun File.placedIn(recipe: Recipe) = roots(recipe).first { startsWith(it) }
 
     fun isPlaced(recipe: Recipe) = pack(recipe) != null
+    fun hasGame(recipe: Recipe) = roots(recipe).any { File(it, requireNotNull(recipe.godot).pack).isFile }
     fun setPlaced(recipe: Recipe, placed: Boolean) {
         val roots = roots(recipe)
         if (!placed) roots.forEach { marker(it).delete() }

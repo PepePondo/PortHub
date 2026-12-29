@@ -77,7 +77,14 @@ internal class Task(
 )
 
 internal class Tasks(val active: List<Task>, val attention: List<Task>, val recent: List<Task>, val queued: List<Task> = emptyList(), val paused: List<Task> = emptyList()) {
-    val count get() = active.size + queued.size + attention.size
+    val count get() = attention.size + active.size + paused.size + queued.size
+
+    // Cards without a game have no Open action for the D-pad to focus.
+    val firstGame get() = attention.firstOrNull { it.game != null }
+        ?: active.firstOrNull { it.game != null }
+        ?: paused.firstOrNull { it.game != null }
+        ?: queued.firstOrNull { it.game != null }
+        ?: recent.firstOrNull { it.game != null }
     val summary get() = listOfNotNull(
         "${active.size} active".takeIf { active.isNotEmpty() || attention.size + queued.size + paused.size == 0 },
         "${queued.size} up next".takeIf { queued.isNotEmpty() },
@@ -137,7 +144,10 @@ internal fun tasks(
     val recent = records.values.filter { it.status == SetupStatus.DONE && jobs["setup:${it.recipe}"]?.running != true }.sortedByDescending { it.updatedAt }.mapNotNull { r ->
         val (game, recipe) = of(r.recipe) ?: return@mapNotNull null
         when (ready(game, recipe)) {
-            Readiness.READY -> Task(game.name, "Installation complete", game, play = { actions.launchPort(recipe, game) })
+            Readiness.READY -> Task(game.name, "Installation complete", game, play = {
+                // A save sync or a new setup may have begun since the list was made, or the app may be gone.
+                if (!actions.launchBusy(game, listOf(recipe)) && ready(game, recipe) == Readiness.READY) actions.launchPort(recipe, game)
+            }.takeIf { !actions.launchBusy(game, listOf(recipe), jobs) })
             Readiness.STEPS_LEFT -> Task(game.name, "Installed. The port may ask for a step or two", game)
             else -> null
         }
@@ -163,19 +173,19 @@ internal fun ActivityScreen(tasks: Tasks, rail: Boolean, menu: () -> Unit, back:
         Column(Modifier.weight(1f).padding(horizontal = if (rail) Dim.gutter else 16.dp)) {
             PageTitle("Activity", rail, menu, back) { Text(tasks.summary, color = PanelColors.subtle, style = MaterialTheme.typography.bodyMedium) }
             Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(Dim.gap)) {
-                val lead = with(tasks) { active + queued + paused + attention + recent }.firstOrNull()
+                val lead = tasks.firstGame
                 fun focus(t: Task) = if (t === lead) Modifier.focusRequester(first) else Modifier
-                if (tasks.active.isNotEmpty()) GroupLabel("Active tasks")
+                if (tasks.attention.isNotEmpty()) GroupLabel("Needs attention")
+                tasks.attention.forEach { NoteCard(it, Icons.Outlined.WarningAmber, MaterialTheme.colorScheme.tertiary, focus(it), open) }
+                if (tasks.active.isNotEmpty()) GroupLabel("Active tasks", Modifier.padding(top = 4.dp))
                 tasks.active.forEach { ActiveCard(it, focus(it), open) }
-                if (tasks.queued.isNotEmpty()) GroupLabel("Up next", Modifier.padding(top = 4.dp))
-                tasks.queued.forEach { NoteCard(it, Icons.Outlined.Schedule, PanelColors.subtle, focus(it), open) }
                 if (tasks.paused.isNotEmpty()) GroupLabel("Paused", Modifier.padding(top = 4.dp))
                 tasks.paused.forEach { NoteCard(it, Icons.Outlined.PauseCircle, PanelColors.subtle, focus(it), open) }
-                if (tasks.attention.isNotEmpty()) GroupLabel("Needs attention", Modifier.padding(top = 4.dp))
-                tasks.attention.forEach { NoteCard(it, Icons.Outlined.WarningAmber, MaterialTheme.colorScheme.tertiary, focus(it), open) }
+                if (tasks.queued.isNotEmpty()) GroupLabel("Up next", Modifier.padding(top = 4.dp))
+                tasks.queued.forEach { NoteCard(it, Icons.Outlined.Schedule, PanelColors.subtle, focus(it), open) }
                 if (tasks.recent.isNotEmpty()) GroupLabel("Completed", Modifier.padding(top = 4.dp))
                 tasks.recent.forEach { NoteCard(it, Icons.Outlined.CheckCircle, PanelColors.good, focus(it), open) }
-                if (lead == null) Text("Nothing is being set up. Setups and downloads show here while they run.")
+                if (tasks.count == 0 && tasks.recent.isEmpty()) Text("Nothing is being set up. Setups and downloads show here while they run.")
                 if (tasks.active.isNotEmpty()) Text(
                     "Downloads carry on by themselves if Android closes PortHub or the connection drops.",
                     style = MaterialTheme.typography.bodySmall, color = PanelColors.subtle,

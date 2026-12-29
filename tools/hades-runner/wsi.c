@@ -58,3 +58,38 @@ VkResult hades_surface(struct ANativeWindow *window, VkInstance instance,
     };
     return vkCreateAndroidSurfaceKHR(instance, &info, NULL, out);
 }
+
+// Android surfaces can offer only INHERIT. Keep opaque when available, but never
+// send a desktop alpha mode, transform or image count the current window rejects.
+VkResult hades_swap_options(VkSwapchainCreateInfoKHR *info, const VkSurfaceCapabilitiesKHR *caps)
+{
+    if (!info->imageExtent.width || !info->imageExtent.height ||
+        !caps->maxImageExtent.width || !caps->maxImageExtent.height) return VK_ERROR_OUT_OF_DATE_KHR;
+    if (info->minImageCount < caps->minImageCount) info->minImageCount = caps->minImageCount;
+    if (caps->maxImageCount && info->minImageCount > caps->maxImageCount) info->minImageCount = caps->maxImageCount;
+    if (!(caps->supportedTransforms & info->preTransform)) info->preTransform = caps->currentTransform;
+    const VkCompositeAlphaFlagBitsKHR modes[] = {
+        VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR, info->compositeAlpha, VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR,
+        VK_COMPOSITE_ALPHA_PRE_MULTIPLIED_BIT_KHR, VK_COMPOSITE_ALPHA_POST_MULTIPLIED_BIT_KHR
+    };
+    for (size_t i = 0; i < sizeof modes / sizeof modes[0]; ++i) {
+        if (!(caps->supportedCompositeAlpha & modes[i])) continue;
+        info->compositeAlpha = modes[i];
+        return VK_SUCCESS;
+    }
+    return VK_ERROR_INITIALIZATION_FAILED;
+}
+
+// The shadow images survive a render pass and are copied to the real swapchain.
+// Tile-local transient memory cannot back them, even when listed first.
+int hades_copy_memory(const VkPhysicalDeviceMemoryProperties *m, uint32_t allowed)
+{
+    int fallback = -1;
+    for (uint32_t i = 0; i < m->memoryTypeCount; ++i) {
+        VkMemoryPropertyFlags flags = m->memoryTypes[i].propertyFlags;
+        if (!(allowed & (1u << i)) || (flags & (VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT | VK_MEMORY_PROPERTY_PROTECTED_BIT))) continue;
+        if (flags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) return (int)i;
+        if (fallback < 0) fallback = (int)i;
+    }
+    return fallback;
+}

@@ -27,6 +27,7 @@ class DesktopBuilder(
     /** Written once every file is in place; the executable alone shows up early in a move. */
     private fun placedMarker(spec: DesktopSpec) = File(rootDir(spec), ".porthub-placed")
     fun isPlaced(spec: DesktopSpec) = placedMarker(spec).isFile && File(rootDir(spec), spec.exe).isFile
+    fun hasGame(spec: DesktopSpec) = File(rootDir(spec), spec.exe).isFile
     fun setPlaced(spec: DesktopSpec, placed: Boolean) {
         if (placed) placedMarker(spec).apply { parentFile?.mkdirs() }.writeText("") else placedMarker(spec).delete()
     }
@@ -79,9 +80,9 @@ class DesktopBuilder(
             "drivers=on\ntouch=on\n",
         )
         val WINDOWS = Kind(
-            "Windows", listOf("libporthub_windows.so"),
+            "Windows", listOf("libporthub_windows.so", "libhook_impl.so", "libmain_hook.so"),
             "windows/windows-template.apk", "dev.porthub.windows.template", "PortHub Windows game title placeholder",
-            "touch=on\n",
+            "drivers=on\ntouch=on\n",
             // DXVK, and the placeholder program Box64's start wants.
             mapOf("windows/dxgi.dll" to "windows/dxgi.dll", "windows/d3d11.dll" to "windows/d3d11.dll", "windows/stub-x64" to "unity/il2cpp/stub-x64"),
         )
