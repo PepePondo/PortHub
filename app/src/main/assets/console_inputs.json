@@ -669,6 +669,10 @@
   "pick": "file",
   "needs": "Your Halo disc image (.xiso or .iso, any version); it extracts maps/."
  },
+ "xhyn-ph/5pocket-enhanced": {
+  "pick": "pc",
+  "needs": "Requires both Xbox 360 discs, Install and Play, and a computer to prepare a game-code bundle from your own copy. The PC release is incompatible."
+ },
  "cybersecurity/halo-ce-universal": {
   "pick": "file",
   "needs": "Your Halo disc image (.xiso or .iso, any version); it extracts maps/."
