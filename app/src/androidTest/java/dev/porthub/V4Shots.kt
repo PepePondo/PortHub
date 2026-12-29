@@ -83,7 +83,7 @@ internal fun V4Shot(name: String) {
             dev.porthub.ui.HubLayout(rail, false, if (here) "Home" else "Discover", 0, androidx.compose.ui.focus.FocusRequester(), {}, {}, {}) {
                 if (!here) dev.porthub.ui.DiscoverScreen(games, rail, {}) {}
                 else Column(Modifier.padding(horizontal = 24.dp)) {
-                    dev.porthub.ui.HeroContent(darkwood, now - 90_000_000, "Play", rail, Modifier, {}) {}
+                    dev.porthub.ui.HeroContent(darkwood, now - 90_000_000, dev.porthub.ui.HeroAction.CONTINUE, rail, Modifier, {}) {}
                     Text("Installed games", Modifier.padding(vertical = 8.dp))
                     androidx.compose.foundation.layout.Row { games.drop(1).take(4).forEach { dev.porthub.ui.ShelfCover(it.game, dev.porthub.ui.coverWidth(rail), false, Modifier) {} } }
                 }
@@ -99,7 +99,7 @@ internal fun V4Shot(name: String) {
         }
         "hub" -> dev.porthub.ui.HubLayout(true, false, "Home", 3, androidx.compose.ui.focus.FocusRequester(), {}, {}, {}) {
             Column(Modifier.padding(horizontal = 24.dp)) {
-                dev.porthub.ui.HeroContent(darkwood, System.currentTimeMillis(), "Play", true, Modifier, {}) {}
+                dev.porthub.ui.HeroContent(darkwood, System.currentTimeMillis(), dev.porthub.ui.HeroAction.CONTINUE, true, Modifier, {}) {}
                 dev.porthub.ui.LinkCard("Activity", tasks.summary, Modifier.padding(top = 12.dp)) {}
             }
         }

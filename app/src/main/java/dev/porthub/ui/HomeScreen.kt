@@ -4,6 +4,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.porthub.PortHubApp
+import dev.porthub.setup.Readiness
 import dev.porthub.steam.SteamState
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.input.InputMode
@@ -302,20 +303,30 @@ private fun Hero(r: Shown, rail: Boolean, modifier: Modifier, open: (String) -> 
         val here = (r.row.installable + r.row.selfBuilt).filter(s::isInstalled)
         here.firstOrNull { it.id == r.copies.firstNotNullOfOrNull(s.shelf::port) } ?: here.firstOrNull()
     } ?: return
-    val busy = jobs[s.actions.setupKey(recipe)]?.running == true || jobs[s.actions.cloudKey(r.game)]?.running == true
-    // A setup that stopped half-way, or an app someone else signed: its page says what to do first.
-    val whole = remember(r, jobs) { s.actions.readiness(r.game, recipe) !in listOf(dev.porthub.setup.Readiness.UNFINISHED, dev.porthub.setup.Readiness.REPLACED) }
-    HeroContent(r.game, r.played, if (busy) "See progress" else if (whole) "Play" else "Finish setup", rail, modifier, { open(r.game.key) }, if (rail) { { AddGamesButton(onClick = add) } } else null) {
-        if (whole && !busy) s.actions.launchPort(recipe, r.game) else open(r.game.key)
+    val records by s.journal.records.collectAsStateWithLifecycle()
+    fun busy(all: Map<String, dev.porthub.JobState>) =
+        all[s.actions.setupKey(recipe)]?.running == true || all[s.actions.cloudKey(r.game)]?.running == true ||
+            all[s.actions.deleteKey(r.game)]?.running == true
+    val working = busy(jobs)
+    var resumed by remember { mutableIntStateOf(0) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { resumed++; onPauseOrDispose {} }
+    val action = remember(r, recipe, working, records[recipe.id], resumed) {
+        if (working) HeroAction.PROGRESS else heroAction(s.actions.readiness(r.game, recipe), r.played)
+    }
+    HeroContent(r.game, r.played, action, rail, modifier, { open(r.game.key) }, if (rail) { { AddGamesButton(onClick = add) } } else null) {
+        // The package or a job may have changed since the button was drawn.
+        if (action.launch && !busy(s.jobs.state.value) && heroAction(s.actions.readiness(r.game, recipe), r.played).launch) {
+            s.actions.launchPort(recipe, r.game)
+        } else open(r.game.key)
     }
 }
 
 @Composable
-internal fun HeroContent(game: dev.porthub.store.LibraryGame, played: Long, label: String, rail: Boolean, modifier: Modifier, open: () -> Unit, corner: (@Composable () -> Unit)? = null, act: () -> Unit) {
+internal fun HeroContent(game: dev.porthub.store.LibraryGame, played: Long, action: HeroAction, rail: Boolean, modifier: Modifier, open: () -> Unit, corner: (@Composable () -> Unit)? = null, act: () -> Unit) {
     val high = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp
     Column(Modifier.padding(top = if (rail) 14.dp else 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            GroupLabel(if (played > 0) "Continue playing" else "Ready to play", Modifier.weight(1f).padding(horizontal = 4.dp))
+            GroupLabel(action.heading, Modifier.weight(1f).padding(horizontal = 4.dp))
             corner?.invoke()
         }
         BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -329,7 +340,7 @@ internal fun HeroContent(game: dev.porthub.store.LibraryGame, played: Long, labe
             Text(game.name, color = Color.White, fontSize = 24.sp, lineHeight = 29.sp, fontWeight = FontWeight.Bold)
             if (played > 0) Text(playedAgo(played).replaceFirst("Played", "Last played"), color = PanelColors.subtle, style = MaterialTheme.typography.bodyMedium)
         }
-        PrimaryButton(label, modifier, icon = if (label == "Play") Icons.Outlined.PlayCircle else null, onClick = act)
+        PrimaryButton(action.label, modifier, icon = if (action.launch) Icons.Outlined.PlayCircle else null, onClick = act)
     }
 }
 
