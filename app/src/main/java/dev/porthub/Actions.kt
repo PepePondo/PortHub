@@ -34,6 +34,7 @@ import dev.porthub.ports.EsdeExport
 import dev.porthub.ports.GlobalTouch
 import dev.porthub.ports.GlobalTouchSync
 import dev.porthub.ports.Recipe
+import dev.porthub.ports.BloodMoneySetup
 import dev.porthub.ports.HadesSetup
 import dev.porthub.ports.HadesSaves
 import dev.porthub.providers.ApkProvider
@@ -715,7 +716,10 @@ class Actions(private val ctx: Context) {
                 s.jobs.update(key) { it.copy(message = "Waiting until files are deleted") }
                 s.jobs.state.first { !deleting(it) }
             }
-            val ready = provider.ready(Host(game, recipe, key), refreshSteam)
+            // Open Blood Money reads the selected ZIP in place. Validate it during build, without
+            // copying gigabytes to private storage or touching an existing store download.
+            val linked = recipe.id == BloodMoneySetup.ID && ownFolder(recipe, game)?.zip == true
+            val ready = linked || provider.ready(Host(game, recipe, key), refreshSteam)
             if (recipe.needsGameFiles && !ready) {
                 val own = ownFolder(recipe, game)
                 val step1 = when {
@@ -1003,6 +1007,13 @@ class Actions(private val ctx: Context) {
                     .apply { st.extras.forEach { (k, v) -> putExtra(k, v) } }
             }
             ?: s.installer.launchIntent(pkg)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) ?: return false
+        if (recipe.embed != null && recipe.id == BloodMoneySetup.ID) {
+            val cert = s.unityBuilder.signingCertificate() ?: return false
+            if (android.os.Build.VERSION.SDK_INT < 30 || pkg != BloodMoneySetup.PACKAGE ||
+                game?.steamAppId != BloodMoneySetup.APP ||
+                !ctx.packageManager.hasSigningCertificate(pkg, cert, android.content.pm.PackageManager.CERT_INPUT_RAW_X509)) return false
+            BloodMoneySetup.grant(ctx, intent, s.vault.source(game)?.takeIf { it.zip }?.uri)
+        }
         if (recipe.hadesAudio != null) {
             val cert = s.unityBuilder.signingCertificate() ?: return false
             if (pkg != HadesSetup.PACKAGE || android.os.Build.VERSION.SDK_INT < 30 ||
@@ -1868,6 +1879,27 @@ class Actions(private val ctx: Context) {
 
             override suspend fun build(progress: (Float?, String) -> Unit): java.io.File {
                 val key = key(SetupPart.APP)
+                if (recipe.id == BloodMoneySetup.ID) {
+                    check(game.steamAppId == BloodMoneySetup.APP)
+                    val archive = ownFolder(recipe, game)?.takeIf { it.zip }
+                    val input = if (archive != null) {
+                        withContext(Dispatchers.IO) {
+                            s.vault.list(archive) {}.use { listing ->
+                                val build = LocalCheck.find(listing.files, recipe, requestFor(recipe, game),
+                                    game.name, false, listing::read)
+                                BloodMoneySetup.checkArchive(build.root, build.missing)
+                            }
+                        }
+                        null
+                    } else {
+                        checkedBuild(game, recipe, key)
+                        s.placer.plan(s.files.dir(game), recipe.data).also {
+                            check(it.missing.isEmpty()) { "Missing ${it.missing.joinToString()}" }
+                        }
+                    }
+                    downloadBaseApk(recipe, key)
+                    return BloodMoneySetup.build(ctx, recipe, input, archive?.uri, s.embedBuilder, progress)
+                }
                 checkedBuild(game, recipe, key)
                 val plan = s.placer.plan(s.files.dir(game), recipe.data)
                 check(plan.missing.isEmpty()) { "Missing ${plan.missing.joinToString()}. Is the download complete?" }
@@ -1894,6 +1926,7 @@ class Actions(private val ctx: Context) {
                 } finally {
                     apk.delete()
                 }
+                if (recipe.id == BloodMoneySetup.ID && ownFolder(recipe, game)?.zip == true) return ""
                 return afterPlaced(game, key(SetupPart.APP))
             }
         }

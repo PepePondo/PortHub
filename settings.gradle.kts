@@ -30,3 +30,7 @@ project(":windows-template").projectDir = file("tools/windows-runner/template")
 // Template APK for Godot games (see tools/godot-runner/template).
 include(":godot-template")
 project(":godot-template").projectDir = file("tools/godot-runner/template")
+
+include(":bloodmoney-template", ":bloodmoney-stubs")
+project(":bloodmoney-template").projectDir = file("tools/bloodmoney")
+project(":bloodmoney-stubs").projectDir = file("tools/bloodmoney/stubs")
