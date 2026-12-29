@@ -1458,6 +1458,43 @@
       ]
     },
     {
+      "id": "rune-factory-3-special-aziib",
+      "name": "Rune Factory 3 Special (aziib)",
+      "game": "Rune Factory 3 Special",
+      "steamAppIds": [
+        2243710
+      ],
+      "steam": {
+        "os": "windows",
+        "branches": [
+          "public"
+        ]
+      },
+      "apk": {
+        "repo": "aziib/runefactory3special-androidport",
+        "tag": "latest",
+        "assetPattern": "^rf3s-port-.*\\.apk$",
+        "packageName": "com.rama.rf3s"
+      },
+      "data": {
+        "mode": "stage",
+        "target": "PortHub/Rune Factory 3 Special",
+        "include": [
+          "**"
+        ],
+        "requiredFiles": [
+          "Rune Factory 3 Special.exe",
+          "GameAssembly.dll",
+          "UnityPlayer.dll"
+        ],
+        "besideDownload": true
+      },
+      "notes": "Requires Steam v1.0.4, Android 10+, ARM64 and OpenGL ES 3.2. The port supports physical controllers and optional second screen. Saves can be exported from the port; no PortHub cloud sync is configured.",
+      "experimental": true,
+      "verified": false,
+      "unavailable": "Rune Factory 3 Special (aziib) still requires a separate folder selection. Automatic setup is pending."
+    },
+    {
       "id": "mistria-android",
       "verified": true,
       "name": "Fields of Mistria (Android port)",
