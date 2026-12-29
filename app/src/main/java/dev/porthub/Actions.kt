@@ -1006,7 +1006,8 @@ class Actions(private val ctx: Context) {
             ?: s.installer.launchIntent(pkg)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) ?: return false
         if (recipe.id == Rf3Setup.ID) {
             val cert = s.unityBuilder.signingCertificate() ?: return false
-            if (pkg != Rf3Setup.PACKAGE || game?.steamAppId != Rf3Setup.APP ||
+            if (android.os.Build.VERSION.SDK_INT < 29 || pkg != Rf3Setup.PACKAGE ||
+                game?.steamAppId != Rf3Setup.APP ||
                 !ctx.packageManager.hasSigningCertificate(pkg, cert, android.content.pm.PackageManager.CERT_INPUT_RAW_X509)) return false
             Rf3Setup.grant(ctx, intent, s.files.dir(game), s.vault.source(game)?.takeIf { it.zip }?.uri)
         }
