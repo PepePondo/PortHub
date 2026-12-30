@@ -2,6 +2,10 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <xaudio2.h>
+#include <initguid.h>
+#include <mmdeviceapi.h>
+#include <functiondiscoverykeys_devpkey.h>
+#include <math.h>
 
 #define CHECK(test, code) do { if (!(test)) { OutputDebugStringA("smoke FAIL " #code); return code; } } while (0)
 using CreateFn = HRESULT (WINAPI *)(IXAudio2 **, UINT32, XAUDIO2_PROCESSOR);
@@ -37,8 +41,41 @@ extern "C" int check_audio()
     CHECK(FAILED(create(&engine, 0x100, 1)) && !engine, 183);
     CHECK(create(&engine, 0, XAUDIO2_DEFAULT_PROCESSOR) == S_OK && engine, 184);
     CHECK(engine->AddRef() == 2 && engine->Release() == 1, 185);
+    IMMDeviceEnumerator *devices = nullptr;
+    CHECK(SUCCEEDED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL,
+                                     IID_PPV_ARGS(&devices))), 202);
+    IMMDeviceCollection *list = nullptr;
+    UINT count = 0;
+    CHECK(SUCCEEDED(devices->EnumAudioEndpoints(eCapture, DEVICE_STATE_ACTIVE, &list)) &&
+          SUCCEEDED(list->GetCount(&count)) && count == 0, 203);
+    list->Release();
+    CHECK(SUCCEEDED(devices->EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE, &list)) &&
+          SUCCEEDED(list->GetCount(&count)) && count == 1, 204);
+    IMMDevice *endpoint = nullptr, *again = nullptr;
+    LPWSTR id = nullptr;
+    CHECK(FAILED(list->Item(1, &endpoint)) && !endpoint && SUCCEEDED(list->Item(0, &endpoint)), 205);
+    CHECK(SUCCEEDED(endpoint->GetId(&id)) && SUCCEEDED(devices->GetDevice(id, &again)) && again == endpoint, 206);
+    IPropertyStore *props = nullptr;
+    CHECK(SUCCEEDED(endpoint->OpenPropertyStore(STGM_READ, &props)), 207);
+    PROPVARIANT value = {};
+    CHECK(SUCCEEDED(props->GetValue(PKEY_Device_FriendlyName, &value)) &&
+          value.vt == VT_LPWSTR && *value.pwszVal, 208);
+    PropVariantClear(&value);
+    CHECK(SUCCEEDED(props->GetValue(PKEY_AudioEngine_DeviceFormat, &value)) &&
+          value.vt == VT_BLOB && value.blob.cbSize == sizeof(WAVEFORMATEXTENSIBLE) &&
+          reinterpret_cast<WAVEFORMATEX *>(value.blob.pBlobData)->nChannels == 2, 209);
+    PropVariantClear(&value);
+    props->Release();
+    again->Release();
+    endpoint->Release();
+    list->Release();
+    devices->Release();
+    float (*volatile exponential)(float) = expf;
+    CHECK(exponential(0.0f) == 1.0f, 210);
+    OutputDebugStringA("smoke audio endpoint OK");
     IXAudio2MasteringVoice *master = nullptr;
-    CHECK(engine->CreateMasteringVoice(&master) == S_OK && master, 186);
+    CHECK(engine->CreateMasteringVoice(&master, 2, 48000, 0, id) == S_OK && master, 186);
+    CoTaskMemFree(id);
     DWORD mask = 0;
     XAUDIO2_VOICE_DETAILS details = {};
     master->GetVoiceDetails(&details);

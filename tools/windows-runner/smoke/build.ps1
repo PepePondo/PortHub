@@ -27,7 +27,7 @@ try {
     if ($Audio) {
         & cl.exe @cpp /Foaudio.obj "$PSScriptRoot/audio.cpp"
         if ($LASTEXITCODE) { throw 'Cannot compile XAudio2 test' }
-        $libs += 'audio.obj'
+        $libs += 'audio.obj', 'ole32.lib'
     }
     # msvcrt.lib supplies the type_info vftable and module-local root.
     $common = '/nologo', '/nodefaultlib', '/fixed:no', 'kernel32.lib', 'vcruntime.lib', 'ucrt.lib'

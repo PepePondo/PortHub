@@ -916,7 +916,11 @@ typedef struct { void **vt; } com_obj;
 static bx_import_t mm_enum_methods[], mm_dev_methods[], mm_client_methods[], mm_render_methods[];
 static void *mm_enum_vt[8], *mm_dev_vt[7], *mm_client_vt[15], *mm_render_vt[5];
 static com_obj mm_enumerator, mm_dev, mm_client, mm_render;
-static int mm_ready;
+static pthread_once_t mm_once = PTHREAD_ONCE_INIT;
+static void *collection_vt[5], *properties_vt[8];
+static com_obj render_devices, empty_devices, render_properties;
+static const guid_t collection_iid = {0x0bd7a1be,0x7a1a,0x44db,{0x83,0x97,0xcc,0x53,0x92,0x38,0x7b,0x5e}};
+static const guid_t properties_iid = {0x886d8eeb,0x8cf2,0x4446,{0x8d,0x02,0xcd,0xba,0x1d,0xbd,0xcf,0x99}};
 
 // --- IMMDeviceEnumerator ---
 static u64 mm_QI(u64 self, u64 riid, u64 ppv)
@@ -931,16 +935,32 @@ static u64 mm_QI(u64 self, u64 riid, u64 ppv)
 static u64 mm_AddRef(u64 self) { (void)self; return 1; }
 static u64 mm_Release(u64 self) { (void)self; return 1; }
 static u64 mm_EnumAudioEndpoints(u64 self, u64 flow, u64 mask, u64 out)
-{ (void)self; (void)flow; (void)mask; fprintf(stderr, "[kd] EnumAudioEndpoints -> E_NOTIMPL\n"); if (out) *(u64 *)out = 0; return 0x80004001; }
+{
+    (void)self;
+    if (!out) return 0x80004003;
+    *(u64 *)out = 0;
+    if ((u32)flow > 2) return 0x80070057;
+    // One active render endpoint, no capture or inactive endpoints.
+    *(u64 *)out = (u64)((u32)flow != 1 && (mask & 1) ? &render_devices : &empty_devices);
+    return 0;
+}
 static u64 mm_GetDefaultAudioEndpoint(u64 self, u64 flow, u64 role, u64 out)
 {
-    (void)self; (void)flow; (void)role;
+    (void)self; (void)role;
+    if (!out) return 0x80004003;
+    *(u64 *)out = 0;
+    if ((u32)flow != 0) return 0x80070490;
     fprintf(stderr, "[kd] GetDefaultAudioEndpoint -> IMMDevice\n");
     if (out) *(u64 *)out = (u64)&mm_dev;
     return 0;
 }
 static u64 mm_GetDevice(u64 self, u64 id, u64 out)
-{ (void)self; (void)id; if (out) *(u64 *)out = 0; return 0x80070490; }
+{
+    (void)self;
+    if (!out || !id) return 0x80004003;
+    *(u64 *)out = kd_audio_render_id((const u16 *)id) ? (u64)&mm_dev : 0;
+    return *(u64 *)out ? 0 : 0x80070490;
+}
 static u64 mm_RegisterCallback(u64 self, u64 cb) { (void)self; (void)cb; return 0; }
 static u64 mm_UnregisterCallback(u64 self, u64 cb) { (void)self; (void)cb; return 0; }
 
@@ -971,9 +991,16 @@ static u64 dev_Activate(u64 self, u64 iid, u64 ctx, u64 params, u64 out)
     return 0x80004002;
 }
 static u64 dev_OpenPropertyStore(u64 self, u64 access, u64 out)
-{ (void)self; (void)access; if (out) *(u64 *)out = 0; return 0x80004001; }
+{
+    (void)self;
+    if (!out) return 0x80004003;
+    *(u64 *)out = 0;
+    if (access & 3) return 0x80070005;
+    *(u64 *)out = (u64)&render_properties;
+    return 0;
+}
 static u64 dev_GetId(u64 self, u64 out)
-{ (void)self; if (out) *(u64 *)out = (u64)u2w_dup("audio\\render"); return 0; }
+{ (void)self; if (!out) return 0x80004003; *(u64 *)out = (u64)u2w_dup(KD_RENDER_ID); return 0; }
 static u64 dev_GetState(u64 self, u64 out)
 { (void)self; if (out) *(u32 *)out = 1; return 0; }
 
@@ -1136,13 +1163,88 @@ static bx_import_t mm_render_methods[] = {
     {"ole32.dll", "ReleaseBuffer", (void *)rc_ReleaseBuffer, 0},
     {0}
 };
+// IMMDeviceCollection and read-only IPropertyStore for the AAudio route.
+static u64 endpoint_qi(u64 self, const guid_t *iid, u64 *out)
+{
+    if (!iid || !out) return 0x80004003;
+    const guid_t *type = self == (u64)&render_properties ? &properties_iid : &collection_iid;
+    *out = !memcmp(iid, type, 16) || !memcmp(iid, &IID_IUnknown, 16) ? self : 0;
+    return *out ? 0 : 0x80004002;
+}
+static u64 device_count(u64 self, u32 *out)
+{
+    if (!out) return 0x80004003;
+    *out = self == (u64)&render_devices;
+    return 0;
+}
+static u64 device_item(u64 self, u32 index, u64 *out)
+{
+    if (!out) return 0x80004003;
+    *out = self == (u64)&render_devices && !index ? (u64)&mm_dev : 0;
+    return *out ? 0 : 0x80070057;
+}
+typedef struct { guid_t fmt; u32 id; } property_key;
+static const property_key render_keys[] = {
+    {{0xa45c254e,0xdf1c,0x4efd,{0x80,0x20,0x67,0xd1,0x46,0xa8,0x50,0xe0}},14}, // friendly name
+    {{0xf19f064d,0x082c,0x4e27,{0xbc,0x73,0x68,0x82,0xa1,0xbb,0x8e,0x4c}},0}, // device format
+    {{0x1da5d803,0xd492,0x4edd,{0x8c,0x23,0xe0,0xc0,0xff,0xee,0x7f,0x0e}},3}  // speaker mask
+};
+static u64 property_count(u64 self, u32 *out)
+{
+    (void)self;
+    if (!out) return 0x80004003;
+    *out = sizeof render_keys / sizeof *render_keys;
+    return 0;
+}
+static u64 property_at(u64 self, u32 index, property_key *out)
+{
+    (void)self;
+    if (!out) return 0x80004003;
+    if (index >= sizeof render_keys / sizeof *render_keys) return 0x80070057;
+    *out = render_keys[index];
+    return 0;
+}
+static u64 property_value(u64 self, const property_key *key, u64 *pv)
+{
+    (void)self;
+    if (!pv || !key) return 0x80004003;
+    // Win64 PROPVARIANT has an 8-byte header followed by a 16-byte union.
+    memset(pv, 0, 24);
+    if (!memcmp(key, render_keys, sizeof *key)) {
+        pv[0] = 31; // VT_LPWSTR
+        pv[1] = (u64)u2w_dup("Android audio output");
+    } else if (!memcmp(key, render_keys + 1, sizeof *key)) {
+        u64 hr = cl_GetMixFormat(0, (u64)&pv[2]);
+        if (hr) return hr;
+        pv[0] = 65; // VT_BLOB
+        pv[1] = 40;
+    } else if (!memcmp(key, render_keys + 2, sizeof *key)) {
+        pv[0] = 19; // VT_UI4
+        pv[1] = 3;
+    }
+    return 0; // VT_EMPTY for absent properties
+}
+static u64 property_readonly(void) { return 0x80070005; }
+#define MM_FN(fn) {"ole32.dll", #fn, (void *)fn, 0}
+static bx_import_t collection_methods[] = {
+    MM_FN(endpoint_qi), MM_FN(mm_AddRef), MM_FN(mm_Release), MM_FN(device_count), MM_FN(device_item), {0}
+};
+static bx_import_t property_methods[] = {
+    MM_FN(endpoint_qi), MM_FN(mm_AddRef), MM_FN(mm_Release), MM_FN(property_count), MM_FN(property_at),
+    MM_FN(property_value), MM_FN(property_readonly), MM_FN(property_readonly), {0}
+};
+#undef MM_FN
+
 static void mm_build_vt(void **vt, bx_import_t *methods)
 {
     for (size_t i = 0; methods[i].name; ++i) vt[i] = bx_import_bridge(&methods[i]);
 }
 static void mm_init(void)
 {
-    if (mm_ready) return;
+    mm_build_vt(collection_vt, collection_methods);
+    mm_build_vt(properties_vt, property_methods);
+    render_devices.vt = empty_devices.vt = collection_vt;
+    render_properties.vt = properties_vt;
     mm_build_vt(mm_enum_vt, mm_enum_methods);
     mm_build_vt(mm_dev_vt, mm_dev_methods);
     mm_build_vt(mm_client_vt, mm_client_methods);
@@ -1151,7 +1253,6 @@ static void mm_init(void)
     mm_dev.vt = mm_dev_vt;
     mm_client.vt = mm_client_vt;
     mm_render.vt = mm_render_vt;
-    mm_ready = 1;
 }
 static u64 kd_CoInitialize(u64 reserved) { (void)reserved; return 0; }
 static u64 kd_CoInitializeEx(u64 reserved, u64 coinit) { (void)reserved; (void)coinit; return 0; }
@@ -1160,7 +1261,7 @@ static u64 kd_CoCreateInstance(u64 clsid, u64 outer, u64 ctx, u64 riid, u64 out)
     (void)outer; (void)ctx;
     if (out) *(u64 *)out = 0;
     if (clsid && !memcmp((void *)clsid, &CLSID_MMDeviceEnumerator, sizeof(guid_t))) {
-        mm_init();
+        pthread_once(&mm_once, mm_init);
         if (riid && memcmp((void *)riid, &IID_IMMDeviceEnumerator, sizeof(guid_t)) &&
             memcmp((void *)riid, &IID_IUnknown, sizeof(guid_t)))
             return 0x80004002;
@@ -1173,7 +1274,15 @@ static u64 kd_CoCreateInstance(u64 clsid, u64 outer, u64 ctx, u64 riid, u64 out)
 }
 static u64 kd_CoCreateFreeThreadedMarshaler(u64 outer, u64 out)
 { (void)outer; if (out) *(u64 *)out = 0; return 0x80004005; }
-static u64 kd_PropVariantClear(u64 pv) { if (pv) memset((void *)pv, 0, 24); return 0; }
+static u64 kd_PropVariantClear(u64 pv)
+{
+    if (!pv) return 0x80004003;
+    u64 *value = (u64 *)pv;
+    if (*(u16 *)pv == 31) free((void *)value[1]);
+    if (*(u16 *)pv == 65) free((void *)value[2]);
+    memset(value, 0, 24);
+    return 0;
+}
 
 // ---------- registry / crypto / misc ----------
 static u64 kd_RegOpenKeyExW(u64 hk, const WCHAR16 *sub, u64 opt, u64 sam, u64 out)

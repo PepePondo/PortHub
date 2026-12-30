@@ -459,6 +459,7 @@ static u64 kd_##fn(void) \
     return 0; \
 }
 UNARY_FP(logf, float)
+UNARY_FP(expf, float)
 UNARY_FP(trunc, double)
 UNARY_FP(truncf, float)
 #undef UNARY_FP
@@ -552,7 +553,7 @@ bx_import_t kd_crt_table[] = {
     {"VCRUNTIME140.dll", "_set_purecall_handler", (void *)kd_set_purecall_handler, 0},
     {"VCRUNTIME140.dll", "_purecall", (void *)kd_purecall, 0},
     CRTD("runtime", "exit", kd_exit), CRTD("runtime", "_cexit", kd_cexit),
-    CRTD("math", "logf", kd_logf),
+    CRTD("math", "logf", kd_logf), CRTD("math", "expf", kd_expf),
     CRTD("math", "modf", kd_modf), CRTD("math", "modff", kd_modff),
     CRTD("math", "trunc", kd_trunc), CRTD("math", "truncf", kd_truncf),
     CRTD("convert", "wcstod", kd_wcstod), CRTD("convert", "_wtof", kd_wtof),

@@ -279,7 +279,7 @@ static u32 create_master(engine *e, voice **out, u32 channels, u32 rate, u32 fla
     if (!rate) rate = 48000;
     if (channels > 2 || rate < 8000 || rate > 192000 || rate % 100 || (flags & ~0x10000u))
         return INVALID;
-    if (effects || (device && *device)) return UNSUPPORTED;
+    if (effects || (device && *device && !kd_audio_render_id(device))) return UNSUPPORTED;
     pthread_mutex_lock(&e->lock);
     u32 hr = INVALID;
     if (e->master) goto done;
