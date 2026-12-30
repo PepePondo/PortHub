@@ -137,12 +137,15 @@ static class Prep
             Console.WriteLine($"unpacked {unpacked} files from data.unity3d");
         }
         var skipTop = new HashSet<string>(StringComparer.Ordinal) { "Plugins", "StreamingAssets", "il2cpp_data" };
+        // Ignore a local install's save directory before attempting to read any of its files as Unity assets.
+        var saveFolder = Environment.GetEnvironmentVariable("PREP_SAVE_FOLDER");
         int copied = 0;
         foreach (var f in Directory.EnumerateFiles(game, "*", SearchOption.AllDirectories))
         {
             var rel = Path.GetRelativePath(game, f).Replace('\\', '/');
             var top = rel.Split('/')[0];
-            if ((top != rel && skipTop.Contains(top)) || rel == "data.unity3d" || rel.EndsWith(".pdb")) continue;
+            if (top != rel && (skipTop.Contains(top) || top.Equals(saveFolder, StringComparison.OrdinalIgnoreCase))) continue;
+            if (rel == "data.unity3d" || rel.EndsWith(".pdb")) continue;
             if (rel.StartsWith("GI/") && rel.EndsWith(".sse")) rel = rel[..^4] + ".neo";
             var dst = Path.Combine(data, rel);
             Directory.CreateDirectory(Path.GetDirectoryName(dst)!);

@@ -227,7 +227,14 @@ class UnityBuilder(
                 val saves = savesDir(folder)
 
                 progress(null, "Preparing the game for Android")
-                run("prepare-il2cpp", game.path, player.path, assets.path)
+                // Local PC installs can have player saves alongside Unity assets. Keep them out of the APK and data zips.
+                val saveFolder = dataSaveFolder(spec.dataDir, recipe.saves?.cloud)
+                run("prepare-il2cpp", game.path, player.path, assets.path,
+                    env = if (saveFolder == null) emptyMap() else mapOf("PREP_SAVE_FOLDER" to saveFolder))
+                // Older patchers ignore PREP_SAVE_FOLDER.
+                check(saveFolder == null || data.listFiles()?.none { it.isDirectory && it.name.equals(saveFolder, true) } == true) {
+                    "Update PortHub before importing a copy with saved games"
+                }
                 if (spec.settings.isNotEmpty()) run("settings", File(data, "globalgamemanagers").path, *spec.settings.toTypedArray())
                 // "aa/..." patterns name Addressables bundles, which go to the APK's assets/aa
                 val (inAa, inData) = spec.gles3.partition { it.startsWith("aa/") }
@@ -756,6 +763,14 @@ class UnityBuilder(
         /** The template APK's placeholder package name and title (tools/unity-runner/template). */
         const val TEMPLATE_PACKAGE = "dev.porthub.unity.template"
         const val TEMPLATE_TITLE = "PortHub game title placeholder"
+
+        /** Only an entire save folder directly under the data directory can be omitted safely. */
+        internal fun dataSaveFolder(dataDir: String, cloud: String?): String? {
+            val path = cloud?.replace('\\', '/')?.trimEnd('/') ?: return null
+            val prefix = "%GameInstall%$dataDir/"
+            if (!path.startsWith(prefix, ignoreCase = true)) return null
+            return path.substring(prefix.length).takeIf { it.isNotBlank() && it != "." && it != ".." && '/' !in it }
+        }
 
         /** Both Unity players check this property in GameActivity before starting the engine. */
         internal fun steamProperty(recipe: Recipe, fromSteam: Boolean): String {
