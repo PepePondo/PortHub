@@ -6,6 +6,7 @@
 #include "wide.h"
 #include "worker.h"
 #include "msvc_runtime.h"
+#include "msvc_rtti.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -466,6 +467,10 @@ bx_import_t kd_crt_table[] = {
     CRTD("runtime", "_set_invalid_parameter_handler", kd_set_invalid_parameter_handler),
     CRTD("runtime", "_invalid_parameter_noinfo_noreturn", kd_invalid_parameter),
     {"VCRUNTIME140.dll", "__std_exception_copy", (void *)kd_exception_copy, 0},
+    {"VCRUNTIME140.dll", "__std_type_info_name", (void *)kd_type_name, 0},
+    {"VCRUNTIME140.dll", "__std_type_info_hash", (void *)kd_type_hash, 0},
+    {"VCRUNTIME140.dll", "__std_type_info_destroy_list", (void *)kd_type_destroy_list, 0},
+    {"VCRUNTIME140.dll", "__RTtypeid", (void *)kd_typeid, 0},
     {"VCRUNTIME140.dll", "__C_specific_handler", (void *)seh_c_specific_handler, 0},
     {"VCRUNTIME140.dll", "__std_exception_destroy", (void *)kd_exception_destroy, 0},
     {"VCRUNTIME140.dll", "_set_purecall_handler", (void *)kd_set_purecall_handler, 0},
