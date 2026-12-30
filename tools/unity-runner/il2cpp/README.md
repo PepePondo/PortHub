@@ -30,7 +30,7 @@ PortHub writes `il2cpp.properties` into the game folder (`Android/data/<package>
 ```
 data=Game_Data          the game's data folder (default: the folder ending in _Data that holds il2cpp_data)
 pad=gamepad             gamepad face buttons: gamepad (A = buttonSouth) or incontrol (rotated for InControl games)
-pad=legacyXbox          one Windows-style joystick for games polling Joy1Axis1–10 and GetKey (Rewired Unity fallback)
+pad=legacyDualShock          one DualShock-style joystick with separate triggers for games polling Joy1Axis1–8 and GetKey (Rewired Unity fallback)
 banks=/path             FMOD banks folder (default: <game folder>/<data>/StreamingAssets)
 obbVersion=1            version code in the OBB names (main.<v>.<package>.obb, patch.<v>.<package>.obb)
 fmodVersion=0x00020203  FMOD version the silent stand-in reports
@@ -53,7 +53,7 @@ The game folder also holds `GameAssembly.dll`, `<data>/il2cpp_data` and `stub-x6
 OBB files.
 
 In the APK's `porthub.properties`, `fmod=on` loads FMOD's arm64 libraries before the player starts.
-`hatDpad=on` sends hat-axis D-pads as D-pad keys. For `pad=legacyXbox`, the builder instead sets
+`hatDpad=on` sends hat-axis D-pads as D-pad keys. For `pad=legacyDualShock`, the builder instead sets
 `xinput=legacy` to route the handheld and touch controls through XboxPad without synthesizing keyboard events.
 
 `GameActivity` tells the loader two things through files in the app's private `files` folder: `il2cpp_root` (the game

@@ -644,7 +644,7 @@ data class Il2cppSpec(
     val writableDataPath: Boolean = false,
     /** Studio 2.01.09 integration with the pinned Android Studio 2.02.12 libraries. */
     val fmod201To202: Boolean = false,
-    /** Input System layouts "gamepad" or "incontrol", or "legacyXbox" for Unity joystick polling. */
+    /** Input System layouts "gamepad" or "incontrol", or "legacyDualShock" for Unity joystick polling. */
     val pad: String = "gamepad",
     /** The Retroid's D-pad reports a hat axis: also send it as D-pad keys (GameActivity hatDpad=on). */
     val hatDpad: Boolean = true,

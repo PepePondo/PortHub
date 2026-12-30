@@ -4,7 +4,7 @@
 #include "legacy_pad.h"
 
 static pthread_mutex_t joy_lock = PTHREAD_MUTEX_INITIALIZER;
-static LegacyPad joy;
+static LegacyPad joy = {.axes = {[4] = -1, [5] = -1}};
 
 JNIEXPORT void JNICALL Java_dev_porthub_unityrunner_XboxPad_updateLegacy(
     JNIEnv* env, jclass cls, jint buttons, jint left, jint right, jint lx, jint ly, jint rx, jint ry)
@@ -32,7 +32,7 @@ static void legacy_pad_read(int query, u64 arg, u64* ret)
         u64 elem = C(il2cpp_class_get_element_class, 1, C(il2cpp_object_get_class, 1, ret[0]));
         u64 out = C(il2cpp_array_new, 2, elem, (u64)1);
         if (!out) return;
-        u64 name = C(il2cpp_string_new, 1, (u64)"Controller (XBOX 360 For Windows)");
+        u64 name = C(il2cpp_string_new, 1, (u64)"Wireless Controller");
         if (!name) return;
         il2cpp_gc_wbarrier_set_field((void*)out, (void**)(out + 0x20), (void*)name);
         ret[0] = out;

@@ -786,7 +786,7 @@ class UnityBuilder(
         }
 
         internal fun padProperty(il: Il2cppSpec): String = when {
-            il.pad == "legacyXbox" -> "xinput=legacy\n"
+            il.pad == "legacyDualShock" -> "xinput=legacy\n"
             il.hatDpad -> "hatDpad=on\n"
             else -> ""
         }

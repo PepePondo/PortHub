@@ -83,7 +83,7 @@ static void find_root(void)
 
 // il2cpp.properties in the game folder, written by PortHub at set-up. Keys:
 //   data=Game_Data          the game's data folder (default: the folder in the game root ending in _Data)
-//   pad=gamepad|incontrol   Unity Input System layout, or legacyXbox for polling (see legacy_pad.inc)
+//   pad=gamepad|incontrol   Unity Input System layout, or legacyDualShock for polling (see legacy_pad.inc)
 //   banks=/path             FMOD banks folder (default: <root>/<data>/StreamingAssets)
 //   zips=/a.zip|/b.zip      the game's data as zips (entries assets/bin/Data/...), mounted in place of OBB files
 //   obbVersion=1            the version code in the OBB file names
@@ -1355,7 +1355,7 @@ EXPORT void il2cpp_add_internal_call(const char* name, void* fn)
     ic->clamp0 = !strcmp(name, "UnityEngine.Mathf::GammaToLinearSpace");
     ic->morres = !strcmp(name, "UnityEngine.Screen::get_resolutions");
     const char* pad = loader_cfg("pad");
-    if (pad && !strcmp(pad, "legacyXbox")) ic->joy = legacy_pad_query(name);
+    if (pad && !strcmp(pad, "legacyDualShock")) ic->joy = legacy_pad_query(name);
     const char* writable = loader_cfg("writableDataPath");
     ic->persist = loader_cfg("persistent") &&
         (!strcmp(name, "UnityEngine.Application::get_persistentDataPath") ||

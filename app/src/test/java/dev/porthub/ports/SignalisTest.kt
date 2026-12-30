@@ -30,7 +30,7 @@ class SignalisTest {
         assertFalse(Il2cppSpec().clipFog)
         assertTrue(loader.nativeStackRoots)
         assertFalse(Il2cppSpec().nativeStackRoots)
-        assertEquals("legacyXbox", loader.pad)
+        assertEquals("legacyDualShock", loader.pad)
         assertEquals("xinput=legacy\n", UnityBuilder.padProperty(loader))
     }
 
@@ -38,7 +38,7 @@ class SignalisTest {
         assertEquals("hatDpad=on\n", UnityBuilder.padProperty(Il2cppSpec()))
         assertEquals("hatDpad=on\n", UnityBuilder.padProperty(Il2cppSpec(pad = "incontrol")))
         assertEquals("", UnityBuilder.padProperty(Il2cppSpec(hatDpad = false)))
-        assertEquals("xinput=legacy\n", UnityBuilder.padProperty(Il2cppSpec(pad = "legacyXbox", hatDpad = false)))
+        assertEquals("xinput=legacy\n", UnityBuilder.padProperty(Il2cppSpec(pad = "legacyDualShock", hatDpad = false)))
     }
 
     @Test fun onlySteamSaveTreeMapsAndUploadsStayOff() {

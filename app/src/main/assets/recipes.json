@@ -5847,7 +5847,7 @@
           "nativeStackRoots": true,
           "steamId": true,
           "clipFog": true,
-          "pad": "legacyXbox",
+          "pad": "legacyDualShock",
           "fmod201To202": true,
           "needsSteam": true,
           "fmod": {
@@ -5860,7 +5860,7 @@
         }
       },
       "experimental": true,
-      "notes": "Experimental. Requires the Windows Steam edition. PortHub uses Unity’s Android player and translates the Windows game code with Box64. Tested through the first save point on Adreno 740. Leave cloud downloads off during testing."
+      "notes": "Experimental. Requires the Windows Steam edition. PortHub uses Unity’s Android player and translates the Windows game code with Box64. Tested through the first save point on Adreno 740. Button prompts use PlayStation symbols. Leave cloud downloads off during testing."
     },
     {
       "id": "hades2-macos",
