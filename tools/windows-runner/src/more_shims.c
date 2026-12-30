@@ -98,7 +98,7 @@ bx_import_t more_shims[] = {
     U("FindWindowExA", zero), U("SetParent", zero), U("keybd_event", zero), U("GetDlgItem", zero), U("EndDialog", zero),
     U("SetDlgItemTextW", x_dialog_text), U("SetDlgItemTextA", x_dialog_textA), U("GetDlgItemTextW", zero), U("DialogBoxParamW", x_dialog),
     U("CreateDialogParamW", zero), U("DrawTextW", zero),
-    M("MFStartup"), M("MFCreateMediaType"), M("MFCreateSourceResolver"), M("MFCreateMediaSession"), M("MFCreateTopology"),
+    M("MFCreateMediaType"), M("MFCreateSourceResolver"), M("MFCreateMediaSession"), M("MFCreateTopology"),
     M("MFCreateTopologyNode"), M("MFGetService"), M("MFCreateAudioRendererActivate"), M("MFCreateSampleGrabberSinkActivate"),
     {0}
 };

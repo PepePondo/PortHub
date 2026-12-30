@@ -2,6 +2,8 @@
 #define WIN32_LEAN_AND_MEAN
 #define _CRT_SECURE_NO_WARNINGS
 #include <windows.h>
+#include <mfapi.h>
+#include <mferror.h>
 #include <shellapi.h>
 #include <process.h>
 #include <stdlib.h>
@@ -39,6 +41,7 @@ static unsigned __stdcall worker(void *arg)
 {
     if (CoreValue() != 44) return 81;
     if (!check_worker_names()) return 83;
+    if (MFStartup(MF_VERSION, MFSTARTUP_LITE) != S_OK || MFShutdown() != S_OK) return 85;
     if (__tzname() != names || __timezone() != seconds_west || !*names[0]) return 84;
     MarkWorker();
     OutputDebugStringA("smoke worker TLS");
@@ -279,6 +282,28 @@ static int locale_test(void)
     return 0;
 }
 
+static int media_test(void)
+{
+    typedef HRESULT (WINAPI *startup_fn)(ULONG, DWORD);
+    typedef HRESULT (WINAPI *shutdown_fn)(void);
+    HMODULE plat = LoadLibraryW(L"mfplat.dll");
+    HMODULE alias = LoadLibraryA("MF.dll");
+    CHECK(plat && alias && plat != alias && plat == GetModuleHandleA("MFPLAT"), 150);
+    startup_fn start = (startup_fn)(void *)GetProcAddress(plat, "MFStartup");
+    shutdown_fn stop = (shutdown_fn)(void *)GetProcAddress(plat, "MFShutdown");
+    shutdown_fn alias_stop = (shutdown_fn)(void *)GetProcAddress(alias, "MFShutdown");
+    CHECK(start && stop && alias_stop && GetProcAddress(alias, "MFStartup"), 151);
+    CHECK(!GetProcAddress(plat, "mfstartup") && GetLastError() == ERROR_PROC_NOT_FOUND &&
+          !GetProcAddress(GetModuleHandleA("kernel32.dll"), "MFStartup"), 152);
+    CHECK(MFShutdown() == S_OK && start(0x30070, 0) == MF_E_BAD_STARTUP_VERSION, 153);
+    CHECK(MFStartup(MF_VERSION, MFSTARTUP_FULL) == S_OK &&
+          start(0x10070, MFSTARTUP_LITE) == S_OK, 154);
+    CHECK(MFStartup(0xffffffff, 0) == MF_E_BAD_STARTUP_VERSION, 155);
+    CHECK(alias_stop() == S_OK && stop() == S_OK && MFShutdown() == S_OK, 156);
+    CHECK(start(MF_VERSION, MFSTARTUP_FULL) == S_OK, 157);
+    return 0; // Keep one reference while the workers start and stop theirs.
+}
+
 int mainCRTStartup(void)
 {
     OutputDebugStringA("smoke entered");
@@ -289,6 +314,7 @@ int mainCRTStartup(void)
     if (!result) result = read_test(0);
     if (!result) result = read_test(FILE_FLAG_OVERLAPPED);
     if (!result) result = check_types();
+    if (!result) result = media_test();
     if (result) return result;
     CHECK(_configure_narrow_argv(_crt_argv_unexpanded_arguments) == 0, 10);
     CHECK(__argc == 3 && equal(__argv[1], "Probe") && equal(__argv[2], "two words"), 11);
@@ -311,6 +337,8 @@ int mainCRTStartup(void)
         CloseHandle(h);
         CHECK(Detached() == (LONG)i + 1 && CoreValue() == 43, 23);
     }
+    CHECK(MFShutdown() == S_OK, 158);
+    OutputDebugStringA("smoke media startup OK");
     CHECK(release_names(), 125);
     OutputDebugStringA("smoke RTTI OK");
     OutputDebugStringA("smoke workers OK");

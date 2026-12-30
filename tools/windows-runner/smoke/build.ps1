@@ -23,7 +23,7 @@ try {
     if ($LASTEXITCODE) { throw 'Cannot link Core.dll' }
     & link.exe @common /dll /entry:DllMain module.obj Core.lib /implib:Module.lib "/out:$dll/Module.dll"
     if ($LASTEXITCODE) { throw 'Cannot link Module.dll' }
-    & link.exe @common /subsystem:windows /entry:mainCRTStartup probe.obj ExeTypes.obj Module.lib Core.lib msvcrt.lib shell32.lib "/out:$exe/Probe.exe"
+    & link.exe @common /subsystem:windows /entry:mainCRTStartup probe.obj ExeTypes.obj Module.lib Core.lib msvcrt.lib shell32.lib mfplat.lib "/out:$exe/Probe.exe"
     if ($LASTEXITCODE) { throw 'Cannot link Probe.exe' }
 } finally {
     Pop-Location

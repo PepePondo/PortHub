@@ -21,7 +21,7 @@
 #include <linux/futex.h>
 
 extern bx_import_t kd_imports[];
-extern bx_import_t kd_crt_table[];
+extern bx_import_t kd_crt_table[], win_mf_imports[];
 typedef uint8_t u8;
 typedef uint16_t u16;
 
@@ -66,6 +66,7 @@ static void *find_fn(const char *dll, const char *name)
 // ---------- fake module handles / LoadLibrary / GetProcAddress ----------
 static struct { char *name; } modules[256];
 static int nmodules;
+static const char mfplat_module[] = "MFPlat.dll", mf_module[] = "MF.dll";
 
 static u64 module_handle(const char *name)
 {
@@ -78,6 +79,11 @@ static u64 module_handle(const char *name)
     memcpy(base, name, n + 1);
     char *dot = strrchr(base, '.');
     if (dot && (!strcasecmp(dot, ".dll") || !strcasecmp(dot, ".drv"))) *dot = 0;
+    const char *leaf = base;
+    for (const char *s = base; *s; ++s)
+        if (*s == '/' || *s == '\\') leaf = s + 1;
+    if (!strcasecmp(leaf, "mfplat")) { free(base); return (u64)mfplat_module; }
+    if (!strcasecmp(leaf, "mf")) { free(base); return (u64)mf_module; }
     for (int i = 0; i < nmodules; ++i)
         if (!strcasecmp(modules[i].name, base)) { free(base); return (u64)&modules[i]; }
     if (nmodules >= (int)(sizeof modules / sizeof modules[0])) { free(base); return 0x7FFD0001; }
@@ -249,6 +255,14 @@ static u64 kd_GetProcAddress(u64 mod, const char *name)
         for (bx_import_t *p = kd_xinput_table; p->name; ++p)
             if (!strcmp(p->name, name)) return (u64)bx_import_bridge(p);
         fprintf(stderr, "[kd] XInput GetProcAddress(%s) -> NULL\n", name);
+        return 0;
+    }
+    // Delay-loaded imports must reach the same entries as direct PE imports.
+    if (mod == (u64)mfplat_module || mod == (u64)mf_module) {
+        for (bx_import_t *p = win_mf_imports; p->name; ++p)
+            if (!strcmp(p->name, name) && !strcmp(p->dll, (const char *)mod))
+                return (u64)bx_import_bridge(p);
+        set_last_error(127); // ERROR_PROC_NOT_FOUND
         return 0;
     }
     for (bx_import_t *p = kd_imports; p->name; ++p)

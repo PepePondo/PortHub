@@ -33,7 +33,8 @@ add_library(porthub_windows SHARED
     ${BRIDGE}/embed.c ${BRIDGE}/shim_misc.c ${BRIDGE}/shim_extra.c
     ${BXOBJ})
 target_sources(porthub_windows PRIVATE
-    src/startup.c src/game_dll.c src/msvc_runtime.c src/msvc_rtti.c src/threadpool.c src/win_memory.c src/wide.c)
+    src/startup.c src/game_dll.c src/msvc_runtime.c src/msvc_rtti.c src/threadpool.c src/win_memory.c src/wide.c
+    src/media_foundation.c)
 target_include_directories(porthub_windows PRIVATE ${BRIDGE} src ${HADES})
 set_source_files_properties(${BRIDGE}/shim_misc.c PROPERTIES COMPILE_DEFINITIONS PORTHUB_WINDOWS)
 set_source_files_properties(${BRIDGE}/embed.c PROPERTIES
