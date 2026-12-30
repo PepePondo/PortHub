@@ -5,6 +5,7 @@
 #include "windows_vk.h"
 #include "wsi.h"
 #include <unistd.h>
+#include <limits.h>
 #include <pthread.h>
 #include <time.h>
 #include <stdlib.h>
@@ -14,18 +15,20 @@ static pthread_mutex_t frame_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t frame_ready = PTHREAD_COND_INITIALIZER;
 static int paused;
 static void save_cache(void);
+static VkDevice warm_device;
 void render_pause(int pause)
 {
     pthread_mutex_lock(&frame_lock);
     paused = pause;
     if (!pause) pthread_cond_signal(&frame_ready);
     pthread_mutex_unlock(&frame_lock);
-    if (pause) {
+    // Before the first device there's nothing to save, and Box64 may not have started.
+    if (pause && __atomic_load_n(&warm_device, __ATOMIC_ACQUIRE)) {
         // Pause is the safe moment to persist caches: guest main thread blocks in acquire.
         void SerializeAllMapping(void);
         save_cache();
         SerializeAllMapping();
-        fprintf(stderr, "[kd] caches serialized on pause\n");
+        fprintf(stderr, "[kd] serialized translations and requested pipeline save on pause\n");
     }
 }
 
@@ -40,7 +43,8 @@ static double kd_now_ms(void)
 void SerializeAllMapping(void);
 
 static unsigned long long kd_draw_calls, kd_submit_calls, kd_pipeline_calls, kd_pipeline_count;
-static double kd_pipeline_ms, kd_acquire_ms;
+static _Atomic double kd_pipeline_ms;
+static double kd_acquire_ms;
 
 // The engine keeps its fences, command pools and framebuffers in tables of
 // three and indexes them with the number vkAcquireNextImageKHR returns. Some
@@ -116,16 +120,24 @@ static void *native_bridge(const char *name, void *fn)
     return b;
 }
 
-// Hades supplies no cache during shader warmup. Keep one in the private
-// Android files directory and discard it on GPU or driver changes.
+// Keep a cache for callers that supply none. The game directory can be on
+// slow removable storage. Only the writer touches the temporary file.
 static VkPipelineCache warm_cache;
-static VkDevice warm_device;
-static char cache_path[96];
+static char cache_path[PATH_MAX], cache_tmp[PATH_MAX];
+static pthread_mutex_t cache_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t cache_ready = PTHREAD_COND_INITIALIZER;
+static pthread_t writer;
+static int writer_started, stopping, requested, dirty;
 enum { CACHE_LIMIT = 64 << 20 };
 static void open_cache(VkDevice device, const VkPhysicalDeviceProperties *gpu)
 {
-    snprintf(cache_path, sizeof cache_path, "pipelines-%x-%x-%x.bin",
-             gpu->vendorID, gpu->deviceID, gpu->driverVersion);
+    // The guest can change its working directory while the writer runs.
+    char dir[PATH_MAX];
+    if (!getcwd(dir, sizeof dir)) return;
+    int len = snprintf(cache_path, sizeof cache_path, "%s/pipelines-%x-%x-%x.bin",
+                       dir, gpu->vendorID, gpu->deviceID, gpu->driverVersion);
+    if (len < 0 || (size_t)len + sizeof ".tmp" > sizeof cache_tmp) return;
+    snprintf(cache_tmp, sizeof cache_tmp, "%s.tmp", cache_path);
     VkPipelineCacheCreateInfo ci = { .sType = VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO };
     FILE *file = fopen(cache_path, "rb");
     void *data = NULL;
@@ -141,36 +153,85 @@ static void open_cache(VkDevice device, const VkPhysicalDeviceProperties *gpu)
         fclose(file);
     }
     if (vkCreatePipelineCache(device, &ci, NULL, &warm_cache) == VK_SUCCESS) {
-        warm_device = device;
+        __atomic_store_n(&warm_device, device, __ATOMIC_RELEASE);
         fprintf(stderr, "[hades] reused %zu pipeline bytes\n", ci.initialDataSize);
     } else warm_cache = VK_NULL_HANDLE;
     free(data);
 }
-static void save_cache(void)
+static int write_cache(void)
 {
+    double start = kd_now_ms();
     size_t n = 0;
     if (!warm_cache || vkGetPipelineCacheData(warm_device, warm_cache, &n, NULL) ||
-        n <= 32 || n > CACHE_LIMIT) return;
+        n <= 32 || n > CACHE_LIMIT) return 0;
     void *data = malloc(n);
-    if (!data) return;
-    if (vkGetPipelineCacheData(warm_device, warm_cache, &n, data) == VK_SUCCESS) {
-        FILE *f = fopen("pipelines.tmp", "wb");
+    if (!data) return 0;
+    int saved = 0;
+    if (vkGetPipelineCacheData(warm_device, warm_cache, &n, data) == VK_SUCCESS && n > 32) {
+        double snapshot = kd_now_ms();
+        FILE *f = fopen(cache_tmp, "wb");
         if (f) {
             int ok = fwrite(data, 1, n, f) == n;
-            if (!fclose(f) && ok) rename("pipelines.tmp", cache_path);
-            else unlink("pipelines.tmp");
+            saved = !fclose(f) && ok && !rename(cache_tmp, cache_path);
+            if (!saved) unlink(cache_tmp);
         }
+        fprintf(stderr, "[kd] pipeline cache %s %zu bytes, snapshot %.1fms, write %.1fms\n",
+                saved ? "saved" : "failed", n, snapshot - start, kd_now_ms() - snapshot);
     }
     free(data);
+    return saved;
+}
+
+// The cache uses Vulkan's default internal synchronization. A concurrent
+// compile can grow it between queries (VK_INCOMPLETE). Retry next checkpoint.
+static void *cache_writer(void *unused)
+{
+    (void)unused;
+    pthread_mutex_lock(&cache_lock);
+    for (;;) {
+        while (!requested && !stopping) pthread_cond_wait(&cache_ready, &cache_lock);
+        if (!requested) break;
+        requested = 0;
+        dirty = 0;
+        pthread_mutex_unlock(&cache_lock);
+        int saved = write_cache();
+        pthread_mutex_lock(&cache_lock);
+        if (!saved) dirty = 1;
+    }
+    pthread_mutex_unlock(&cache_lock);
+    return NULL;
+}
+
+static void save_cache(void)
+{
+    pthread_mutex_lock(&cache_lock);
+    if (dirty && !stopping) {
+        if (!writer_started) writer_started = !pthread_create(&writer, NULL, cache_writer, NULL);
+        if (writer_started) {
+            requested = 1;
+            pthread_cond_signal(&cache_ready);
+        }
+    }
+    pthread_mutex_unlock(&cache_lock);
 }
 static void drop_device(VkDevice d, const void *guest)
 {
     (void)guest;
-    if (d == warm_device) {
-        save_cache();
+    if (d == __atomic_load_n(&warm_device, __ATOMIC_ACQUIRE)) {
+        // Finish any pending write before releasing the Vulkan handles.
+        pthread_mutex_lock(&cache_lock);
+        stopping = 1;
+        requested = dirty;
+        pthread_cond_signal(&cache_ready);
+        pthread_mutex_unlock(&cache_lock);
+        if (writer_started) pthread_join(writer, NULL);
+        else if (dirty) write_cache();
+        pthread_mutex_lock(&cache_lock);
         vkDestroyPipelineCache(d, warm_cache, NULL);
-        warm_device = VK_NULL_HANDLE;
         warm_cache = VK_NULL_HANDLE;
+        writer_started = stopping = requested = dirty = 0;
+        __atomic_store_n(&warm_device, VK_NULL_HANDLE, __ATOMIC_RELEASE);
+        pthread_mutex_unlock(&cache_lock);
     }
     vkDestroyDevice(d, NULL);
 }
@@ -239,11 +300,13 @@ static VkResult create_device(VkPhysicalDevice gpu, const VkDeviceCreateInfo *in
     vkGetPhysicalDeviceProperties(gpu, &props);
     adreno_layers = props.vendorID == 0x5143;
     VkResult r = vkCreateDevice(gpu, &local, NULL, out);
+    pthread_mutex_lock(&cache_lock);
     chain.gpu = gpu;
     if (r == VK_SUCCESS && !warm_device) {
         windows_vk_used(props.deviceName);
         open_cache(*out, &props);
     }
+    pthread_mutex_unlock(&cache_lock);
     fprintf(stderr, "[hades] engine vkCreateDevice on %s returned %d\n", props.deviceName, r);
     return r;
 }
@@ -620,10 +683,16 @@ static VkResult pipelines(VkDevice d, VkPipelineCache cache, u32 n,
                           const VkGraphicsPipelineCreateInfo *infos, const void *a, VkPipeline *out)
 {
     (void)a;
-    if (!cache && d == warm_device) cache = warm_cache;
+    int warming = !cache && d == __atomic_load_n(&warm_device, __ATOMIC_ACQUIRE);
+    if (warming) cache = warm_cache;
     double t0 = kd_now_ms();
     VkResult r = vkCreateGraphicsPipelines(d, cache, n, infos, NULL, out);
     kd_pipeline_ms += kd_now_ms() - t0;
+    if (warming && r == VK_SUCCESS) {
+        pthread_mutex_lock(&cache_lock);
+        dirty = 1;
+        pthread_mutex_unlock(&cache_lock);
+    }
     __atomic_add_fetch(&kd_pipeline_calls, 1, __ATOMIC_RELAXED);
     __atomic_add_fetch(&kd_pipeline_count, n, __ATOMIC_RELAXED);
     return r;
@@ -681,7 +750,9 @@ static VkResult present(VkQueue q, const VkPresentInfoKHR *info)
     unsigned long long submit_calls = __atomic_load_n(&kd_submit_calls, __ATOMIC_RELAXED) - seen_submits;
     unsigned long long pipeline_calls = __atomic_load_n(&kd_pipeline_calls, __ATOMIC_RELAXED) - seen_pipeline_calls;
     unsigned long long pipeline_count = __atomic_load_n(&kd_pipeline_count, __ATOMIC_RELAXED) - seen_pipeline_count;
-    double pipeline_ms = kd_pipeline_ms - seen_pipeline_ms;
+    double compiled = kd_pipeline_ms;
+    double pipeline_ms = compiled - seen_pipeline_ms;
+    seen_pipeline_ms = compiled;
     VkResult r;
     if (chain.swap && info->swapchainCount == 1 && info->pSwapchains[0] == chain.swap) {
         unsigned mine = info->pImageIndices[0];
@@ -706,7 +777,6 @@ static VkResult present(VkQueue q, const VkPresentInfoKHR *info)
     seen_submits = __atomic_load_n(&kd_submit_calls, __ATOMIC_RELAXED);
     seen_pipeline_calls = __atomic_load_n(&kd_pipeline_calls, __ATOMIC_RELAXED);
     seen_pipeline_count = __atomic_load_n(&kd_pipeline_count, __ATOMIC_RELAXED);
-    seen_pipeline_ms = kd_pipeline_ms;
     seen_acquire_ms = kd_acquire_ms;
     input_frame();
     // Persist after startup and periodically so later scene pipelines survive next start.
