@@ -710,10 +710,10 @@ static VkResult swap_images(VkDevice d, VkSwapchainKHR swap, u32 *count, VkImage
     fprintf(stderr, "[hades] swap images request %u, got %u, result %d\n", requested, *count, result);
     return result;
 }
-static VkResult pipeline_result(VkResult r, int warming, u32 n, double elapsed)
+static VkResult pipeline_result(VkResult r, int warming, u32 n, double start)
 {
-    kd_pipeline_ms += elapsed;
     if (warming && r == VK_SUCCESS) {
+        double elapsed = kd_now_ms() - start;
         pthread_mutex_lock(&cache_lock);
         dirty = 1;
         // A cold burst can take tens of seconds before the next present.
@@ -736,18 +736,22 @@ static VkResult pipelines(VkDevice d, VkPipelineCache cache, u32 n,
 {
     (void)a;
     int warming = !cache && d == __atomic_load_n(&warm_device, __ATOMIC_ACQUIRE);
-    double start = kd_now_ms();
-    VkResult r = vkCreateGraphicsPipelines(d, warming ? warm_cache : cache, n, infos, NULL, out);
-    return pipeline_result(r, warming, n, kd_now_ms() - start);
+    if (warming) cache = warm_cache;
+    double t0 = kd_now_ms();
+    VkResult r = vkCreateGraphicsPipelines(d, cache, n, infos, NULL, out);
+    kd_pipeline_ms += kd_now_ms() - t0;
+    return pipeline_result(r, warming, n, t0);
 }
 static VkResult compute_pipelines(VkDevice d, VkPipelineCache cache, u32 n,
                                   const VkComputePipelineCreateInfo *infos, const void *a, VkPipeline *out)
 {
     (void)a;
     int warming = !cache && d == __atomic_load_n(&warm_device, __ATOMIC_ACQUIRE);
-    double start = kd_now_ms();
-    VkResult r = vkCreateComputePipelines(d, warming ? warm_cache : cache, n, infos, NULL, out);
-    return pipeline_result(r, warming, n, kd_now_ms() - start);
+    if (warming) cache = warm_cache;
+    double t0 = kd_now_ms();
+    VkResult r = vkCreateComputePipelines(d, cache, n, infos, NULL, out);
+    kd_pipeline_ms += kd_now_ms() - t0;
+    return pipeline_result(r, warming, n, t0);
 }
 static VkResult queue_submit(VkQueue q, u32 submitCount, const VkSubmitInfo *submits, VkFence fence)
 {
