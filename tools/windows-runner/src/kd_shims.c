@@ -4,6 +4,7 @@
 // file supplies the Windows APIs GameMaker's runner imports.
 #include "shim.h"
 #include "startup.h"
+#include "win_memory.h"
 #include "game_dll.h"
 #include "worker.h"
 #include "kd_audio.h"
@@ -519,6 +520,16 @@ static u64 kd_GetLocaleInfoEx(const WCHAR16 *loc, u64 type, WCHAR16 *buf, int cc
 
 // ---------- time conversions ----------
 typedef struct { u16 year, month, dayofweek, day, hour, minute, second, ms; } systime_t;
+static u64 kd_GetLocalTime(systime_t *out)
+{
+    struct timespec now;
+    struct tm local;
+    if (out && !clock_gettime(CLOCK_REALTIME, &now) && localtime_r(&now.tv_sec, &local))
+        *out = (systime_t){local.tm_year + 1900, local.tm_mon + 1, local.tm_wday,
+                           local.tm_mday, local.tm_hour, local.tm_min, local.tm_sec,
+                           now.tv_nsec / 1000000};
+    return 0;
+}
 static int filetime_to_systime(u64 ft, systime_t *st)
 {
     if (!st) return 0;
@@ -1908,6 +1919,7 @@ static bx_import_t kd_xinput_table[] = {
 #define NET(n, f) {"WININET.dll", #n, (void *)(f), 0}
 
 bx_import_t kd_imports[] = {
+    K(GlobalMemoryStatusEx, win_memory_status), K(GetLocalTime, kd_GetLocalTime),
     K(GetCommandLineA, kd_command_line), K(GetCommandLineW, kd_command_line_w),
     K(LoadLibraryA, kd_LoadLibraryA), K(LoadLibraryW, kd_LoadLibraryW),
     K(GetConsoleWindow, kd_GetConsoleWindow),
@@ -1923,6 +1935,7 @@ bx_import_t kd_imports[] = {
     K(CreateFileW, kd_CreateFileW), K(CreateDirectoryW, kd_CreateDirectoryW_log),
     K(GetFullPathNameW, kd_GetFullPathNameW_real), K(GetCurrentDirectoryW, kd_GetCurrentDirectoryW_real),
     {"SHELL32.dll", "SHGetFolderPathW", (void *)kd_SHGetFolderPathW, 0},
+    {"SHELL32.dll", "CommandLineToArgvW", (void *)kd_command_argv, 0},
     {"SHELL32.dll", "SHGetKnownFolderPath", (void *)kd_SHGetKnownFolderPath, 0},
     U(SetCapture, kd_SetCapture), U(ReleaseCapture, kd_ReleaseCapture),
     K(SetEnvironmentVariableA, kd_SetEnvironmentVariableA), K(lstrlenA, kd_lstrlenA),
