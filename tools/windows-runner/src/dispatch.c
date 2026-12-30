@@ -309,7 +309,6 @@ static VkResult make_pass(VkDevice d, const VkRenderPassCreateInfo *ci, const vo
     if (ci->attachmentCount > 16) return VK_ERROR_TOO_MANY_OBJECTS;
     for (u32 i = 0; i < ci->attachmentCount; ++i) {
         desc[i] = ci->pAttachments[i];
-        if (desc[i].format == VK_FORMAT_B8G8R8A8_UNORM) desc[i].format = VK_FORMAT_R8G8B8A8_UNORM;
         if (force_store && desc[i].format < VK_FORMAT_D16_UNORM)
             desc[i].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
     }
