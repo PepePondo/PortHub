@@ -1,0 +1,31 @@
+// Opt in only with -I. Keep the real PortHub installation and signing keys separate.
+beforeProject { p ->
+    if (p.path == ':app') {
+        p.pluginManager.withPlugin('com.android.application') {
+            p.androidComponents.finalizeDsl { android ->
+                android.defaultConfig.applicationId = 'dev.porthub.winsmoke'
+                android.defaultConfig.testInstrumentationRunner = 'dev.porthub.WindowsSmoke'
+                android.sourceSets.androidTest.java.srcDir('../tools/windows-runner/smoke/android')
+                def libs = p.file(p.property('smokeLibs'))
+                if (!new File(libs, 'arm64-v8a/libporthub_windows.so').isFile()) {
+                    throw new GradleException('Build and stage the Windows runner first')
+                }
+                android.sourceSets.main.jniLibs.setSrcDirs([libs])
+                if (p.hasProperty('smokeGame')) {
+                    def smoke = '../tools/windows-runner/smoke'
+                    def debug = android.sourceSets.debug
+                    debug.manifest.srcFile("$smoke/AndroidManifest.xml")
+                    debug.java.srcDirs('../tools/windows-runner/template/java', '../tools/bridge/java')
+                    debug.assets.srcDir("$smoke/assets")
+                    def stub = p.tasks.register('smokeStub', Sync) {
+                        from('src/main/assets/unity/il2cpp/stub-x64') { into 'windows' }
+                        into p.layout.buildDirectory.dir('smokeStub')
+                    }
+                    p.tasks.named('preBuild').configure { dependsOn(stub) }
+                    debug.assets.srcDir(p.layout.buildDirectory.dir('smokeStub'))
+                    android.sourceSets.androidTest.assets.srcDir(p.file(p.property('smokeGame')))
+                }
+            }
+        }
+    }
+}

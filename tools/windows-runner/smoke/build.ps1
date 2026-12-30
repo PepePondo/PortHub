@@ -1,0 +1,24 @@
+# Run in a Visual Studio x64 developer shell. All generated files stay in Output.
+param([Parameter(Mandatory)][string]$Output)
+$ErrorActionPreference = 'Stop'
+$work = New-Item -ItemType Directory -Force -Path $Output
+Push-Location $work.FullName
+try {
+    $dll = 'Game/Engine/Binaries'
+    $exe = 'Game/Example/Binaries/Win64'
+    New-Item -ItemType Directory -Force -Path $dll, $exe | Out-Null
+    # Explicit entry points, no compiler runtime startup or redistributables.
+    foreach ($unit in 'core', 'module', 'probe') {
+        & cl.exe /nologo /std:c11 /W4 /WX /wd5105 /MD /Zl /GS- /Od /c "$PSScriptRoot/$unit.c"
+        if ($LASTEXITCODE) { throw "Cannot compile $unit" }
+    }
+    $common = '/nologo', '/nodefaultlib', '/fixed:no', 'kernel32.lib', 'vcruntime.lib', 'ucrt.lib'
+    & link.exe @common /dll /entry:DllMain core.obj /implib:Core.lib "/out:$dll/Core.dll"
+    if ($LASTEXITCODE) { throw 'Cannot link Core.dll' }
+    & link.exe @common /dll /entry:DllMain module.obj Core.lib /implib:Module.lib "/out:$dll/Module.dll"
+    if ($LASTEXITCODE) { throw 'Cannot link Module.dll' }
+    & link.exe @common /subsystem:windows /entry:mainCRTStartup probe.obj Module.lib Core.lib "/out:$exe/Probe.exe"
+    if ($LASTEXITCODE) { throw 'Cannot link Probe.exe' }
+} finally {
+    Pop-Location
+}
