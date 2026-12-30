@@ -137,8 +137,8 @@ static u64 kd_LoadLibraryA(const char *name)
         set_last_error(126);
         return 0;
     }
-    // GameMaker ships Steamworks DLLs. Their functions stay unresolved; the
-    // game runs offline as it does in Wine when Steam is not running.
+    // A handle here does not supply Steamworks exports. A delay-loaded call
+    // can fail before the game ever checks for a running Steam client.
     u64 h = module_handle(name);
     fprintf(stderr, "[kd] LoadLibraryA(%s) -> %llx\n", name, (unsigned long long)h);
     return h;

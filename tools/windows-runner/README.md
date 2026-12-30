@@ -20,7 +20,28 @@ No game files are part of the runner. PortHub downloads the player's own copy fr
 
 The game must not sit at the root of a drive: GameMaker cuts "working directory plus one backslash" from its paths, and at `C:\` that also cuts the first letter.
 
-Steam's functions are left out, so a game sees what it would when Steam isn't running. The runner never claims that a game or an extra is owned.
+The runner leaves Steamworks functions unresolved. Some games continue offline. Others stop
+before they can check whether Steam is running. The runner never claims that a game or an extra is owned.
+
+### Diagnosing Steam startup
+
+PortHub can download a game through Steam without providing a running Steam client to its Windows
+process. Check the sequence in `game.log` before deciding what a title needs.
+
+| Observation | What it establishes |
+| --- | --- |
+| `LoadLibraryA(steam_api64.dll)` returns a handle | The runner recognized a module name. A handle alone does not prove that Valve's code ran. |
+| `GetProcAddress(SteamInternal_SteamAPI_Init) -> NULL` | The caller could not find the function. This lookup tells us nothing about the player's license or whether the game permits offline play. |
+| The original Steamworks DLL reports a client error in a diagnostic build | Initialization reached Valve's code. Check whether the game exits, requests a Steam launch or continues to another subsystem. |
+
+For a controlled test, verify the original library's publisher and compare the file hashes before
+and after transfer. Keep it in the player's game folder, outside the APK. Record the last successful
+step and the first failing call after it. A later delay-load failure can produce the same exception
+code as a missing Steam function. Reaching another subsystem does not establish that gameplay works.
+
+Preserve the game's launch arguments, restart requests and store checks. A successful download cannot
+stand in for [Steamworks initialization](https://partner.steamgames.com/doc/api/steam_api#SteamAPI_Init).
+If the game requires an unavailable client service, leave the title unsupported.
 
 ## Needs
 
