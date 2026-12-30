@@ -352,7 +352,8 @@ static void do_init(void)
     setenv("BOX64_SHOWSEGV", "1", 0);
     env_pin();
     LOG("bx_init(%s)", stub);
-    if (bx_init(stub)) { LOG("Box64 init failed"); abort(); }
+    const char* roots = loader_cfg("nativeStackRoots");
+    if (bx_init(stub, roots && !strcmp(roots, "1"))) { LOG("Box64 init failed"); abort(); }
     env_check("after Box64 init");
     // Box64's SIGSEGV/SIGBUS handler runs on the faulting stack; on a stack overflow that kills the process silently.
     // A fault in native library code (libc, libunity) also gets its ARM caller logged first: Box64's report only shows x86.

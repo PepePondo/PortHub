@@ -24,6 +24,7 @@
 #include "dynablock.h"
 #include <setjmp.h>
 #include <ucontext.h>
+#include <pthread.h>
 #include "bx.h"
 
 extern char** environ;
@@ -31,8 +32,29 @@ extern char** environ;
 static char* fake_env[512];
 static uintptr_t auxv_copy[256];
 
-int bx_init(const char* stub_path)
+static int scan_native;
+static __thread uintptr_t native_low, native_high;
+
+// Only the main emulator and threads attached by Unity have separate host and guest
+// stacks. Threads created by the Win32 shim already share a single stack block.
+static void note_native_stack(void)
 {
+    if (!scan_native) return;
+    pthread_attr_t attr;
+    void* base;
+    size_t size;
+    if (pthread_getattr_np(pthread_self(), &attr)) return;
+    if (!pthread_attr_getstack(&attr, &base, &size))
+    {
+        native_low = (uintptr_t)base;
+        native_high = native_low + size;
+    }
+    pthread_attr_destroy(&attr);
+}
+
+int bx_init(const char* stub_path, int native_roots)
+{
+    scan_native = native_roots;
     static char argbuf[1024];
     static const char* argv[3];
     Dl_info di; const char* self = "/proc/self/exe";
@@ -71,6 +93,7 @@ void bx_register_code(void* p, size_t len, int prot)
 // loads the target context into the emulator and siglongjmps to that level, which keeps running.
 typedef struct bx_level {
     sigjmp_buf jb;
+    uintptr_t native_sp;       // boundary of the native frames visible to this level
     uint64_t rsp_entry;        // x86 RSP right after the exit-bridge return address was pushed
     JUMPBUFF* emu_jmpbuf;
     const void* parent_ctx;    // CONTEXT the unwinder continues with past this level's exit bridge
@@ -93,6 +116,37 @@ static uint64_t call_level(const void* parent_ctx, void* fn, int nargs, const ui
     x64flags_t old_eflags = emu->eflags;
     int stackn = nargs > 4 ? nargs - 4 : 0;
     R_RSP &= ~15ull;
+    // IL2CPP's conservative collector scans from the emulated RSP to the TEB's
+    // stack base. Unity may still hold the only reference in a native frame or
+    // nonvolatile register. Make these visible until old_rsp is restored below.
+    uintptr_t sp = 0;
+    if (native_high)
+    {
+        __asm__ volatile("mov %0, sp" : "=r"(sp));
+        // Do not cross into an alternate stack, duplicate outer levels, or use
+        // the space reserved for the next guest call and exception handling.
+        if (sp >= native_low && sp < native_high)
+        {
+            uintptr_t top = bx_top && bx_top->native_sp ? bx_top->native_sp : native_high;
+            size_t bytes = top > sp ? (top - sp) & ~(size_t)15 : 0;
+            const size_t regs = 12 * sizeof(uint64_t);
+            if (bytes && bytes <= (1u << 20) &&
+                R_RSP > (uintptr_t)emu->init_stack + bytes + regs + (128u << 10))
+            {
+                R_RSP -= bytes + regs;
+                __asm__ volatile(
+                    "stp x19,x20,[%0]\n"
+                    "stp x21,x22,[%0,#16]\n"
+                    "stp x23,x24,[%0,#32]\n"
+                    "stp x25,x26,[%0,#48]\n"
+                    "stp x27,x28,[%0,#64]\n"
+                    "stp x29,x30,[%0,#80]" :: "r"(R_RSP) : "memory");
+                memcpy((void*)(R_RSP + regs), (const void*)sp, bytes);
+            }
+            else sp = 0;
+        }
+        else sp = 0;
+    }
     R_RSP -= ((stackn + 1) & ~1) * 8;       // keep RSP 16-aligned at the call
     uint64_t* p = (uint64_t*)R_RSP;
     int nn[] = {_CX, _DX, _R8, _R9};
@@ -102,6 +156,7 @@ static uint64_t call_level(const void* parent_ctx, void* fn, int nargs, const ui
     R_RIP = (uintptr_t)fn;
     int saved_in_shim = bx_in_shim; bx_in_shim = 0;
     volatile bx_level_t L;
+    L.native_sp = sp;
     L.rsp_entry = R_RSP; L.emu_jmpbuf = emu->jmpbuf; L.parent_ctx = parent_ctx; L.prev = bx_top;
     bx_top = (bx_level_t*)&L;
     if (sigsetjmp(((bx_level_t*)&L)->jb, 0))
@@ -287,11 +342,13 @@ void bx_thread_setup(size_t stacksize, void** stack_lo, void** stack_hi)
     x64emu_t* emu = NewX64Emu(my_context, my_context->exit_bridge, (uintptr_t)stack, stacksize, 0);
     SetupX64Emu(emu, NULL);
     thread_set_emu(emu);
+    note_native_stack();
     *stack_lo = stack; *stack_hi = (char*)stack + stacksize;
 }
 
 void bx_main_stack(void** lo, void** hi)
 {
+    note_native_stack();
     *lo = my_context->stack; *hi = (char*)my_context->stack + my_context->stacksz;
 }
 

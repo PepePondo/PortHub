@@ -260,6 +260,7 @@ class UnityBuilder(
                     append("banks=${streaming.path}\n")
                     if (zips.isNotEmpty()) append("zips=${zips.joinToString("|") { it.path }}\n")
                     append("persistent=${saves.path}\n")
+                    if (il.nativeStackRoots) append("nativeStackRoots=1\n")
                     if (il.writableDataPath) append("writableDataPath=1\n")
                     if (il.fmod201To202 && fmodLibs.isNotEmpty()) append("fmod201To202=1\n")
                     if (il.steamId && fromSteam) steamId()?.let { append("steamid=$it\n") }

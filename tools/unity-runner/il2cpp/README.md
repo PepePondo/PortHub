@@ -38,6 +38,7 @@ trace=icalls[:Name],api,input,fmod,mb   debug logging (logcat tag porthub-il2cpp
 steamid=7656119...      SteamID64 the Steam stand-in reports (games name save folders after it)
 persistent=/path        Application.persistentDataPath
 writableDataPath=1      Unity 2020 games writing beside their data use persistent for Application.dataPath too
+nativeStackRoots=1      include live ARM64 stack frames and saved registers in the guest GC scan during native-to-guest calls
 patch=<rva>:<old hex>:<new hex>[;...]   byte patches to GameAssembly.dll, applied only where the old bytes match
 computeBuffers=cpu      keep ComputeBuffers in memory and draw DrawMeshInstancedIndirect as a procedural draw
 ```

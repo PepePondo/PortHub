@@ -25,6 +25,8 @@ class SignalisTest {
         assertEquals(game.apk.packageName, game.touchPackage)
         assertTrue(loader.hatDpad)
         assertTrue(loader.startAsEscape)
+        assertTrue(loader.nativeStackRoots)
+        assertFalse(Il2cppSpec().nativeStackRoots)
         assertFalse(Il2cppSpec().startAsEscape)
         assertEquals("gamepad", loader.pad)
     }

@@ -5792,6 +5792,7 @@
         "unityArgs": "-force-gles30",
         "il2cpp": {
           "writableDataPath": true,
+          "nativeStackRoots": true,
           "startAsEscape": true,
           "fmod201To202": true,
           "needsSteam": true,
