@@ -6579,9 +6579,9 @@
         ]
       },
       "experimental": true,
-      "notes": "Early (v0.2). Needs a Windows PC: the port's RE5Builder makes the game code from re5dx9.clean.exe (your exe with Steam's DRM wrapper removed). See the port's README. About 12 GB free. Android 10+, Vulkan.",
+      "notes": "Early (v0.3). The port makes the game code from re5dx9.clean.exe (your exe without Steam's DRM wrapper), on the device or with its RE5Builder on a Windows PC, and again after each update of the port. PortHub doesn't make that file, so Set up alone isn't enough to play. See the port's README. About 12 GB free. Android 10+, Vulkan.",
       "portSteps": [
-        "On a Windows PC, run RE5Builder from the port's release with your re5dx9.clean.exe, as the README says.",
+        "Have your re5dx9.clean.exe ready. The port makes the game code from it on the device, or RE5Builder does on a Windows PC, as the README says.",
         "Open RE5 Recomp with Launch below and follow its setup, picking Internal storage/PortHub/Resident Evil 5 for the game files."
       ]
     },
