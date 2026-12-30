@@ -1,5 +1,5 @@
 # Run in a Visual Studio x64 developer shell. All generated files stay in Output.
-param([Parameter(Mandatory)][string]$Output)
+param([Parameter(Mandatory)][string]$Output, [switch]$Graphics)
 $ErrorActionPreference = 'Stop'
 $work = New-Item -ItemType Directory -Force -Path $Output
 Push-Location $work.FullName
@@ -8,8 +8,14 @@ try {
     $exe = 'Game/Example/Binaries/Win64'
     New-Item -ItemType Directory -Force -Path $dll, $exe | Out-Null
     # Explicit entry points, no compiler runtime startup or redistributables.
+    $defines = @()
+    $libs = @()
+    if ($Graphics) {
+        $defines += '/DPROBE_GRAPHICS'
+        $libs += 'dxgi.lib', 'dxguid.lib', 'd3d11.lib'
+    }
     foreach ($unit in 'core', 'module', 'probe') {
-        & cl.exe /nologo /std:c11 /W4 /WX /wd5105 /MD /Zl /GS- /Od /c "$PSScriptRoot/$unit.c"
+        & cl.exe /nologo /std:c11 /W4 /WX /wd5105 /MD /Zl /GS- /Od @defines /c "$PSScriptRoot/$unit.c"
         if ($LASTEXITCODE) { throw "Cannot compile $unit" }
     }
     $cpp = '/nologo', '/std:c++17', '/GR', '/W4', '/WX', '/MD', '/Zl', '/GS-', '/Od', '/c'
@@ -23,7 +29,7 @@ try {
     if ($LASTEXITCODE) { throw 'Cannot link Core.dll' }
     & link.exe @common /dll /entry:DllMain module.obj Core.lib /implib:Module.lib "/out:$dll/Module.dll"
     if ($LASTEXITCODE) { throw 'Cannot link Module.dll' }
-    & link.exe @common /subsystem:windows /entry:mainCRTStartup probe.obj ExeTypes.obj Module.lib Core.lib msvcrt.lib shell32.lib mfplat.lib "/out:$exe/Probe.exe"
+    & link.exe @common /subsystem:windows /entry:mainCRTStartup probe.obj ExeTypes.obj Module.lib Core.lib msvcrt.lib shell32.lib mfplat.lib @libs "/out:$exe/Probe.exe"
     if ($LASTEXITCODE) { throw 'Cannot link Probe.exe' }
 } finally {
     Pop-Location

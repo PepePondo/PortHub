@@ -21,7 +21,7 @@
 #include <linux/futex.h>
 
 extern bx_import_t kd_imports[];
-extern bx_import_t kd_crt_table[], win_mf_imports[];
+extern bx_import_t kd_crt_table[], win_mf_imports[], win_dxgi_imports[];
 typedef uint8_t u8;
 typedef uint16_t u16;
 
@@ -67,6 +67,7 @@ static void *find_fn(const char *dll, const char *name)
 static struct { char *name; } modules[256];
 static int nmodules;
 static const char mfplat_module[] = "MFPlat.dll", mf_module[] = "MF.dll";
+static const char dxgi_module[] = "dxgi.dll";
 
 static u64 module_handle(const char *name)
 {
@@ -84,6 +85,7 @@ static u64 module_handle(const char *name)
         if (*s == '/' || *s == '\\') leaf = s + 1;
     if (!strcasecmp(leaf, "mfplat")) { free(base); return (u64)mfplat_module; }
     if (!strcasecmp(leaf, "mf")) { free(base); return (u64)mf_module; }
+    if (!strcasecmp(leaf, "dxgi")) { free(base); return (u64)dxgi_module; }
     for (int i = 0; i < nmodules; ++i)
         if (!strcasecmp(modules[i].name, base)) { free(base); return (u64)&modules[i]; }
     if (nmodules >= (int)(sizeof modules / sizeof modules[0])) { free(base); return 0x7FFD0001; }
@@ -258,8 +260,9 @@ static u64 kd_GetProcAddress(u64 mod, const char *name)
         return 0;
     }
     // Delay-loaded imports must reach the same entries as direct PE imports.
-    if (mod == (u64)mfplat_module || mod == (u64)mf_module) {
-        for (bx_import_t *p = win_mf_imports; p->name; ++p)
+    if (mod == (u64)mfplat_module || mod == (u64)mf_module || mod == (u64)dxgi_module) {
+        bx_import_t *exports = mod == (u64)dxgi_module ? win_dxgi_imports : win_mf_imports;
+        for (bx_import_t *p = exports; p->name; ++p)
             if (!strcmp(p->name, name) && !strcmp(p->dll, (const char *)mod))
                 return (u64)bx_import_bridge(p);
         fprintf(stderr, "[kd] %s GetProcAddress(%s) -> NULL\n", (const char *)mod, name);

@@ -12,6 +12,8 @@ The locale probe checks UTF-16 size queries, short buffers, both UI language for
 
 The Media Foundation test exercises direct MFPlat imports and delayed lookup through Windows module handles. It checks SDK version errors, nested full and lightweight starts, worker access, extra shutdowns and restarting. Look for `smoke media startup OK`. Only the platform lifetime is implemented. The test does not open or decode media.
 
+For a Vulkan graphics check, add `-Graphics` to the `build.ps1` command below. The probe creates a DXGI factory before loading D3D11, enumerates the first adapter, reads its description and creates another factory by dynamic lookup. It requests a feature level 11.0 device on the enumerated adapter and releases the COM objects. Look for `smoke DXGI adapter OK` and `smoke D3D11 device OK`. This optional test does not create a swap chain or present a frame.
+
 ## Build
 
 Use a Visual Studio 2019 or newer x64 developer PowerShell with the Windows SDK installed. Run from the repository root. Set `$out` to a fresh absolute output directory outside the checkout. Set `$runner` to a freshly built ARM64 `libporthub_windows.so` from the [runner build](../README.md#building). Use the stripped library for a smaller APK.
