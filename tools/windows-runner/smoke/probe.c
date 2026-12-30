@@ -9,6 +9,7 @@
 #include <wchar.h>
 #include <wctype.h>
 #include <math.h>
+#include <time.h>
 #include <corecrt_startup.h>
 
 __declspec(dllimport) DWORD CoreValue(void);
@@ -31,11 +32,14 @@ static int equal(const char *a, const char *b)
 }
 
 static int catch_probe(void);
+static char **names;
+static long *seconds_west;
 
 static unsigned __stdcall worker(void *arg)
 {
     if (CoreValue() != 44) return 81;
     if (!check_worker_names()) return 83;
+    if (__tzname() != names || __timezone() != seconds_west || !*names[0]) return 84;
     MarkWorker();
     OutputDebugStringA("smoke worker TLS");
     if (arg) {
@@ -235,11 +239,52 @@ static int read_test(DWORD flags)
     return 0;
 }
 
+static int locale_test(void)
+{
+    names = __tzname();
+    seconds_west = __timezone();
+    CHECK(names && names[0] && *names[0] && names[1] && seconds_west, 130);
+    char *standard = names[0];
+    _tzset();
+    CHECK(names == __tzname() && standard == names[0] && seconds_west == __timezone() &&
+          *seconds_west >= -86400 && *seconds_west <= 86400, 131);
+    CHECK(__daylight() && (!*__daylight() || *names[1]), 132);
+    OutputDebugStringA(standard);
+
+    WCHAR buf[LOCALE_NAME_MAX_LENGTH];
+    ULONG count = 0, size = 0;
+    CHECK(GetUserPreferredUILanguages(0, &count, NULL, &size) && count == 1 && size == 7, 133);
+    buf[0] = buf[6] = buf[7] = '!';
+    size = 6;
+    CHECK(!GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &count, buf, &size) &&
+          GetLastError() == ERROR_INSUFFICIENT_BUFFER && size == 7 && buf[0] == '!', 134);
+    CHECK(GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &count, buf, &size) &&
+          !wcsncmp(buf, L"en-US", 6) && !buf[6] && buf[7] == '!', 135);
+    CHECK(GetUserPreferredUILanguages(MUI_LANGUAGE_ID, &count, buf, &size) &&
+          size == 6 && !wcsncmp(buf, L"0409", 5) && !buf[5], 136);
+    CHECK(!GetUserPreferredUILanguages(MUI_LANGUAGE_NAME | MUI_LANGUAGE_ID, &count, buf, &size), 137);
+    CHECK(!GetUserDefaultLocaleName(buf, 5) && GetLastError() == ERROR_CANNOT_COPY &&
+          GetUserDefaultLocaleName(buf, 6) == 6 && !wcsncmp(buf, L"en-US", 6), 138);
+    LCID id = LocaleNameToLCID(buf, 0);
+    CHECK(id == 0x409 && LCIDToLocaleName(id, buf, 6, 0) == 6 && !wcsncmp(buf, L"en-US", 6), 139);
+    CHECK(LocaleNameToLCID(L"EN", LOCALE_ALLOW_NEUTRAL_NAMES) == 9 &&
+          ResolveLocaleName(L"en", buf, 6) == 6 && !wcsncmp(buf, L"en-US", 6), 140);
+    CHECK(GetLocaleInfoEx(NULL, LOCALE_SISO639LANGNAME, buf, 3) == 3 && !wcsncmp(buf, L"en", 3), 141);
+    GEOID geo = GetUserGeoID(GEOCLASS_NATION);
+    CHECK(geo == 244 && GetGeoInfoW(geo, GEO_ISO2, NULL, 0, 0) == 3, 142);
+    CHECK(!GetGeoInfoW(geo, GEO_ISO2, buf, 2, 0) && GetLastError() == ERROR_INSUFFICIENT_BUFFER &&
+          GetGeoInfoW(geo, GEO_ISO2, buf, 3, 0) == 3 && !wcsncmp(buf, L"US", 3), 143);
+    CHECK(!GetGeoInfoW(GEOID_NOT_AVAILABLE, GEO_ISO2, buf, 3, 0), 144);
+    OutputDebugStringA("smoke locale and zone OK");
+    return 0;
+}
+
 int mainCRTStartup(void)
 {
     OutputDebugStringA("smoke entered");
     int result = memory_test();
     if (!result) result = wide_test();
+    if (!result) result = locale_test();
     if (!result) result = number_test();
     if (!result) result = read_test(0);
     if (!result) result = read_test(FILE_FLAG_OVERLAPPED);

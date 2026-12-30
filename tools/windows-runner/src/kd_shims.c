@@ -515,8 +515,129 @@ static int kd_CompareStringEx(u64 loc, u64 flags, const WCHAR16 *a, int alen,
         if (a[i] != b[i]) return a[i] < b[i] ? 1 : 3;
     return alen == blen ? 2 : alen < blen ? 1 : 3;
 }
-static u64 kd_GetLocaleInfoEx(const WCHAR16 *loc, u64 type, WCHAR16 *buf, int cch)
-{ (void)loc; (void)type; (void)buf; (void)cch; return 0; }
+// Keep the guest profile consistent with GetUserDefaultLCID and GetLocaleInfoW
+// in shim_misc.c. Locale names and geographic codes below are ASCII in UTF-16.
+enum { US_ENGLISH = 0x409, NEUTRAL_ENGLISH = 9, INVARIANT = 0x7f,
+       ALLOW_NEUTRAL = 0x08000000, GEO_US = 244, GEO_NORTH_AMERICA = 23581 };
+
+static int nls_error(u32 code)
+{
+    set_last_error(code);
+    return 0;
+}
+
+static int nls_string(const char *value, WCHAR16 *out, int cap)
+{
+    int need = (int)strlen(value) + 1;
+    if (!cap) return need;
+    if (!out || cap < 0) return nls_error(87);
+    if (cap < need) return nls_error(ERROR_INSUFFICIENT_BUFFER);
+    for (int i = 0; i < need; ++i) out[i] = (WCHAR16)value[i];
+    return need;
+}
+
+static int locale_matches(const WCHAR16 *name, const char *lower)
+{
+    while (*lower) {
+        if (*name > 127 || tolower(*name) != *lower) return 0;
+        ++name;
+        ++lower;
+    }
+    return !*name;
+}
+
+static u32 locale_id(const WCHAR16 *name, u32 flags)
+{
+    if (!name || locale_matches(name, "en-us") || locale_matches(name, "!x-sys-default-locale"))
+        return US_ENGLISH;
+    if (!*name) return INVARIANT;
+    if (locale_matches(name, "en")) return flags & ALLOW_NEUTRAL ? NEUTRAL_ENGLISH : US_ENGLISH;
+    return 0;
+}
+
+static u32 kd_LocaleNameToLCID(const WCHAR16 *name, u32 flags)
+{
+    if (flags & ~ALLOW_NEUTRAL) return nls_error(1004);
+    u32 id = locale_id(name, flags);
+    return id ? id : nls_error(87);
+}
+
+static int kd_LCIDToLocaleName(u32 id, WCHAR16 *out, int cap, u32 flags)
+{
+    if (flags & ~ALLOW_NEUTRAL) return nls_error(1004);
+    switch (id) {
+    case INVARIANT: return nls_string("", out, cap);
+    case NEUTRAL_ENGLISH: if (flags & ALLOW_NEUTRAL) return nls_string("en", out, cap);
+        /* fall through */
+    case 0x400: case 0x800: case US_ENGLISH: return nls_string("en-US", out, cap);
+    default: return nls_error(87);
+    }
+}
+
+static int kd_ResolveLocaleName(const WCHAR16 *name, WCHAR16 *out, int cap)
+{
+    return nls_string(locale_id(name, 0) == US_ENGLISH ? "en-US" : "", out, cap);
+}
+
+static int kd_GetUserDefaultLocaleName(WCHAR16 *out, int cap)
+{
+    if (!out || cap < 6) return nls_error(266); // ERROR_CANNOT_COPY
+    return nls_string("en-US", out, cap);
+}
+
+static int kd_GetUserPreferredUILanguages(u32 flags, u32 *count, WCHAR16 *out, u32 *size)
+{
+    if (!count || !size) return nls_error(87);
+    if (flags && flags != 4 && flags != 8) return nls_error(1004);
+    const char *language = flags == 4 ? "0409" : "en-US";
+    u32 cap = *size, need = (u32)strlen(language) + 2;
+    *count = 1;
+    *size = need;
+    if (!out && !cap) return 1;
+    if (!out || cap < need) return nls_error(ERROR_INSUFFICIENT_BUFFER);
+    nls_string(language, out, need - 1);
+    out[need - 1] = 0; // MULTI_SZ ends in two NULs
+    return 1;
+}
+
+static int kd_GetUserGeoID(u32 kind)
+{
+    if (kind == 16) return GEO_US;
+    if (kind == 14) return GEO_NORTH_AMERICA;
+    set_last_error(87);
+    return -1;
+}
+
+static int kd_GetGeoInfoW(int id, u32 type, WCHAR16 *out, int cap, u16 language)
+{
+    (void)language;
+    if (id != GEO_US) return nls_error(87);
+    const char *value;
+    switch (type) {
+    case 1: case 18: value = "244"; break;
+    case 4: case 17: value = "US"; break;
+    case 5: value = "USA"; break;
+    case 6: value = "en-us"; break;
+    case 8: value = "United States"; break;
+    case 9: value = "United States of America"; break;
+    case 12: value = "840"; break;
+    case 13: value = "23581"; break;
+    case 14: value = "1"; break;
+    case 15: value = "USD"; break;
+    case 16: value = "$"; break;
+    default: return nls_error(1004);
+    }
+    return nls_string(value, out, cap);
+}
+
+static u64 kd_GetLocaleInfoEx(const WCHAR16 *loc, u32 type, WCHAR16 *buf, int cch)
+{
+    u32 id = locale_id(loc, 0);
+    if (!id || cch < 0 || (cch && !buf)) return nls_error(87);
+    if (id == INVARIANT && (type & 0xffff) == 0x5c) return nls_string("", buf, cch);
+    u64 (*info)(u64, u64, u64, u64) = find_fn("KERNEL32.dll", "GetLocaleInfoW");
+    return info ? info(id, type, (u64)buf, cch) : 0;
+}
 
 // ---------- time conversions ----------
 typedef struct { u16 year, month, dayofweek, day, hour, minute, second, ms; } systime_t;
@@ -1981,6 +2102,11 @@ bx_import_t kd_imports[] = {
     K(CreateThreadpoolWait, kd_CreateThreadpoolWait), K(SetThreadpoolWait, kd_SetThreadpoolWait),
     K(CloseThreadpoolWait, kd_CloseThreadpoolWait),
     K(CompareStringEx, kd_CompareStringEx), K(GetLocaleInfoEx, kd_GetLocaleInfoEx),
+    K(GetUserDefaultLocaleName, kd_GetUserDefaultLocaleName),
+    K(GetUserPreferredUILanguages, kd_GetUserPreferredUILanguages),
+    K(GetUserGeoID, kd_GetUserGeoID), K(GetGeoInfoW, kd_GetGeoInfoW),
+    K(ResolveLocaleName, kd_ResolveLocaleName), K(LocaleNameToLCID, kd_LocaleNameToLCID),
+    K(LCIDToLocaleName, kd_LCIDToLocaleName),
     K(FileTimeToSystemTime, kd_FileTimeToSystemTime),
     K(SystemTimeToTzSpecificLocalTime, kd_SystemTimeToTzSpecificLocalTime),
     K(GetTimeFormatW, kd_GetTimeFormatW), K(ExpandEnvironmentStringsW, kd_ExpandEnvironmentStringsW),

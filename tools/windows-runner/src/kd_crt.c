@@ -450,6 +450,38 @@ static size_t kd_strnlen_wrap(const char *s, size_t n) { return strnlen(s, n); }
 // UCRT setjmp/longjmp are supplied by the VCRUNTIME140 table in crt.c; the
 // import hook in probe.c also aliases the api-ms-win-crt-private names to it.
 
+// UCRT exposes addresses of writable globals. Never hand out bionic's own
+// tzname array or a pointer to its LP64 long (Windows long is 32 bits).
+static pthread_mutex_t zone_lock = PTHREAD_MUTEX_INITIALIZER;
+static int zone_ready;
+static char zone_text[2][64];
+static char *zone_names[2] = {zone_text[0], zone_text[1]};
+static int32_t zone_west, zone_daylight;
+
+static void refresh_zone(int force)
+{
+    pthread_mutex_lock(&zone_lock);
+    if (force || !zone_ready) {
+        tzset();
+        const char *standard = tzname[0] && *tzname[0] ? tzname[0] : "UTC";
+        const char *summer = daylight && tzname[1] ? tzname[1] : "";
+        // Repeated _tzset calls need not rewrite buffers in use on workers.
+        if (strcmp(zone_text[0], standard))
+            snprintf(zone_text[0], sizeof zone_text[0], "%s", standard);
+        if (strcmp(zone_text[1], summer))
+            snprintf(zone_text[1], sizeof zone_text[1], "%s", summer);
+        if (zone_west != timezone) zone_west = (int32_t)timezone;
+        if (zone_daylight != !!daylight) zone_daylight = !!daylight;
+        zone_ready = 1;
+    }
+    pthread_mutex_unlock(&zone_lock);
+}
+
+static void kd_tzset(void) { refresh_zone(1); }
+static char **kd_tzname(void) { refresh_zone(0); return zone_names; }
+static int32_t *kd_timezone(void) { refresh_zone(0); return &zone_west; }
+static int32_t *kd_daylight(void) { refresh_zone(0); return &zone_daylight; }
+
 #define CRTD(part, name, fn) {"api-ms-win-crt-" part "-l1-1-0.dll", name, (void *)(fn), 0}
 bx_import_t kd_crt_table[] = {
     CRTD("stdio", "__p__commode", kd_commode), CRTD("stdio", "__p__fmode", kd_fmode),
@@ -524,6 +556,8 @@ bx_import_t kd_crt_table[] = {
     CRTD("string", "wcsnlen", kd_wcsnlen), CRTD("string", "wcsxfrm", kd_wcsxfrm),
     CRTD("string", "wctype", kd_wctype), CRTD("string", "_strdup", kd_strdup_libc),
     CRTD("time", "strftime", kd_strftime), CRTD("time", "wcsftime", kd_wcsftime),
+    CRTD("time", "_tzset", kd_tzset), CRTD("time", "__tzname", kd_tzname),
+    CRTD("time", "__timezone", kd_timezone), CRTD("time", "__daylight", kd_daylight),
     CRTD("utility", "rand_s", kd_rand_s),
     {0}
 };
