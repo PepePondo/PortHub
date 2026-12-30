@@ -22,6 +22,14 @@ The game must not sit at the root of a drive: GameMaker cuts "working directory 
 
 Steam's functions are left out, so a game sees what it would when Steam isn't running. The runner never claims that a game or an extra is owned.
 
+## XAudio2 streaming
+
+The shared runner handles `XAudio2Create` on XAudio2 2.8, 2.9 and the 2.9 redistributable. The redistributable also accepts ordinal 1. WASAPI and XAudio2 use the same AAudio stream setup with separate output streams. No audio DLL download or player configuration is needed.
+
+The current path targets games that mix their own sound and submit PCM buffers. Each engine supports one mono or stereo mastering voice, up to 32 source voices, and one engine callback. Mono and stereo PCM16 and float32 sources use a bounded queue of 64 buffers per voice. A Box64 worker runs the callbacks and mixes 10 ms blocks with per-voice and per-channel gains and basic rate conversion. Buffers stay owned by the guest until completion or voice destruction.
+
+Submixes, custom device selection, effects, compressed formats, looping, pitch changes, deferred operations and custom routing are unsupported. See the [optional audio probe](smoke/README.md) for a device check.
+
 ## Needs
 
 Android 12 (for a picture that survives leaving the game) and Vulkan 1.1. PortHub checks both before Set up.

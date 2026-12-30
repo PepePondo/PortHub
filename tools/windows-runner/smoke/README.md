@@ -16,6 +16,8 @@ The Media Foundation test exercises direct MFPlat imports and delayed lookup thr
 
 For a Vulkan graphics check, add `-Graphics` to the `build.ps1` command below. The probe creates a DXGI factory before loading D3D11, enumerates the first adapter, reads its description and creates another factory by dynamic lookup. It requests a feature level 11.0 device on the enumerated adapter and releases the COM objects. Look for `smoke DXGI adapter OK` and `smoke D3D11 device OK`. This optional test does not create a swap chain or present a frame.
 
+For an audio check, add `-Audio` to `build.ps1`. This can be combined with `-Graphics`. The SDK probe looks up XAudio2Create by name and by redistributable ordinal 1. It queues a short, low-level mono PCM16 signal at 24 kHz, submits the next buffer in a guest callback and checks flushing with playback stopped. A separate stereo float voice checks the 48 kHz frame count. Look for `smoke XAudio2 OK` and `[xaudio] AAudio accepted first non-silent mix`. These verify guest callbacks and Android writes. They cannot confirm speaker output.
+
 ## Build
 
 Use a Visual Studio 2019 or newer x64 developer PowerShell with the Windows SDK installed. Run from the repository root. Set `$out` to a fresh absolute output directory outside the checkout. Set `$runner` to a freshly built ARM64 `libporthub_windows.so` from the [runner build](../README.md#building). Use the stripped library for a smaller APK.
