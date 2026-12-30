@@ -111,7 +111,7 @@ public class GameActivity extends Activity {
     private void startPlayer() {
         if (player != null) return;
         if ("on".equals(property("xinput"))) xbox = new XboxPad(this);
-        startAsEscape = "on".equals(property("startAsEscape"));
+        loadPadBindings(property("padBindings"));
         prepareSaves(property("saves"));
         keepLog(property("saves"));
         // Unity's player reads its command-line options (e.g. -force-gles30) from the "unity" extra.
@@ -422,7 +422,19 @@ public class GameActivity extends Activity {
 
     /** "padFallback=off": drop the keys Android makes from gamepad buttons the player didn't take (Start → Enter). */
     private Boolean noPadFallback;
-    private boolean startAsEscape;
+    private final java.util.Map<Integer, Integer> padBindings = new java.util.HashMap<>();
+
+    private void loadPadBindings(String spec) {
+        if (spec == null) return;
+        for (String binding : spec.split(",")) {
+            String[] names = binding.split(":");
+            if (names.length != 2) continue;
+            int src = KeyEvent.keyCodeFromString("KEYCODE_" + names[0]);
+            int dst = KeyEvent.keyCodeFromString("KEYCODE_" + names[1]);
+            if (KeyEvent.isGamepadButton(src) && (KeyEvent.isGamepadButton(dst) ||
+                    (dst >= KeyEvent.KEYCODE_A && dst <= KeyEvent.KEYCODE_Z))) padBindings.put(src, dst);
+        }
+    }
 
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
         // Letting go still counts, so nothing stays pressed; the volume keys are Android's.
@@ -431,13 +443,16 @@ public class GameActivity extends Activity {
             if (noPadFallback == null) noPadFallback = "off".equals(property("padFallback"));
             if (noPadFallback) return true;
         }
-        // Physical and virtual pads both dispatch here. Consume Start and its repeats so
-        // the player cannot also generate Enter and immediately dismiss the pause menu.
-        if (startAsEscape && e.getKeyCode() == KeyEvent.KEYCODE_BUTTON_START) {
+        // Dispatch once. A destination may itself be a source, and Android's fallback
+        // for an unconsumed button (e.g. Start -> Enter) would trigger a second action.
+        Integer mapped = padBindings.get(e.getKeyCode());
+        if (mapped != null) {
             if (e.getAction() == KeyEvent.ACTION_UP ||
                     (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0)) {
+                boolean pad = KeyEvent.isGamepadButton(mapped);
                 super.dispatchKeyEvent(new KeyEvent(e.getDownTime(), e.getEventTime(), e.getAction(),
-                        KeyEvent.KEYCODE_ESCAPE, 0, 0, -1, 0, 0, InputDevice.SOURCE_KEYBOARD));
+                        mapped, 0, 0, pad ? e.getDeviceId() : -1, 0, 0,
+                        pad ? InputDevice.SOURCE_GAMEPAD : InputDevice.SOURCE_KEYBOARD));
             }
             return true;
         }

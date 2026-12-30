@@ -5845,7 +5845,13 @@
         "il2cpp": {
           "writableDataPath": true,
           "nativeStackRoots": true,
-          "startAsEscape": true,
+          "padBindings": {
+            "BUTTON_START": "BUTTON_L1",
+            "BUTTON_X": "BUTTON_Y",
+            "BUTTON_Y": "BUTTON_R1",
+            "BUTTON_L1": "C",
+            "BUTTON_R1": "R"
+          },
           "fmod201To202": true,
           "needsSteam": true,
           "fmod": {

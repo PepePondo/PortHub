@@ -279,7 +279,7 @@ class UnityBuilder(
                 val env = if (spec.env.isNotEmpty()) "env=${spec.env.joinToString(";")}\n" else ""
                 val props = "saves=${saves.path}\nargs=${spec.unityArgs}\nil2cppRoot=${gameDir.path}\n$env" +
                     (if (fmodLibs.isNotEmpty()) "fmod=on\n" else "") + (if (il.hatDpad) "hatDpad=on\n" else "") +
-                    (if (il.startAsEscape) "startAsEscape=on\n" else "") +
+                    padProperty(il.padBindings) +
                     (if (spec.noPadFallbackKeys) "padFallback=off\n" else "") + prefsLine(spec) +
                     steamProperty(recipe, fromSteam)
                 val unsigned = File(work, "unsigned.apk")
@@ -774,6 +774,17 @@ class UnityBuilder(
             val prefix = "%GameInstall%$dataDir/"
             if (!path.startsWith(prefix, ignoreCase = true)) return null
             return path.substring(prefix.length).takeIf { it.isNotBlank() && it != "." && it != ".." && '/' !in it }
+        }
+
+        internal fun padProperty(bindings: Map<String, String>): String {
+            if (bindings.isEmpty()) return ""
+            val button = Regex("BUTTON_[A-Z0-9_]+")
+            return bindings.entries.joinToString(",", "padBindings=", "\n") { (source, target) ->
+                require(button.matches(source) && (button.matches(target) || target.length == 1 && target[0] in 'A'..'Z')) {
+                    "Invalid Unity button mapping: $source to $target"
+                }
+                "$source:$target"
+            }
         }
 
         /** Both Unity players check this property in GameActivity before starting the engine. */
