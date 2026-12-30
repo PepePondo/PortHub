@@ -510,6 +510,9 @@ static int media_test(void)
     shutdown_fn stop = (shutdown_fn)(void *)GetProcAddress(plat, "MFShutdown");
     shutdown_fn alias_stop = (shutdown_fn)(void *)GetProcAddress(alias, "MFShutdown");
     CHECK(start && stop && alias_stop && GetProcAddress(alias, "MFStartup"), 151);
+    // Asking for a module by handle must not make up one that loading refuses.
+    SetLastError(0);
+    CHECK(!GetModuleHandleW(L"mfplay.dll") && GetLastError() == ERROR_MOD_NOT_FOUND, 151);
     CHECK(!LoadLibraryA("mfplay.dll") && GetLastError() == ERROR_MOD_NOT_FOUND, 151);
     CHECK(!GetProcAddress(plat, "mfstartup") && GetLastError() == ERROR_PROC_NOT_FOUND &&
           !GetProcAddress(GetModuleHandleA("kernel32.dll"), "MFStartup"), 152);

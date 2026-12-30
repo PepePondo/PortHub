@@ -422,9 +422,9 @@ static void drop_pass(VkDevice d, VkRenderPass pass, const void *a)
 // more than 30 layers and still fits in tile memory. Load and store operations
 // don't count for render pass compatibility, so such a framebuffer can be made
 // with a twin of the pass that stores nothing. Drawing still uses the real pass.
-enum { SAFE_LAYERS = 30, MAX_TWINS = 4096 };
-static struct { VkRenderPass pass, twin; } twins[MAX_TWINS];
-static unsigned ntwins;
+enum { SAFE_LAYERS = 30 };
+static struct twin { VkRenderPass pass, twin; } *twins;
+static unsigned ntwins, twin_room;
 static pthread_mutex_t twin_lock = PTHREAD_MUTEX_INITIALIZER;
 static void add_twin(VkDevice d, const VkRenderPassCreateInfo *ci, VkRenderPass pass)
 {
@@ -439,7 +439,12 @@ static void add_twin(VkDevice d, const VkRenderPassCreateInfo *ci, VkRenderPass 
     VkRenderPass twin;
     if (vkCreateRenderPass(d, &copy, NULL, &twin) != VK_SUCCESS) return;
     pthread_mutex_lock(&twin_lock);
-    int room = ntwins < MAX_TWINS;
+    int room = ntwins < twin_room;
+    if (!room) {
+        unsigned more = twin_room ? twin_room * 2 : 256;
+        struct twin *bigger = realloc(twins, more * sizeof *twins);
+        if (bigger) { twins = bigger; twin_room = more; room = 1; }
+    }
     if (room) { twins[ntwins].pass = pass; twins[ntwins++].twin = twin; }
     pthread_mutex_unlock(&twin_lock);
     if (!room) vkDestroyRenderPass(d, twin, NULL);
@@ -470,6 +475,8 @@ static VkResult make_layers(VkDevice d, const VkFramebufferCreateInfo *ci, const
         if (!__atomic_exchange_n(&logged, 1, __ATOMIC_RELAXED))
             fprintf(stderr, "[kd] framebuffer with %u layers: %s\n", ci->layers,
                     copy.renderPass != ci->renderPass ? "using a pass without stores to create it" : "no other pass for it");
+        // An error the game can report beats a crash inside the driver.
+        if (copy.renderPass == ci->renderPass) return VK_ERROR_OUT_OF_HOST_MEMORY;
     }
     return vkCreateFramebuffer(d, &copy, NULL, out);
 }

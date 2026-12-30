@@ -41,6 +41,14 @@ extern "C" int check_audio()
     CHECK(FAILED(create(&engine, 0x100, 1)) && !engine, 183);
     CHECK(create(&engine, 0, XAUDIO2_DEFAULT_PROCESSOR) == S_OK && engine, 184);
     CHECK(engine->AddRef() == 2 && engine->Release() == 1, 185);
+    // Unreal mutes itself unless the foreground window belongs to its own process.
+    HMODULE user = LoadLibraryA("user32.dll");
+    auto front = reinterpret_cast<HWND (WINAPI *)()>(reinterpret_cast<void *>(GetProcAddress(user, "GetForegroundWindow")));
+    auto window_owner = reinterpret_cast<DWORD (WINAPI *)(HWND, DWORD *)>(
+        reinterpret_cast<void *>(GetProcAddress(user, "GetWindowThreadProcessId")));
+    DWORD process = 0;
+    CHECK(front && window_owner && window_owner(front(), &process) && process == GetCurrentProcessId(), 230);
+    CHECK(!window_owner(nullptr, &process) && GetLastError() == ERROR_INVALID_WINDOW_HANDLE, 231);
     IMMDeviceEnumerator *devices = nullptr;
     CHECK(SUCCEEDED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL,
                                      IID_PPV_ARGS(&devices))), 202);

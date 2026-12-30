@@ -94,6 +94,9 @@ static u64 module_handle(const char *name)
         if (*s == '/' || *s == '\\') leaf = s + 1;
     if (!strcasecmp(leaf, "mfplat")) { free(base); return (u64)mfplat_module; }
     if (!strcasecmp(leaf, "mf")) { free(base); return (u64)mf_module; }
+    // There is no media player: without mfplay.dll, as on Windows N, Unreal skips
+    // its startup movies instead of using a session that isn't there.
+    if (!strcasecmp(leaf, "mfplay")) { free(base); return 0; }
     if (!strcasecmp(leaf, "dxgi")) { free(base); return (u64)dxgi_module; }
     if (!strcasecmp(leaf, "xinput1_3")) { free(base); return (u64)xinput13; }
     if (!strcasecmp(leaf, "xinput1_4")) { free(base); return (u64)xinput14; }
@@ -179,9 +182,8 @@ static u64 kd_LoadLibraryA(const char *name)
         return (u64)&kd_xinput_mod;
     }
     // Let GameMaker use its plain Win32 message/keyboard path instead of COM
-    // DirectInput. There is no media player: without mfplay.dll, as on Windows N,
-    // Unreal skips its startup movies instead of using a session that isn't there.
-    if (strcasestr(name, "dinput") || strcasestr(name, "mfplay")) {
+    // DirectInput.
+    if (strcasestr(name, "dinput")) {
         fprintf(stderr, "[kd] LoadLibraryA(%s) -> NULL (not provided)\n", name);
         set_last_error(126);
         return 0;
@@ -189,6 +191,7 @@ static u64 kd_LoadLibraryA(const char *name)
     // GameMaker ships Steamworks DLLs. Their functions stay unresolved; the
     // game runs offline as it does in Wine when Steam is not running.
     u64 h = module_handle(name);
+    if (!h) set_last_error(126);
     fprintf(stderr, "[kd] LoadLibraryA(%s) -> %llx\n", name, (unsigned long long)h);
     return h;
 }
@@ -220,7 +223,11 @@ static u64 kd_RtlPcToFileHeader(u64 pc, u64 *out)
 }
 
 static u64 kd_GetModuleHandleA(const char *name)
-{ return name ? module_handle(name) : (u64)kd_image; }
+{
+    u64 h = name ? module_handle(name) : (u64)kd_image;
+    if (!h) set_last_error(126); // ERROR_MOD_NOT_FOUND
+    return h;
+}
 static u64 kd_GetModuleHandleW(const WCHAR16 *name)
 {
     if (!name) return (u64)kd_image;
@@ -1611,6 +1618,8 @@ static u64 kd_RegisterClassW(const void *cls)
     fprintf(stderr, "[kd] RegisterClassW wndproc=%p\n", kd_wndproc);
     return kd_wndproc ? 1 : 0;
 }
+static atomic_uint kd_window_thread;
+static u32 kd_thread_id(void) { return cur_teb() ? cur_teb()->tid : (u32)gettid(); }
 static u64 kd_CreateWindowExW(u64 exstyle, const WCHAR16 *cls, const WCHAR16 *title, u64 style,
                               int x, int y, int w, int h, u64 parent, u64 menu, u64 inst, u64 param)
 {
@@ -1619,6 +1628,7 @@ static u64 kd_CreateWindowExW(u64 exstyle, const WCHAR16 *cls, const WCHAR16 *ti
     char *t = title ? w2u(title, -1) : strdup("");
     fprintf(stderr, "[kd] CreateWindowExW class='%s' title='%s'\n", c, t);
     free(c); free(t);
+    kd_window_thread = kd_thread_id();
     if (kd_wndproc) bx_call(kd_wndproc, 4, (u64)kd_hwnd, 1 /* WM_CREATE */, 0, 0);
     return (u64)kd_hwnd;
 }
@@ -1793,6 +1803,14 @@ static u64 kd_GetCursorPos(u64 pt) { if (pt) { *(int32_t *)pt = kd_mouse_x; *(in
 static u64 kd_SetCursorPos(u64 x, u64 y) { kd_mouse_x = (int)x; kd_mouse_y = (int)y; return 1; }
 static u64 kd_GetForegroundWindow(void) { return 0x1001; }
 static u64 kd_GetActiveWindow(void) { return 0x1001; }
+// Unreal compares this with its own process and mutes a game that isn't in front.
+static u64 kd_GetWindowThreadProcessId(u64 hwnd, u32 *process)
+{
+    if (hwnd != (u64)kd_hwnd) { set_last_error(1400); return 0; } // ERROR_INVALID_WINDOW_HANDLE
+    if (process) *process = (u32)getpid(); // the same as GetCurrentProcessId
+    u32 thread = kd_window_thread;
+    return thread ? thread : kd_thread_id();
+}
 static u64 kd_GetDesktopWindow(void) { return 0x1000; }
 static u64 kd_GetDC(u64 hwnd) { (void)hwnd; return 0x2001; }
 static u64 kd_ReleaseDC(u64 hwnd, u64 dc) { (void)hwnd; (void)dc; return 1; }
@@ -2365,6 +2383,7 @@ bx_import_t kd_imports[] = {
     U(IntersectRect, kd_IntersectRect),
     U(GetCursorPos, kd_GetCursorPos), U(SetCursorPos, kd_SetCursorPos),
     U(GetForegroundWindow, kd_GetForegroundWindow), U(GetActiveWindow, kd_GetActiveWindow),
+    U(GetWindowThreadProcessId, kd_GetWindowThreadProcessId),
     U(GetDesktopWindow, kd_GetDesktopWindow), U(GetDC, kd_GetDC), U(ReleaseDC, kd_ReleaseDC),
     G(GetStockObject, kd_GetStockObject), G(SelectObject, kd_SelectObject),
     G(DeleteObject, kd_DeleteObject), G(GetDeviceCaps, kd_GetDeviceCaps),
