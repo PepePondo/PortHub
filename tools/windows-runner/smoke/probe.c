@@ -16,6 +16,9 @@ __declspec(dllimport) LONG Detached(void);
 __declspec(dllimport) void MarkWorker(void);
 __declspec(dllimport) void Invoke(void);
 __declspec(dllimport) LONG Cleaned(void);
+int check_types(void);
+int check_worker_names(void);
+int release_names(void);
 
 static volatile LONG order;
 static void exit_first(void) { if (order == 1) order = 2; }
@@ -32,6 +35,7 @@ static int catch_probe(void);
 static unsigned __stdcall worker(void *arg)
 {
     if (CoreValue() != 44) return 81;
+    if (!check_worker_names()) return 83;
     MarkWorker();
     OutputDebugStringA("smoke worker TLS");
     if (arg) {
@@ -239,6 +243,7 @@ int mainCRTStartup(void)
     if (!result) result = number_test();
     if (!result) result = read_test(0);
     if (!result) result = read_test(FILE_FLAG_OVERLAPPED);
+    if (!result) result = check_types();
     if (result) return result;
     CHECK(_configure_narrow_argv(_crt_argv_unexpanded_arguments) == 0, 10);
     CHECK(__argc == 3 && equal(__argv[1], "Probe") && equal(__argv[2], "two words"), 11);
@@ -261,6 +266,8 @@ int mainCRTStartup(void)
         CloseHandle(h);
         CHECK(Detached() == (LONG)i + 1 && CoreValue() == 43, 23);
     }
+    CHECK(release_names(), 125);
+    OutputDebugStringA("smoke RTTI OK");
     OutputDebugStringA("smoke workers OK");
     CHECK(Cleaned() == 1 && catch_probe() && Cleaned() == 2, 30);
     OutputDebugStringA("smoke exceptions OK");

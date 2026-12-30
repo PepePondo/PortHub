@@ -6,6 +6,8 @@ The probe checks memory reporting, 64 KiB reservation alignment, page commit, de
 
 The number checks call the imported MS x64 functions for UTF-16 parsing, splitting and truncation. The file checks reopen the synthetic executable and read its header and tail with synchronous and overlapped handles. They verify a 64-bit offset beyond EOF, a short read, cursor position, event signaling and completion counts. The runner completes requests inline. Look for `smoke numbers OK`, `smoke synchronous reads OK` and `smoke overlapped reads OK`.
 
+The C++ fixture compiles the same polymorphic type into Core.dll and the EXE. It checks typeid through different base classes, name and hash agreement, repeated lookups on workers and separate module cleanup. Look for `smoke RTTI OK`. The runner decodes common MSVC x64 scalar, pointer, qualified and template names. Unsupported encodings retain their decorated spelling.
+
 ## Build
 
 Use a Visual Studio 2019 or newer x64 developer PowerShell with the Windows SDK installed. Run from the repository root. Set `$out` to a fresh absolute output directory outside the checkout. Set `$runner` to a freshly built ARM64 `libporthub_windows.so` from the [runner build](../README.md#building). Use the stripped library for a smaller APK.
