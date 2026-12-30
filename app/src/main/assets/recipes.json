@@ -5755,6 +5755,58 @@
       "notes": "Runs the Linux version on Unity's own Android player, with PortHub's patches and its own sound player in place of Wwise. PortHub builds the game's app on this device: the first time it downloads Unity's Android player from Unity (about 360 MB). Allow storage access when the game asks. The sound mix is muddier than the PC version. No Steam achievements or cloud saves. arm64."
     },
     {
+      "id": "signalis-unity",
+      "name": "SIGNALIS (PortHub Unity runner)",
+      "game": "SIGNALIS",
+      "steamAppIds": [1262350],
+      "steam": { "os": "windows", "branches": ["public"] },
+      "apk": { "packageName": "dev.porthub.signalis" },
+      "data": { "mode": "unity" },
+      "saves": {
+        "cloud": "%GameInstall%SIGNALIS_Data/save/",
+        "target": "PortHub/SIGNALIS/Saves/save"
+      },
+      "unity": {
+        "player": {
+          "version": "2020.3.36f1",
+          "url": "https://download.unity3d.com/download_unity/71f96b79b9f0/MacEditorTargetInstaller/UnitySetup-Android-Support-for-Editor-2020.3.36f1.pkg",
+          "sha256": "559d0f4914d077ccf5b079c26212f6ca992911f887f1db7739256aef1ea79b72",
+          "size": 533043225,
+          "libs": [
+            "Variations/il2cpp/Release/Libs/arm64-v8a/libmain.so",
+            "Variations/il2cpp/Release/Libs/arm64-v8a/libunity.so"
+          ],
+          "patchLibunity": false,
+          "classes": "Variations/il2cpp/Release/Classes/classes.jar",
+          "abi": "arm64-v8a"
+        },
+        "dataDir": "SIGNALIS_Data",
+        "packageName": "dev.porthub.signalis",
+        "settings": ["BuildSettings.m_GraphicsAPIs=11"],
+        "gles3": [
+          "globalgamemanagers.assets",
+          "resources.assets",
+          "sharedassets*.assets",
+          "Resources/unity_builtin_extra"
+        ],
+        "unityArgs": "-force-gles30",
+        "il2cpp": {
+          "writableDataPath": true,
+          "fmod201To202": true,
+          "needsSteam": true,
+          "fmod": {
+            "url": "https://github.com/utopia-rise/fmod-gdextension/releases/download/5.0.4-4.3.0/addons.zip",
+            "files": {
+              "fmod/libs/android/arm64/libfmod.so": "33ace0065d314e0423d306e415b99b2d2dc02e0557d07c123f3d625bd25ba9b3",
+              "fmod/libs/android/arm64/libfmodstudio.so": "1e37c3d5e95d6c1d4edea247263123c518537acb6181784084409a6b535dcf4f"
+            }
+          }
+        }
+      },
+      "experimental": true,
+      "notes": "Experimental. Requires the Windows Steam edition. PortHub uses Unity’s Android player and translates the Windows game code with Box64. Startup can crash and the game world can appear upside down. Leave cloud downloads off during testing."
+    },
+    {
       "id": "tunic-unity",
       "verified": true,
       "name": "TUNIC (PortHub Unity runner)",

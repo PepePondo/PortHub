@@ -173,6 +173,18 @@ class CompatibilityTest {
     )
     private val hades = RecipeRepository.parse(File("../tools/hades-runner/recipe.json").readText()).single()
 
+    @Test fun signalisUsesGlesAndUnity2020TextureFallbackForMali() {
+        val game = recipes.single { it.id == "signalis-unity" }
+        val unity = requireNotNull(game.unity)
+        assertFalse(unity.convertTextures)
+        assertTrue(unity.gles3.isNotEmpty())
+        assertEquals("-force-gles30", unity.unityArgs)
+        for (profile in listOf(mali, able)) {
+            val fit = CompatibilityResolver.check(game, profile, bundled)
+            assertTrue(fit.unmet.toString(), fit.unmet.isEmpty())
+        }
+    }
+
     @Test fun aDriverWithoutWhatARunnerNeedsIsNamed() {
         for (id in listOf("holocure-windows", "otxo-windows")) {
             val recipe = recipes.single { it.id == id }
