@@ -57,9 +57,12 @@ bits of a float. Flushing those tiny values to zero leaves the other slices of a
 black. Affected games can draw the HUD but lose the scene when applying the color lookup table.
 The other float controls and driver versions keep their reported values.
 
-When the game supplies no graphics pipeline cache, the runner keeps one in the game's working
-directory. A single background thread takes snapshots and writes them at checkpoints and on
-pause, only after successful pipeline creation. Repeated requests coalesce. The device waits
+When the game supplies no pipeline cache, the runner shares one across graphics and compute
+pipelines in the game's working directory. A single background thread takes snapshots and
+writes them at checkpoints and on pause, only after successful pipeline creation. Before the
+first regular save, 15 seconds of accumulated compilation time also triggers a snapshot.
+This can preserve work during a long first frame. Parallel calls count separately toward that
+threshold and the per-frame pipeline time in the log. Repeated requests coalesce. The device waits
 for the writer on teardown. A failed write leaves the previous file usable. The cache and its
 temporary file are each limited to 64 MiB. The writer can hold one snapshot of that size in RAM.
 The filename includes the GPU and driver version, and the runner checks the cache UUID on load.

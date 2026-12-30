@@ -128,6 +128,7 @@ static pthread_mutex_t cache_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t cache_ready = PTHREAD_COND_INITIALIZER;
 static pthread_t writer;
 static int writer_started, stopping, requested, dirty;
+static double startup_compile_ms;
 enum { CACHE_LIMIT = 64 << 20 };
 static void open_cache(VkDevice device, const VkPhysicalDeviceProperties *gpu)
 {
@@ -153,6 +154,7 @@ static void open_cache(VkDevice device, const VkPhysicalDeviceProperties *gpu)
         fclose(file);
     }
     if (vkCreatePipelineCache(device, &ci, NULL, &warm_cache) == VK_SUCCESS) {
+        startup_compile_ms = 0;
         __atomic_store_n(&warm_device, device, __ATOMIC_RELEASE);
         fprintf(stderr, "[hades] reused %zu pipeline bytes\n", ci.initialDataSize);
     } else warm_cache = VK_NULL_HANDLE;
@@ -202,9 +204,8 @@ static void *cache_writer(void *unused)
     return NULL;
 }
 
-static void save_cache(void)
+static void request_cache_locked(void)
 {
-    pthread_mutex_lock(&cache_lock);
     if (dirty && !stopping) {
         if (!writer_started) writer_started = !pthread_create(&writer, NULL, cache_writer, NULL);
         if (writer_started) {
@@ -212,6 +213,12 @@ static void save_cache(void)
             pthread_cond_signal(&cache_ready);
         }
     }
+}
+
+static void save_cache(void)
+{
+    pthread_mutex_lock(&cache_lock);
+    request_cache_locked();
     pthread_mutex_unlock(&cache_lock);
 }
 static void drop_device(VkDevice d, const void *guest)
@@ -679,23 +686,44 @@ static VkResult swap_images(VkDevice d, VkSwapchainKHR swap, u32 *count, VkImage
     fprintf(stderr, "[hades] swap images request %u, got %u, result %d\n", requested, *count, result);
     return result;
 }
-static VkResult pipelines(VkDevice d, VkPipelineCache cache, u32 n,
-                          const VkGraphicsPipelineCreateInfo *infos, const void *a, VkPipeline *out)
+static VkResult pipeline_result(VkResult r, int warming, u32 n, double elapsed)
 {
-    (void)a;
-    int warming = !cache && d == __atomic_load_n(&warm_device, __ATOMIC_ACQUIRE);
-    if (warming) cache = warm_cache;
-    double t0 = kd_now_ms();
-    VkResult r = vkCreateGraphicsPipelines(d, cache, n, infos, NULL, out);
-    kd_pipeline_ms += kd_now_ms() - t0;
+    kd_pipeline_ms += elapsed;
     if (warming && r == VK_SUCCESS) {
         pthread_mutex_lock(&cache_lock);
         dirty = 1;
+        // A cold burst can take tens of seconds before the next present.
+        // Request one early snapshot so an interrupted launch can resume.
+        if (!writer_started) {
+            startup_compile_ms += elapsed;
+            if (startup_compile_ms >= 15000) {
+                startup_compile_ms = 0;
+                request_cache_locked();
+            }
+        }
         pthread_mutex_unlock(&cache_lock);
     }
     __atomic_add_fetch(&kd_pipeline_calls, 1, __ATOMIC_RELAXED);
     __atomic_add_fetch(&kd_pipeline_count, n, __ATOMIC_RELAXED);
     return r;
+}
+static VkResult pipelines(VkDevice d, VkPipelineCache cache, u32 n,
+                          const VkGraphicsPipelineCreateInfo *infos, const void *a, VkPipeline *out)
+{
+    (void)a;
+    int warming = !cache && d == __atomic_load_n(&warm_device, __ATOMIC_ACQUIRE);
+    double start = kd_now_ms();
+    VkResult r = vkCreateGraphicsPipelines(d, warming ? warm_cache : cache, n, infos, NULL, out);
+    return pipeline_result(r, warming, n, kd_now_ms() - start);
+}
+static VkResult compute_pipelines(VkDevice d, VkPipelineCache cache, u32 n,
+                                  const VkComputePipelineCreateInfo *infos, const void *a, VkPipeline *out)
+{
+    (void)a;
+    int warming = !cache && d == __atomic_load_n(&warm_device, __ATOMIC_ACQUIRE);
+    double start = kd_now_ms();
+    VkResult r = vkCreateComputePipelines(d, warming ? warm_cache : cache, n, infos, NULL, out);
+    return pipeline_result(r, warming, n, kd_now_ms() - start);
 }
 static VkResult queue_submit(VkQueue q, u32 submitCount, const VkSubmitInfo *submits, VkFence fence)
 {
@@ -844,7 +872,8 @@ static struct { bx_import_t im; void *bridge; } commands[] = {
     OBJECTS(PAIR)
     ENTRY(vkCreateImageView, make_view), ENTRY(vkDestroyImageView, drop_view),
     ENTRY(vkCreateRenderPass, make_pass), ENTRY(vkDestroyRenderPass, drop_pass),
-    ENTRY(vkCreateGraphicsPipelines, pipelines), ENTRY(vkDestroyPipeline, drop_pipeline),
+    ENTRY(vkCreateGraphicsPipelines, pipelines), ENTRY(vkCreateComputePipelines, compute_pipelines),
+    ENTRY(vkDestroyPipeline, drop_pipeline),
     ENTRY(vkAllocateMemory, allocate), ENTRY(vkFreeMemory, deallocate),
     ENTRY(vkCreateSwapchainKHR, make_swap), ENTRY(vkDestroySwapchainKHR, drop_swap),
     ENTRY(vkGetSwapchainImagesKHR, swap_images), ENTRY(vkAcquireNextImageKHR, acquire), ENTRY(vkQueuePresentKHR, present),
