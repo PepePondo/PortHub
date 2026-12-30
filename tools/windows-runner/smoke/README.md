@@ -8,6 +8,8 @@ The number checks call the imported MS x64 functions for UTF-16 parsing, splitti
 
 The C++ fixture compiles the same polymorphic type into Core.dll and the EXE. It checks typeid through different base classes, name and hash agreement, repeated lookups on workers and separate module cleanup. Look for `smoke RTTI OK`. The runner decodes common MSVC x64 scalar, pointer, qualified and template names. Unsupported encodings retain their decorated spelling.
 
+The locale probe checks UTF-16 size queries, short buffers, both UI language formats, locale identifiers and the two-letter country code. It also checks access to the CRT time-zone globals before and after `_tzset` and from worker threads. Look for `smoke locale and zone OK`. The Windows guest currently uses the runner's US English profile. The time-zone names and standard offset come from Android independently of that profile.
+
 ## Build
 
 Use a Visual Studio 2019 or newer x64 developer PowerShell with the Windows SDK installed. Run from the repository root. Set `$out` to a fresh absolute output directory outside the checkout. Set `$runner` to a freshly built ARM64 `libporthub_windows.so` from the [runner build](../README.md#building). Use the stripped library for a smaller APK.
