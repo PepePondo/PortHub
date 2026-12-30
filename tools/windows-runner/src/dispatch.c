@@ -213,6 +213,9 @@ static void kd_get_features2(VkPhysicalDevice gpu, VkPhysicalDeviceFeatures2 *f2
     kd_fake_features(gpu, &f2->features);
 }
 
+static int adreno_layers; // See make_layers.
+static void add_twin(VkDevice d, const VkRenderPassCreateInfo *ci, VkRenderPass pass);
+static void drop_twin(VkDevice d, VkRenderPass pass);
 static VkResult create_device(VkPhysicalDevice gpu, const VkDeviceCreateInfo *info,
                               const VkAllocationCallbacks *guest, VkDevice *out)
 {
@@ -234,6 +237,7 @@ static VkResult create_device(VkPhysicalDevice gpu, const VkDeviceCreateInfo *in
     }
     VkPhysicalDeviceProperties props;
     vkGetPhysicalDeviceProperties(gpu, &props);
+    adreno_layers = props.vendorID == 0x5143;
     VkResult r = vkCreateDevice(gpu, &local, NULL, out);
     chain.gpu = gpu;
     if (r == VK_SUCCESS && !warm_device) {
@@ -313,10 +317,68 @@ static VkResult make_pass(VkDevice d, const VkRenderPassCreateInfo *ci, const vo
             desc[i].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
     }
     copy.pAttachments = desc;
-    return vkCreateRenderPass(d, &copy, NULL, out);
+    VkResult r = vkCreateRenderPass(d, &copy, NULL, out);
+    if (r == VK_SUCCESS) add_twin(d, &copy, *out);
+    return r;
 }
 static void drop_pass(VkDevice d, VkRenderPass pass, const void *a)
-{ (void)a; vkDestroyRenderPass(d, pass, NULL); }
+{ (void)a; if (pass) drop_twin(d, pass); vkDestroyRenderPass(d, pass, NULL); }
+// Qualcomm's Adreno driver (seen on Adreno 650, driver 512.746) crashes in
+// vkCreateFramebuffer when a pass stores its attachments and the framebuffer has
+// more than 30 layers and still fits in tile memory. Load and store operations
+// don't count for render pass compatibility, so such a framebuffer can be made
+// with a twin of the pass that stores nothing. Drawing still uses the real pass.
+enum { SAFE_LAYERS = 30, MAX_TWINS = 4096 };
+static struct { VkRenderPass pass, twin; } twins[MAX_TWINS];
+static unsigned ntwins;
+static pthread_mutex_t twin_lock = PTHREAD_MUTEX_INITIALIZER;
+static void add_twin(VkDevice d, const VkRenderPassCreateInfo *ci, VkRenderPass pass)
+{
+    if (!adreno_layers) return;
+    VkRenderPassCreateInfo copy = *ci;
+    VkAttachmentDescription desc[16];
+    for (u32 i = 0; i < ci->attachmentCount; ++i) {
+        desc[i] = ci->pAttachments[i];
+        desc[i].storeOp = desc[i].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+    }
+    copy.pAttachments = desc;
+    VkRenderPass twin;
+    if (vkCreateRenderPass(d, &copy, NULL, &twin) != VK_SUCCESS) return;
+    pthread_mutex_lock(&twin_lock);
+    int room = ntwins < MAX_TWINS;
+    if (room) { twins[ntwins].pass = pass; twins[ntwins++].twin = twin; }
+    pthread_mutex_unlock(&twin_lock);
+    if (!room) vkDestroyRenderPass(d, twin, NULL);
+}
+static void drop_twin(VkDevice d, VkRenderPass pass)
+{
+    VkRenderPass twin = VK_NULL_HANDLE;
+    pthread_mutex_lock(&twin_lock);
+    for (unsigned i = 0; i < ntwins; ++i)
+        if (twins[i].pass == pass) {
+            twin = twins[i].twin;
+            twins[i] = twins[--ntwins];
+            break;
+        }
+    pthread_mutex_unlock(&twin_lock);
+    vkDestroyRenderPass(d, twin, NULL);
+}
+static VkResult make_layers(VkDevice d, const VkFramebufferCreateInfo *ci, const void *a, VkFramebuffer *out)
+{
+    (void)a;
+    VkFramebufferCreateInfo copy = *ci;
+    if (adreno_layers && ci->layers > SAFE_LAYERS) {
+        pthread_mutex_lock(&twin_lock);
+        for (unsigned i = 0; i < ntwins; ++i)
+            if (twins[i].pass == ci->renderPass) { copy.renderPass = twins[i].twin; break; }
+        pthread_mutex_unlock(&twin_lock);
+        static int logged;
+        if (!__atomic_exchange_n(&logged, 1, __ATOMIC_RELAXED))
+            fprintf(stderr, "[kd] framebuffer with %u layers: %s\n", ci->layers,
+                    copy.renderPass != ci->renderPass ? "using a pass without stores to create it" : "no other pass for it");
+    }
+    return vkCreateFramebuffer(d, &copy, NULL, out);
+}
 static VkResult allocate(VkDevice d, const VkMemoryAllocateInfo *i, const void *a, VkDeviceMemory *m)
 { (void)a; return vkAllocateMemory(d, i, NULL, m); }
 static void deallocate(VkDevice d, VkDeviceMemory m, const void *a)
@@ -692,6 +754,7 @@ static struct { bx_import_t im; void *bridge; } commands[] = {
     DIRECT(vkEnumerateDeviceExtensionProperties),
     DIRECT(vkEnumerateDeviceLayerProperties),
     ENTRY(vkGetPhysicalDeviceFeatures, kd_get_features),
+    ENTRY(vkCreateFramebuffer, make_layers), // Before the plain one: the first match counts.
     DIRECT(vkGetPhysicalDeviceProperties),
     ENTRY(vkGetPhysicalDeviceFormatProperties, format_properties),
     DIRECT(vkGetPhysicalDeviceImageFormatProperties),
