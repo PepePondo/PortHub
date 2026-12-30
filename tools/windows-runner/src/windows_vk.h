@@ -8,6 +8,7 @@
 int windows_vk_start(void);
 void windows_vk_used(const char *gpu);
 void windows_vk_lost(void);
+void windows_vk_properties2(VkPhysicalDevice gpu, VkPhysicalDeviceProperties2 *properties);
 
 #define WINDOWS_VK(F) \
     F(vkAcquireNextImageKHR) F(vkAllocateCommandBuffers) F(vkAllocateMemory) F(vkBeginCommandBuffer) \
@@ -28,7 +29,7 @@ void windows_vk_lost(void);
     F(vkFreeMemory) F(vkGetDeviceProcAddr) F(vkGetDeviceQueue) F(vkGetImageMemoryRequirements) \
     F(vkGetInstanceProcAddr) F(vkGetPhysicalDeviceFeatures) F(vkGetPhysicalDeviceFeatures2) \
     F(vkGetPhysicalDeviceFormatProperties) F(vkGetPhysicalDeviceMemoryProperties) \
-    F(vkGetPhysicalDeviceProperties) F(vkGetPhysicalDeviceSurfaceCapabilitiesKHR) \
+    F(vkGetPhysicalDeviceProperties) F(vkGetPhysicalDeviceProperties2) F(vkGetPhysicalDeviceSurfaceCapabilitiesKHR) \
     F(vkGetPhysicalDeviceSurfaceFormatsKHR) F(vkGetPhysicalDeviceSurfacePresentModesKHR) \
     F(vkGetPhysicalDeviceSurfaceSupportKHR) F(vkGetPipelineCacheData) F(vkGetSwapchainImagesKHR) \
     F(vkQueuePresentKHR) F(vkQueueSubmit) F(vkResetFences) F(vkWaitForFences)

@@ -13,6 +13,24 @@ WINDOWS_VK(DEFINE)
 
 static int custom;
 
+// DXVK carries integer layer indices through float varyings as raw bits.
+// On the Adreno 650's 512.746 driver the SPIR-V DenormFlushToZero mode
+// collapses these indices to zero. Keep the other float controls available.
+void windows_vk_properties2(VkPhysicalDevice gpu, VkPhysicalDeviceProperties2 *out)
+{
+    vkGetPhysicalDeviceProperties2(gpu, out);
+    const VkPhysicalDeviceProperties *p = &out->properties;
+    if (p->vendorID != 0x5143 || p->deviceID != 0x06050002 ||
+        p->driverVersion != VK_MAKE_VERSION(512, 746, 0)) return;
+
+    for (VkBaseOutStructure *s = out->pNext; s; s = s->pNext) {
+        if (s->sType == VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FLOAT_CONTROLS_PROPERTIES)
+            ((VkPhysicalDeviceFloatControlsProperties *)s)->shaderDenormFlushToZeroFloat32 = VK_FALSE;
+        if (s->sType == VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_PROPERTIES)
+            ((VkPhysicalDeviceVulkan12Properties *)s)->shaderDenormFlushToZeroFloat32 = VK_FALSE;
+    }
+}
+
 // Starts.begin skips this driver until the player asks to retry it.
 static void report(const char *dir, const char *error)
 {

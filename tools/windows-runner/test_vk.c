@@ -68,8 +68,66 @@ void *__wrap_dlsym(void *lib, const char *name)
     return &selected;
 }
 
+static VkPhysicalDeviceProperties driver;
+static void properties2(VkPhysicalDevice gpu, VkPhysicalDeviceProperties2 *out)
+{
+    assert(gpu == (VkPhysicalDevice)&selected);
+    out->properties = driver;
+    for (VkBaseOutStructure *s = out->pNext; s; s = s->pNext) {
+        if (s->sType == VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FLOAT_CONTROLS_PROPERTIES) {
+            VkPhysicalDeviceFloatControlsProperties *p = (void *)s;
+            p->shaderDenormFlushToZeroFloat32 = VK_TRUE;
+            p->shaderDenormFlushToZeroFloat16 = VK_TRUE;
+            p->shaderSignedZeroInfNanPreserveFloat32 = VK_TRUE;
+        }
+        if (s->sType == VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_PROPERTIES)
+            ((VkPhysicalDeviceVulkan12Properties *)s)->shaderDenormFlushToZeroFloat32 = VK_TRUE;
+    }
+}
+
+static void test_float_controls(void)
+{
+    vkGetPhysicalDeviceProperties2 = properties2;
+    VkPhysicalDevice gpu = (VkPhysicalDevice)&selected;
+    VkPhysicalDeviceFloatControlsProperties fp = {
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FLOAT_CONTROLS_PROPERTIES
+    };
+    VkPhysicalDeviceIDProperties id = {
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ID_PROPERTIES, .pNext = &fp
+    };
+    VkPhysicalDeviceProperties2 out = {
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, .pNext = &id
+    };
+    driver.vendorID = 0x5143;
+    driver.deviceID = 0x06050002;
+    driver.driverVersion = 0x802ea000;
+    windows_vk_properties2(gpu, &out);
+    assert(out.pNext == &id && id.pNext == &fp && !fp.shaderDenormFlushToZeroFloat32);
+    assert(fp.shaderDenormFlushToZeroFloat16 && fp.shaderSignedZeroInfNanPreserveFloat32);
+
+    VkPhysicalDeviceVulkan12Properties core = {
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_PROPERTIES
+    };
+    out.pNext = &core;
+    windows_vk_properties2(gpu, &out);
+    assert(!core.shaderDenormFlushToZeroFloat32);
+    driver.driverVersion++;
+    windows_vk_properties2(gpu, &out);
+    assert(core.shaderDenormFlushToZeroFloat32);
+    driver.driverVersion--;
+    driver.deviceID++;
+    out.pNext = &fp;
+    windows_vk_properties2(gpu, &out);
+    assert(fp.shaderDenormFlushToZeroFloat32);
+    driver.deviceID--;
+    driver.vendorID++;
+    windows_vk_properties2(gpu, &out);
+    assert(fp.shaderDenormFlushToZeroFloat32);
+}
+
 int main(void)
 {
+    test_float_controls();
     char tmp[] = "/tmp/porthub-vk-XXXXXX";
     assert(mkdtemp(tmp) && !chdir(tmp));
     unsetenv("PORTHUB_DRIVER_DIR");

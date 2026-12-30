@@ -51,6 +51,12 @@ its attachments and everything fits in tile memory (seen on an Adreno 650, drive
 draws its 32-layer color lookup table that way. On Adreno the runner creates such a framebuffer with
 a compatible pass that stores nothing, and still draws with the real pass. The log says so once.
 
+On the Adreno 650 with driver 512.746 the runner also masks the Vulkan property
+`shaderDenormFlushToZeroFloat32`. DXVK can pass a layer index between shader stages as the
+bits of a float. Flushing those tiny values to zero leaves the other slices of a volume texture
+black. Affected games can draw the HUD but lose the scene when applying the color lookup table.
+The other float controls and driver versions keep their reported values.
+
 For a launch failure, keep `PortHub/<game>/Logs/game.log` before starting again. Look for the
 driver, the GPU features before the BC workaround, the D3D11 result and the first presentation.
 Compare with a safe start on the same game files. Passing the driver test alone doesn't tell us
