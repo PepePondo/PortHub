@@ -26,6 +26,8 @@ For a Vulkan graphics check, add `-Graphics` to the `build.ps1` command below. T
 
 For an audio check, add `-Audio` to `build.ps1`. This can be combined with `-Graphics`. The SDK probe looks up XAudio2Create by name and by redistributable ordinal 1. It queues a short, low-level mono PCM16 signal at 24 kHz, submits the next buffer in a guest callback and checks flushing with playback stopped. A separate stereo float voice checks the 48 kHz frame count. Look for `smoke XAudio2 OK` and `[xaudio] AAudio accepted first non-silent mix`. These verify guest callbacks and Android writes. They cannot confirm speaker output.
 
+The controller check links a generated import library for XInput 1.3. The EXE imports GetState and SetState by ordinal 2 and 3, checks that an absent slot returns the disconnected error, then checks slot zero and dynamic lookups. Look for `smoke XInput ordinals OK`. This checks the Windows interface. It does not require a connected pad or test motor output.
+
 ## Build
 
 Use a Visual Studio 2019 or newer x64 developer PowerShell with the Windows SDK installed. Run from the repository root. Set `$out` to a fresh absolute output directory outside the checkout. Set `$runner` to a freshly built ARM64 `libporthub_windows.so` from the [runner build](../README.md#building). Use the stripped library for a smaller APK.

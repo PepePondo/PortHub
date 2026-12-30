@@ -68,6 +68,7 @@ static struct { char *name; } modules[256];
 static int nmodules;
 static const char mfplat_module[] = "MFPlat.dll", mf_module[] = "MF.dll";
 static const char dxgi_module[] = "dxgi.dll";
+static const char xinput13[] = "xinput1_3.dll", xinput14[] = "xinput1_4.dll";
 static const char *const xaudio_modules[] = {"xaudio2_9redist", "xaudio2_9", "xaudio2_8"};
 static pthread_once_t xaudio_once = PTHREAD_ONCE_INIT;
 static void *xaudio_create;
@@ -94,6 +95,8 @@ static u64 module_handle(const char *name)
     if (!strcasecmp(leaf, "mfplat")) { free(base); return (u64)mfplat_module; }
     if (!strcasecmp(leaf, "mf")) { free(base); return (u64)mf_module; }
     if (!strcasecmp(leaf, "dxgi")) { free(base); return (u64)dxgi_module; }
+    if (!strcasecmp(leaf, "xinput1_3")) { free(base); return (u64)xinput13; }
+    if (!strcasecmp(leaf, "xinput1_4")) { free(base); return (u64)xinput14; }
     for (size_t i = 0; i < sizeof xaudio_modules / sizeof *xaudio_modules; ++i)
         if (!strcasecmp(leaf, xaudio_modules[i])) { free(base); return (u64)xaudio_modules[i]; }
     for (int i = 0; i < nmodules; ++i)
@@ -107,6 +110,24 @@ extern void *hades_loader_proc(const char *name);
 static char kd_vulkan_mod;
 static char kd_xinput_mod;
 static bx_import_t kd_xinput_table[];
+
+// The PE loader spells ordinal imports "#N". Older XInput versions assign
+// different ordinals, so never resolve these aliases by function name alone.
+bx_import_t *kd_xinput_import(const char *dll, const char *name)
+{
+    int v13 = !strcasecmp(dll, xinput13);
+    if (!v13 && strcasecmp(dll, xinput14)) return NULL;
+    if (!strcmp(name, "#2")) name = "XInputGetState";
+    else if (!strcmp(name, "#3")) name = "XInputSetState";
+    else if (!strcmp(name, "#4")) name = "XInputGetCapabilities";
+    else if (!strcmp(name, "#5")) name = "XInputEnable";
+    else if (!strcmp(name, "#7")) name = "XInputGetBatteryInformation";
+    else if (!strcmp(name, "#8")) name = "XInputGetKeystroke";
+    if (v13 && !strcmp(name, "XInputGetAudioDeviceIds")) return NULL;
+    for (bx_import_t *p = kd_xinput_table; p->name; ++p)
+        if (!strcmp(p->name, name)) return p;
+    return NULL;
+}
 
 typedef struct {
     u16 buttons;
@@ -152,6 +173,8 @@ static u64 kd_LoadLibraryA(const char *name)
         return (u64)&kd_vulkan_mod;
     }
     if (strcasestr(name, "xinput")) {
+        u64 module = module_handle(name);
+        if (module == (u64)xinput13 || module == (u64)xinput14) return module;
         fprintf(stderr, "[kd] LoadLibraryA(%s) -> XInput shim\n", name);
         return (u64)&kd_xinput_mod;
     }
@@ -265,6 +288,17 @@ static u64 kd_GetProcAddress(u64 mod, const char *name)
             pthread_once(&xaudio_once, init_xaudio_export);
             return (u64)xaudio_create;
         }
+        set_last_error(127);
+        return 0;
+    }
+    if (mod == (u64)xinput13 || mod == (u64)xinput14) {
+        char ordinal[8];
+        if ((u64)name < 0x10000) {
+            snprintf(ordinal, sizeof ordinal, "#%u", (u32)(u64)name);
+            name = ordinal;
+        }
+        bx_import_t *p = kd_xinput_import((const char *)mod, name);
+        if (p) return (u64)bx_import_bridge(p);
         set_last_error(127);
         return 0;
     }

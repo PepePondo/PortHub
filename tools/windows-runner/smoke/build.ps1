@@ -9,7 +9,10 @@ try {
     New-Item -ItemType Directory -Force -Path $dll, $exe | Out-Null
     # Explicit entry points, no compiler runtime startup or redistributables.
     $defines = @()
-    $libs = @()
+    # Exercise the PE ordinal path even when the installed SDK links by name.
+    & lib.exe /nologo /machine:x64 "/def:$PSScriptRoot/xinput.def" /out:pad.lib
+    if ($LASTEXITCODE) { throw 'Cannot generate XInput ordinal imports' }
+    $libs = @('pad.lib')
     if ($Audio) { $defines += '/DPROBE_AUDIO' }
     if ($Graphics) {
         $defines += '/DPROBE_GRAPHICS'

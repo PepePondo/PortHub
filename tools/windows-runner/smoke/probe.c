@@ -10,6 +10,7 @@
 #pragma warning(pop)
 #endif
 #include <windows.h>
+#include <xinput.h>
 #include <mfapi.h>
 #include <mferror.h>
 #include <shellapi.h>
@@ -517,10 +518,30 @@ static int graphics_test(void)
 }
 #endif
 
+static int controller_test(void)
+{
+    XINPUT_STATE state = {0};
+    XINPUT_VIBRATION motors = {0};
+    // Unimplemented imports return zero. An absent slot must return 1167.
+    CHECK(XInputGetState(1, &state) == ERROR_DEVICE_NOT_CONNECTED, 250);
+    CHECK(XInputSetState(1, &motors) == ERROR_DEVICE_NOT_CONNECTED, 251);
+    HMODULE pad = LoadLibraryA("XINPUT1_3.dll");
+    CHECK(pad && pad == GetModuleHandleW(L"xinput1_3.dll"), 252);
+    CHECK(GetProcAddress(pad, "XInputGetState") && GetProcAddress(pad, MAKEINTRESOURCEA(2)) &&
+          GetProcAddress(pad, MAKEINTRESOURCEA(3)) && !GetProcAddress(pad, MAKEINTRESOURCEA(99)), 253);
+    CHECK(!GetProcAddress(LoadLibraryA("xinput1_2.dll"), MAKEINTRESOURCEA(2)), 254);
+    DWORD status = XInputGetState(0, &state);
+    CHECK(status == ERROR_SUCCESS || status == ERROR_DEVICE_NOT_CONNECTED, 255);
+    CHECK(XInputSetState(0, &motors) == status, 256);
+    OutputDebugStringA("smoke XInput ordinals OK");
+    return 0;
+}
+
 int mainCRTStartup(void)
 {
     OutputDebugStringA("smoke entered");
     int result = memory_test();
+    if (!result) result = controller_test();
     if (!result) result = wide_test();
     if (!result) result = locale_test();
     if (!result) result = number_test();

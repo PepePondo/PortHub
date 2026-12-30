@@ -19,6 +19,7 @@ extern bx_import_t hades_crt[], hades_math[], hades_platform[], hades_jump[];
 extern bx_import_t hades_extra[], hades_kernel[], hades_display[], hades_stdio[];
 extern bx_import_t kd_imports[], more_shims[];
 extern bx_import_t kd_crt_table[], win_mf_imports[], win_dxgi_imports[], win_xaudio_imports[];
+extern bx_import_t *kd_xinput_import(const char *dll, const char *name);
 
 // embed.c (shared with PortHub's IL2CPP loader) asks for IL2CPP loader options; there are none here.
 const char* loader_cfg(const char* key)
@@ -59,6 +60,8 @@ int kd_reserved_library(const char *name)
 
 bx_import_t *__wrap_shim_lookup(const char *dll, const char *name)
 {
+    bx_import_t *pad = kd_xinput_import(dll, name);
+    if (pad) return pad;
     for (size_t i = 0; i < sizeof tables / sizeof tables[0]; ++i)
         for (bx_import_t *p = tables[i]; p->name; ++p)
             if (!strcasecmp(dll, p->dll) && !strcmp(name, p->name)) return p;
