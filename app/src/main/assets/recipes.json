@@ -5845,6 +5845,8 @@
         "il2cpp": {
           "writableDataPath": true,
           "nativeStackRoots": true,
+          "steamId": true,
+          "padWasd": true,
           "padBindings": {
             "BUTTON_START": "BUTTON_L1",
             "BUTTON_X": "BUTTON_Y",

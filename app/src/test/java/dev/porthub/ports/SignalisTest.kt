@@ -17,6 +17,9 @@ class SignalisTest {
         assertEquals("steamApp=1262350\n", UnityBuilder.steamProperty(game, true))
         assertEquals("", UnityBuilder.steamProperty(game, false))
         assertNull(loader.patch)
+        // SIGNALIS queries achievements at chapter boundaries even when the client failed to initialize.
+        assertTrue(loader.steamId)
+        assertTrue(loader.needsSteam)
         assertTrue(loader.fmod201To202)
         assertEquals(2, requireNotNull(loader.fmod).files.size)
         assertFalse(Il2cppSpec().fmod201To202)
@@ -24,6 +27,8 @@ class SignalisTest {
         assertEquals("dev.porthub.signalis", game.touchPackage)
         assertEquals(game.apk.packageName, game.touchPackage)
         assertTrue(loader.hatDpad)
+        assertTrue(loader.padWasd)
+        assertFalse(Il2cppSpec().padWasd)
         assertEquals("BUTTON_L1", loader.padBindings["BUTTON_START"])
         assertEquals("BUTTON_Y", loader.padBindings["BUTTON_X"])
         assertEquals("BUTTON_R1", loader.padBindings["BUTTON_Y"])

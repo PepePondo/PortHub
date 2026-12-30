@@ -112,6 +112,7 @@ public class GameActivity extends Activity {
         if (player != null) return;
         if ("on".equals(property("xinput"))) xbox = new XboxPad(this);
         loadPadBindings(property("padBindings"));
+        if ("on".equals(property("padWasd"))) directions = new PadDirections(this::sendDirection);
         prepareSaves(property("saves"));
         keepLog(property("saves"));
         // Unity's player reads its command-line options (e.g. -force-gles30) from the "unity" extra.
@@ -164,6 +165,7 @@ public class GameActivity extends Activity {
             @Override public void suspend(boolean on) {
                 suspended = on;
                 if (on && xbox != null) xbox.clear();
+                if (on && directions != null) directions.clear();
                 pad.use(touch.on());
             }
             @Override public void exit() { Starts.ok(GameActivity.this); finishAndRemoveTask(); }
@@ -370,6 +372,7 @@ public class GameActivity extends Activity {
     @Override protected void onPause() {
         super.onPause(); resumed = false;
         if (xbox != null) xbox.clear();
+        if (directions != null) directions.clear();
         if (touch != null) touch.pause();
         getWindow().getDecorView().removeCallbacks(ran);
         getWindow().getDecorView().removeCallbacks(started);
@@ -410,6 +413,7 @@ public class GameActivity extends Activity {
     @Override public void onWindowFocusChanged(boolean focus) {
         super.onWindowFocusChanged(focus);
         if (!focus && xbox != null) xbox.clear();
+        if (!focus && directions != null) directions.clear();
         if (focus && touch != null) touch.show();
         if (player23 != null) call23("windowFocusChanged", new Class<?>[] { boolean.class }, focus);
         else if (player != null) player.windowFocusChanged(focus);
@@ -423,6 +427,14 @@ public class GameActivity extends Activity {
     /** "padFallback=off": drop the keys Android makes from gamepad buttons the player didn't take (Start → Enter). */
     private Boolean noPadFallback;
     private final java.util.Map<Integer, Integer> padBindings = new java.util.HashMap<>();
+    private PadDirections directions;
+    private static final int[] WASD = {KeyEvent.KEYCODE_W, KeyEvent.KEYCODE_S, KeyEvent.KEYCODE_A, KeyEvent.KEYCODE_D};
+
+    private void sendDirection(int index, boolean down) {
+        long now = android.os.SystemClock.uptimeMillis();
+        super.dispatchKeyEvent(new KeyEvent(now, now, down ? KeyEvent.ACTION_DOWN : KeyEvent.ACTION_UP,
+                WASD[index], 0, 0, -1, 0, 0, InputDevice.SOURCE_KEYBOARD));
+    }
 
     private void loadPadBindings(String spec) {
         if (spec == null) return;
@@ -442,6 +454,11 @@ public class GameActivity extends Activity {
         if ((e.getFlags() & KeyEvent.FLAG_FALLBACK) != 0 && (e.getSource() & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD) {
             if (noPadFallback == null) noPadFallback = "off".equals(property("padFallback"));
             if (noPadFallback) return true;
+        }
+        if (directions != null && e.getKeyCode() >= KeyEvent.KEYCODE_DPAD_UP &&
+                e.getKeyCode() <= KeyEvent.KEYCODE_DPAD_RIGHT && e.getAction() != KeyEvent.ACTION_MULTIPLE) {
+            directions.key(e.getKeyCode() - KeyEvent.KEYCODE_DPAD_UP, e.getAction() == KeyEvent.ACTION_DOWN);
+            return true;
         }
         // Dispatch once. A destination may itself be a source, and Android's fallback
         // for an unconsumed button (e.g. Start -> Enter) would trigger a second action.
@@ -474,10 +491,14 @@ public class GameActivity extends Activity {
         if (suspended) return true;
         if (xbox != null && xbox.motion(e)) return true;
         if (hatDpad == null) hatDpad = "on".equals(property("hatDpad"));
-        if (hatDpad && (e.getSource() & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK && e.getAction() == MotionEvent.ACTION_MOVE) {
+        if ((e.getSource() & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK && e.getAction() == MotionEvent.ACTION_MOVE) {
             int x = Math.round(e.getAxisValue(MotionEvent.AXIS_HAT_X)), y = Math.round(e.getAxisValue(MotionEvent.AXIS_HAT_Y));
-            if (x != hatX) { hatKey(e, hatX, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, x); hatX = x; }
-            if (y != hatY) { hatKey(e, hatY, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, y); hatY = y; }
+            if (directions != null) {
+                directions.motion(x, y, e.getAxisValue(MotionEvent.AXIS_X), e.getAxisValue(MotionEvent.AXIS_Y));
+            } else if (hatDpad) {
+                if (x != hatX) { hatKey(e, hatX, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, x); hatX = x; }
+                if (y != hatY) { hatKey(e, hatY, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, y); hatY = y; }
+            }
         }
         return super.dispatchGenericMotionEvent(e);
     }

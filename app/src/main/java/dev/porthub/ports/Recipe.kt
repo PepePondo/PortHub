@@ -644,13 +644,15 @@ data class Il2cppSpec(
     val pad: String = "gamepad",
     /** The Retroid's D-pad reports a hat axis: also send it as D-pad keys (GameActivity hatDpad=on). */
     val hatDpad: Boolean = true,
+    /** Also send WASD for D-pad and left stick when the game's fallback cannot navigate menus. */
+    val padWasd: Boolean = false,
     /** Android key names without KEYCODE_. Map a physical or virtual pad button once, before Unity reads it. */
     val padBindings: Map<String, String> = emptyMap(),
     /** FMOD's arm64 libraries, for games that use FMOD (fetched on the device, pinned). */
     val fmod: LibsSpec? = null,
     /**
-     * Give the Steam stand-in the signed-in account's SteamID64 (loader steamid=), for games that name their save folder
-     * after it, so Steam Cloud downloads land where the game looks.
+     * Give the Steam stand-in the signed-in account's SteamID64 (loader steamid=) for account-specific
+     * saves or games that require the user interface during chapter transitions. Ownership still uses needsSteam.
      */
     val steamId: Boolean = false,
     /** The game closes unless Steam is running: as [GodotSpec.needsSteam]. A copy from another store is told that Steam isn't there. */
