@@ -189,6 +189,7 @@ static partial class Gles3
                         if (pairStages) glsl = FlipYFix(glsl);
                     }
                     if (FlipY.IsMatch(name)) glsl = FlipYFix(glsl);
+                    glsl = MeshGrab.CorrectOrigin(name, glsl);
                     glsl = FixShadowCaster(glsl);
                     glsl = MatchInterpolation(glsl);
                     if (name == COLLECTOR) glsl = FixShadowCollector(glsl);

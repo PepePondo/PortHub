@@ -5806,7 +5806,7 @@
         }
       },
       "experimental": true,
-      "notes": "Experimental. Requires the Windows Steam edition. PortHub uses Unity’s Android player and translates the Windows game code with Box64. Startup can crash and the game world can appear upside down. Leave cloud downloads off during testing."
+      "notes": "Experimental. Requires the Windows Steam edition. PortHub uses Unity’s Android player and translates the Windows game code with Box64. Tested through the opening rooms on Adreno 740. Some shader effects may be missing. Leave cloud downloads off during testing."
     },
     {
       "id": "tunic-unity",
