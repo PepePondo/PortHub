@@ -7,6 +7,7 @@ import android.os.SystemClock
 import dev.porthub.ports.ApkSource
 import dev.porthub.ports.DataSpec
 import dev.porthub.ports.DesktopSpec
+import dev.porthub.ports.LaunchSpec
 import dev.porthub.ports.Recipe
 import kotlinx.coroutines.runBlocking
 import java.io.File
@@ -48,10 +49,28 @@ class WindowsSmoke : Instrumentation() {
                     val apk = runBlocking { builder.build(recipe) { _, _ -> } }
                     apk.copyTo(File(folder, "fixture.apk"), overwrite = true)
                 }
-                "launch" -> {
-                    val log = File(folder, "Logs/game.log")
+                "launch", "private" -> {
+                    // The private route runs the same NativeActivity in the current-SDK
+                    // debug host. It needs neither a game APK nor shared storage access.
+                    val privateRun = step == "private"
+                    val path = if (privateRun) File(targetContext.filesDir, "fixture") else folder
+                    val log = File(path, "Logs/game.log")
                     check(!log.exists()) { "Move the previous test log first" }
-                    check(services.actions.launchPort(recipe))
+                    val launchRecipe = if (privateRun) {
+                        for (name in spec.libraries + spec.exe) {
+                            val file = File(path, "Game/$name")
+                            file.parentFile!!.mkdirs()
+                            context.assets.open(name).use { input ->
+                                file.outputStream().use { output -> input.copyTo(output) }
+                            }
+                        }
+                        recipe.copy(
+                            apk = ApkSource(packageName = targetContext.packageName),
+                            windows = null,
+                            launch = LaunchSpec("dev.porthub.windowsrunner.GameActivity", spec.root)
+                        )
+                    } else recipe
+                    check(services.actions.launchPort(launchRecipe))
                     val deadline = SystemClock.elapsedRealtime() + 30_000
                     var output = ""
                     while (SystemClock.elapsedRealtime() < deadline) {
@@ -67,7 +86,7 @@ class WindowsSmoke : Instrumentation() {
                         "Runner did not pass. Check Logs/game.log.\n" + output.takeLast(900)
                     }
                 }
-                else -> error("Expected build or launch")
+                else -> error("Expected build, launch or private")
             }
             result.putString("smoke", "$step OK")
             Activity.RESULT_OK

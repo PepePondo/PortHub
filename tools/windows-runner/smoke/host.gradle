@@ -11,6 +11,20 @@ beforeProject { p ->
                     throw new GradleException('Build and stage the Windows runner first')
                 }
                 android.sourceSets.main.jniLibs.setSrcDirs([libs])
+                if (p.hasProperty('smokeGame')) {
+                    def smoke = '../tools/windows-runner/smoke'
+                    def debug = android.sourceSets.debug
+                    debug.manifest.srcFile("$smoke/AndroidManifest.xml")
+                    debug.java.srcDirs('../tools/windows-runner/template/java', '../tools/bridge/java')
+                    debug.assets.srcDir("$smoke/assets")
+                    def stub = p.tasks.register('smokeStub', Sync) {
+                        from('src/main/assets/unity/il2cpp/stub-x64') { into 'windows' }
+                        into p.layout.buildDirectory.dir('smokeStub')
+                    }
+                    p.tasks.named('preBuild').configure { dependsOn(stub) }
+                    debug.assets.srcDir(p.layout.buildDirectory.dir('smokeStub'))
+                    android.sourceSets.androidTest.assets.srcDir(p.file(p.property('smokeGame')))
+                }
             }
         }
     }
