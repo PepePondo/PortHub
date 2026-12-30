@@ -21,7 +21,7 @@
 #include <linux/futex.h>
 
 extern bx_import_t kd_imports[];
-extern bx_import_t kd_crt_table[], win_mf_imports[], win_dxgi_imports[];
+extern bx_import_t kd_crt_table[], win_mf_imports[], win_dxgi_imports[], win_xaudio_imports[];
 typedef uint8_t u8;
 typedef uint16_t u16;
 
@@ -68,6 +68,7 @@ static struct { char *name; } modules[256];
 static int nmodules;
 static const char mfplat_module[] = "MFPlat.dll", mf_module[] = "MF.dll";
 static const char dxgi_module[] = "dxgi.dll";
+static const char *const xaudio_modules[] = {"xaudio2_9redist", "xaudio2_9", "xaudio2_8"};
 
 static u64 module_handle(const char *name)
 {
@@ -86,6 +87,8 @@ static u64 module_handle(const char *name)
     if (!strcasecmp(leaf, "mfplat")) { free(base); return (u64)mfplat_module; }
     if (!strcasecmp(leaf, "mf")) { free(base); return (u64)mf_module; }
     if (!strcasecmp(leaf, "dxgi")) { free(base); return (u64)dxgi_module; }
+    for (size_t i = 0; i < sizeof xaudio_modules / sizeof *xaudio_modules; ++i)
+        if (!strcasecmp(leaf, xaudio_modules[i])) { free(base); return (u64)xaudio_modules[i]; }
     for (int i = 0; i < nmodules; ++i)
         if (!strcasecmp(modules[i].name, base)) { free(base); return (u64)&modules[i]; }
     if (nmodules >= (int)(sizeof modules / sizeof modules[0])) { free(base); return 0x7FFD0001; }
@@ -246,6 +249,14 @@ static u64 kd_GetProcAddress(u64 mod, const char *name)
         void *address = pe_export(guest, name);
         if (!address) set_last_error(127); // ERROR_PROC_NOT_FOUND
         return (u64)address;
+    }
+    for (size_t i = 0; i < sizeof xaudio_modules / sizeof *xaudio_modules; ++i) {
+        if (mod != (u64)xaudio_modules[i]) continue;
+        // Only the redistributable binds XAudio2Create by ordinal 1 here.
+        if ((!i && (u64)name == 1) || ((u64)name >= 0x10000 && !strcmp(name, "XAudio2Create")))
+            return (u64)bx_import_bridge(win_xaudio_imports);
+        set_last_error(127);
+        return 0;
     }
     if (!name || (u64)name < 0x10000) return 0;
     if (mod == (u64)&kd_vulkan_mod) {

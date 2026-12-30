@@ -28,7 +28,7 @@ static uint64_t g_event;
 static const uint8_t ksd_float[16] = {0x03,0,0,0, 0,0,0x10,0, 0x80,0,0,0xaa, 0,0x38,0x9b,0x71};
 static const uint8_t ksd_pcm[16]   = {0x01,0,0,0, 0,0,0x10,0, 0x80,0,0,0xaa, 0,0x38,0x9b,0x71};
 
-static int parse_format(const void *fmt, uint32_t *tag, uint32_t *channels, uint32_t *rate,
+int kd_audio_parse_format(const void *fmt, uint32_t *tag, uint32_t *channels, uint32_t *rate,
                         uint32_t *bits, uint32_t *block, uint32_t *aaformat)
 {
     if (!fmt) return -1;
@@ -61,10 +61,43 @@ static int parse_format(const void *fmt, uint32_t *tag, uint32_t *channels, uint
     return 0;
 }
 
+AAudioStream *kd_audio_open(uint32_t rate, uint32_t ch, uint32_t aaformat)
+{
+    AAudioStream *stream = NULL;
+    AAudioStreamBuilder *b = NULL;
+    aaudio_result_t ar = AAudio_createStreamBuilder(&b);
+    if (ar != AAUDIO_OK || !b) {
+        fprintf(stderr, "[kd] audio: AAudio_createStreamBuilder failed: %s\n", AAudio_convertResultToText(ar));
+        return NULL;
+    }
+    AAudioStreamBuilder_setDirection(b, AAUDIO_DIRECTION_OUTPUT);
+    AAudioStreamBuilder_setFormat(b, aaformat);
+    AAudioStreamBuilder_setChannelCount(b, ch);
+    AAudioStreamBuilder_setSampleRate(b, rate);
+    AAudioStreamBuilder_setUsage(b, AAUDIO_USAGE_MEDIA);
+    AAudioStreamBuilder_setSharingMode(b, AAUDIO_SHARING_MODE_SHARED);
+    AAudioStreamBuilder_setPerformanceMode(b, AAUDIO_PERFORMANCE_MODE_LOW_LATENCY);
+    ar = AAudioStreamBuilder_openStream(b, &stream);
+    if (ar != AAUDIO_OK || !stream) {
+        // Some devices can't do low-latency MMAP for this format/rate; retry normal mode.
+        fprintf(stderr, "[kd] audio: low-latency open failed (%s), retrying normal mode\n",
+                AAudio_convertResultToText(ar));
+        AAudioStreamBuilder_setPerformanceMode(b, AAUDIO_PERFORMANCE_MODE_NONE);
+        ar = AAudioStreamBuilder_openStream(b, &stream);
+    }
+    AAudioStreamBuilder_delete(b);
+    if (ar != AAUDIO_OK || !stream) {
+        fprintf(stderr, "[kd] audio: AAudio open failed: %s (rate=%u ch=%u fmt=%u)\n",
+                AAudio_convertResultToText(ar), rate, ch, aaformat);
+        return NULL;
+    }
+    return stream;
+}
+
 int kd_audio_init(const void *fmt, uint64_t hns_buffer_duration)
 {
     uint32_t tag = 0, ch = 0, rate = 0, bits = 0, block = 0, aaformat = 0;
-    int r = parse_format(fmt, &tag, &ch, &rate, &bits, &block, &aaformat);
+    int r = kd_audio_parse_format(fmt, &tag, &ch, &rate, &bits, &block, &aaformat);
     if (r) {
         fprintf(stderr, "[kd] audio: unsupported WASAPI format (r=%d tag=%u ch=%u rate=%u bits=%u)\n",
                 r, tag, ch, rate, bits);
@@ -97,34 +130,8 @@ int kd_audio_init(const void *fmt, uint64_t hns_buffer_duration)
     }
     pthread_mutex_unlock(&g_lock);
 
-    AAudioStreamBuilder *b = NULL;
-    aaudio_result_t ar = AAudio_createStreamBuilder(&b);
-    if (ar != AAUDIO_OK || !b) {
-        fprintf(stderr, "[kd] audio: AAudio_createStreamBuilder failed: %s\n", AAudio_convertResultToText(ar));
-        return -1;
-    }
-    AAudioStreamBuilder_setDirection(b, AAUDIO_DIRECTION_OUTPUT);
-    AAudioStreamBuilder_setFormat(b, aaformat);
-    AAudioStreamBuilder_setChannelCount(b, ch);
-    AAudioStreamBuilder_setSampleRate(b, rate);
-    AAudioStreamBuilder_setUsage(b, AAUDIO_USAGE_MEDIA);
-    AAudioStreamBuilder_setSharingMode(b, AAUDIO_SHARING_MODE_SHARED);
-    AAudioStreamBuilder_setPerformanceMode(b, AAUDIO_PERFORMANCE_MODE_LOW_LATENCY);
-    ar = AAudioStreamBuilder_openStream(b, &g_stream);
-    if (ar != AAUDIO_OK || !g_stream) {
-        // Some devices can't do low-latency MMAP for this format/rate; retry normal mode.
-        fprintf(stderr, "[kd] audio: low-latency open failed (%s), retrying normal mode\n",
-                AAudio_convertResultToText(ar));
-        AAudioStreamBuilder_setPerformanceMode(b, AAUDIO_PERFORMANCE_MODE_NONE);
-        ar = AAudioStreamBuilder_openStream(b, &g_stream);
-    }
-    AAudioStreamBuilder_delete(b);
-    if (ar != AAUDIO_OK || !g_stream) {
-        fprintf(stderr, "[kd] audio: AAudio open failed: %s (rate=%u ch=%u fmt=%u)\n",
-                AAudio_convertResultToText(ar), rate, ch, aaformat);
-        g_stream = NULL;
-        return -1;
-    }
+    g_stream = kd_audio_open(rate, ch, aaformat);
+    if (!g_stream) return -1;
     fprintf(stderr, "[kd] audio: AAudio opened rate=%d ch=%d fmt=%d buffer=%d frames (game buffer %u frames, wasapi dur=%llu, tag=%u bits=%u)\n",
             AAudioStream_getSampleRate(g_stream), AAudioStream_getChannelCount(g_stream),
             (int)AAudioStream_getFormat(g_stream), AAudioStream_getBufferSizeInFrames(g_stream),

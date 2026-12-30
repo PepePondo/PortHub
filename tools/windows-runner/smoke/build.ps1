@@ -1,5 +1,5 @@
 # Run in a Visual Studio x64 developer shell. All generated files stay in Output.
-param([Parameter(Mandatory)][string]$Output, [switch]$Graphics)
+param([Parameter(Mandatory)][string]$Output, [switch]$Graphics, [switch]$Audio)
 $ErrorActionPreference = 'Stop'
 $work = New-Item -ItemType Directory -Force -Path $Output
 Push-Location $work.FullName
@@ -10,6 +10,7 @@ try {
     # Explicit entry points, no compiler runtime startup or redistributables.
     $defines = @()
     $libs = @()
+    if ($Audio) { $defines += '/DPROBE_AUDIO' }
     if ($Graphics) {
         $defines += '/DPROBE_GRAPHICS'
         $libs += 'dxgi.lib', 'dxguid.lib', 'd3d11.lib'
@@ -23,6 +24,11 @@ try {
     if ($LASTEXITCODE) { throw 'Cannot compile DLL RTTI' }
     & cl.exe @cpp /FoExeTypes.obj "$PSScriptRoot/rtti.cpp"
     if ($LASTEXITCODE) { throw 'Cannot compile EXE RTTI' }
+    if ($Audio) {
+        & cl.exe @cpp /Foaudio.obj "$PSScriptRoot/audio.cpp"
+        if ($LASTEXITCODE) { throw 'Cannot compile XAudio2 test' }
+        $libs += 'audio.obj'
+    }
     # msvcrt.lib supplies the type_info vftable and module-local root.
     $common = '/nologo', '/nodefaultlib', '/fixed:no', 'kernel32.lib', 'vcruntime.lib', 'ucrt.lib'
     & link.exe @common /dll /entry:DllMain core.obj CoreTypes.obj msvcrt.lib /implib:Core.lib "/out:$dll/Core.dll"

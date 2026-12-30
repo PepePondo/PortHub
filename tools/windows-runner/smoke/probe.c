@@ -29,6 +29,9 @@ __declspec(dllimport) void MarkWorker(void);
 __declspec(dllimport) void Invoke(void);
 __declspec(dllimport) LONG Cleaned(void);
 int check_types(void);
+#ifdef PROBE_AUDIO
+int check_audio(void);
+#endif
 int check_worker_names(void);
 int release_names(void);
 
@@ -417,6 +420,10 @@ int mainCRTStartup(void)
     CloseThreadpoolTimer(timer);
     CHECK(wait_for_detach(4) && CoreValue() == 43, 35);
     OutputDebugStringA("smoke pool OK");
+#ifdef PROBE_AUDIO
+    result = check_audio();
+    if (result) return result;
+#endif
 #ifdef PROBE_GRAPHICS
     result = graphics_test();
     if (result) return result;

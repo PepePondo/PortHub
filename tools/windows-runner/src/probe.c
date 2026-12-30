@@ -18,7 +18,7 @@
 extern bx_import_t hades_crt[], hades_math[], hades_platform[], hades_jump[];
 extern bx_import_t hades_extra[], hades_kernel[], hades_display[], hades_stdio[];
 extern bx_import_t kd_imports[], more_shims[];
-extern bx_import_t kd_crt_table[], win_mf_imports[], win_dxgi_imports[];
+extern bx_import_t kd_crt_table[], win_mf_imports[], win_dxgi_imports[], win_xaudio_imports[];
 
 // embed.c (shared with PortHub's IL2CPP loader) asks for IL2CPP loader options; there are none here.
 const char* loader_cfg(const char* key)
@@ -38,7 +38,7 @@ void *__wrap_bx_import_bridge(bx_import_t *im)
 }
 
 static bx_import_t *const tables[] = {
-    more_shims, kd_imports, kd_crt_table, win_mf_imports, win_dxgi_imports,
+    more_shims, kd_imports, kd_crt_table, win_mf_imports, win_dxgi_imports, win_xaudio_imports,
     hades_stdio, hades_display, hades_extra, hades_kernel, hades_jump,
     hades_crt, hades_math, hades_platform, shim_seh_table, shim_core_table,
     shim_misc_table, shim_extra_table
