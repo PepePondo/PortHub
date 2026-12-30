@@ -1,6 +1,14 @@
 // Synthetic, CRT-free entry point. Use the runner's MSVC imports explicitly.
 #define WIN32_LEAN_AND_MEAN
 #define _CRT_SECURE_NO_WARNINGS
+#ifdef PROBE_GRAPHICS
+#define COBJMACROS
+#pragma warning(push)
+#pragma warning(disable:4201) // anonymous unions in the Windows SDK
+#include <d3d11.h>
+#include <dxgi1_3.h>
+#pragma warning(pop)
+#endif
 #include <windows.h>
 #include <mfapi.h>
 #include <mferror.h>
@@ -304,6 +312,42 @@ static int media_test(void)
     return 0; // Keep one reference while the workers start and stop theirs.
 }
 
+#ifdef PROBE_GRAPHICS
+static int graphics_test(void)
+{
+    typedef HRESULT (WINAPI *factory2_fn)(UINT, REFIID, void **);
+    HMODULE dxgi = LoadLibraryW(L"DXGI.DLL");
+    CHECK(dxgi && GetModuleHandleA("dxgi") == dxgi, 160);
+    factory2_fn create2 = (factory2_fn)(void *)GetProcAddress(dxgi, "CreateDXGIFactory2");
+    CHECK(create2 && GetProcAddress(dxgi, "CreateDXGIFactory1") &&
+          !GetProcAddress(GetModuleHandleA("kernel32.dll"), "CreateDXGIFactory1"), 161);
+    IDXGIFactory1 *factory = NULL;
+    CHECK(CreateDXGIFactory1(&IID_IDXGIFactory1, (void **)&factory) == S_OK && factory, 162);
+    IDXGIAdapter1 *adapter = NULL;
+    CHECK(IDXGIFactory1_EnumAdapters1(factory, 0, &adapter) == S_OK && adapter, 163);
+    DXGI_ADAPTER_DESC1 desc;
+    CHECK(IDXGIAdapter1_GetDesc1(adapter, &desc) == S_OK && desc.Description[0], 164);
+    OutputDebugStringW(desc.Description);
+    OutputDebugStringA("smoke DXGI adapter OK");
+
+    IDXGIFactory1 *again = NULL;
+    CHECK(create2(0, &IID_IDXGIFactory1, (void **)&again) == S_OK && again, 165);
+    IDXGIFactory1_Release(again);
+    ID3D11Device *device = NULL;
+    ID3D11DeviceContext *context = NULL;
+    D3D_FEATURE_LEVEL requested = D3D_FEATURE_LEVEL_11_0, actual = 0;
+    HRESULT hr = D3D11CreateDevice((IDXGIAdapter *)adapter, D3D_DRIVER_TYPE_UNKNOWN, NULL,
+                                   0, &requested, 1, D3D11_SDK_VERSION, &device, &actual, &context);
+    CHECK(hr == S_OK && device && context && actual == requested, 166);
+    ID3D11DeviceContext_Release(context);
+    ID3D11Device_Release(device);
+    IDXGIAdapter1_Release(adapter);
+    IDXGIFactory1_Release(factory);
+    OutputDebugStringA("smoke D3D11 device OK");
+    return 0;
+}
+#endif
+
 int mainCRTStartup(void)
 {
     OutputDebugStringA("smoke entered");
@@ -359,6 +403,10 @@ int mainCRTStartup(void)
     CloseThreadpoolTimer(timer);
     CHECK(wait_for_detach(4) && CoreValue() == 43, 35);
     OutputDebugStringA("smoke pool OK");
+#ifdef PROBE_GRAPHICS
+    result = graphics_test();
+    if (result) return result;
+#endif
     _cexit();
     CHECK(order == 2, 40);
     OutputDebugStringA("smoke PASS");
