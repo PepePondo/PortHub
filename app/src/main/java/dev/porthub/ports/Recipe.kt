@@ -636,6 +636,8 @@ data class UnityRuntime(
 data class Il2cppSpec(
     /** Include references held by the ARM64 player when the Windows collector scans its stack. */
     val nativeStackRoots: Boolean = false,
+    /** Use forward GLES clip depth for fog in converted Unity 2020 shaders. */
+    val clipFog: Boolean = false,
     /** Unity 2020 games writing under Application.dataPath need a writable folder instead of the Android APK path. */
     val writableDataPath: Boolean = false,
     /** Studio 2.01.09 integration with the pinned Android Studio 2.02.12 libraries. */

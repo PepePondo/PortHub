@@ -238,7 +238,10 @@ class UnityBuilder(
                 if (spec.settings.isNotEmpty()) run("settings", File(data, "globalgamemanagers").path, *spec.settings.toTypedArray())
                 // "aa/..." patterns name Addressables bundles, which go to the APK's assets/aa
                 val (inAa, inData) = spec.gles3.partition { it.startsWith("aa/") }
-                if (spec.gles3.isNotEmpty()) convertShaders(gles3Files(data, inData) + gles3Files(assets, inAa), File(work, "shaders"), "Converting the game's shaders", progress)
+                if (spec.gles3.isNotEmpty()) convertShaders(
+                    gles3Files(data, inData) + gles3Files(assets, inAa), File(work, "shaders"),
+                    "Converting the game's shaders", progress, clipFog = il.clipFog
+                )
 
                 if (spec.convertTextures && desktopTextures() != true) convertTextures(data, progress)
 
@@ -330,7 +333,10 @@ class UnityBuilder(
      * so programs shared between files are translated once; its "file i of n" and "translated d of t" lines give the
      * progress.
      */
-    private suspend fun convertShaders(files: List<File>, work: File, label: String, progress: (Float?, String) -> Unit, video: File? = null) {
+    private suspend fun convertShaders(
+        files: List<File>, work: File, label: String, progress: (Float?, String) -> Unit,
+        video: File? = null, clipFog: Boolean = false
+    ) {
         if (files.isEmpty()) return
         work.deleteRecursively()
         val fileLine = Regex("""^file (\d+) of (\d+)""")
@@ -338,7 +344,10 @@ class UnityBuilder(
         var index = 0
         var count = files.size
         progress(0f, label)
-        val env = video?.let { mapOf("PATCH_ANDROID_VIDEO" to it.path) }.orEmpty()
+        val env = buildMap {
+            video?.let { put("PATCH_ANDROID_VIDEO", it.path) }
+            if (clipFog) put("PATCH_CLIP_FOG", "1")
+        }
         run("gles3", shaderTool.path, work.path, *files.map { it.path }.toTypedArray(), env = env) { line ->
             fileLine.find(line)?.let { m ->
                 index = m.groupValues[1].toInt() - 1; count = m.groupValues[2].toInt()

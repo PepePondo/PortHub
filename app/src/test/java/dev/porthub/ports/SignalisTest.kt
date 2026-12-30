@@ -28,6 +28,8 @@ class SignalisTest {
         assertEquals(game.apk.packageName, game.touchPackage)
         assertTrue(loader.hatDpad)
         assertTrue(loader.padWasd)
+        assertTrue(loader.clipFog)
+        assertFalse(Il2cppSpec().clipFog)
         assertFalse(Il2cppSpec().padWasd)
         assertEquals("BUTTON_L1", loader.padBindings["BUTTON_START"])
         assertEquals("BUTTON_Y", loader.padBindings["BUTTON_X"])

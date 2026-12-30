@@ -5846,6 +5846,7 @@
           "writableDataPath": true,
           "nativeStackRoots": true,
           "steamId": true,
+          "clipFog": true,
           "padWasd": true,
           "padBindings": {
             "BUTTON_START": "BUTTON_L1",
@@ -5866,7 +5867,7 @@
         }
       },
       "experimental": true,
-      "notes": "Experimental. On Adreno 740 the screen turns gray after the prologue, before the first save point. Directional input can show keyboard prompts. Requires the Windows Steam edition. PortHub uses Unity’s Android player and translates the Windows game code with Box64. Leave cloud downloads off during testing."
+      "notes": "Experimental. Requires the Windows Steam edition. PortHub uses Unity’s Android player and translates the Windows game code with Box64. Tested through the first save point on Adreno 740. Directional input can show keyboard prompts. Leave cloud downloads off during testing."
     },
     {
       "id": "hades2-macos",
