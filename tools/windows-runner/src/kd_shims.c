@@ -69,6 +69,13 @@ static int nmodules;
 static const char mfplat_module[] = "MFPlat.dll", mf_module[] = "MF.dll";
 static const char dxgi_module[] = "dxgi.dll";
 static const char *const xaudio_modules[] = {"xaudio2_9redist", "xaudio2_9", "xaudio2_8"};
+static pthread_once_t xaudio_once = PTHREAD_ONCE_INIT;
+static void *xaudio_create;
+static void init_xaudio_export(void)
+{
+    // AddBridge allocates a new thunk. Name and ordinal must return one address.
+    xaudio_create = bx_import_bridge(win_xaudio_imports);
+}
 
 static u64 module_handle(const char *name)
 {
@@ -253,8 +260,10 @@ static u64 kd_GetProcAddress(u64 mod, const char *name)
     for (size_t i = 0; i < sizeof xaudio_modules / sizeof *xaudio_modules; ++i) {
         if (mod != (u64)xaudio_modules[i]) continue;
         // Only the redistributable binds XAudio2Create by ordinal 1 here.
-        if ((!i && (u64)name == 1) || ((u64)name >= 0x10000 && !strcmp(name, "XAudio2Create")))
-            return (u64)bx_import_bridge(win_xaudio_imports);
+        if ((!i && (u64)name == 1) || ((u64)name >= 0x10000 && !strcmp(name, "XAudio2Create"))) {
+            pthread_once(&xaudio_once, init_xaudio_export);
+            return (u64)xaudio_create;
+        }
         set_last_error(127);
         return 0;
     }
