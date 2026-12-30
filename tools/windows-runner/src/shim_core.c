@@ -193,6 +193,24 @@ static thread_obj_t* new_thread_obj(void)
     return th;
 }
 
+// Every thread block ever made. They stay mapped after their thread ends.
+static pthread_mutex_t teb_lock = PTHREAD_MUTEX_INITIALIZER;
+static teb_t** tebs;
+static size_t n_tebs, teb_room;
+static void remember_teb(teb_t* t)
+{
+    pthread_mutex_lock(&teb_lock);
+    if (n_tebs == teb_room)
+    {
+        size_t room = teb_room ? teb_room * 2 : 64;
+        teb_t** p = realloc(tebs, room * sizeof *p);
+        if (!p) abort();
+        tebs = p; teb_room = room;
+    }
+    tebs[n_tebs++] = t;
+    pthread_mutex_unlock(&teb_lock);
+}
+
 static teb_t* make_teb(thread_obj_t* th, void* lo, void* hi)
 {
     teb_t* t = mmap(NULL, sizeof(teb_t) + 4096, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
@@ -203,6 +221,7 @@ static teb_t* make_teb(thread_obj_t* th, void* lo, void* hi)
     pthread_once(&teb_once, mk_key);
     pthread_setspecific(teb_key, t);
     bx_set_gs(t);
+    remember_teb(t);
     // Publish the ID before taking the loader lock. DllMain can create a
     // thread but its guest entry must wait for initialization to complete.
     __atomic_store_n(&th->tid, t->tid, __ATOMIC_RELEASE);
@@ -509,7 +528,17 @@ W(TlsAlloc)(void)
     for (int i = 0; i < 64; i++) if (!(atomic_fetch_or((_Atomic uint64_t*)&tls_used, 1ull << i) & (1ull << i))) return i;
     return 0xFFFFFFFF;
 }
-W(TlsFree)(u64 i) { i = (u32)i; atomic_fetch_and((_Atomic uint64_t*)&tls_used, ~(1ull << (i & 63))); return 1; }
+// The slot's next owner has to read zero in every running thread, not what the last owner left there.
+W(TlsFree)(u64 i)
+{
+    i = (u32)i;
+    if (i >= 64 || !(atomic_load((_Atomic uint64_t*)&tls_used) & (1ull << i))) { set_last_error(87); return 0; }
+    pthread_mutex_lock(&teb_lock);
+    for (size_t k = 0; k < n_tebs; k++) __atomic_store_n(&tebs[k]->tls_slots[i], 0, __ATOMIC_RELAXED);
+    pthread_mutex_unlock(&teb_lock);
+    atomic_fetch_and((_Atomic uint64_t*)&tls_used, ~(1ull << i));
+    return 1;
+}
 W(TlsGetValue)(u64 i) { i = (u32)i; teb_t* t = cur_teb(); t->last_error = 0; return i < 64 ? t->tls_slots[i] : 0; }
 W(TlsSetValue)(u64 i, u64 v) { i = (u32)i; if (i >= 64) return 0; cur_teb()->tls_slots[i] = v; return 1; }
 

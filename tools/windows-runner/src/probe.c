@@ -131,6 +131,9 @@ int kd_probe(int argc, char **argv)
     setenv("BOX64_DYNAREC_FASTROUND", "1", 0);
     setenv("BOX64_DYNAREC_PAUSE", "1", 0);
     setenv("BOX64_DYNACACHE", "1", 0);
+    // x86 threads see each other's writes in order, ARM threads may not. Level 1 adds the barriers most
+    // programs need. smoke/probe.c counts what still slips through: hundreds at level 0, up to 4 here.
+    setenv("BOX64_DYNAREC_STRONGMEM", "1", 0);
     setenv("M1_LIST_MISSING", "1", 1);
     const char *home = getenv("KD_HOME");
     if (!home || !*home) { fprintf(stderr, "[kd] no KD_HOME\n"); return 1; }
