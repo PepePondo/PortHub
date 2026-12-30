@@ -634,6 +634,10 @@ data class UnityRuntime(
  */
 @Serializable
 data class Il2cppSpec(
+    /** Unity 2020 games writing under Application.dataPath need a writable folder instead of the Android APK path. */
+    val writableDataPath: Boolean = false,
+    /** Studio 2.01.09 integration with the pinned Android Studio 2.02.12 libraries. */
+    val fmod201To202: Boolean = false,
     /** Gamepad face buttons: "gamepad" (A is buttonSouth) or "incontrol" (rotated for games that read InControl's actions). */
     val pad: String = "gamepad",
     /** The Retroid's D-pad reports a hat axis: also send it as D-pad keys (GameActivity hatDpad=on). */

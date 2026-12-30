@@ -169,7 +169,7 @@ static u64 map_bank(u64 p)
     return (u64)bank_path;
 }
 
-static int trace_fmod;
+static int trace_fmod, fmod201_to_202;
 static u64 core_sys;
 // every 10 s: how many channels FMOD is mixing (shows sound is really playing)
 static void* fmod_monitor(void* p)
@@ -190,7 +190,8 @@ static void real_handler(void* emu, void* data)
     real_t* r = data; u64* g = bx_emu_gpr(emu); uint8_t* X = bx_emu_xmm(emu);
     u64* sp = (u64*)g[4];
     static const int wreg[4] = { 1, 2, 8, 9 };
-    u64 x[8] = {0}, v[8] = {0}, stk[16]; size_t ns = 0; int ni = 0, nf = 0;
+    // bx_ncall reads x0..x8 and returns x0, x1 and d0..d3 (ncall.S).
+    u64 x[9] = {0}, v[8] = {0}, stk[16]; size_t ns = 0; int ni = 0, nf = 0;
     for (int i = 0; r->sig[i]; i++)
     {
         int fl = r->sig[i] == 'f' || r->sig[i] == 'd';
@@ -204,7 +205,17 @@ static void real_handler(void* emu, void* data)
         LOG("[fmod] LoadBankFile %s -> %s", (char*)x[1], (char*)map_bank(x[1]));
         x[1] = map_bank(x[1]);
     }
-    u64 ret[4] = {0};
+    // Only the tested 2.01.09 -> 2.02.12 pair. Create the native Studio system with the
+    // Android API's header version and pass its actual result back to the Windows caller.
+    if (fmod201_to_202 && (uint32_t)x[1] == 0x00020109 && !strcmp(r->name, "FMOD_Studio_System_Create"))
+    {
+        int (*create_android)(void**, unsigned) = r->fn;
+        int result = create_android((void**)x[0], 0x00020212);
+        LOG("[fmod] Android Studio 2.02.12 create = %d", result);
+        g[0] = (uint32_t)result;
+        return;
+    }
+    u64 ret[6] = {0};
     bx_ncall(r->fn, x, v, stk, ns, ret);
     int res = (int)ret[0];
     if (!core_sys && res == 0 && !strcmp(r->name, "FMOD_Studio_System_GetCoreSystem") && x[1])
@@ -214,14 +225,8 @@ static void real_handler(void* emu, void* data)
     }
     if (r->calls++ == 0 || trace_fmod || (res != 0 && r->calls < 20 && strstr(r->name, "IsValid") == NULL))
     {
-        char str[48] = "";
-        if (res != 0 && x[1] > 0x10000)
-        {
-            const unsigned char* p = (const unsigned char*)x[1]; int k = 0;
-            for (; k < 40 && p[k]; k++) str[k] = p[k] >= 32 && p[k] < 127 ? p[k] : '?';
-            str[k] = 0;
-        }
-        LOG("[fmod] %s(%llx, %llx, %llx) = %d %s", r->name, (unsigned long long)x[0], (unsigned long long)x[1], (unsigned long long)x[2], res, str);
+        // Arguments include integers such as the FMOD header version. Never dereference them for diagnostics.
+        LOG("[fmod] %s = %d", r->name, res);
     }
     g[0] = (uint32_t)ret[0];
 }
@@ -274,8 +279,17 @@ static void steam_handler(void* emu, void* data)
     g[0] = ret;
 }
 
+// Windows-only DualSense enumeration. Android controllers are handled by Unity's input system.
+#define DUALSENSE_WINDOWS 0x7f00f0f00000ull
+static void no_windows_pads(void* emu, void* data)
+{
+    bx_emu_gpr(emu)[0] = 0;
+}
+
 static u64 dll_hook(const char* name)
 {
+    if (!strcasecmp(name, "DualSenseWindowsNative") || !strcasecmp(name, "DualSenseWindowsNative.dll"))
+        return DUALSENSE_WINDOWS;
     if (!strncasecmp(name, "steam_api", 9)) { LOG("[steamstub] LoadLibrary(%s) -> %s", name, steam_app ? "Steam confirmed this game" : loader_cfg("steamid") ? "the player's account" : "no Steam"); return FAKE_STEAM; }
     if (strncasecmp(name, "fmod", 4)) return 0;
     LOG("[fmodstub] LoadLibrary(%s) -> %s", name, h_studio ? "FMOD for arm64" : "silent FMOD");
@@ -283,6 +297,8 @@ static u64 dll_hook(const char* name)
 }
 static u64 proc_hook(u64 mod, const char* name)
 {
+    if (mod == DUALSENSE_WINDOWS && !strcmp(name, "GetControllerCount"))
+        return (u64)bx_bridge_cb(no_windows_pads, NULL, "GetControllerCount");
     if (mod == FAKE_STEAM)
     {
         stub_t* s = calloc(1, sizeof *s); snprintf(s->name, sizeof s->name, "%s", name);
@@ -307,5 +323,7 @@ void plugins_install(void)
     h_studio = dlopen("libfmodstudio.so", RTLD_NOW | RTLD_NOLOAD);
     if (!h_studio || !h_core) h_core = h_studio = NULL;
     trace_fmod = loader_trace("fmod", NULL, 0);
+    const char* adapt = loader_cfg("fmod201To202");
+    fmod201_to_202 = adapt && !strcmp(adapt, "1");
     LOG("[fmod] arm64 FMOD %s", h_studio ? "found: the game's FMOD calls go to it" : "not loaded: silent FMOD");
 }

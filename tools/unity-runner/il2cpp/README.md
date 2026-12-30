@@ -33,9 +33,11 @@ pad=gamepad             gamepad face buttons: gamepad (A = buttonSouth) or incon
 banks=/path             FMOD banks folder (default: <game folder>/<data>/StreamingAssets)
 obbVersion=1            version code in the OBB names (main.<v>.<package>.obb, patch.<v>.<package>.obb)
 fmodVersion=0x00020203  FMOD version the silent stand-in reports
+fmod201To202=1          use the native Studio 2.02.12 create call with 2.01.09 games tested against that library pair
 trace=icalls[:Name],api,input,fmod,mb   debug logging (logcat tag porthub-il2cpp)
 steamid=7656119...      SteamID64 the Steam stand-in reports (games name save folders after it)
 persistent=/path        Application.persistentDataPath
+writableDataPath=1      Unity 2020 games writing beside their data use persistent for Application.dataPath too
 patch=<rva>:<old hex>:<new hex>[;...]   byte patches to GameAssembly.dll, applied only where the old bytes match
 computeBuffers=cpu      keep ComputeBuffers in memory and draw DrawMeshInstancedIndirect as a procedural draw
 ```

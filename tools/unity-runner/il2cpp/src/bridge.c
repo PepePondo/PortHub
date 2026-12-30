@@ -88,6 +88,7 @@ static void find_root(void)
 //   zips=/a.zip|/b.zip      the game's data as zips (entries assets/bin/Data/...), mounted in place of OBB files
 //   obbVersion=1            the version code in the OBB file names
 //   persistent=/path        Application.persistentDataPath (where the game keeps its saves)
+//   writableDataPath=1      also return persistent for Application.dataPath (Unity 2020)
 //   trace=icalls[:filter],api,input,fmod,mb   debug logging
 static struct { char key[32], val[480]; } cfg[16]; static int ncfg;
 const char* loader_root(void) { return root; }
@@ -1349,7 +1350,10 @@ EXPORT void il2cpp_add_internal_call(const char* name, void* fn)
     // LinearColor.Convert then throws for every light with a black channel, and scenes lose their lights for GI.
     ic->clamp0 = !strcmp(name, "UnityEngine.Mathf::GammaToLinearSpace");
     ic->morres = !strcmp(name, "UnityEngine.Screen::get_resolutions");
-    ic->persist = !strcmp(name, "UnityEngine.Application::get_persistentDataPath") && loader_cfg("persistent");
+    const char* writable = loader_cfg("writableDataPath");
+    ic->persist = loader_cfg("persistent") &&
+        (!strcmp(name, "UnityEngine.Application::get_persistentDataPath") ||
+         (writable && !strcmp(writable, "1") && !strcmp(name, "UnityEngine.Application::get_dataPath")));
     void* br = bx_bridge_cb(icall_handler, ic, ic->name);
     pthread_mutex_lock(&icall_lock); n_icalls++; pthread_mutex_unlock(&icall_lock);
     fwd(I_il2cpp_add_internal_call, (u64)name, (u64)br, 0, 0, 0, 0, 0, 0);
