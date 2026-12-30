@@ -528,8 +528,10 @@ static int controller_test(void)
     HMODULE pad = LoadLibraryA("XINPUT1_3.dll");
     CHECK(pad && pad == GetModuleHandleW(L"xinput1_3.dll"), 252);
     CHECK(GetProcAddress(pad, "XInputGetState") && GetProcAddress(pad, MAKEINTRESOURCEA(2)) &&
-          GetProcAddress(pad, MAKEINTRESOURCEA(3)) && !GetProcAddress(pad, MAKEINTRESOURCEA(99)), 253);
-    CHECK(!GetProcAddress(LoadLibraryA("xinput1_2.dll"), MAKEINTRESOURCEA(2)), 254);
+          GetProcAddress(pad, MAKEINTRESOURCEA(3)) && !GetProcAddress(pad, MAKEINTRESOURCEA(65535)), 253);
+    // XInput 1.2 assigns ordinal 2 to Enable, not GetState.
+    HMODULE older = LoadLibraryA("xinput1_2.dll");
+    CHECK(!older || GetProcAddress(older, MAKEINTRESOURCEA(2)) != GetProcAddress(pad, "XInputGetState"), 254);
     DWORD status = XInputGetState(0, &state);
     CHECK(status == ERROR_SUCCESS || status == ERROR_DEVICE_NOT_CONNECTED, 255);
     CHECK(XInputSetState(0, &motors) == status, 256);
