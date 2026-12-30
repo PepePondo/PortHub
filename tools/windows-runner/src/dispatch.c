@@ -741,7 +741,7 @@ static struct { bx_import_t im; void *bridge; } commands[] = {
     ENTRY(vkEnumerateInstanceExtensionProperties, hades_extensions),
     ENTRY(vkGetPhysicalDeviceFeatures2KHR, kd_get_features2),
     ENTRY(vkGetPhysicalDeviceFeatures2, kd_get_features2),
-    ENTRY(vkGetPhysicalDeviceProperties2KHR, windows_vk_properties2),
+    DIRECT(vkGetPhysicalDeviceProperties2KHR),
     DIRECT(vkGetPhysicalDeviceMemoryProperties2KHR),
     DIRECT(vkGetPhysicalDeviceFormatProperties2KHR),
     DIRECT(vkGetPhysicalDeviceQueueFamilyProperties2KHR),
@@ -762,7 +762,7 @@ static struct { bx_import_t im; void *bridge; } commands[] = {
     DIRECT(vkGetPhysicalDeviceQueueFamilyProperties),
     DIRECT(vkGetPhysicalDeviceSparseImageFormatProperties),
     DIRECT(vkEnumeratePhysicalDeviceGroups),
-    ENTRY(vkGetPhysicalDeviceProperties2, windows_vk_properties2),
+    DIRECT(vkGetPhysicalDeviceProperties2),
     DIRECT(vkGetPhysicalDeviceFormatProperties2),
     DIRECT(vkGetPhysicalDeviceImageFormatProperties2),
     DIRECT(vkGetPhysicalDeviceMemoryProperties2),
@@ -809,6 +809,9 @@ static void *instance_proc(VkInstance instance, const char *name)
     if (wsi && strcmp(name, "vkCreateInstance")) return wsi;
     PFN_vkVoidFunction fn = vkGetInstanceProcAddr(instance, name);
     if (!fn) return NULL;
+    // Apply the same driver limits to the core query and its optional KHR alias.
+    if (!strcmp(name, "vkGetPhysicalDeviceProperties2") || !strcmp(name, "vkGetPhysicalDeviceProperties2KHR"))
+        fn = (PFN_vkVoidFunction)windows_vk_properties2;
     void *r = resolve(name, fn);
     return r ? r : native_bridge(name, (void *)fn);
 }
