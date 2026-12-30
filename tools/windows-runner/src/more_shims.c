@@ -97,6 +97,52 @@ static u64 x_slist_depth(slist *l)
     return depth;
 }
 
+// Eight processors, as in GetSystemInfo: one core each, in one package, NUMA node and group. Unreal
+// counts its cores here. With none it starts no render thread, but its workers still run side by side
+// and each one takes itself for the render thread.
+static u64 x_processors(u32 wanted, uint8_t *out, u32 *size)
+{
+    enum { CORE, NODE, CACHE, PACKAGE, GROUP, ALL = 0xffff, CPUS = 8 };
+    if (!size || (wanted > GROUP && wanted != ALL)) { set_last_error(87); return 0; }
+    if (wanted == CACHE) { set_last_error(50); return 0; } // Unknown here.
+    static const uint8_t kinds[] = {CORE, NODE, PACKAGE, GROUP};
+    u32 need = 0;
+    for (int pass = 0; pass < 2; ++pass) {
+        u32 at = 0;
+        for (int k = 0; k < 4; ++k) {
+            u32 kind = kinds[k], bytes = kind == GROUP ? 80 : 48;
+            if (wanted != ALL && wanted != kind) continue;
+            for (int i = 0; i < (kind == CORE ? CPUS : 1); ++i, at += bytes) {
+                if (!pass) continue;
+                uint8_t *p = out + at;
+                memset(p, 0, bytes);
+                ((u32 *)p)[0] = kind; ((u32 *)p)[1] = bytes;
+                if (kind == GROUP) {
+                    *(uint16_t *)(p + 8) = *(uint16_t *)(p + 10) = 1;  // groups: most, active
+                    p[32] = p[33] = CPUS;                              // processors: most, active
+                    *(u64 *)(p + 72) = (1u << CPUS) - 1;
+                } else {
+                    *(uint16_t *)(p + 30) = 1;                         // one group mask follows
+                    *(u64 *)(p + 32) = kind == CORE ? 1u << i : (1u << CPUS) - 1;
+                }
+            }
+        }
+        if (pass) break;
+        need = at;
+        u32 room = *size;
+        *size = need;
+        if (!out || room < need) { set_last_error(122); return 0; }
+    }
+    return 1;
+}
+// Android decides where threads run. The answer is the mask from before: every processor.
+static u64 x_thread_affinity(u64 thread, u64 mask)
+{
+    (void)thread;
+    if (!(mask & 0xff)) { set_last_error(87); return 0; }
+    return 0xff;
+}
+
 // FILETIMEs count 100 ns. The runner is the only process a game can ask about.
 static u64 ticks(struct timeval t) { return (u64)t.tv_sec * 10000000 + (u64)t.tv_usec * 10; }
 static u64 process_start;
@@ -155,6 +201,7 @@ bx_import_t more_shims[] = {
     C("signal", zero), C("_setjmp", zero), C("_close", close),
     K("AddVectoredExceptionHandler", one), K("RemoveVectoredExceptionHandler", one), K("GetHandleInformation", zero),
     K("IsDBCSLeadByteEx", zero), K("GetProcessTimes", x_process_times),
+    K("GetLogicalProcessorInformationEx", x_processors), K("SetThreadAffinityMask", x_thread_affinity),
     K("InitializeSListHead", x_slist_init), K("InterlockedPushEntrySList", x_slist_push),
     K("InterlockedPopEntrySList", x_slist_pop), K("InterlockedFlushSList", x_slist_flush),
     K("QueryDepthSList", x_slist_depth),

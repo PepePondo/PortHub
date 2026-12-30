@@ -12,6 +12,8 @@ The C++ fixture compiles the same polymorphic type into Core.dll and the EXE. It
 
 The math checks (130–136) call functions that take or return a value in XMM0 through pointers. The list checks (140–147) use an interlocked list from three threads and read the process times. Look for `smoke math OK` and `smoke lists OK`.
 
+The processor check (127) counts cores with `GetLogicalProcessorInformationEx` and compares them with `GetSystemInfo`. Look for `smoke processors OK`.
+
 The slot check (137–139) frees a TLS slot that another running thread still has a value in, and takes it again. It has to read zero in both threads. Look for `smoke TLS reuse OK`.
 
 The write order check (148–149) logs `smoke out of order: N of 1638400`. It fails at 50 or more. A few are expected with the runner's Box64 setting. See [Memory order](../README.md#memory-order).

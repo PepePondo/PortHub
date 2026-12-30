@@ -330,6 +330,32 @@ static int tls_test(void)
     OutputDebugStringA("smoke TLS reuse OK");
     return 0;
 }
+// Games decide how many threads to start from this.
+static int processor_test(void)
+{
+    static BYTE info[65536];
+    DWORD size = 0, count = 0;
+    SYSTEM_INFO system;
+    GetSystemInfo(&system);
+    CHECK(!GetLogicalProcessorInformationEx(RelationAll, NULL, &size) && GetLastError() == ERROR_INSUFFICIENT_BUFFER
+          && size && size <= sizeof info, 127);
+    CHECK(GetLogicalProcessorInformationEx(RelationAll, (void *)info, &size), 127);
+    int packages = 0, groups = 0;
+    for (DWORD at = 0; at < size;) {
+        SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX *p = (void *)(info + at);
+        CHECK(p->Size && at + p->Size <= size, 127);
+        if (p->Relationship == RelationProcessorCore)
+            for (KAFFINITY m = p->Processor.GroupMask[0].Mask; m; m &= m - 1) ++count;
+        if (p->Relationship == RelationProcessorPackage) packages += p->Processor.GroupCount;
+        if (p->Relationship == RelationGroup) groups += p->Group.ActiveGroupCount;
+        at += p->Size;
+    }
+    CHECK(count == system.dwNumberOfProcessors && packages && groups, 127);
+    DWORD_PTR all = SetThreadAffinityMask(GetCurrentThread(), 1);
+    CHECK(all && SetThreadAffinityMask(GetCurrentThread(), all), 127);
+    OutputDebugStringA("smoke processors OK");
+    return 0;
+}
 static int order_test(void)
 {
     round_ = 1;
@@ -443,6 +469,7 @@ static int media_test(void)
     shutdown_fn stop = (shutdown_fn)(void *)GetProcAddress(plat, "MFShutdown");
     shutdown_fn alias_stop = (shutdown_fn)(void *)GetProcAddress(alias, "MFShutdown");
     CHECK(start && stop && alias_stop && GetProcAddress(alias, "MFStartup"), 151);
+    CHECK(!LoadLibraryA("mfplay.dll") && GetLastError() == ERROR_MOD_NOT_FOUND, 151);
     CHECK(!GetProcAddress(plat, "mfstartup") && GetLastError() == ERROR_PROC_NOT_FOUND &&
           !GetProcAddress(GetModuleHandleA("kernel32.dll"), "MFStartup"), 152);
     CHECK(MFShutdown() == S_OK && start(0x30070, 0) == MF_E_BAD_STARTUP_VERSION, 153);
@@ -500,6 +527,7 @@ int mainCRTStartup(void)
     if (!result) result = math_test();
     if (!result) result = list_test();
     if (!result) result = tls_test();
+    if (!result) result = processor_test();
     if (!result) result = order_test();
     if (!result) result = read_test(0);
     if (!result) result = read_test(FILE_FLAG_OVERLAPPED);

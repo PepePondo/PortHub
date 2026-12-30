@@ -114,6 +114,18 @@ and counts those whose flag arrived before their data. On a Retroid Pocket 5: 17
 (Box64's default), 0 to 4 at level 1, 2 or 3 at level 2, 0 or 1 at level 3, none at level 4. If a
 game with many threads still crashes at random, try level 3 or 4 before looking for a missing call.
 
+### Processors
+
+Games get eight processors, one core each. Unreal counts its cores with
+`GetLogicalProcessorInformationEx`. When that call failed it counted none and started no render thread,
+but its workers still ran side by side, each taking itself for the render thread. They changed the
+scene's lists at the same time and crashed at a different place each run.
+
+### Video
+
+There is no Media Foundation player, so `mfplay.dll` doesn't load. Unreal then skips its startup
+movies, as it does on Windows N.
+
 ### MSVC and worker threads
 
 The executable, declared libraries and DXVK register separate x64 exception tables. Each frame uses

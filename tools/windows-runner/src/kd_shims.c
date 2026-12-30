@@ -156,8 +156,9 @@ static u64 kd_LoadLibraryA(const char *name)
         return (u64)&kd_xinput_mod;
     }
     // Let GameMaker use its plain Win32 message/keyboard path instead of COM
-    // DirectInput.
-    if (strcasestr(name, "dinput")) {
+    // DirectInput. There is no media player: without mfplay.dll, as on Windows N,
+    // Unreal skips its startup movies instead of using a session that isn't there.
+    if (strcasestr(name, "dinput") || strcasestr(name, "mfplay")) {
         fprintf(stderr, "[kd] LoadLibraryA(%s) -> NULL (not provided)\n", name);
         set_last_error(126);
         return 0;
