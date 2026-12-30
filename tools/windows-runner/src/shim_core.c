@@ -77,7 +77,12 @@ static u64 gettid_(void) { return (u64)syscall(SYS_gettid); }
 #define MAXH 4096
 static hobj_t htab[MAXH];
 static pthread_mutex_t hlock = PTHREAD_MUTEX_INITIALIZER;
-static pthread_cond_t hcond = PTHREAD_COND_INITIALIZER;   // broadcast on any signal-state change
+static pthread_cond_t hcond = PTHREAD_COND_INITIALIZER;
+// A worker waiting for one event needn't wake for every other worker's
+// event. The slots outlive handle reuse. Multi-object and alertable waits
+// still use hcond so any of their handles (or an APC) can wake them.
+static pthread_cond_t event_ready[MAXH] = { [0 ... MAXH - 1] = PTHREAD_COND_INITIALIZER };
+static unsigned group_waiters;
 
 u64 h_new(int type)
 {
@@ -550,7 +555,24 @@ W(CreateEventW)(u64 sa, u64 manual, u64 initial, u64 name)
 {
     u64 h = h_new(H_EVENT); hobj_t* o = h_get(h); o->manual = !!(u32)manual; o->signaled = !!(u32)initial; return h;
 }
-W(SetEvent)(u64 h) { hobj_t* o = h_get(h); if (!o) return 0; pthread_mutex_lock(&hlock); o->signaled = 1; pthread_cond_broadcast(&hcond); pthread_mutex_unlock(&hlock); return 1; }
+W(SetEvent)(u64 h)
+{
+    pthread_mutex_lock(&hlock);
+    hobj_t* o = h_get(h);
+    if (!o || o->type != H_EVENT) {
+        pthread_mutex_unlock(&hlock);
+        set_last_error(ERROR_INVALID_HANDLE);
+        return 0;
+    }
+    if (!o->signaled) {
+        o->signaled = 1;
+        if (o->manual) pthread_cond_broadcast(&event_ready[o - htab]);
+        else pthread_cond_signal(&event_ready[o - htab]);
+        if (group_waiters) pthread_cond_broadcast(&hcond);
+    }
+    pthread_mutex_unlock(&hlock);
+    return 1;
+}
 W(ResetEvent)(u64 h) { hobj_t* o = h_get(h); if (!o) return 0; pthread_mutex_lock(&hlock); o->signaled = 0; pthread_mutex_unlock(&hlock); return 1; }
 
 // Win64 OVERLAPPED. The caller owns the offset and event. File reads
@@ -731,12 +753,18 @@ static u64 wait_multi(u32 n, const u64* hs, int all, u32 ms, int alertable)
             return WAIT_OBJECT_0 + which;
         }
         if (alertable && th && th->apcs) { pthread_mutex_unlock(&hlock); continue; }
-        int rc = (ms == INFINITE) ? pthread_cond_wait(&hcond, &hlock) : pthread_cond_timedwait(&hcond, &hlock, &ts);
+        if (!ms) { pthread_mutex_unlock(&hlock); return WAIT_TIMEOUT; }
+        hobj_t *one = n == 1 && !alertable ? h_get(hs[0]) : NULL;
+        pthread_cond_t *ready_cond = one && one->type == H_EVENT ? &event_ready[one - htab] : &hcond;
+        if (ready_cond == &hcond) ++group_waiters;
+        int rc = (ms == INFINITE) ? pthread_cond_wait(ready_cond, &hlock) : pthread_cond_timedwait(ready_cond, &hlock, &ts);
+        if (ready_cond == &hcond) --group_waiters;
         pthread_mutex_unlock(&hlock);
         if (rc == ETIMEDOUT) return WAIT_TIMEOUT;
     }
 }
 W(WaitForSingleObjectEx)(u64 h, u64 ms, u64 alertable) { return wait_multi(1, &h, 0, (u32)ms, (int)alertable); }
+u64 kd_WaitForSingleObject(u64 h, u64 ms) { return wait_multi(1, &h, 0, (u32)ms, 0); }
 W(WaitForMultipleObjectsEx)(u64 n, u64 hs, u64 all, u64 ms, u64 alertable) { return wait_multi((u32)n, (const u64*)hs, (int)all, (u32)ms, (int)alertable); }
 W(SleepEx)(u64 ms, u64 alertable)
 {

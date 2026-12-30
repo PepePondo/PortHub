@@ -560,11 +560,7 @@ static u64 kd_CreateSemaphoreExW(u64 sa, u64 initial, u64 max, u64 name, u64 fla
     u64 (*fn)(u64, u64, u64, u64) = (void *)find_fn("KERNEL32.dll", "CreateSemaphoreW");
     return fn ? fn(sa, initial, max, name) : 0;
 }
-static u64 kd_WaitForSingleObject(u64 h, u64 ms)
-{
-    u64 (*fn)(u64, u64, u64) = (void *)find_fn("KERNEL32.dll", "WaitForSingleObjectEx");
-    return fn ? fn(h, ms, 0) : 0xFFFFFFFF;
-}
+u64 kd_WaitForSingleObject(u64 h, u64 ms);
 static void kd_ExitThread(u64 code) { kd_exit_thread(code); }
 
 static u64 kd_FreeLibraryWhenCallbackReturns(u64 inst, u64 mod)

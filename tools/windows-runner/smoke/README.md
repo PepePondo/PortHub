@@ -16,6 +16,8 @@ The processor check (127) counts cores with `GetLogicalProcessorInformationEx` a
 
 The slot check (137–139) frees a TLS slot that another running thread still has a value in, and takes it again. It has to read zero in both threads. Look for `smoke TLS reuse OK`.
 
+The event checks (180–189) put two single-object waits, a multi-object wait and an alertable wait on one manual-reset event. All four workers must wake. They also check zero-timeout polling and that two signals on an already set auto-reset event cannot accumulate. Look for `smoke event waits OK`.
+
 The write order check (148–149) logs `smoke out of order: N of 1638400`. It fails at 50 or more. A few are expected with the runner's Box64 setting. See [Memory order](../README.md#memory-order).
 
 The locale probe checks UTF-16 size queries, short buffers, both UI language formats, locale identifiers and the two-letter country code. It also checks access to the CRT time-zone globals before and after `_tzset` and from worker threads. Look for `smoke locale and zone OK`. The Windows guest currently uses the runner's US English profile. The time-zone names and standard offset come from Android independently of that profile.

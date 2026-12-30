@@ -305,6 +305,46 @@ static DWORD WINAPI order_reader(void *arg)
     return 0;
 }
 // A slot used again starts empty, in threads that are still running too.
+// Manual events release every kind of waiter, including the ones that must
+// also wake for other handles or an APC. Auto events retain just one signal.
+static HANDLE gate[2], waiting[4];
+static DWORD WINAPI event_worker(void *arg)
+{
+    DWORD i = (DWORD)(ULONG_PTR)arg;
+    SetEvent(waiting[i]);
+    if (i == 2) return WaitForMultipleObjects(2, gate, FALSE, 5000);
+    return WaitForSingleObjectEx(gate[1], 5000, i == 3);
+}
+static int event_test(void)
+{
+    HANDLE workers[4];
+    gate[0] = CreateEventW(NULL, FALSE, FALSE, NULL);
+    gate[1] = CreateEventW(NULL, TRUE, FALSE, NULL);
+    CHECK(gate[0] && gate[1], 180);
+    for (DWORD i = 0; i < 4; ++i) {
+        waiting[i] = CreateEventW(NULL, FALSE, FALSE, NULL);
+        CHECK(waiting[i], 181);
+        workers[i] = CreateThread(NULL, 0, event_worker, (void *)(ULONG_PTR)i, 0, NULL);
+        CHECK(workers[i], 182);
+    }
+    CHECK(WaitForMultipleObjects(4, waiting, TRUE, 5000) == WAIT_OBJECT_0, 183);
+    CHECK(WaitForMultipleObjects(4, workers, FALSE, 10) == WAIT_TIMEOUT, 184);
+    CHECK(SetEvent(gate[1]) && WaitForMultipleObjects(4, workers, TRUE, 5000) == WAIT_OBJECT_0, 185);
+    for (DWORD i = 0; i < 4; ++i) {
+        DWORD code;
+        CHECK(GetExitCodeThread(workers[i], &code) && code == WAIT_OBJECT_0 + (i == 2), 186);
+        CloseHandle(workers[i]);
+        CloseHandle(waiting[i]);
+    }
+    CHECK(WaitForSingleObject(gate[1], 0) == WAIT_OBJECT_0 && ResetEvent(gate[1]), 187);
+    CHECK(SetEvent(gate[0]) && SetEvent(gate[0]) && WaitForSingleObject(gate[0], 0) == WAIT_OBJECT_0, 188);
+    CHECK(WaitForMultipleObjects(2, gate, FALSE, 0) == WAIT_TIMEOUT, 189);
+    CloseHandle(gate[0]);
+    CloseHandle(gate[1]);
+    OutputDebugStringA("smoke event waits OK");
+    return 0;
+}
+
 static DWORD tls_index;
 static HANDLE tls_set, tls_again;
 static DWORD WINAPI tls_worker(void *arg)
@@ -550,6 +590,7 @@ int mainCRTStartup(void)
     if (!result) result = math_test();
     if (!result) result = list_test();
     if (!result) result = tls_test();
+    if (!result) result = event_test();
     if (!result) result = processor_test();
     if (!result) result = order_test();
     if (!result) result = read_test(0);
