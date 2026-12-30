@@ -358,6 +358,50 @@ static u64 kd_wcstoul(const wc16 *s, const wc16 **end, int base)
 static u64 kd_wcstoui64(const wc16 *s, const wc16 **end, int base)
 { return parse_unsigned(s, end, base, UINT64_MAX); }
 
+// Match the Windows CRT's UTF-16 decimal ranges independently of the
+// Android locale. Each entry is the code unit for zero in a run of ten.
+static int decimal_digit(wc16 c)
+{
+    if (c < 128) return c >= '0' && c <= '9' ? c - '0' : -1;
+    static const wc16 zeros[] = {
+        0x0660, 0x06f0, 0x0966, 0x09e6, 0x0a66, 0x0ae6, 0x0b66, 0x0c66,
+        0x0ce6, 0x0d66, 0x0e50, 0x0ed0, 0x0f20, 0x1040, 0x17e0, 0x1810, 0xff10
+    };
+    for (size_t i = 0; i < sizeof zeros / sizeof zeros[0] && c >= zeros[i]; ++i)
+        if (c - zeros[i] < 10) return c - zeros[i];
+    return -1;
+}
+
+static int decimal_space(wc16 c)
+{
+    return c == ' ' || (c >= '\t' && c <= '\r') || c == 0x85 || c == 0xa0 ||
+           c == 0x1680 || c == 0x180e || (c >= 0x2000 && c <= 0x200a) ||
+           c == 0x2028 || c == 0x2029 || c == 0x202f || c == 0x205f || c == 0x3000;
+}
+
+static u64 signed_decimal(const wc16 *s, u64 positive_max)
+{
+    if (!s) { errno = EINVAL; return 0; }
+    while (decimal_space(*s)) ++s;
+    int negative = *s == '-';
+    if (negative || *s == '+') ++s;
+    // Accumulate the magnitude unsigned so INT64_MIN also fits exactly.
+    u64 limit = positive_max + negative, value = 0;
+    int digit;
+    while ((digit = decimal_digit(*s)) >= 0) {
+        if (value > (limit - digit) / 10) {
+            errno = ERANGE;
+            value = limit;
+            break;
+        }
+        value = value * 10 + digit;
+        ++s;
+    }
+    return negative ? -value : value;
+}
+static u64 kd_wtoi64(const wc16 *s) { return signed_decimal(s, INT64_MAX); }
+static u32 kd_wtoi(const wc16 *s) { return (u32)signed_decimal(s, INT32_MAX); }
+
 // The generic import bridge only moves integer registers.
 static u64 kd_wcstod(const wc16 *text, const wc16 **end)
 {
@@ -513,6 +557,7 @@ bx_import_t kd_crt_table[] = {
     CRTD("math", "trunc", kd_trunc), CRTD("math", "truncf", kd_truncf),
     CRTD("convert", "wcstod", kd_wcstod), CRTD("convert", "_wtof", kd_wtof),
     CRTD("convert", "wcstoul", kd_wcstoul), CRTD("convert", "_wcstoui64", kd_wcstoui64),
+    CRTD("convert", "_wtoi64", kd_wtoi64), CRTD("convert", "_wtoi", kd_wtoi),
     CRTD("convert", "mbrtowc", kd_mbrtowc), CRTD("convert", "mbsrtowcs", kd_mbsrtowcs),
     CRTD("convert", "strtoul", kd_strtoul), CRTD("convert", "strtoull", kd_strtoull),
     CRTD("convert", "wcrtomb", kd_wcrtomb),

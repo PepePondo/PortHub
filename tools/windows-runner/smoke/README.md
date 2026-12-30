@@ -4,7 +4,9 @@ This developer fixture runs an original x64 EXE and two DLLs through PortHub's W
 
 The probe checks memory reporting, 64 KiB reservation alignment, page commit, decommit, zeroing, release, local time and UTF-16 formatting, copying, search and argument parsing. It also exercises TLS, workers, timers and exception handling across DLLs. Look for `smoke memory OK` and `smoke wide and time OK` before the thread tests.
 
-The number checks call the imported MS x64 functions for UTF-16 parsing, splitting and truncation. The file checks reopen the synthetic executable and read its header and tail with synchronous and overlapped handles. They verify a 64-bit offset beyond EOF, a short read, cursor position, event signaling and completion counts. The runner completes requests inline. Look for `smoke numbers OK`, `smoke synchronous reads OK` and `smoke overlapped reads OK`.
+The number checks call the imported MS x64 functions for UTF-16 parsing, splitting and truncation. Checks 170–178 exercise `_wtoi64` and `_wtoi` with signed decimal prefixes, Unicode digits, invalid input, exact limits and range errors.
+
+The file checks reopen the synthetic executable and read its header and tail with synchronous and overlapped handles. They verify a 64-bit offset beyond EOF, a short read, cursor position, event signaling and completion counts. The runner completes requests inline. Look for `smoke numbers OK`, `smoke synchronous reads OK` and `smoke overlapped reads OK`.
 
 The C++ fixture compiles the same polymorphic type into Core.dll and the EXE. It checks typeid through different base classes, name and hash agreement, repeated lookups on workers and separate module cleanup. Look for `smoke RTTI OK`. The runner decodes common MSVC x64 scalar, pointer, qualified and template names. Unsupported encodings retain their decorated spelling.
 

@@ -14,6 +14,7 @@
 #include <mferror.h>
 #include <shellapi.h>
 #include <process.h>
+#include <errno.h>
 #include <stdlib.h>
 #include <stdio.h>
 #include <wchar.h>
@@ -207,6 +208,19 @@ static int number_test(void)
     CHECK(wcstoul(L"4294967296!", &end, 10) == 0xffffffffUL && *end == '!', 97);
     CHECK(_wcstoui64(L" 0x100000001:", &end, 0) == 4294967297ULL && *end == ':', 98);
     CHECK(!_wcstoui64(invalid, &end, 10) && end == invalid, 99);
+    CHECK(_wtoi64(L"\t -004294967297.5") == -4294967297LL, 170);
+    CHECK(_wtoi64(L"+019x") == 19 && !_wtoi64(L"0x10") && !_wtoi64(L" -"), 171);
+    CHECK(_wtoi64(L"\x2003+\xff11\x0662") == 12 && !_wtoi64(invalid), 172);
+    errno = 0;
+    CHECK(_wtoi64(L"9223372036854775807") == _I64_MAX && !errno, 173);
+    CHECK(_wtoi64(L"-9223372036854775808") == _I64_MIN && !errno, 174);
+    CHECK(_wtoi64(L"9223372036854775808") == _I64_MAX && errno == ERANGE, 175);
+    errno = 0;
+    CHECK(_wtoi64(L"-9223372036854775809") == _I64_MIN && errno == ERANGE, 176);
+    errno = 0;
+    CHECK(_wtoi(L"-2147483648") == INT_MIN && _wtoi(L" +0018") == 18 && !errno, 177);
+    CHECK(_wtoi(L"2147483648") == INT_MAX && errno == ERANGE, 178);
+    errno = 0;
     OutputDebugStringA("smoke numbers OK");
     return 0;
 }
