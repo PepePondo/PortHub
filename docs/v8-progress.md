@@ -1189,3 +1189,12 @@ Mali-G68, Android 13, by touch. Boneraiser Minions, Gravity Circuit, Rakuen, Ove
 - A chip the project doesn't name gets a warning. So do the 950 and 960, where ray tracing can hang the device. Below Android 14 PortHub says what the driver needs.
 - A game's Graphics settings mention the driver while none from this project is installed.
 - **Checked on the Retroid** with a throwaway build that took its chip for an Xclipse and one of our own release files for the driver: lookup, download, checksum and refusing the file. The real package (v1.9.5) matches its checksum, PortHub's package reader takes it, and it needs only system libraries that Turnip needs too, which loads on the Retroid. **Not checked:** the driver running, which takes an Exynos phone.
+
+### Three Unity games on the Retroid (2026-12-30, branch claude/unity-save-on-pause, not released)
+
+Full Set up from Steam on a Retroid Pocket 5, then played with the built-in controller. Sound wasn't judged.
+
+- **Crow Country:** steady 30 fps in the menus, the opening and the park. Walking, aiming, notes and the pause menu work. The player's Steam saves download and load, and a save made in the game is there after a restart. The D-pad arrives as arrow keys, so using it switches the button hints to keyboard keys until the next button press.
+- **Monster Train:** 60 fps in the opening video, menus and map, about 50 in a battle. Controller and touch work. An interrupted battle starts again from its beginning, and the player's Steam progress loads. The run history screen asks the developer's service, which wants a Steam sign-in, so it stays empty. No run was finished, so writing the run history on the device is untested.
+- **Card Survival:** 60 fps, touch and controller. It lost everything since the start of the day when it was closed from the Home screen: on Windows it saves when it quits, and Android doesn't tell it. `saveOnPause` in a Unity recipe names a class whose quit handler then also runs when the game leaves the screen. Checked after a rebuild: the clock and items are kept, and going to the Home screen and back doesn't disturb the game.
+- **Room for a Unity game:** Crow Country's 1.2 GB needs about 2.5 GB of internal storage until it's installed, and PortHub asked for half of that. It now warns before the download. When it's still tight, PortHub deletes its own copy of the app once Android has one: Android refused Crow Country with 822 MB free and took it with 1.8 GB. After a refusal or an uninstall, Android can hold on to the space for some minutes.

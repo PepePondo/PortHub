@@ -222,8 +222,12 @@ class ApkInstaller(private val context: Context, private val http: OkHttpClient)
 
     fun canInstall(): Boolean = context.packageManager.canRequestPackageInstalls()
 
-    /** Starts a PackageInstaller session. [onCopy]: how much of the app Android has; [onAsk]: next, Android asks the player. */
-    suspend fun install(apk: File, onCopy: (Float) -> Unit = {}, onAsk: () -> Unit = {}): String = withContext(Dispatchers.IO) {
+    /**
+     * Starts a PackageInstaller session. [onCopy]: how much of the app Android has; [onAsk]: next, Android asks the player.
+     * [builtAs]: the name of an app PortHub built. It can be built again, so [apk] goes once Android has its copy if the
+     * install wouldn't fit otherwise.
+     */
+    suspend fun install(apk: File, onCopy: (Float) -> Unit = {}, onAsk: () -> Unit = {}, builtAs: String? = null): String = withContext(Dispatchers.IO) {
         val archive = context.packageManager.getPackageArchiveInfo(apk.absolutePath, 0)
             ?: error("Not a valid APK: ${apk.name}")
         val minSdk = archive.applicationInfo?.minSdkVersion ?: 1
@@ -237,7 +241,8 @@ class ApkInstaller(private val context: Context, private val http: OkHttpClient)
             if (Build.VERSION.SDK_INT >= 31) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_REQUIRED)
         }
         val sessionId = installer.createSession(params)
-        val wait = Waiting(archive.applicationInfo?.let { info ->
+        // Reading the name keeps the file open for a while, and then deleting it frees nothing.
+        val wait = Waiting(builtAs ?: archive.applicationInfo?.let { info ->
             // The label is read from the file, which its app info doesn't point to by itself.
             info.sourceDir = apk.absolutePath; info.publicSourceDir = apk.absolutePath
             runCatching { info.loadLabel(context.packageManager).toString() }.getOrNull()
@@ -273,6 +278,7 @@ class ApkInstaller(private val context: Context, private val http: OkHttpClient)
                 val flags = PendingIntent.FLAG_UPDATE_CURRENT or
                     (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
                 val pi = PendingIntent.getBroadcast(context, sessionId, intent, flags)
+                if (builtAs != null && !dev.porthub.work.Space.installFits(apk.length(), context.dataDir.usableSpace)) apk.delete()
                 onAsk()
                 session.commit(pi.intentSender)
             }
