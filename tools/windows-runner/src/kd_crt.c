@@ -97,14 +97,29 @@ static size_t kd_wcsxfrm(wc16 *dst, const wc16 *src, size_t n)
     if (dst && n) { size_t c = len < n - 1 ? len : n - 1; memcpy(dst, src, c * 2); dst[c] = 0; }
     return len;
 }
-static int kd_iswctype(u32 c, u32 type)
+// The MSVC headers also expand the isw* predicates to iswctype with
+// Windows classification bits, which differ from native wctype_t.
+enum { UPPER = 1, LOWER = 2, DIGIT = 4, SPACE = 8, PUNCT = 16, CONTROL = 32,
+       BLANK = 64, HEX = 128, LETTER = 256, ALPHA = LETTER | UPPER | LOWER };
+static int kd_iswctype(wc16 c, wc16 type)
 {
-    (void)type;
-    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
+    return ((type & UPPER) && iswupper(c)) || ((type & LOWER) && iswlower(c)) ||
+           ((type & DIGIT) && iswdigit(c)) || ((type & SPACE) && iswspace(c)) ||
+           ((type & PUNCT) && iswpunct(c)) || ((type & CONTROL) && iswcntrl(c)) ||
+           ((type & BLANK) && c != '\t' && iswblank(c)) ||
+           ((type & HEX) && iswxdigit(c)) || ((type & LETTER) && iswalpha(c));
 }
 static u32 kd_wctype(const char *name)
 {
-    (void)name; return 1;
+    static const struct { const char *name; u32 mask; } types[] = {
+        {"alpha", ALPHA}, {"alnum", ALPHA | DIGIT}, {"upper", UPPER}, {"lower", LOWER},
+        {"digit", DIGIT}, {"xdigit", HEX}, {"cntrl", CONTROL}, {"punct", PUNCT},
+        {"space", SPACE}, {"blank", BLANK}, {"graph", PUNCT | ALPHA | DIGIT},
+        {"print", BLANK | PUNCT | ALPHA | DIGIT}
+    };
+    for (size_t i = 0; i < sizeof types / sizeof *types; ++i)
+        if (!strcmp(name, types[i].name)) return types[i].mask;
+    return 0;
 }
 static u32 kd_towlower(u32 c) { return c >= 'A' && c <= 'Z' ? c + 32 : c; }
 static u32 kd_towupper(u32 c) { return c >= 'a' && c <= 'z' ? c - 32 : c; }

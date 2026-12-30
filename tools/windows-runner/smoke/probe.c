@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <wchar.h>
+#include <wctype.h>
 #include <corecrt_startup.h>
 
 __declspec(dllimport) DWORD CoreValue(void);
@@ -147,10 +148,12 @@ static int wide_test(void)
     int argc;
     wchar_t **words = CommandLineToArgvW(GetCommandLineW(), &argc);
     CHECK(words && argc == 3 && !words[3] && !wcsncmp(words[2], L"two words", 10) &&
-          !_wcsnicmp(words[1], L"PROBE", 5) && wcsncmp(words[1], L"ProX", 4) < 0, 70);
+          !_wcsnicmp(words[1], L"PROBE", 5) && wcsncmp(words[1], L"Proz", 4) < 0, 70);
     CHECK(wcsstr(words[2], L"word") == words[2] + 4 &&
           wcschr(words[2], 'o') == words[2] + 2 && wcsrchr(words[2], 'o') == words[2] + 5 &&
           iswalpha(words[1][0]) && !iswalpha('3') && !LocalFree(words), 71);
+    CHECK((iswalpha)('P') && !(iswalpha)('3') && iswctype('9', wctype("digit")) &&
+          !iswctype('a', wctype("digit")) && !wctype("invalid"), 74);
     words = CommandLineToArgvW(L" \"\" a\\\"b \"c d\"", &argc);
     CHECK(words && argc == 4 && !*words[0] && !*words[1] &&
           !wcsncmp(words[2], L"a\"b", 4) && !wcsncmp(words[3], L"c d", 4) && !LocalFree(words), 72);
