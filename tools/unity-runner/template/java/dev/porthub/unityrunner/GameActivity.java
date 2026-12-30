@@ -111,6 +111,7 @@ public class GameActivity extends Activity {
     private void startPlayer() {
         if (player != null) return;
         if ("on".equals(property("xinput"))) xbox = new XboxPad(this);
+        startAsEscape = "on".equals(property("startAsEscape"));
         prepareSaves(property("saves"));
         keepLog(property("saves"));
         // Unity's player reads its command-line options (e.g. -force-gles30) from the "unity" extra.
@@ -421,6 +422,7 @@ public class GameActivity extends Activity {
 
     /** "padFallback=off": drop the keys Android makes from gamepad buttons the player didn't take (Start → Enter). */
     private Boolean noPadFallback;
+    private boolean startAsEscape;
 
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
         // Letting go still counts, so nothing stays pressed; the volume keys are Android's.
@@ -428,6 +430,16 @@ public class GameActivity extends Activity {
         if ((e.getFlags() & KeyEvent.FLAG_FALLBACK) != 0 && (e.getSource() & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD) {
             if (noPadFallback == null) noPadFallback = "off".equals(property("padFallback"));
             if (noPadFallback) return true;
+        }
+        // Physical and virtual pads both dispatch here. Consume Start and its repeats so
+        // the player cannot also generate Enter and immediately dismiss the pause menu.
+        if (startAsEscape && e.getKeyCode() == KeyEvent.KEYCODE_BUTTON_START) {
+            if (e.getAction() == KeyEvent.ACTION_UP ||
+                    (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0)) {
+                super.dispatchKeyEvent(new KeyEvent(e.getDownTime(), e.getEventTime(), e.getAction(),
+                        KeyEvent.KEYCODE_ESCAPE, 0, 0, -1, 0, 0, InputDevice.SOURCE_KEYBOARD));
+            }
+            return true;
         }
         if (xbox != null && xbox.key(e)) return true;
         if (e.getAction() == KeyEvent.ACTION_MULTIPLE) return inject(e);

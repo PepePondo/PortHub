@@ -278,6 +278,7 @@ class UnityBuilder(
                 val env = if (spec.env.isNotEmpty()) "env=${spec.env.joinToString(";")}\n" else ""
                 val props = "saves=${saves.path}\nargs=${spec.unityArgs}\nil2cppRoot=${gameDir.path}\n$env" +
                     (if (fmodLibs.isNotEmpty()) "fmod=on\n" else "") + (if (il.hatDpad) "hatDpad=on\n" else "") +
+                    (if (il.startAsEscape) "startAsEscape=on\n" else "") +
                     (if (spec.noPadFallbackKeys) "padFallback=off\n" else "") + prefsLine(spec) +
                     steamProperty(recipe, fromSteam)
                 val unsigned = File(work, "unsigned.apk")

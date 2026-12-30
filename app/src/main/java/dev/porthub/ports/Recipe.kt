@@ -642,6 +642,8 @@ data class Il2cppSpec(
     val pad: String = "gamepad",
     /** The Retroid's D-pad reports a hat axis: also send it as D-pad keys (GameActivity hatDpad=on). */
     val hatDpad: Boolean = true,
+    /** Send Start as Escape for games whose Windows controller backend misses pause on Android. */
+    val startAsEscape: Boolean = false,
     /** FMOD's arm64 libraries, for games that use FMOD (fetched on the device, pinned). */
     val fmod: LibsSpec? = null,
     /**
