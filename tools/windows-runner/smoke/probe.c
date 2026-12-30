@@ -20,6 +20,7 @@
 #include <wchar.h>
 #include <wctype.h>
 #include <math.h>
+#include <float.h>
 #include <time.h>
 #include <corecrt_startup.h>
 
@@ -228,6 +229,130 @@ static int number_test(void)
     return 0;
 }
 
+// The compiler replaces most of these with instructions, so call through
+// pointers. Every one has its argument or its result in XMM0.
+static int math_test(void)
+{
+    float (*volatile f[])(float) = {acosf, asinf, sinhf, log10f};
+    const float in[] = {-1, 0.5f, 1, 1000}, out[] = {3.1415927f, 0.5235988f, 1.1752012f, 3};
+    for (int i = 0; i < 4; ++i) CHECK(fabsf(f[i](in[i]) - out[i]) < 1e-6f, 130 + i);
+    double (*volatile power)(double) = exp2;
+    double (*volatile split)(double, int *) = frexp;
+    int (*volatile finite_)(double) = _finite, (*volatile isnan_)(double) = _isnan;
+    int (*volatile class_)(double) = _fpclass;
+    volatile double zero = 0;
+    double inf = 1 / zero, nan = inf - inf;
+    int exponent;
+    CHECK(power(-3) == 0.125 && split(-20, &exponent) == -0.625 && exponent == 5, 134);
+    CHECK(finite_(1e308) && !finite_(inf) && !finite_(nan) && isnan_(nan) && !isnan_(-inf), 135);
+    CHECK(class_(nan) == _FPCLASS_QNAN && class_(-inf) == _FPCLASS_NINF && class_(inf) == _FPCLASS_PINF &&
+          class_(-1) == _FPCLASS_NN && class_(1) == _FPCLASS_PN && class_(-zero) == _FPCLASS_NZ &&
+          class_(zero) == _FPCLASS_PZ && class_(4e-324) == _FPCLASS_PD && class_(-4e-324) == _FPCLASS_ND, 136);
+    OutputDebugStringA("smoke math OK");
+    return 0;
+}
+
+static __declspec(align(16)) SLIST_HEADER list;
+static __declspec(align(16)) SLIST_ENTRY entries[4];
+static DWORD WINAPI list_worker(void *arg)
+{
+    (void)arg;
+    for (int i = 0; i < 20000; ++i) {
+        SLIST_ENTRY *e = InterlockedPopEntrySList(&list);
+        if (e) InterlockedPushEntrySList(&list, e);
+    }
+    return 0;
+}
+static int list_test(void)
+{
+    InitializeSListHead(&list);
+    CHECK(!InterlockedPopEntrySList(&list) && !QueryDepthSList(&list), 140);
+    CHECK(!InterlockedPushEntrySList(&list, &entries[0]), 141);
+    CHECK(InterlockedPushEntrySList(&list, &entries[1]) == &entries[0] && QueryDepthSList(&list) == 2, 142);
+    CHECK(InterlockedPopEntrySList(&list) == &entries[1] && QueryDepthSList(&list) == 1, 143);
+    for (int i = 1; i < 4; ++i) InterlockedPushEntrySList(&list, &entries[i]);
+    HANDLE t[3];
+    for (int i = 0; i < 3; ++i) CHECK((t[i] = CreateThread(NULL, 0, list_worker, NULL, 0, NULL)) != NULL, 144);
+    for (int i = 0; i < 3; ++i) { WaitForSingleObject(t[i], INFINITE); CloseHandle(t[i]); }
+    CHECK(QueryDepthSList(&list) == 4, 145);
+    unsigned seen = 0;
+    for (SLIST_ENTRY *e = InterlockedFlushSList(&list); e; e = e->Next) seen |= 1u << (e - entries);
+    CHECK(seen == 15 && !QueryDepthSList(&list) && !InterlockedPopEntrySList(&list), 146);
+    FILETIME made, ended, kernel, user;
+    CHECK(GetProcessTimes(GetCurrentProcess(), &made, &ended, &kernel, &user) && made.dwHighDateTime, 147);
+    OutputDebugStringA("smoke lists OK");
+    return 0;
+}
+
+// x86 keeps every thread's writes in order. A reader that sees the flag has
+// to see the data written before it, without a lock or fence. ARM doesn't
+// promise that, so Box64 has to. Unreal's queues depend on it.
+typedef struct { volatile LONG data; LONG a[31]; volatile LONG flag; LONG b[31]; } message;
+static message messages[4096];
+static volatile LONG round_, stale;
+static DWORD WINAPI order_reader(void *arg)
+{
+    (void)arg;
+    for (LONG r = 1; r <= 400; ++r) {
+        for (int i = 0; i < 4096; ++i) {
+            message *m = &messages[(i * 1543) & 4095];
+            while (m->flag != r) { if (round_ > r) break; }
+            if (m->flag == r && m->data != r) InterlockedIncrement(&stale);
+        }
+        InterlockedExchange(&round_, r + 1);
+    }
+    return 0;
+}
+// A slot used again starts empty, in threads that are still running too.
+static DWORD tls_index;
+static HANDLE tls_set, tls_again;
+static DWORD WINAPI tls_worker(void *arg)
+{
+    TlsSetValue(tls_index, arg);
+    SetEvent(tls_set);
+    WaitForSingleObject(tls_again, 5000);
+    return TlsGetValue(tls_index) != NULL;
+}
+static int tls_test(void)
+{
+    DWORD left = 1;
+    tls_set = CreateEventW(NULL, FALSE, FALSE, NULL);
+    tls_again = CreateEventW(NULL, FALSE, FALSE, NULL);
+    tls_index = TlsAlloc();
+    CHECK(tls_set && tls_again && tls_index != TLS_OUT_OF_INDEXES && !TlsGetValue(tls_index), 137);
+    HANDLE t = CreateThread(NULL, 0, tls_worker, &left, 0, NULL);
+    CHECK(t && WaitForSingleObject(tls_set, 5000) == WAIT_OBJECT_0 && TlsSetValue(tls_index, &left), 138);
+    DWORD old = tls_index;
+    CHECK(TlsFree(old) && (tls_index = TlsAlloc()) == old && !TlsGetValue(old), 139);
+    SetEvent(tls_again);
+    CHECK(WaitForSingleObject(t, 5000) == WAIT_OBJECT_0 && GetExitCodeThread(t, &left) && !left, 139);
+    CloseHandle(t); CloseHandle(tls_set); CloseHandle(tls_again); TlsFree(tls_index);
+    OutputDebugStringA("smoke TLS reuse OK");
+    return 0;
+}
+static int order_test(void)
+{
+    round_ = 1;
+    HANDLE t = CreateThread(NULL, 0, order_reader, NULL, 0, NULL);
+    CHECK(t, 148);
+    for (LONG r = 1; r <= 400; ++r) {
+        while (round_ != r) YieldProcessor();
+        for (int i = 0; i < 4096; ++i) {
+            message *m = &messages[(i * 1543) & 4095];
+            m->data = r;
+            m->flag = r;
+        }
+    }
+    WaitForSingleObject(t, INFINITE);
+    CloseHandle(t);
+    wchar_t line[64];
+    format(2, line, 64, L"smoke out of order: %d of 1638400", stale);
+    OutputDebugStringW(line);
+    CHECK(stale < 50, 149); // Box64 needs its slowest level to reach zero.
+    OutputDebugStringA("smoke write order OK");
+    return 0;
+}
+
 static int read_test(DWORD flags)
 {
     wchar_t path[512];
@@ -372,6 +497,10 @@ int mainCRTStartup(void)
     if (!result) result = wide_test();
     if (!result) result = locale_test();
     if (!result) result = number_test();
+    if (!result) result = math_test();
+    if (!result) result = list_test();
+    if (!result) result = tls_test();
+    if (!result) result = order_test();
     if (!result) result = read_test(0);
     if (!result) result = read_test(FILE_FLAG_OVERLAPPED);
     if (!result) result = check_types();

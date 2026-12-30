@@ -46,6 +46,11 @@ existing safe-start logic also keeps the failed driver off until the player retr
 happens when the driver stops working during play (`VK_ERROR_DEVICE_LOST`): the game closes, because
 DXVK can't go on. OTXO does this with Mesa Turnip 26.0.0 R1 on an Adreno 650; HoloCure doesn't.
 
+Qualcomm's driver crashes while creating a framebuffer with more than 30 layers when the pass stores
+its attachments and everything fits in tile memory (seen on an Adreno 650, driver 512.746). Unreal
+draws its 32-layer color lookup table that way. On Adreno the runner creates such a framebuffer with
+a compatible pass that stores nothing, and still draws with the real pass. The log says so once.
+
 For a launch failure, keep `PortHub/<game>/Logs/game.log` before starting again. Look for the
 driver, the GPU features before the BC workaround, the D3D11 result and the first presentation.
 Compare with a safe start on the same game files. Passing the driver test alone doesn't tell us
@@ -101,12 +106,22 @@ Images stay loaded for the process lifetime. Cyclic direct imports and export fo
 There is no general DLL search or unloading. Keep platform, Steam and graphics integration with the
 existing runner. Rebuild both the native runner and Windows template before testing a new recipe.
 
+### Memory order
+
+x86 threads see each other's writes in order. ARM threads don't have to. The runner sets Box64's
+`BOX64_DYNAREC_STRONGMEM` to 1. The Android startup test sends 1.6 million messages between two threads
+and counts those whose flag arrived before their data. On a Retroid Pocket 5: 176 to 1326 at level 0
+(Box64's default), 0 to 4 at level 1, 2 or 3 at level 2, 0 or 1 at level 3, none at level 4. If a
+game with many threads still crashes at random, try level 3 or 4 before looking for a missing call.
+
 ### MSVC and worker threads
 
 The executable, declared libraries and DXVK register separate x64 exception tables. Each frame uses
 the owning image's base for function lookup, filters and cleanup. The runner supports common MSVC
 structured exception scopes (`__try`, `__except`, `__finally`) for software exceptions. C++ message
-copying and destruction are separate from C++ throw and catch. The MSVC C++ frame handlers, nested
+copying and destruction are separate from C++ throw and catch. `dynamic_cast` works on classes with
+multiple, virtual and inaccessible bases. A failed cast to a reference returns null and is logged,
+because it can't throw `std::bad_cast`. The MSVC C++ frame handlers, nested
 or collided unwinds and translation of hardware faults remain unsupported.
 
 Process-wide normal and quick exit callbacks have separate lists. Worker threads get their own TEB
@@ -127,6 +142,9 @@ On Linux, run the whole suite with synthetic PE images, real pthreads and mock g
 ```sh
 sh test_runtime.sh
 ```
+
+`test_cast.cpp` compares the runner's `dynamic_cast` with Microsoft's on real compiler output. It needs
+Windows and Visual Studio. The command is at the top of the file.
 
 The [Android startup test](smoke/README.md) runs a synthetic x64 program and two DLLs through
 an isolated PortHub build. It exercises the actual Box64 calls and needs no game files.

@@ -8,7 +8,13 @@ The number checks call the imported MS x64 functions for UTF-16 parsing, splitti
 
 The file checks reopen the synthetic executable and read its header and tail with synchronous and overlapped handles. They verify a 64-bit offset beyond EOF, a short read, cursor position, event signaling and completion counts. The runner completes requests inline. Look for `smoke numbers OK`, `smoke synchronous reads OK` and `smoke overlapped reads OK`.
 
-The C++ fixture compiles the same polymorphic type into Core.dll and the EXE. It checks typeid through different base classes, name and hash agreement, repeated lookups on workers and separate module cleanup. Look for `smoke RTTI OK`. The runner decodes common MSVC x64 scalar, pointer, qualified and template names. Unsupported encodings retain their decorated spelling.
+The C++ fixture compiles the same polymorphic type into Core.dll and the EXE. It checks typeid through different base classes, name and hash agreement, repeated lookups on workers and separate module cleanup. It also casts down, across and to an unrelated class with `dynamic_cast`, on an object of its own and one from Core.dll. Look for `smoke RTTI OK`. The runner decodes common MSVC x64 scalar, pointer, qualified and template names. Unsupported encodings retain their decorated spelling.
+
+The math checks (130–136) call functions that take or return a value in XMM0 through pointers. The list checks (140–147) use an interlocked list from three threads and read the process times. Look for `smoke math OK` and `smoke lists OK`.
+
+The slot check (137–139) frees a TLS slot that another running thread still has a value in, and takes it again. It has to read zero in both threads. Look for `smoke TLS reuse OK`.
+
+The write order check (148–149) logs `smoke out of order: N of 1638400`. It fails at 50 or more. A few are expected with the runner's Box64 setting. See [Memory order](../README.md#memory-order).
 
 The locale probe checks UTF-16 size queries, short buffers, both UI language formats, locale identifiers and the two-letter country code. It also checks access to the CRT time-zone globals before and after `_tzset` and from worker threads. Look for `smoke locale and zone OK`. The Windows guest currently uses the runner's US English profile. The time-zone names and standard offset come from Android independently of that profile.
 

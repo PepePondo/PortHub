@@ -462,7 +462,51 @@ UNARY_FP(logf, float)
 UNARY_FP(expf, float)
 UNARY_FP(trunc, double)
 UNARY_FP(truncf, float)
+UNARY_FP(acosf, float)
+UNARY_FP(asinf, float)
+UNARY_FP(sinhf, float)
+UNARY_FP(log10f, float)
+UNARY_FP(exp2, double)
 #undef UNARY_FP
+
+static double first_double(void)
+{
+    double x;
+    memcpy(&x, bx_emu_xmm(bx_current_emu()), sizeof x);
+    return x;
+}
+static u64 kd_frexp(u64 unused, int *exponent)
+{
+    (void)unused;
+    double x = frexp(first_double(), exponent);
+    memcpy(bx_emu_xmm(bx_current_emu()), &x, sizeof x);
+    return 0;
+}
+static int kd_finite(void) { return isfinite(first_double()) != 0; }
+static int kd_isnan(void) { return isnan(first_double()) != 0; }
+static int kd_dsign(void) { return signbit(first_double()) ? 0x8000 : 0; }
+static int kd_fpclass(void)
+{
+    double x = first_double();
+    u64 bits;
+    memcpy(&bits, &x, sizeof bits);
+    int negative = signbit(x) != 0;
+    switch (fpclassify(x)) { // The _FPCLASS_ values in float.h.
+        case FP_NAN: return bits & 0x8000000000000 ? 0x2 : 0x1;
+        case FP_INFINITE: return negative ? 0x4 : 0x200;
+        case FP_ZERO: return negative ? 0x20 : 0x40;
+        case FP_SUBNORMAL: return negative ? 0x10 : 0x80;
+        default: return negative ? 0x8 : 0x100;
+    }
+}
+static void *kd_rt_dynamic_cast(const void *slot, int32_t vfptr, const void *source,
+                                const void *target, int reference)
+{
+    void *result = kd_dynamic_cast(slot, vfptr, source, target);
+    // A failed cast to a reference throws std::bad_cast on Windows.
+    if (!result && reference) fprintf(stderr, "[crt] a cast to a reference failed; C++ throw is not supported\n");
+    return result;
+}
 static char *kd_strerror(int err) { return strerror(err); }
 static int kd_rand_s(unsigned *out)
 {
@@ -548,6 +592,8 @@ bx_import_t kd_crt_table[] = {
     {"VCRUNTIME140.dll", "__std_type_info_hash", (void *)kd_type_hash, 0},
     {"VCRUNTIME140.dll", "__std_type_info_destroy_list", (void *)kd_type_destroy_list, 0},
     {"VCRUNTIME140.dll", "__RTtypeid", (void *)kd_typeid, 0},
+    {"VCRUNTIME140.dll", "__RTDynamicCast", (void *)kd_rt_dynamic_cast, 0},
+    {"VCRUNTIME140.dll", "__RTCastToVoid", (void *)kd_cast_to_void, 0},
     {"VCRUNTIME140.dll", "__C_specific_handler", (void *)seh_c_specific_handler, 0},
     {"VCRUNTIME140.dll", "__std_exception_destroy", (void *)kd_exception_destroy, 0},
     {"VCRUNTIME140.dll", "_set_purecall_handler", (void *)kd_set_purecall_handler, 0},
@@ -555,6 +601,11 @@ bx_import_t kd_crt_table[] = {
     CRTD("runtime", "exit", kd_exit), CRTD("runtime", "_cexit", kd_cexit),
     CRTD("math", "logf", kd_logf), CRTD("math", "expf", kd_expf),
     CRTD("math", "modf", kd_modf), CRTD("math", "modff", kd_modff),
+    CRTD("math", "acosf", kd_acosf), CRTD("math", "asinf", kd_asinf),
+    CRTD("math", "sinhf", kd_sinhf), CRTD("math", "log10f", kd_log10f),
+    CRTD("math", "exp2", kd_exp2), CRTD("math", "frexp", kd_frexp),
+    CRTD("math", "_finite", kd_finite), CRTD("math", "_isnan", kd_isnan),
+    CRTD("math", "_dsign", kd_dsign), CRTD("math", "_fpclass", kd_fpclass),
     CRTD("math", "trunc", kd_trunc), CRTD("math", "truncf", kd_truncf),
     CRTD("convert", "wcstod", kd_wcstod), CRTD("convert", "_wtof", kd_wtof),
     CRTD("convert", "wcstoul", kd_wcstoul), CRTD("convert", "_wcstoui64", kd_wcstoui64),
