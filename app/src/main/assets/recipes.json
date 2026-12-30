@@ -5645,6 +5645,103 @@
       "notes": "Runs on PortHub's build of Rotating Art Launcher, on its .NET. Allow All files access when asked. The first launch downloads the FMOD sound engine (about 2 MB). Saves are in PortHub/Cobalt Core/Saves; Steam Cloud saves can be brought in. No Steam achievements or leaderboards. Installs alongside the original app. arm64."
     },
     {
+      "id": "atlyss-unity",
+      "experimental": true,
+      "name": "ATLYSS (PortHub Unity runner)",
+      "game": "ATLYSS",
+      "steamAppIds": [
+        2768430
+      ],
+      "steam": {
+        "os": "windows",
+        "branches": [
+          "public"
+        ],
+        "files": [
+          "ATLYSS_Data/**"
+        ]
+      },
+      "apk": {
+        "packageName": "dev.porthub.atlyss"
+      },
+      "data": {
+        "mode": "unity",
+        "exclude": [
+          "ATLYSS_Data/Settings/**",
+          "ATLYSS_Data/profileCollections/**"
+        ]
+      },
+      "saves": {
+        "cloud": "%GameInstall%ATLYSS_Data/profileCollections/",
+        "target": "PortHub/ATLYSS/profileCollections",
+        "exclude": [
+          "steam_autocloud.vdf"
+        ]
+      },
+      "config": {
+        "files": [
+          "PortHub/ATLYSS/Settings/settings.json",
+          "PortHub/ATLYSS/Settings/inputProfile.json"
+        ]
+      },
+      "unity": {
+        "player": {
+          "version": "2022.3.62f2",
+          "url": "https://download.unity3d.com/download_unity/7670c08855a9/MacEditorTargetInstaller/UnitySetup-Android-Support-for-Editor-2022.3.62f2.pkg",
+          "sha256": "f51e939720664aa13c7be50571babc4c3523cb4a13887e219be9c964e7f42bd0",
+          "size": 677451775,
+          "libs": [
+            "Variations/mono/Release/Libs/armeabi-v7a/libmain.so",
+            "Variations/mono/Release/Libs/armeabi-v7a/libunity.so",
+            "Variations/mono/Release/MonoLibs/armeabi-v7a/libmonobdwgc-2.0.so",
+            "Variations/mono/Release/MonoLibs/armeabi-v7a/libmono-native.so",
+            "Variations/mono/Release/MonoLibs/armeabi-v7a/libMonoPosixHelper.so"
+          ],
+          "patchLibunity": false,
+          "alsoKeep": [
+            "Variations/il2cpp/Release/Libs/arm64-v8a/libmain.so",
+            "Variations/il2cpp/Release/Libs/arm64-v8a/libunity.so",
+            "Variations/il2cpp/Release/Classes/classes.jar"
+          ]
+        },
+        "dataDir": "ATLYSS_Data",
+        "alignMirror": true,
+        "noPadKeyboardKeys": true,
+        "frameRate": 60,
+        "packageName": "dev.porthub.atlyss",
+        "stubLibs": [
+          "steam_api64",
+          "sdkencryptedappticket64"
+        ],
+        "settings": [
+          "BuildSettings.m_GraphicsAPIs=11",
+          "BuildSettings.enableDynamicBatching=false"
+        ],
+        "classLibs": {
+          "version": "2022.3.62f2",
+          "url": "https://download.unity3d.com/download_unity/7670c08855a9/LinuxEditorInstaller/Unity-2022.3.62f2.tar.xz",
+          "folder": "Editor/Data/MonoBleedingEdge/lib/mono/unityjit-linux/",
+          "digest": "468448e51a7a47e249fd14a9f0c4d30cef3fdbf8b0bc25487600395735a5e38b",
+          "download": 724238336
+        },
+        "gles3": [
+          "Resources/unity_builtin_extra",
+          "resources.assets",
+          "sharedassets*.assets"
+        ],
+        "unityArgs": "-force-gles30",
+        "needsSteam": true,
+        "streaming": false,
+        "dataPathInShared": true,
+        "noPadFallbackKeys": true
+      },
+      "mods": {
+        "kind": "textures",
+        "dir": "PortHub/ATLYSS/modTextures"
+      },
+      "notes": "Single player using your Windows game files and Unity’s Android player. Steam copies require confirmation from Steam. Requires 32-bit ARM apps and OpenGL ES 3. First setup downloads about 677 MB for the player and reads about 724 MB from Unity’s Linux editor. Allow file access to save progress. Steam Cloud downloads only. For optional cosmetic mods, add a ZIP of matching PNG textures in Settings → Mods and restart. Multiplayer, Steam achievements and Windows plugins are unsupported."
+    },
+    {
       "id": "etg-unity",
       "androidApp": "com.devolverdigital.enterthegungeon",
       "tested": { "EtG_Data/Managed/Assembly-CSharp.dll": ["sha1:94793ff927961a4b3f0aca1b23608607c589cfa1"] },

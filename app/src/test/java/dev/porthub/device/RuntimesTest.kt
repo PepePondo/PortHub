@@ -32,6 +32,7 @@ class RuntimesTest {
 
     /** A change here breaks updates, saves or the build for people who already play. It needs a test on a handheld, not just a new value. */
     private val pinned = mapOf(
+        "atlyss-unity" to Pinned("dev.porthub.atlyss", "ATLYSS_Data", "2022.3.62f2", "f51e93972066", "468448e51a7a", "PortHub/ATLYSS/profileCollections", 2768430),
         "etg-unity" to Pinned("dev.porthub.unity.etg", "EtG_Data", "2017.4.27f1", "d3c26cf79414", null, "PortHub/Enter the Gungeon/Saves", 311690),
         "card-survival-unity" to Pinned("dev.porthub.cardsurvival", "Card Survival - Tropical Island_Data", "2022.3.62f2", "f51e93972066", "468448e51a7a", "PortHub/Card Survival Tropical Island/Saves", 1694420),
         "stacklands-unity" to Pinned("dev.porthub.stacklands", "Stacklands_Data", "2022.3.4f1", "831a0d5ffc74", "2b568673601b", "PortHub/Stacklands/Saves", 1948280),

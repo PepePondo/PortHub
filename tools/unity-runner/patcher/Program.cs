@@ -210,6 +210,10 @@ if (mode == "patch")
                     // <dataPath>/StreamingAssets/Language through its own file system): on Android dataPath is the APK
                     // file, so point it at the folder in storage that holds StreamingAssets.
                     var dp = Environment.GetEnvironmentVariable("PATCH_DATAPATH");
+                    // FizzySteamworks opens this relative to the desktop working directory, which is
+                    // read-only / on Android. Keep the game's own app ID and file handling intact.
+                    if (dp != null && n == "FizzySteamworks.dll" && i.OpCode == OpCodes.Ldstr && i.Operand is "steam_appid.txt")
+                    { i.Operand = dp + "/steam_appid.txt"; cmdFixed++; continue; }
                     if (dp != null && i.Operand is MethodReference dr && dr.DeclaringType.FullName == "UnityEngine.Application" && dr.Name == "get_dataPath")
                     { i.OpCode = OpCodes.Ldstr; i.Operand = dp; cmdFixed++; continue; }
                     // The working directory is "/" on Android (read-only); on the desktop it's the game's folder.
@@ -612,6 +616,8 @@ if (mode == "patch")
             cmdFixed += hooks;
         }
         cmdFixed += Shims(mod);
+        if (n == "Mirror.dll" && Environment.GetEnvironmentVariable("PATCH_ALIGN_MIRROR") == "1")
+            cmdFixed += MirrorAlignment.Apply(mod);
         cmdFixed += LockPlayMaker(mod);
         if ((libs.Contains("steam_api64") || libs.Contains("steam_api"))) cmdFixed += NullSafeFacepunch(mod);
         // InControl's Android controller layouts label the Xbox Start/View buttons "Menu"/"View"; games bind
