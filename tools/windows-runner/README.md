@@ -120,6 +120,9 @@ On Linux, run the whole suite with synthetic PE images, real pthreads and mock g
 sh test_runtime.sh
 ```
 
+The [Android startup test](smoke/README.md) runs a synthetic x64 program and two DLLs through
+an isolated PortHub build. It exercises the actual Box64 calls and needs no game files.
+
 ## Adding a game
 
 1. Check that the program is x64 and imports `d3d11.dll`. A 32-bit game won't run.

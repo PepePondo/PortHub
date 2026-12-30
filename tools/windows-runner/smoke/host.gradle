@@ -1,0 +1,17 @@
+// Opt in only with -I. Keep the real PortHub installation and signing keys separate.
+beforeProject { p ->
+    if (p.path == ':app') {
+        p.pluginManager.withPlugin('com.android.application') {
+            p.androidComponents.finalizeDsl { android ->
+                android.defaultConfig.applicationId = 'dev.porthub.winsmoke'
+                android.defaultConfig.testInstrumentationRunner = 'dev.porthub.WindowsSmoke'
+                android.sourceSets.androidTest.java.srcDir('../tools/windows-runner/smoke/android')
+                def libs = p.file(p.property('smokeLibs'))
+                if (!new File(libs, 'arm64-v8a/libporthub_windows.so').isFile()) {
+                    throw new GradleException('Build and stage the Windows runner first')
+                }
+                android.sourceSets.main.jniLibs.setSrcDirs([libs])
+            }
+        }
+    }
+}
