@@ -317,16 +317,106 @@ static void kd_abort(void) { abort(); }
 // environment to the executable. The empty vector needs no setup.
 static int kd_init_environment(void) { return 0; }
 
-// The generic import bridge only moves integer registers.
-static u64 kd_logf(void)
+// Windows unsigned long stays 32-bit on x64. Check the magnitude against
+// the destination width before applying a leading minus sign.
+static int digit_value(wc16 c)
 {
-    uint8_t *xmm = bx_emu_xmm(bx_current_emu());
-    float value;
-    memcpy(&value, xmm, sizeof value);
-    value = logf(value);
-    memcpy(xmm, &value, sizeof value);
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'A' && c <= 'Z') return c - 'A' + 10;
+    if (c >= 'a' && c <= 'z') return c - 'a' + 10;
+    return 36;
+}
+
+static u64 parse_unsigned(const wc16 *s, const wc16 **end, int base, u64 limit)
+{
+    if (end) *end = s;
+    if (!s || (base && (base < 2 || base > 36))) { errno = EINVAL; return 0; }
+    while (iswspace(*s)) ++s;
+    int negative = *s == '-';
+    if (negative || *s == '+') ++s;
+    if ((!base || base == 16) && *s == '0' && (s[1] == 'x' || s[1] == 'X') &&
+        digit_value(s[2]) < 16) {
+        base = 16;
+        s += 2;
+    }
+    if (!base) base = *s == '0' ? 8 : 10;
+    const wc16 *first = s;
+    u64 value = 0;
+    int digit, overflow = 0;
+    while ((digit = digit_value(*s)) < base) {
+        if (value > (limit - digit) / base) overflow = 1;
+        else value = value * base + digit;
+        ++s;
+    }
+    if (end && s != first) *end = s;
+    if (overflow) { errno = ERANGE; return limit; }
+    return negative ? -value & limit : value;
+}
+static u64 kd_wcstoul(const wc16 *s, const wc16 **end, int base)
+{ return parse_unsigned(s, end, base, UINT32_MAX); }
+static u64 kd_wcstoui64(const wc16 *s, const wc16 **end, int base)
+{ return parse_unsigned(s, end, base, UINT64_MAX); }
+
+// The generic import bridge only moves integer registers.
+static u64 kd_wcstod(const wc16 *text, const wc16 **end)
+{
+    // The runner uses the C numeric locale. Keep one byte per ASCII
+    // code unit so strtod's end pointer maps directly back into UTF-16.
+    double value = 0;
+    if (end) *end = text;
+    if (!text) errno = EINVAL;
+    else {
+        const wc16 *start = text;
+        while (iswspace(*start)) ++start;
+        size_t len = 0;
+        while (start[len] && start[len] < 128 && !iswspace(start[len])) ++len;
+        char local[128], *buf = len < sizeof local ? local : malloc(len + 1);
+        if (buf) {
+            for (size_t i = 0; i < len; ++i) buf[i] = (char)start[i];
+            buf[len] = 0;
+            char *stop;
+            value = strtod(buf, &stop);
+            if (end && stop != buf) *end = start + (stop - buf);
+            if (buf != local) free(buf);
+        } else errno = ENOMEM;
+    }
+    memcpy(bx_emu_xmm(bx_current_emu()), &value, sizeof value);
     return 0;
 }
+static u64 kd_wtof(const wc16 *text) { return kd_wcstod(text, NULL); }
+
+// MS x64 assigns register slots by position. For modf the first argument
+// and return value use XMM0, while the second argument arrives in RDX.
+#define SPLIT_FP(fn, type) \
+static u64 kd_##fn(u64 unused, type *whole) \
+{ \
+    (void)unused; \
+    uint8_t *xmm = bx_emu_xmm(bx_current_emu()); \
+    type x, integer; \
+    memcpy(&x, xmm, sizeof x); \
+    x = fn(x, &integer); \
+    memcpy(whole, &integer, sizeof integer); \
+    memcpy(xmm, &x, sizeof x); \
+    return 0; \
+}
+SPLIT_FP(modf, double)
+SPLIT_FP(modff, float)
+#undef SPLIT_FP
+
+#define UNARY_FP(fn, type) \
+static u64 kd_##fn(void) \
+{ \
+    uint8_t *xmm = bx_emu_xmm(bx_current_emu()); \
+    type value; \
+    memcpy(&value, xmm, sizeof value); \
+    value = fn(value); \
+    memcpy(xmm, &value, sizeof value); \
+    return 0; \
+}
+UNARY_FP(logf, float)
+UNARY_FP(trunc, double)
+UNARY_FP(truncf, float)
+#undef UNARY_FP
 static char *kd_strerror(int err) { return strerror(err); }
 static int kd_rand_s(unsigned *out)
 {
@@ -382,6 +472,10 @@ bx_import_t kd_crt_table[] = {
     {"VCRUNTIME140.dll", "_purecall", (void *)kd_purecall, 0},
     CRTD("runtime", "exit", kd_exit), CRTD("runtime", "_cexit", kd_cexit),
     CRTD("math", "logf", kd_logf),
+    CRTD("math", "modf", kd_modf), CRTD("math", "modff", kd_modff),
+    CRTD("math", "trunc", kd_trunc), CRTD("math", "truncf", kd_truncf),
+    CRTD("convert", "wcstod", kd_wcstod), CRTD("convert", "_wtof", kd_wtof),
+    CRTD("convert", "wcstoul", kd_wcstoul), CRTD("convert", "_wcstoui64", kd_wcstoui64),
     CRTD("convert", "mbrtowc", kd_mbrtowc), CRTD("convert", "mbsrtowcs", kd_mbsrtowcs),
     CRTD("convert", "strtoul", kd_strtoul), CRTD("convert", "strtoull", kd_strtoull),
     CRTD("convert", "wcrtomb", kd_wcrtomb),

@@ -523,6 +523,88 @@ W(CreateEventW)(u64 sa, u64 manual, u64 initial, u64 name)
 }
 W(SetEvent)(u64 h) { hobj_t* o = h_get(h); if (!o) return 0; pthread_mutex_lock(&hlock); o->signaled = 1; pthread_cond_broadcast(&hcond); pthread_mutex_unlock(&hlock); return 1; }
 W(ResetEvent)(u64 h) { hobj_t* o = h_get(h); if (!o) return 0; pthread_mutex_lock(&hlock); o->signaled = 0; pthread_mutex_unlock(&hlock); return 1; }
+
+// Win64 OVERLAPPED. The caller owns the offset and event. File reads
+// complete inline, publishing the byte count before signaling the event.
+typedef struct {
+    u64 status, bytes;
+    u32 low, high;
+    u64 event;
+} read_op;
+
+enum {
+    FILE_OVERLAPPED = 0x40000000,
+    IO_PENDING = 0x103, IO_EOF = 0xc0000011, IO_INVALID = 0xc000000d,
+    IO_DENIED = 0xc0000022, IO_ERROR = 0xc0000185
+};
+
+static u64 read_result(u64 status)
+{
+    if (!status) return 1;
+    switch (status) {
+    case IO_EOF: set_last_error(38); break;       // ERROR_HANDLE_EOF
+    case IO_PENDING: set_last_error(996); break; // ERROR_IO_INCOMPLETE
+    case IO_INVALID: set_last_error(87); break;
+    case IO_DENIED: set_last_error(5); break;
+    default: set_last_error(1117); break;        // ERROR_IO_DEVICE
+    }
+    return 0;
+}
+
+W(ReadFile)(u64 handle, void *buf, u32 size, u32 *got, read_op *op)
+{
+    if (got) *got = 0;
+    hobj_t *file = h_get(handle);
+    if (!file || file->type != H_FILE) { set_last_error(ERROR_INVALID_HANDLE); return 0; }
+    int async = (file->file_flags & FILE_OVERLAPPED) != 0;
+    if ((!buf && size) || (!op && (async || !got))) return read_result(IO_INVALID);
+    u64 offset = 0, event = 0;
+    if (op) {
+        offset = ((u64)op->high << 32) | op->low;
+        if (offset > INT64_MAX - (u64)size) return read_result(IO_INVALID);
+        // Bit zero suppresses completion-port delivery, not event signaling.
+        event = op->event & ~1ull;
+        if (event) {
+            hobj_t *obj = h_get(event);
+            if (!obj || obj->type != H_EVENT) { set_last_error(ERROR_INVALID_HANDLE); return 0; }
+            ResetEvent(event);
+        }
+        op->bytes = 0;
+        __atomic_store_n(&op->status, IO_PENDING, __ATOMIC_RELEASE);
+    }
+    ssize_t n;
+    do {
+        n = op ? pread(file->fd, buf, size, (off_t)offset) : read(file->fd, buf, size);
+    } while (n < 0 && errno == EINTR);
+
+    u64 status = 0;
+    if (n < 0) {
+        if (errno == EINVAL || errno == ESPIPE) status = IO_INVALID;
+        else if (errno == EBADF || errno == EACCES || errno == EISDIR) status = IO_DENIED;
+        else status = IO_ERROR;
+    } else if (op && size && !n) status = IO_EOF;
+    else if (op && !async && n && lseek(file->fd, (off_t)offset + n, SEEK_SET) < 0)
+        status = IO_ERROR;
+    u32 bytes = status ? 0 : (u32)n;
+    if (got) *got = bytes;
+    if (op) {
+        op->bytes = bytes;
+        __atomic_store_n(&op->status, status, __ATOMIC_RELEASE);
+        if (event) SetEvent(event);
+    }
+    return read_result(status);
+}
+
+W(GetOverlappedResult)(u64 handle, read_op *op, u32 *got, u32 wait)
+{
+    (void)wait; // ReadFile has no queued work after returning.
+    hobj_t *file = h_get(handle);
+    if (!file || file->type != H_FILE) { set_last_error(ERROR_INVALID_HANDLE); return 0; }
+    if (!op || !got) return read_result(IO_INVALID);
+    u64 status = __atomic_load_n(&op->status, __ATOMIC_ACQUIRE);
+    *got = status ? 0 : (u32)op->bytes;
+    return read_result(status);
+}
 W(CreateMutexW)(u64 sa, u64 own, u64 name)
 {
     u64 h = h_new(H_MUTEX); hobj_t* o = h_get(h);
@@ -750,6 +832,7 @@ W(Baselib_Thread_GetCurrentThreadId)(void) { return GetCurrentThreadId(); }
 #define E(n) {"KERNEL32.dll", #n, (void*)n, 0}
 #define B(n, mangled) {"baselib.dll", mangled, (void*)n, 0}
 bx_import_t shim_core_table[] = {
+    E(ReadFile), E(GetOverlappedResult),
     E(CreateThread), E(ResumeThread), E(SuspendThread), E(GetThreadContext), E(GetExitCodeThread),
     E(GetCurrentThread), E(GetCurrentProcess), E(GetCurrentThreadId), E(GetCurrentProcessId),
     E(SetThreadPriority), E(GetThreadPriority), E(SwitchToThread), E(DuplicateHandle), E(CloseHandle),

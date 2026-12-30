@@ -69,6 +69,7 @@ typedef struct hobj {
     struct thread_obj* thr;
     // file / mapping / find
     int fd;
+    u32 file_flags;
     u64 size;
     void* dir; char* pattern; char* dirpath;
 } hobj_t;

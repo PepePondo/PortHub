@@ -335,7 +335,11 @@ W(CreateFileW)(u64 name, u64 access, u64 share, u64 sa, u64 disp, u64 flags, u64
     if (fd < 0) { errno_to_last(); fprintf(stderr, "[shim] CreateFileW %s failed (%s)\n", p, strerror(errno)); free(p); return INVALID_HANDLE; }
     fprintf(stderr, "[shim] CreateFileW %s -> fd %d\n", p, fd);
     free(p);
-    u64 h = h_new(H_FILE); h_get(h)->fd = fd;
+    u64 h = h_new(H_FILE);
+    if (!h) { close(fd); set_last_error(4); return INVALID_HANDLE; }
+    hobj_t *file = h_get(h);
+    file->fd = fd;
+    file->file_flags = (u32)flags;
     set_last_error(((u32)disp == 2 || (u32)disp == 4) && 0 ? ERROR_ALREADY_EXISTS : 0);
     return h;
 }

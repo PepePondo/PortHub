@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <wchar.h>
 #include <wctype.h>
+#include <math.h>
 #include <corecrt_startup.h>
 
 __declspec(dllimport) DWORD CoreValue(void);
@@ -163,11 +164,81 @@ static int wide_test(void)
     return 0;
 }
 
+// Exercise the actual MS x64 floating-point slots instead of compiler
+// intrinsics. The integer part of modf is a second, pointer argument.
+static int number_test(void)
+{
+    double (*volatile split_double)(double, double *) = modf;
+    float (*volatile split_float)(float, float *) = modff;
+    double (*volatile truncate_double)(double) = trunc;
+    float (*volatile truncate_float)(float) = truncf;
+    const wchar_t *value = L"  -1.25e1\x03bb";
+    const wchar_t *invalid = L"  text";
+    wchar_t *end;
+    double x = wcstod(value, &end);
+    CHECK(x == -12.5 && end == value + 9 && *end == 0x03bb, 90);
+    CHECK(wcstod(invalid, &end) == 0 && end == invalid, 91);
+    CHECK(wcstod(L"3.0", NULL) == 3.0, 92);
+    double whole;
+    float whole_f;
+    CHECK(split_double(x, &whole) == -0.5 && whole == -12, 93);
+    CHECK(split_float(2.25f, &whole_f) == 0.25f && whole_f == 2, 94);
+    CHECK(truncate_double(x) == -12 && truncate_float(-1.75f) == -1, 95);
+    CHECK(_wtof(L" +625e-2") == 6.25 && wcstoul(L"-2", NULL, 10) == 0xfffffffeUL, 96);
+    CHECK(wcstoul(L"4294967296!", &end, 10) == 0xffffffffUL && *end == '!', 97);
+    CHECK(_wcstoui64(L" 0x100000001:", &end, 0) == 4294967297ULL && *end == ':', 98);
+    CHECK(!_wcstoui64(invalid, &end, 10) && end == invalid, 99);
+    OutputDebugStringA("smoke numbers OK");
+    return 0;
+}
+
+static int read_test(DWORD flags)
+{
+    wchar_t path[512];
+    DWORD length = GetModuleFileNameW(NULL, path, 512);
+    CHECK(length && length < 512, 100);
+    HANDLE f = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, flags, NULL);
+    LARGE_INTEGER size, pos, zero;
+    zero.QuadPart = 0;
+    CHECK(f != INVALID_HANDLE_VALUE && GetFileSizeEx(f, &size) && size.QuadPart > 4, 101);
+    OVERLAPPED op = {0};
+    op.hEvent = CreateEventW(NULL, TRUE, FALSE, NULL);
+    CHECK(op.hEvent, 102);
+    BYTE buf[8];
+    DWORD got;
+    op.Offset = 1;
+    CHECK(ReadFile(f, buf, 1, NULL, &op) && buf[0] == 'Z' && op.Offset == 1, 103);
+    CHECK(WaitForSingleObject(op.hEvent, 0) == WAIT_OBJECT_0 &&
+          GetOverlappedResult(f, &op, &got, FALSE) && got == 1, 104);
+    CHECK(SetFilePointerEx(f, zero, &pos, FILE_CURRENT) &&
+          pos.QuadPart == (flags ? 0 : 2), 105);
+    op.Offset = size.LowPart - 2;
+    CHECK(ReadFile(f, buf, sizeof buf, &got, &op) && got == 2 && op.InternalHigh == 2, 106);
+    CHECK(ResetEvent(op.hEvent), 107);
+    op.Offset = 0;
+    op.OffsetHigh = 1; // Beyond EOF. Dropping the high word would read the MZ header.
+    CHECK(!ReadFile(f, buf, 1, &got, &op) && GetLastError() == ERROR_HANDLE_EOF && !got, 108);
+    CHECK(WaitForSingleObject(op.hEvent, 0) == WAIT_OBJECT_0 &&
+          !GetOverlappedResult(f, &op, &got, TRUE) && GetLastError() == ERROR_HANDLE_EOF, 109);
+    op.OffsetHigh = 0;
+    CHECK(ReadFile(f, buf, 0, &got, &op) && !got, 110);
+    if (!flags) CHECK(ReadFile(f, buf, 1, &got, NULL) && !got, 111);
+    CHECK(ReadFile(f, buf, 2, &got, &op) && got == 2 && buf[0] == 'M' && buf[1] == 'Z', 112);
+    CHECK(SetFilePointerEx(f, zero, &pos, FILE_CURRENT) &&
+          pos.QuadPart == (flags ? 0 : 2), 113);
+    CHECK(CloseHandle(op.hEvent) && CloseHandle(f), 114);
+    OutputDebugStringA(flags ? "smoke overlapped reads OK" : "smoke synchronous reads OK");
+    return 0;
+}
+
 int mainCRTStartup(void)
 {
     OutputDebugStringA("smoke entered");
     int result = memory_test();
     if (!result) result = wide_test();
+    if (!result) result = number_test();
+    if (!result) result = read_test(0);
+    if (!result) result = read_test(FILE_FLAG_OVERLAPPED);
     if (result) return result;
     CHECK(_configure_narrow_argv(_crt_argv_unexpanded_arguments) == 0, 10);
     CHECK(__argc == 3 && equal(__argv[1], "Probe") && equal(__argv[2], "two words"), 11);
