@@ -62,7 +62,8 @@ pipelines in the game's working directory. A single background thread takes snap
 writes them at checkpoints and on pause, only after successful pipeline creation. Before the
 first regular save, 15 seconds of accumulated compilation time also triggers a snapshot.
 This can preserve work during a long first frame. Parallel calls count separately toward that
-threshold and the per-frame pipeline time in the log. Repeated requests coalesce. The device waits
+threshold and the per-frame pipeline time in the log. Repeated requests coalesce. The writer
+compares equal-sized snapshots in 64 KiB chunks and skips byte-identical writes. The device waits
 for the writer on teardown. A failed write leaves the previous file usable. The cache and its
 temporary file are each limited to 64 MiB. The writer can hold one snapshot of that size in RAM.
 The filename includes the GPU and driver version, and the runner checks the cache UUID on load.

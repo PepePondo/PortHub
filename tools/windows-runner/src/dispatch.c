@@ -160,6 +160,24 @@ static void open_cache(VkDevice device, const VkPhysicalDeviceProperties *gpu)
     } else warm_cache = VK_NULL_HANDLE;
     free(data);
 }
+// A successful create may have been a cache hit. Compare on the writer
+// thread before committing another large file to removable storage.
+static int cache_matches(const unsigned char *data, size_t n)
+{
+    FILE *f = fopen(cache_path, "rb");
+    if (!f) return 0;
+    int same = !fseek(f, 0, SEEK_END) && ftell(f) == (long)n && !fseek(f, 0, SEEK_SET);
+    unsigned char chunk[64 << 10];
+    while (same && n) {
+        size_t len = n < sizeof chunk ? n : sizeof chunk;
+        same = fread(chunk, 1, len, f) == len && !memcmp(chunk, data, len);
+        data += len;
+        n -= len;
+    }
+    fclose(f);
+    return same;
+}
+
 static int write_cache(void)
 {
     double start = kd_now_ms();
@@ -171,6 +189,12 @@ static int write_cache(void)
     int saved = 0;
     if (vkGetPipelineCacheData(warm_device, warm_cache, &n, data) == VK_SUCCESS && n > 32) {
         double snapshot = kd_now_ms();
+        if (cache_matches(data, n)) {
+            fprintf(stderr, "[kd] pipeline cache unchanged %zu bytes, snapshot %.1fms, compare %.1fms\n",
+                    n, snapshot - start, kd_now_ms() - snapshot);
+            free(data);
+            return 1;
+        }
         FILE *f = fopen(cache_tmp, "wb");
         if (f) {
             int ok = fwrite(data, 1, n, f) == n;
