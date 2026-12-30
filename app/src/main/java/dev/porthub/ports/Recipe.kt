@@ -652,7 +652,7 @@ data class Il2cppSpec(
     val fmod: LibsSpec? = null,
     /**
      * Give the Steam stand-in the signed-in account's SteamID64 (loader steamid=) for account-specific
-     * saves or games that require the user interface during chapter transitions. Ownership still uses needsSteam.
+     * saves or games that query Steam achievements during chapter transitions. Ownership still uses needsSteam.
      */
     val steamId: Boolean = false,
     /** The game closes unless Steam is running: as [GodotSpec.needsSteam]. A copy from another store is told that Steam isn't there. */
