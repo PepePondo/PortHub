@@ -15,6 +15,9 @@
 void* kd_import_override(const char* dll, const char* name);
 // Box64: register this PE as a named mapping so DynaCache can load/save its JIT blocks.
 void RecordEnvMappings(uintptr_t addr, size_t length, int fd);
+// Box64: read the list of ordered memory accesses that newer Microsoft compilers write into a program.
+void ParseVolatileMetadata(char* filename, void* addr);
+int VolatileRangesContains(uintptr_t addr);
 #define U16(p) (*(uint16_t*)(p))
 #define U32(p) (*(uint32_t*)(p))
 #define U64(p) (*(uint64_t*)(p))
@@ -150,6 +153,10 @@ static int load_image(int fd, const char* path, pe_image_t* img, int require_dll
     img->pdata_rva = U32(dd + 3 * 8); img->pdata_size = U32(dd + 3 * 8 + 4);
     // Name this image for Box64 so DynaCache can restore its JIT blocks next start.
     RecordEnvMappings((uintptr_t)base, imgsize, fd);
+    // Code on that list needs barriers only where the list says. All other code keeps STRONGMEM (see the README).
+    const char* list = getenv("BOX64_DYNAREC_VOLATILE_METADATA");
+    if (!list || strcmp(list, "0")) ParseVolatileMetadata((char*)path, base);
+    if (VolatileRangesContains((uintptr_t)base + img->entry_rva)) fprintf(stderr, "[pe] %s lists its ordered memory accesses\n", path);
     munmap(file, length);
     return 0;
 failed:

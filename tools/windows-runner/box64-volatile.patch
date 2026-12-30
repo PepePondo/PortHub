@@ -1,0 +1,25 @@
+Box64 0.4.4 follows a Windows program's list of ordered memory accesses only under Wine, and lets earlier reads
+move past a listed write. PortHub's Windows runner has no Wine and reads the list itself (src/peload.c).
+
+--- a/src/dynarec/dynarec_helper.h
++++ b/src/dynarec/dynarec_helper.h
+@@ -37,7 +37,7 @@
+ #define STRONGMEM_SEQ_WRITE  3 // The level of a barrier at every third memory store will be  put
+ #define STRONGMEM_QEMU       4 // The level of a mimic to QEMU's strong memory model
+ 
+-#define STRONGMEM_LEVEL() ((box64_wine && VolatileRangesContains(ip)) ? 0 : BOX64DRENV(dynarec_strongmem))
++#define STRONGMEM_LEVEL() (VolatileRangesContains(ip) ? 0 : BOX64DRENV(dynarec_strongmem))
+ 
+ #if STEP == 1
+ 
+--- a/src/dynarec/dynarec_native_pass.c
++++ b/src/dynarec/dynarec_native_pass.c
+@@ -234,7 +234,7 @@
+ 
+         int is_opcode_volatile = /*box64_wine &&*/ VolatileRangesContains(ip) && VolatileOpcodesHas(ip);
+         if (is_opcode_volatile && !dyn->insts[ninst].lock)
+-            DMB_ISHST();
++            DMB_ISH();
+         #endif
+         if (BOX64DRENV(dynarec_dump) && (!BOX64ENV(dynarec_dump_range_end) || (ip >= BOX64ENV(dynarec_dump_range_start) && ip < BOX64ENV(dynarec_dump_range_end)))) {
+             dyn->need_dump = BOX64DRENV(dynarec_dump) == 3 && STEP != 3 ? 0 : BOX64DRENV(dynarec_dump);

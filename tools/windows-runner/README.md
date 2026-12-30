@@ -30,6 +30,12 @@ The current path targets games that mix their own sound and submit PCM buffers. 
 
 Submixes, custom device selection, effects, compressed formats, looping, pitch changes, deferred operations and custom routing are unsupported. See the [optional audio probe](smoke/README.md) for a device check.
 
+Unreal mutes a game whose window isn't in front. It asks `GetWindowThreadProcessId` whether the front window is its own, so that has to name the game's process. For a silent game, look for `[xaudio] AAudio accepted first non-silent mix` in `game.log`. Without that line the game itself sends silence.
+
+## Screen
+
+The layer the game draws to is marked opaque in `GameActivity.java`. Windows ignores the alpha a game leaves in its picture, and Unreal leaves 0 for its world. The AYN Thor showed that as black, with only the menus and the HUD visible.
+
 ## Needs
 
 Android 12 (for a picture that survives leaving the game) and Vulkan 1.1. PortHub checks both before Set up.
@@ -46,16 +52,21 @@ existing safe-start logic also keeps the failed driver off until the player retr
 happens when the driver stops working during play (`VK_ERROR_DEVICE_LOST`): the game closes, because
 DXVK can't go on. OTXO does this with Mesa Turnip 26.0.0 R1 on an Adreno 650; HoloCure doesn't.
 
+Mesa Turnip starts with `TU_DEBUG=sysmem`, as [DroidDeck](https://github.com/The412Banner/DroidDeck)
+does for its games. Turnip then draws straight to memory instead of tile by tile. Without it,
+Queen's Domain lost the device during startup on the Adreno 650. With it, the first beach runs at
+23 to 24 FPS, against 20 with Qualcomm's driver. A `TU_DEBUG` that is already set is kept.
+
 Qualcomm's driver crashes while creating a framebuffer with more than 30 layers when the pass stores
 its attachments and everything fits in tile memory (seen on an Adreno 650, driver 512.746). Unreal
 draws its 32-layer color lookup table that way. On Adreno the runner creates such a framebuffer with
 a compatible pass that stores nothing, and still draws with the real pass. The log says so once.
 
-On the Adreno 650 with driver 512.746 the runner also masks the Vulkan property
-`shaderDenormFlushToZeroFloat32`. DXVK can pass a layer index between shader stages as the
+With Qualcomm's own driver, from version 512, the runner also masks the Vulkan property
+`shaderDenormFlushToZeroFloat32` (needed on an Adreno 650 with 512.746 and an Adreno 740 with 512.676). DXVK can pass a layer index between shader stages as the
 bits of a float. Flushing those tiny values to zero leaves the other slices of a volume texture
 black. Affected games can draw the HUD but lose the scene when applying the color lookup table.
-The other float controls and driver versions keep their reported values.
+The other float controls and other drivers, Turnip included, keep their reported values.
 
 When the game supplies no pipeline cache, the runner shares one across graphics and compute
 pipelines in the game's working directory. A single background thread takes snapshots and
@@ -73,9 +84,42 @@ driver, the GPU features before the BC workaround, the D3D11 result and the firs
 Compare with a safe start on the same game files. Passing the driver test alone doesn't tell us
 whether DXVK can draw the game.
 
+### What limits Queen's Domain
+
+Measured on a Retroid with an Adreno 650 at the first beach, standing still, one change at a time
+from a fresh start. The GPU is about 95% busy at its highest clock, so changes to the CPU side can't
+show up here. The game draws its world at a low resolution and scales it up, so a lower screen
+resolution doesn't help either.
+
+| Change | FPS |
+|---|---|
+| None, Qualcomm 512.746 | 20.1 to 20.3 |
+| Turnip 26.0.0 R1 with `sysmem` | 23.0 to 24.2 |
+| Color attachments not always stored (`KD_FORCE_STORE=0`) | 20.2 to 20.3 |
+| `BOX64_DYNAREC_STRONGMEM=0` | 20.1 to 20.3 |
+| GameNative's Box64 block settings (`BIGBLOCK=3`, `FORWARD=512`, `CALLRET=1`) | 20.1 to 20.3 |
+| DXVK's `d3d11.relaxedBarriers` | 20.2 |
+| World drawn at half size | 19.2 to 19.9 |
+| Shadows off | 21.8 to 22.5 |
+
+The first 300 frames are left out because they include the fade-in. None of the changes without a
+gain are in the runner.
+
+On an AYN Thor (Adreno 740) the same place is limited by the processor and by memory. With 7 GB in
+use, part of the game sits in swap, so the first minute or two runs at 17 to 33 FPS. After that:
+
+| Barriers | Qualcomm 512.676 | Turnip 26.0.0 R1 with `sysmem` |
+|---|---|---|
+| Level 1 everywhere | 32 (one settled run) | 34 to 35 |
+| The game's own list (see Memory order) | 36 | 38 to 41 |
+
+Compare long runs only: short ones showed
+anything from 16 to 38 for the same settings.
+
 ## Building
 
-Build Box64 0.4.4 for Android first, as in `../unity-runner/il2cpp/build.sh`. Use the same
+Apply `box64-volatile.patch` to the Box64 0.4.4 source (`patch -p1 < box64-volatile.patch`), then build it
+for Android as in `../unity-runner/il2cpp/build.sh`. The other runners behave the same with or without the patch. Use the same
 [AdrenoTools](https://github.com/bylaws/libadrenotools) checkout as `../gpu-probe/build.sh`
 (commit `8fae8ce254dfc1344527e05301e43f37dea2df80` with its submodule). That script builds
 the two hook libraries already shipped in PortHub. With CMake and Ninja:
@@ -128,8 +172,15 @@ existing runner. Rebuild both the native runner and Windows template before test
 x86 threads see each other's writes in order. ARM threads don't have to. The runner sets Box64's
 `BOX64_DYNAREC_STRONGMEM` to 1. The Android startup test sends 1.6 million messages between two threads
 and counts those whose flag arrived before their data. On a Retroid Pocket 5: 176 to 1326 at level 0
-(Box64's default), 0 to 4 at level 1, 2 or 3 at level 2, 0 or 1 at level 3, none at level 4. If a
+(Box64's default), 0 to 4 at level 1, 2 or 3 at level 2, 0 or 1 at level 3, none at level 4. An AYN Thor's
+newer cores reorder more: up to 886 at level 1, so the test can fail there (its limit is 50). If a
 game with many threads still crashes at random, try level 3 or 4 before looking for a missing call.
+
+Level 1 puts barriers around nearly all code that writes. Programs built with Visual Studio 2019 or later
+usually carry a list of the accesses that need order (volatile metadata, also used by Windows on ARM).
+The runner hands it to Box64, which then puts a full barrier before and after those accesses and none
+elsewhere in the listed code. Code outside the list keeps level 1. The list covers 80% of *Queen's Domain*'s
+code, 19% of *OTXO*'s and 7% of *HoloCure*'s. `BOX64_DYNAREC_VOLATILE_METADATA=0` turns this off.
 
 ### Processors
 

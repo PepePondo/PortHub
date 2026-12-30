@@ -11,6 +11,10 @@ list(FILTER BXOBJ EXCLUDE REGEX "/main[.]c[.]o$")
 if(NOT BXOBJ OR NOT EXISTS "${BLD}/libdynarec.a")
     message(FATAL_ERROR "Build Box64 for Android arm64 first")
 endif()
+file(STRINGS "${BOX64}/src/dynarec/dynarec_helper.h" UNPATCHED REGEX "define STRONGMEM_LEVEL.*box64_wine")
+if(UNPATCHED)
+    message(WARNING "Box64 lacks box64-volatile.patch: large games will run slower (see README.md)")
+endif()
 
 # Use the same AdrenoTools checkout and hooks as tools/gpu-probe.
 set(NS "${ADRENOTOOLS}/lib/linkernsbypass")
