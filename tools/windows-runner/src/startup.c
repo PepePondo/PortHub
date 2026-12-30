@@ -95,6 +95,73 @@ int kd_startup(const char *exe, const char *args)
 const char *kd_module_path(void) { return module; }
 char *kd_command_line(void) { return command; }
 uint16_t *kd_command_line_w(void) { return wide; }
+
+// Shell32 returns one LocalFree-compatible block, independent of CRT argv.
+// Its first word is the executable name, even when leading whitespace makes
+// that word empty. An empty command line instead requests the module path.
+uint16_t **kd_command_argv(const uint16_t *line, int *count)
+{
+    if (!line || !count) return NULL;
+    *count = 0;
+    uint16_t *fallback = NULL;
+    if (!*line) {
+        fallback = u2w_dup(module);
+        if (!fallback) return NULL;
+        line = fallback;
+    }
+    size_t len = 0;
+    while (len < 32768 && line[len]) ++len;
+    if (len == 32768) { free(fallback); return NULL; }
+    size_t slots = len / 2 + 4;
+    uint16_t **out = malloc(slots * sizeof *out + (len + 2) * sizeof **out);
+    if (!out) { free(fallback); return NULL; }
+    uint16_t *dst = (uint16_t *)(out + slots);
+    int n = 0;
+    out[n++] = dst;
+    if (fallback) {
+        memcpy(dst, fallback, (len + 1) * sizeof *dst);
+        free(fallback);
+    } else {
+        int quoted = *line == '"';
+        if (quoted) ++line;
+        while (*line && (quoted ? *line != '"' : (*line != ' ' && *line != '\t')))
+            *dst++ = *line++;
+        if (quoted && *line) ++line;
+        *dst++ = 0;
+        for (;;) {
+            while (*line == ' ' || *line == '\t') ++line;
+            if (!*line) break;
+            out[n++] = dst;
+            quoted = 0;
+            while (*line && (quoted || (*line != ' ' && *line != '\t'))) {
+                size_t slashes = 0;
+                while (*line == '\\') { ++slashes; ++line; }
+                size_t copy = *line == '"' ? slashes / 2 : slashes;
+                for (size_t i = 0; i < copy; ++i) *dst++ = '\\';
+                if (*line == '"') {
+                    ++line;
+                    if (slashes & 1) *dst++ = '"';
+                    else {
+                        // In a run of quotes, each group of three emits one
+                        // literal quote. An open quote counts toward the run.
+                        ++quoted;
+                        while (*line == '"') {
+                            ++line;
+                            if (++quoted == 3) { *dst++ = '"'; quoted = 0; }
+                        }
+                        if (quoted == 2) quoted = 0;
+                    }
+                } else if (*line && (quoted || (*line != ' ' && *line != '\t'))) {
+                    *dst++ = *line++;
+                }
+            }
+            *dst++ = 0;
+        }
+    }
+    out[n] = NULL;
+    *count = n;
+    return out;
+}
 char *kd_winmain_args(void) { return tail; }
 int *kd_argc(void) { return &argc; }
 char ***kd_argv(void) { return &argv; }

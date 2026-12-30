@@ -3,6 +3,7 @@
 // so every wcs* entry here works on WCHAR16 arrays, never on native wcs*.
 #include "shim.h"
 #include "startup.h"
+#include "wide.h"
 #include "worker.h"
 #include "msvc_runtime.h"
 #include <stdio.h>
@@ -12,6 +13,7 @@
 #include <time.h>
 #include <math.h>
 #include <locale.h>
+#include <wctype.h>
 #include <unistd.h>
 #include <pthread.h>
 #include <sys/random.h>
@@ -54,6 +56,38 @@ static size_t kd_wcsnlen(const wc16 *s, size_t n)
 }
 static int kd_wcscmp(const wc16 *a, const wc16 *b) { return w16cmp(a, b); }
 static int kd_wcsncmp(const wc16 *a, const wc16 *b, size_t n) { return w16ncmp(a, b, n); }
+static int kd_wcsnicmp(const wc16 *a, const wc16 *b, size_t n)
+{
+    for (size_t i = 0; i < n; ++i) {
+        int x = towlower(a[i]), y = towlower(b[i]);
+        if (x != y || !x) return x - y;
+    }
+    return 0;
+}
+static const wc16 *kd_wcschr(const wc16 *s, wc16 c)
+{
+    while (*s && *s != c) ++s;
+    return *s == c ? s : NULL;
+}
+static const wc16 *kd_wcsrchr(const wc16 *s, wc16 c)
+{
+    const wc16 *match = NULL;
+    do { if (*s == c) match = s; } while (*s++);
+    return match;
+}
+static const wc16 *kd_wcsstr(const wc16 *s, const wc16 *needle)
+{
+    size_t n = w16len(needle);
+    if (!n) return s;
+    for (; *s; ++s)
+        if (*s == *needle && !w16ncmp(s, needle, n)) return s;
+    return NULL;
+}
+static int kd_iswalpha(wc16 c) { return iswalpha(c); }
+static int kd_iswalnum(wc16 c) { return iswalnum(c); }
+static int kd_iswupper(wc16 c) { return iswupper(c); }
+static int kd_iswlower(wc16 c) { return iswlower(c); }
+static int kd_iswxdigit(wc16 c) { return iswxdigit(c); }
 static int kd_wcsicmp(const wc16 *a, const wc16 *b) { return w16icmp(a, b); }
 static int kd_wcsicmp_u16(const wc16 *a, const wc16 *b) { return w16icmp(a, b); }
 static int kd_wcscoll(const wc16 *a, const wc16 *b) { return w16cmp(a, b); }
@@ -347,6 +381,13 @@ bx_import_t kd_crt_table[] = {
     CRTD("runtime", "_endthreadex", kd_endthreadex), CRTD("runtime", "_exit", kd_exit_crt),
     CRTD("runtime", "abort", kd_abort), CRTD("runtime", "strerror", kd_strerror),
     CRTD("stdio", "__stdio_common_vfwprintf", kd_vfwprintf),
+    CRTD("stdio", "__stdio_common_vswprintf", win_vswprintf),
+    CRTD("string", "wcsncpy", win_wcsncpy),
+    CRTD("string", "wcsncmp", kd_wcsncmp), CRTD("string", "_wcsnicmp", kd_wcsnicmp),
+    CRTD("string", "wcschr", kd_wcschr), CRTD("string", "wcsrchr", kd_wcsrchr),
+    CRTD("string", "wcsstr", kd_wcsstr), CRTD("string", "iswalpha", kd_iswalpha),
+    CRTD("string", "iswalnum", kd_iswalnum), CRTD("string", "iswupper", kd_iswupper),
+    CRTD("string", "iswlower", kd_iswlower), CRTD("string", "iswxdigit", kd_iswxdigit),
     CRTD("stdio", "_get_osfhandle", kd_get_osfhandle), CRTD("stdio", "_setmode", kd_rmode),
     CRTD("stdio", "_wfopen", kd_wfopen), CRTD("stdio", "_wfopen_s", kd_wfopen_s),
     CRTD("stdio", "fclose", kd_fclose), CRTD("stdio", "fflush", kd_fflush),

@@ -155,6 +155,17 @@ int shim_stack_above(u64 a, u64* lo, u64* hi)
     return best;
 }
 
+#ifdef PORTHUB_WINDOWS
+#include "win_memory.h"
+W(VirtualAlloc)(u64 addr, u64 size, u64 type, u64 prot)
+{
+    return win_alloc(addr, size, (u32)type, prot_of((u32)prot));
+}
+W(VirtualFree)(u64 addr, u64 size, u64 type)
+{
+    return win_free(addr, size, (u32)type);
+}
+#else
 // reservations made through VirtualAlloc: base -> size (open addressing, spinlock)
 #define VA_SLOTS 65536
 static struct { u64 base, size; } va_tab[VA_SLOTS];
@@ -213,6 +224,7 @@ W(VirtualFree)(u64 addr, u64 size, u64 type)
     if (type & MEM_DECOMMIT) { madvise((void*)addr, size, MADV_DONTNEED); mprotect((void*)addr, size, PROT_NONE); }
     return 1;
 }
+#endif
 W(VirtualQuery)(u64 addr, u64 out, u64 len)
 {
     // MEMORY_BASIC_INFORMATION: Base, AllocBase, AllocProtect(4)+pad, RegionSize, State, Protect, Type
@@ -266,7 +278,12 @@ W(VirtualQuery)(u64 addr, u64 out, u64 len)
         }
     if (!rend) { rbase = addr & ~4095ull; rend = 0x8000000000ull; }
     uint8_t* m = (uint8_t*)out; memset(m, 0, 48);
+#ifdef PORTHUB_WINDOWS
+    if (found) win_query_reservation(addr, &alloc_base, &rend);
+    u64 base = addr & -(u64)sysconf(_SC_PAGESIZE);
+#else
     u64 base = addr & ~4095ull;
+#endif
     *(u64*)(m + 0) = base;
     *(u64*)(m + 24) = rend - base;
     if (found)
@@ -485,8 +502,13 @@ static void fill_sysinfo(uint8_t* s)
 {
     memset(s, 0, 48);
     *(uint16_t*)s = 9;                    // PROCESSOR_ARCHITECTURE_AMD64
+#ifdef PORTHUB_WINDOWS
+    *(u32*)(s + 4) = sysconf(_SC_PAGESIZE);
+    *(u64*)(s + 8) = WIN_LOW; *(u64*)(s + 16) = WIN_HIGH;
+#else
     *(u32*)(s + 4) = 4096;
     *(u64*)(s + 8) = 0x10000; *(u64*)(s + 16) = 0x7FFFFEFFFFull;
+#endif
     *(u64*)(s + 24) = 0xFF; *(u32*)(s + 32) = 8; *(u32*)(s + 36) = 8664; *(u32*)(s + 40) = 65536;
     *(uint16_t*)(s + 44) = 6; *(uint16_t*)(s + 46) = 0x9E0A;
 }

@@ -2,6 +2,8 @@
 
 This developer fixture runs an original x64 EXE and two DLLs through PortHub's Windows template and Box64. It needs no game, store account, graphics driver download or container. It does not draw a frame. The result is in the runner log.
 
+The probe checks memory reporting, 64 KiB reservation alignment, page commit, decommit, zeroing, release, local time and UTF-16 formatting, copying, search and argument parsing. It also exercises TLS, workers, timers and exception handling across DLLs. Look for `smoke memory OK` and `smoke wide and time OK` before the thread tests.
+
 ## Build
 
 Use a Visual Studio 2019 or newer x64 developer PowerShell with the Windows SDK installed. Run from the repository root. Set `$out` to a fresh absolute output directory outside the checkout. Set `$runner` to a freshly built ARM64 `libporthub_windows.so` from the [runner build](../README.md#building). Use the stripped library for a smaller APK.

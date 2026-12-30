@@ -1,8 +1,12 @@
 // Synthetic, CRT-free entry point. Use the runner's MSVC imports explicitly.
 #define WIN32_LEAN_AND_MEAN
+#define _CRT_SECURE_NO_WARNINGS
 #include <windows.h>
+#include <shellapi.h>
 #include <process.h>
 #include <stdlib.h>
+#include <stdio.h>
+#include <wchar.h>
 #include <corecrt_startup.h>
 
 __declspec(dllimport) DWORD CoreValue(void);
@@ -73,9 +77,95 @@ static int catch_probe(void)
 
 #define CHECK(test, code) do { if (!(test)) { OutputDebugStringA("smoke FAIL " #code); return code; } } while (0)
 
+static int memory_test(void)
+{
+    MEMORYSTATUSEX status;
+    status.dwLength = 1;
+    CHECK(!GlobalMemoryStatusEx(&status) && GetLastError() == ERROR_INVALID_PARAMETER, 50);
+    status.dwLength = sizeof status;
+    CHECK(GlobalMemoryStatusEx(&status) && status.dwMemoryLoad <= 100 &&
+          status.ullTotalPhys && status.ullAvailPhys <= status.ullTotalPhys &&
+          status.ullAvailPageFile <= status.ullTotalPageFile &&
+          status.ullAvailVirtual && status.ullAvailVirtual <= status.ullTotalVirtual, 51);
+    SYSTEM_INFO info;
+    GetSystemInfo(&info);
+    SIZE_T page = info.dwPageSize;
+    CHECK(info.dwAllocationGranularity == 65536 && (page == 4096 || page == 16384), 52);
+    CHECK(!VirtualAlloc(NULL, 0, MEM_RESERVE, PAGE_READWRITE) &&
+          !VirtualAlloc(NULL, (SIZE_T)-1, MEM_RESERVE, PAGE_READWRITE), 53);
+    BYTE *p = VirtualAlloc(NULL, 2 * page, MEM_RESERVE, PAGE_READWRITE);
+    CHECK(p && !((ULONG_PTR)p & 65535), 54);
+    CHECK(VirtualAlloc(p + page - 1, 2, MEM_COMMIT, PAGE_READWRITE) == p, 55);
+    p[0] = 31;
+    p[page] = 44;
+    CHECK(!VirtualAlloc(p + page, page + 1, MEM_COMMIT, PAGE_READWRITE), 56);
+    CHECK(VirtualFree(p + page, page, MEM_DECOMMIT) &&
+          VirtualAlloc(p + page, page, MEM_COMMIT, PAGE_READWRITE) == p + page &&
+          p[0] == 31 && p[page] == 0, 57);
+    MEMORY_BASIC_INFORMATION mbi;
+    CHECK(VirtualQuery(p + page, &mbi, sizeof mbi) && mbi.AllocationBase == p &&
+          mbi.State == MEM_COMMIT && mbi.RegionSize == page, 58);
+    CHECK(!VirtualFree(p + page, 0, MEM_RELEASE) && !VirtualFree(p, 1, MEM_RELEASE) &&
+          VirtualFree(p, 0, MEM_RELEASE) && !VirtualFree(p, 0, MEM_RELEASE), 59);
+    OutputDebugStringA("smoke memory OK");
+    return 0;
+}
+
+int _fltused = 0;
+static int format(unsigned flags, wchar_t *out, size_t n, const wchar_t *fmt, ...)
+{
+    va_list args;
+    va_start(args, fmt);
+    int result = __stdio_common_vswprintf(flags, out, n, fmt, NULL, args);
+    va_end(args);
+    return result;
+}
+
+static int wide_test(void)
+{
+    SYSTEMTIME now;
+    GetLocalTime(&now);
+    CHECK(now.wYear >= 2020 && now.wMonth >= 1 && now.wMonth <= 12 &&
+          now.wDay >= 1 && now.wDay <= 31 && now.wDayOfWeek <= 6 &&
+          now.wHour < 24 && now.wMinute < 60 && now.wSecond <= 60 && now.wMilliseconds < 1000, 60);
+    wchar_t buf[80];
+    buf[4] = '!';
+    CHECK(wcsncpy(buf, L"A", 4) == buf && buf[0] == 'A' && !buf[1] && !buf[2] &&
+          !buf[3] && buf[4] == '!', 61);
+    CHECK(wcsncpy(buf, L"ABCDE", 4) == buf && buf[3] == 'D' && buf[4] == '!', 62);
+    const wchar_t *expect = L"[\x03bb] hi 0042 -3 4294967297 1.25 %";
+    int n = format(4, buf, 80, L"[%s] %S %04d %ld %I64u %.*f %%", L"\x03bb", "hi",
+                   42, -3L, 4294967297ULL, 2, 1.25);
+    CHECK(n > 0 && n < 80 && !buf[n], 63);
+    for (int i = 0; i <= n; ++i) CHECK(buf[i] == expect[i] && (i == n || expect[i]), 64);
+    CHECK(format(2, NULL, 0, L"%*.*ls", -8, 2, L"XYZ") == 8, 65);
+    buf[3] = '!';
+    CHECK(format(2, buf, 3, L"%s", "long") == 4 && buf[1] == 'o' && !buf[2] && buf[3] == '!', 66);
+    CHECK(format(1, buf, 3, L"abc") == 3 && buf[2] == 'c' && buf[3] == '!', 67);
+    CHECK(format(0, buf, 3, L"abc") < 0 && !buf[2] && buf[3] == '!', 68);
+    CHECK(format(4, buf, 80, L"%n", &n) < 0 && !buf[0], 69);
+    int argc;
+    wchar_t **words = CommandLineToArgvW(GetCommandLineW(), &argc);
+    CHECK(words && argc == 3 && !words[3] && !wcsncmp(words[2], L"two words", 10) &&
+          !_wcsnicmp(words[1], L"PROBE", 5) && wcsncmp(words[1], L"ProX", 4) < 0, 70);
+    CHECK(wcsstr(words[2], L"word") == words[2] + 4 &&
+          wcschr(words[2], 'o') == words[2] + 2 && wcsrchr(words[2], 'o') == words[2] + 5 &&
+          iswalpha(words[1][0]) && !iswalpha('3') && !LocalFree(words), 71);
+    words = CommandLineToArgvW(L" \"\" a\\\"b \"c d\"", &argc);
+    CHECK(words && argc == 4 && !*words[0] && !*words[1] &&
+          !wcsncmp(words[2], L"a\"b", 4) && !wcsncmp(words[3], L"c d", 4) && !LocalFree(words), 72);
+    words = CommandLineToArgvW(L"", &argc);
+    CHECK(words && argc == 1 && wcsstr(words[0], L"Probe.exe") && !LocalFree(words), 73);
+    OutputDebugStringA("smoke wide and time OK");
+    return 0;
+}
+
 int mainCRTStartup(void)
 {
     OutputDebugStringA("smoke entered");
+    int result = memory_test();
+    if (!result) result = wide_test();
+    if (result) return result;
     CHECK(_configure_narrow_argv(_crt_argv_unexpanded_arguments) == 0, 10);
     CHECK(__argc == 3 && equal(__argv[1], "Probe") && equal(__argv[2], "two words"), 11);
     CHECK(!_crt_atexit(first) && !_crt_atexit(exit_last), 12);

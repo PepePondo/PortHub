@@ -7,6 +7,7 @@ int kd_startup(const char *exe, const char *args);
 const char *kd_module_path(void);
 char *kd_command_line(void);
 uint16_t *kd_command_line_w(void);
+uint16_t **kd_command_argv(const uint16_t *line, int *count);
 char *kd_winmain_args(void);
 int kd_configure_argv(int mode);
 int *kd_argc(void);
