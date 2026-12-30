@@ -74,7 +74,7 @@ int main(int n, char **a)
     int size = textures_pixel(kind);
     for (uint32_t y = 0; y < cut.height; ++y)
         if (memcmp((char *)cut.dst + (size_t)y * cut.width * size, px + (size_t)y * w * 4 * size, (size_t)cut.width * size)) return puts("cut picture differs"), 4;
-    if (size < 4) return 0;
+    if (size != 4) return 0;
     size_t bytes = textures_size(kind, TO_ETC2, w * 4, h * 4);
     uint8_t *etc = malloc(bytes);
     job.to = TO_ETC2;
