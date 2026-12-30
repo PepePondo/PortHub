@@ -26,28 +26,19 @@ class SignalisTest {
         assertFalse(Il2cppSpec().writableDataPath)
         assertEquals("dev.porthub.signalis", game.touchPackage)
         assertEquals(game.apk.packageName, game.touchPackage)
-        assertTrue(loader.hatDpad)
-        assertTrue(loader.padWasd)
         assertTrue(loader.clipFog)
         assertFalse(Il2cppSpec().clipFog)
-        assertFalse(Il2cppSpec().padWasd)
-        assertEquals("BUTTON_L1", loader.padBindings["BUTTON_START"])
-        assertEquals("BUTTON_Y", loader.padBindings["BUTTON_X"])
-        assertEquals("BUTTON_R1", loader.padBindings["BUTTON_Y"])
-        assertEquals("C", loader.padBindings["BUTTON_L1"])
-        assertEquals("R", loader.padBindings["BUTTON_R1"])
         assertTrue(loader.nativeStackRoots)
         assertFalse(Il2cppSpec().nativeStackRoots)
-        assertEquals("", UnityBuilder.padProperty(Il2cppSpec().padBindings))
-        assertEquals("gamepad", loader.pad)
+        assertEquals("legacyXbox", loader.pad)
+        assertEquals("xinput=legacy\n", UnityBuilder.padProperty(loader))
     }
 
-    @Test fun padBindingsRejectSystemKeysAndExtraProperties() {
-        assertEquals("padBindings=BUTTON_Y:BUTTON_R1,BUTTON_R1:R\n",
-            UnityBuilder.padProperty(mapOf("BUTTON_Y" to "BUTTON_R1", "BUTTON_R1" to "R")))
-        for ((src, dst) in listOf("HOME" to "C", "BUTTON_X" to "POWER", "BUTTON_X" to "R\nargs=x")) {
-            assertThrows(IllegalArgumentException::class.java) { UnityBuilder.padProperty(mapOf(src to dst)) }
-        }
+    @Test fun legacyPadIsOptInAndDoesNotDuplicateHatEvents() {
+        assertEquals("hatDpad=on\n", UnityBuilder.padProperty(Il2cppSpec()))
+        assertEquals("hatDpad=on\n", UnityBuilder.padProperty(Il2cppSpec(pad = "incontrol")))
+        assertEquals("", UnityBuilder.padProperty(Il2cppSpec(hatDpad = false)))
+        assertEquals("xinput=legacy\n", UnityBuilder.padProperty(Il2cppSpec(pad = "legacyXbox", hatDpad = false)))
     }
 
     @Test fun onlySteamSaveTreeMapsAndUploadsStayOff() {

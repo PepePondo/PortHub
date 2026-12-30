@@ -30,6 +30,7 @@ PortHub writes `il2cpp.properties` into the game folder (`Android/data/<package>
 ```
 data=Game_Data          the game's data folder (default: the folder ending in _Data that holds il2cpp_data)
 pad=gamepad             gamepad face buttons: gamepad (A = buttonSouth) or incontrol (rotated for InControl games)
+pad=legacyXbox          one Windows-style joystick for games polling Joy1Axis1–10 and GetKey (Rewired Unity fallback)
 banks=/path             FMOD banks folder (default: <game folder>/<data>/StreamingAssets)
 obbVersion=1            version code in the OBB names (main.<v>.<package>.obb, patch.<v>.<package>.obb)
 fmodVersion=0x00020203  FMOD version the silent stand-in reports
@@ -51,8 +52,9 @@ DrawMeshInstancedProcedural; the shader needs a GLES program that reads its inst
 The game folder also holds `GameAssembly.dll`, `<data>/il2cpp_data` and `stub-x64`. The engine's data goes in the
 OBB files.
 
-Two switches in the APK's `porthub.properties` are for these games: `fmod=on`, which loads FMOD's arm64 libraries
-before the player starts, and `hatDpad=on`, which sends hat-axis D-pads as D-pad keys.
+In the APK's `porthub.properties`, `fmod=on` loads FMOD's arm64 libraries before the player starts.
+`hatDpad=on` sends hat-axis D-pads as D-pad keys. For `pad=legacyXbox`, the builder instead sets
+`xinput=legacy` to route the handheld and touch controls through XboxPad without synthesizing keyboard events.
 
 `GameActivity` tells the loader two things through files in the app's private `files` folder: `il2cpp_root` (the game
 folder) and `il2cpp_steam` (the app Steam confirmed, or 0). Don't use `setenv` from Java for this: it made about one

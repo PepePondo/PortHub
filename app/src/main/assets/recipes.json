@@ -5847,14 +5847,7 @@
           "nativeStackRoots": true,
           "steamId": true,
           "clipFog": true,
-          "padWasd": true,
-          "padBindings": {
-            "BUTTON_START": "BUTTON_L1",
-            "BUTTON_X": "BUTTON_Y",
-            "BUTTON_Y": "BUTTON_R1",
-            "BUTTON_L1": "C",
-            "BUTTON_R1": "R"
-          },
+          "pad": "legacyXbox",
           "fmod201To202": true,
           "needsSteam": true,
           "fmod": {
@@ -5867,7 +5860,7 @@
         }
       },
       "experimental": true,
-      "notes": "Experimental. Requires the Windows Steam edition. PortHub uses Unity’s Android player and translates the Windows game code with Box64. Tested through the first save point on Adreno 740. Directional input can show keyboard prompts. Leave cloud downloads off during testing."
+      "notes": "Experimental. Requires the Windows Steam edition. PortHub uses Unity’s Android player and translates the Windows game code with Box64. Tested through the first save point on Adreno 740. Leave cloud downloads off during testing."
     },
     {
       "id": "hades2-macos",

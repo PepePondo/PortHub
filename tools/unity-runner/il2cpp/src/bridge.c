@@ -83,7 +83,7 @@ static void find_root(void)
 
 // il2cpp.properties in the game folder, written by PortHub at set-up. Keys:
 //   data=Game_Data          the game's data folder (default: the folder in the game root ending in _Data)
-//   pad=gamepad|incontrol   gamepad layout for the Unity Input System (see gamepad.inc)
+//   pad=gamepad|incontrol   Unity Input System layout, or legacyXbox for polling (see legacy_pad.inc)
 //   banks=/path             FMOD banks folder (default: <root>/<data>/StreamingAssets)
 //   zips=/a.zip|/b.zip      the game's data as zips (entries assets/bin/Data/...), mounted in place of OBB files
 //   obbVersion=1            the version code in the OBB file names
@@ -698,6 +698,7 @@ typedef struct icall {
     int nargs; argd_t a[MAX_ICALL_ARGS]; argd_t ret;
     int clamp0;     // float result clamped at 0 (see il2cpp_add_internal_call)
     int morres;     // Screen.resolutions: add scaled-down modes (see more_resolutions)
+    int joy;        // legacy Unity joystick query, if selected by the recipe
     int persist;    // Application.persistentDataPath: persistent= from il2cpp.properties
 } icall_t;
 
@@ -1017,6 +1018,7 @@ static u64 more_resolutions(u64 arr)
     return out;
 }
 
+#include "legacy_pad.inc"
 static void icall_handler(void* emu, void* data)
 {
     icall_t* ic = data;
@@ -1102,6 +1104,7 @@ static void icall_handler(void* emu, void* data)
     icall_top = fr.prev;
     if (TRACE_IC(ic)) LOG("  -> x0 %llx d0 %g", (unsigned long long)ret[0], *(double*)&ret[2]);
     if (ic->morres) ret[0] = more_resolutions(ret[0]);
+    if (ic->joy) legacy_pad_read(ic->joy, g[1], ret);
     if (ic->persist) ret[0] = C(il2cpp_string_new, 1, (u64)loader_cfg("persistent"));
     argd_t* r = &ic->ret;
     u64* G = bx_emu_gpr(emu); uint8_t* X = bx_emu_xmm(emu);
@@ -1351,6 +1354,8 @@ EXPORT void il2cpp_add_internal_call(const char* name, void* fn)
     // LinearColor.Convert then throws for every light with a black channel, and scenes lose their lights for GI.
     ic->clamp0 = !strcmp(name, "UnityEngine.Mathf::GammaToLinearSpace");
     ic->morres = !strcmp(name, "UnityEngine.Screen::get_resolutions");
+    const char* pad = loader_cfg("pad");
+    if (pad && !strcmp(pad, "legacyXbox")) ic->joy = legacy_pad_query(name);
     const char* writable = loader_cfg("writableDataPath");
     ic->persist = loader_cfg("persistent") &&
         (!strcmp(name, "UnityEngine.Application::get_persistentDataPath") ||

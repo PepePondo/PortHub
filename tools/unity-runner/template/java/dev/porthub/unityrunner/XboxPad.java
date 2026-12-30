@@ -8,14 +8,19 @@ import android.view.MotionEvent;
 
 /** One player. VirtualPad dispatches the same events as a handheld's built-in controller. */
 final class XboxPad {
-    static { System.loadLibrary("XInputInterface"); }
+    private final boolean legacy;
+    private static native void updateLegacy(int buttons, int left, int right, int lx, int ly, int rx, int ry);
     private static native void update(int buttons, int left, int right, int lx, int ly, int rx, int ry);
     private int buttons, hat, lx, ly, rx, ry, left, right;
     private boolean l2, r2;
     private final Activity activity;
     private int navigation;
 
-    XboxPad(Activity activity) { this.activity = activity; }
+    XboxPad(Activity activity, boolean legacy) {
+        this.activity = activity;
+        this.legacy = legacy;
+        System.loadLibrary(legacy ? "il2cpp" : "XInputInterface");
+    }
 
     void clear() {
         buttons = hat = lx = ly = rx = ry = left = right = 0;
@@ -24,6 +29,12 @@ final class XboxPad {
     }
 
     private void send() {
+        if (legacy) {
+            // Legacy Unity reads both sticks and the hat directly. Sending arrows too
+            // would switch the active input device back to the keyboard.
+            updateLegacy(buttons | hat, l2 ? 255 : left, r2 ? 255 : right, lx, ly, rx, ry);
+            return;
+        }
         update(buttons | hat, l2 ? 255 : left, r2 ? 255 : right, lx, ly, rx, ry);
         // Monster Train reads actions through XInput but navigates through Unity's
         // Horizontal and Vertical axes. Supply their arrow bindings on transitions.

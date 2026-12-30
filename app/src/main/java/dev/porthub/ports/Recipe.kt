@@ -644,14 +644,10 @@ data class Il2cppSpec(
     val writableDataPath: Boolean = false,
     /** Studio 2.01.09 integration with the pinned Android Studio 2.02.12 libraries. */
     val fmod201To202: Boolean = false,
-    /** Gamepad face buttons: "gamepad" (A is buttonSouth) or "incontrol" (rotated for games that read InControl's actions). */
+    /** Input System layouts "gamepad" or "incontrol", or "legacyXbox" for Unity joystick polling. */
     val pad: String = "gamepad",
     /** The Retroid's D-pad reports a hat axis: also send it as D-pad keys (GameActivity hatDpad=on). */
     val hatDpad: Boolean = true,
-    /** Also send WASD for D-pad and left stick when the game's fallback cannot navigate menus. */
-    val padWasd: Boolean = false,
-    /** Android key names without KEYCODE_. Map a physical or virtual pad button once, before Unity reads it. */
-    val padBindings: Map<String, String> = emptyMap(),
     /** FMOD's arm64 libraries, for games that use FMOD (fetched on the device, pinned). */
     val fmod: LibsSpec? = null,
     /**
