@@ -262,6 +262,7 @@ static u64 kd_GetProcAddress(u64 mod, const char *name)
         for (bx_import_t *p = win_mf_imports; p->name; ++p)
             if (!strcmp(p->name, name) && !strcmp(p->dll, (const char *)mod))
                 return (u64)bx_import_bridge(p);
+        fprintf(stderr, "[kd] %s GetProcAddress(%s) -> NULL\n", (const char *)mod, name);
         set_last_error(127); // ERROR_PROC_NOT_FOUND
         return 0;
     }
