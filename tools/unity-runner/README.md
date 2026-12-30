@@ -44,9 +44,12 @@ Prebuilt pieces PortHub ships, all PortHub's own code:
 - `app/src/main/jniLibs/arm64-v8a/libshaderxlat.so`: built by the same workflow with the NDK, from `shaderxlat/` and Unity's HLSLcc (MIT, pinned commit).
 - `app/src/main/assets/unity/pad/<abi>/libporthub_pad.so`: built by `tools/bridge/pad/build.sh`; lets the touch controls appear as a controller (`tools/bridge/touch`, `VirtualPad.java`).
 - `app/src/main/assets/unity/PortHub.AndroidInput.dll`: built by `androidinput/build-dll-stubs.sh` against `androidinput/stubs/` and .NET Framework 4.x reference assemblies.
+- `app/src/main/assets/unity/PortHub.TexturePacks.dll`: use `sh texturepacks/build-dll-stubs.sh <framework-ref-dir> <output-dll>` with the same reference assemblies. Only ship the helper. Rebuild the patcher too.
 - `app/src/main/assets/unity/mods/porthub_touch/PortHub.StacklandsTouch.dll`: built by `mods/stacklands-touch/build-dll-stubs.sh` against `mods/stacklands-touch/stubs/` and .NET Framework 4.x reference assemblies. `build-dll.sh` builds it against the game's own files, to check that both builds reference the same members.
 - `app/src/main/assets/unity/PortHub.AkPlayer.dll`: built by `akplayer/build-dll-stubs.sh` against `akplayer/stubs/` and .NET Framework 2.0/3.5 reference assemblies, so no game or Unity files are needed.
 - The template APK is built with PortHub (Gradle module `:unity-template`). It compiles against a stub `UnityPlayer` (`template/stubs/`).
+
+For Unity Mono recipes with `mods.kind = "textures"`, the Mods tab accepts one ZIP per pack. Pack PNGs must match the original texture names (case sensitive) and dimensions. JPEG previews are ignored. Restart the game after switching packs. In a name conflict the last enabled pack in ordinal folder order wins. The loader only handles textures assigned by the game's managed material calls, up to 512 names and 4 million loaded pixels per session. It ignores invalid images and leaves the original textures in place. It never loads user DLLs.
 
 The game keeps its saves in `Internal storage/PortHub/<game>/Saves`: the patcher's `PATCH_PERSISTENT` points `Application.persistentDataPath` there, and the template's activity moves saves from the app's own folder there on first launch. The game is signed with a key in this device's keystore, so a reinstalled PortHub makes a new key and Android won't update the old game app. PortHub then asks to uninstall it before installing the new build; the saves are kept.
 

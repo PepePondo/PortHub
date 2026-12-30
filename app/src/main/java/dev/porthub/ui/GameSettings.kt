@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import coil.compose.AsyncImage
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -198,7 +200,8 @@ internal fun GameSettingsPage(
                 }
                 val edited by produceState(emptySet<String>(), mods) { value = withContext(Dispatchers.IO) { mods.orEmpty().filter { modFolder?.changed(it.id) == true }.map { it.id }.toSet() } }
                 ModsTab(mods.orEmpty(), edited, error, onSwitch = { m, on -> change { set(m.id, on) } },
-                    onOption = { m, o, v -> change { setOption(m.id, o, v) } }, onRestore = { m -> change { restore(m.id) } }, loader = modInstaller == null)
+                    onOption = { m, o, v -> change { setOption(m.id, o, v) } }, onRestore = { m -> change { restore(m.id) } },
+                    loader = modInstaller == null, textures = r.mods?.kind == "textures")
                 val ctx = androidx.compose.ui.platform.LocalContext.current
                 val picker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
                     if (uri != null) change {
@@ -378,6 +381,7 @@ internal fun ModsTab(
     mods: List<Mod>, edited: Set<String>, error: String?, onSwitch: (Mod, Boolean) -> Unit, onOption: (Mod, ModOption, String) -> Unit, onRestore: (Mod) -> Unit,
     /** False when PortHub puts the mods into the game's files instead. */
     loader: Boolean = true,
+    textures: Boolean = false,
 ) {
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
     mods.firstOrNull { it.id == openId }?.let { m ->
@@ -393,6 +397,7 @@ internal fun ModsTab(
                     Modifier.fillMaxWidth().focusRing(PanelItemShape).clip(PanelItemShape).toggleable(m.on, role = Role.Switch) { onSwitch(m, it) }.heightIn(min = 48.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
+                    m.texturePreview?.let { AsyncImage(it, null, Modifier.size(44.dp)) }
                     Column(Modifier.weight(1f)) {
                         Text(m.name, fontWeight = FontWeight.Bold)
                         Text(
@@ -412,7 +417,8 @@ internal fun ModsTab(
         }
     })
     Text(
-        (if (loader) "Changes apply the next time the game starts. Close it first. Many mods only make their options once the game has run with them. "
+        if (textures) "Add one ZIP per pack. PNG names and sizes must match the original textures. Restart the game after changes. Windows plugins are unsupported."
+        else (if (loader) "Changes apply the next time the game starts. Close it first. Many mods only make their options once the game has run with them. "
         else "Back up your saves first: a save made with mods may need them. The first time, this needs about 600 MB of free storage. ") +
             "Mods run code by their makers, so only add ones you trust.",
         style = MaterialTheme.typography.bodySmall, color = PanelColors.subtle,

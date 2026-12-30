@@ -126,6 +126,10 @@ class UnityBuilder(
                 if (spec.relativeSaves) put("PATCH_RELATIVE_SAVES", saves.path)
                 if (spec.akplayer) put("PATCH_AKPLAYER", assetFile("PortHub.AkPlayer.dll").path)
                 if (spec.androidInput) put("PATCH_ANDROID_INPUT", assetFile("PortHub.AndroidInput.dll").path)
+                recipe.mods?.takeIf { it.kind == "textures" }?.let {
+                    put("PATCH_TEXTURE_LOADER", assetFile("PortHub.TexturePacks.dll").path)
+                    put("PATCH_TEXTURE_DIR", File(placer.sharedRoot(), it.dir).path)
+                }
                 if (spec.replace.isNotEmpty()) put("PATCH_REPLACE", spec.replace.joinToString(",") { assetFile(it).path })
                 if (spec.dataPathInShared) put("PATCH_DATAPATH", streaming.parentFile!!.path)
                 spec.frameRate?.let { put("PATCH_FPS", it.toString()) }
