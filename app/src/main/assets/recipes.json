@@ -5860,7 +5860,7 @@
         }
       },
       "experimental": true,
-      "notes": "Experimental. Requires the Windows Steam edition. PortHub uses Unity’s Android player and translates the Windows game code with Box64. Tested through the first save point on Adreno 740. Button prompts use PlayStation symbols. Leave cloud downloads off during testing."
+      "notes": "Experimental. Requires the Windows Steam edition. PortHub uses Unity’s Android player and translates the Windows game code with Box64. Tested through the first save point on Adreno 740. Button prompts use PlayStation symbols. Getting your PC saves from Steam Cloud hasn't been tested yet, and PortHub doesn't send saves back."
     },
     {
       "id": "hades2-macos",
