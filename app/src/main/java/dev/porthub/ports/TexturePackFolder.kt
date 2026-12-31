@@ -25,6 +25,8 @@ class TexturePackFolder(dir: File) : ModFolder(dir) {
         }
         if (folder(id).exists()) throw IOException("There is already a pack named $id. Rename the ZIP to keep both.")
         if (!dir.isDirectory && !dir.mkdirs()) throw IOException("Check storage space and file access for PortHub")
+        // Left behind when PortHub was closed in the middle of an import.
+        dir.listFiles { f -> f.isDirectory && f.name.startsWith(".import-") }?.forEach { it.deleteRecursively() }
         val stage = Files.createTempDirectory(dir.toPath(), ".import-").toFile()
         try {
             val names = mutableSetOf<String>()
@@ -45,7 +47,7 @@ class TexturePackFolder(dir: File) : ModFolder(dir) {
                     }
                     val file = path.substringAfterLast('/')
                     val preview = file.endsWith(".jpg", true) || file.endsWith(".jpeg", true)
-                    if (!preview && (!file.endsWith(".png", true) || file.length > 128 || file.any { it < ' ' })) {
+                    if (!preview && (!file.endsWith(".png", true) || file.length > 128 || file.any { it < ' ' || it in "*?\"<>|" })) {
                         throw IOException("Choose a pack of PNG textures only. Windows plugins cannot run here.")
                     }
                     val base = file.dropLast(4)

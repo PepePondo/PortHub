@@ -45,9 +45,16 @@ class TexturePackFolderTest {
         assertFalse(File(dir, "Pack/new.png").exists())
     }
 
+    @Test fun interruptedImportIsClearedByTheNextOne() {
+        val left = File(dir, ".import-1").apply { mkdirs() }
+        File(left, "coat.png").writeBytes(png)
+        mods.add(zip("coat.png" to png), "Pack")
+        assertEquals(listOf("Pack"), dir.list()!!.toList())
+    }
+
     @Test fun invalidEntriesLeaveNothingBehind() {
         for (bad in listOf("../escape.png", "/escape.png", "a\\b.png", "a/../b.png", "plugin.dll",
-            "manifest.json", "a/COAT.png", "b.exe", ".hidden.png")) {
+            "manifest.json", "a/COAT.png", "b.exe", ".hidden.png", "what?.png", "a|b.png")) {
             assertThrows(IOException::class.java) { mods.add(zip("coat.png" to png, bad to png), "Pack") }
         }
         assertThrows(IOException::class.java) { mods.add(zip("coat.png" to png), "../outside") }
