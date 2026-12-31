@@ -158,9 +158,15 @@ class OffersTest {
     @Test fun `recipes json is well formed`() {
         val all = recipes.all
         assertEquals("duplicate recipe ids", all.size, all.map { it.id }.toSet().size)
-        val modes = setOf("shared", "stage", "saf", "none", "source", "unity")
+        val modes = setOf("shared", "stage", "saf", "none", "source", "unity", "private")
         for (r in all) {
             assertTrue("${r.id}: unknown data.mode ${r.data.mode}", r.data.mode in modes)
+            if (r.data.mode == "private") {
+                val app = requireNotNull(OwnApp.of(r)) { "${r.id}: private mode without an entry in OwnApp" }
+                assertEquals(app.packageName, r.apk.packageName)
+                assertEquals(listOf(app.steamApp), r.steamAppIds)
+                assertEquals("porthub", r.embed?.assetsDir)
+            }
             if (r.data.mode == "unity") assertNotNull("${r.id}: unity mode without a unity block", r.unity)
             if (r.data.mode == "shared" || r.data.mode == "stage") assertFalse("${r.id}: no data.target", r.data.target.isNullOrBlank())
             r.unavailable?.let { assertTrue("${r.id}: blank unavailable reason", it.isNotBlank()) }

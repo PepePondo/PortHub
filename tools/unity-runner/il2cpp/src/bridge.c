@@ -295,7 +295,9 @@ static void mount_obbs(void)
 
 // The process environment (environ) must stay a valid array: the Unity 2023 player calls getenv during
 // il2cpp_set_data_dir, and on the AYN Thor it found a corrupt entry (getenv read address 0x1).
-// env_check logs where it goes wrong; env_pin moves the array to memory no allocator owns.
+// The cause: bx_init lends Box64 another array and puts ours back afterwards. A setenv in between makes bionic
+// realloc the array of the setenv before it, which was ours. Mali's driver calls getenv from the render thread,
+// so it crashed there too. env_pin moves the array to memory no allocator owns, and has to run before bx_init.
 extern char** environ;
 static void env_check(const char* tag)
 {
@@ -314,7 +316,8 @@ static void env_pin(void)
     char** pg = mmap(NULL, 65536, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
     if (pg == MAP_FAILED) return;
     int n = 0;
-    for (char** e = environ; e && *e && n < 8000; e++) if ((uintptr_t)*e >= 0x10000) pg[n++] = *e;
+    // A bad entry means the rest isn't ours any more: stop there.
+    for (char** e = environ; e && (uintptr_t)*e >= 0x10000 && n < 8000; e++) pg[n++] = *e;
     pg[n] = NULL;
     environ = pinned = pg;
 }
@@ -346,10 +349,10 @@ static void do_init(void)
     env_check("start");
     setenv("BOX64_NOBANNER", "1", 0);
     setenv("BOX64_SHOWSEGV", "1", 0);
+    env_pin();
     LOG("bx_init(%s)", stub);
     if (bx_init(stub)) { LOG("Box64 init failed"); abort(); }
     env_check("after Box64 init");
-    env_pin();
     // Box64's SIGSEGV/SIGBUS handler runs on the faulting stack; on a stack overflow that kills the process silently.
     // A fault in native library code (libc, libunity) also gets its ARM caller logged first: Box64's report only shows x86.
     for (int sg = SIGSEGV, k = 0; k < 2; sg = SIGBUS, k++)
@@ -1462,8 +1465,7 @@ EXPORT int il2cpp_init(const char* domain)
     icall_trace = loader_trace("icalls", icall_filter, sizeof icall_filter);   // trace=icalls:Name only logs matching ones
     ring_open();
     LOG("il2cpp_init(%s): %d internal calls registered so far", domain, n_icalls);
-    // Something during il2cpp_init frees and reuses the heap block holding the environ array (cause not found).
-    // A read-only copy keeps getenv working for both runtimes.
+    // A setenv since env_pin puts the array back on the heap. A read-only copy keeps getenv working for both runtimes.
     {
         int n = 0; while (environ[n]) n++;
         char** pg = mmap(NULL, 65536, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);

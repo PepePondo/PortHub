@@ -90,6 +90,9 @@ static partial class Gles3
     {
         Directory.CreateDirectory(work);
         var list = files.ToList();
+        var globals = Environment.GetEnvironmentVariable("PATCH_ANDROID_VIDEO");
+        if (globals != null && list.Count(f => Path.GetFileName(f) == "unity_builtin_extra") != 1)
+            throw new InvalidDataException("Expected one Unity built-in shader file.");
         for (int fi = 0; fi < list.Count; fi++)
         {
             var path = list[fi];
@@ -98,11 +101,32 @@ static partial class Gles3
             else
             {
                 var uf = UnityFile.Load(path);
+                if (globals != null && Path.GetFileName(path) == "unity_builtin_extra") AddVideo(uf, globals);
                 var (changed, summary) = ConvertFile(exe, work, uf, $"f{fi}");
                 if (changed) File.WriteAllBytes(path, uf.Save());
                 Console.WriteLine($"{path} : {summary}");
             }
         }
+    }
+
+    static void AddVideo(UnityFile file, string globalsPath)
+    {
+        bool legacy = file.UnityVersion.StartsWith("2019.4.");
+        if (!legacy && !file.UnityVersion.StartsWith("2022.3.")) throw new InvalidDataException("Unsupported Unity video layout.");
+        var original = file.Objects.Single(o => o.ClassId == 48 && o.Data.AsSpan().IndexOf("Hidden/VideoDecode"u8) >= 0);
+        var layout = original.Layout ?? StrippedLayout(file, "Shader") ?? throw new InvalidDataException("Missing shader layout.");
+        var shader = TypeTree.Read(original.Data, layout);
+        var form = Dct(shader["m_ParsedForm"]);
+        if ((string)form["m_Name"]! != "Hidden/VideoDecode") throw new InvalidDataException("Unexpected Unity video shader.");
+        form["m_Name"] = "Hidden/VideoDecodeAndroid";
+        long id = checked(original.PathId + 1);
+        file.InsertAfter(original, id, TypeTree.Write(shader, layout));
+
+        var globals = UnityFile.Load(globalsPath);
+        var reference = MapVideo(globals.Objects.Single(o => o.ClassId == 94).Data, original.PathId);
+        var graphics = globals.Objects.Single(o => o.ClassId == 30);
+        graphics.Data = IncludeVideo(graphics.Data, reference, original.PathId, legacy);
+        File.WriteAllBytes(globalsPath, globals.Save());
     }
 
     static void RunBundle(string exe, string work, string path, int fi)
@@ -171,6 +195,16 @@ static partial class Gles3
     public static JsonElement? StrippedLayout(UnityFile uf, string cls)
     {
         var name = uf.UnityVersion.StartsWith("2019.4") ? "layouts-2019.4.json" : uf.UnityVersion.StartsWith("2020.") ? "layouts-2020.3.json" : uf.UnityVersion.StartsWith("2021.") ? "layouts-2021.3.json" : uf.UnityVersion.StartsWith("2022.") ? "layouts-2022.3.json" : uf.UnityVersion.StartsWith("2023.") ? "layouts-2023.2.json" : null;
+        // Unity 2022.3.52 added a string before the graphics API list. Only BuildSettings changed here.
+        // A stripped version like 2022.3f1 carries no patch number, so keep its existing layout.
+        const string prefix = "2022.3.";
+        if (cls == "BuildSettings" && uf.UnityVersion.StartsWith(prefix, StringComparison.Ordinal))
+        {
+            var rest = uf.UnityVersion.AsSpan(prefix.Length);
+            int n = 0;
+            while (n < rest.Length && char.IsAsciiDigit(rest[n])) n++;
+            if (int.TryParse(rest[..n], out var patch) && patch >= 52) name = "layouts-2022.3.52.json";
+        }
         if (name == null) throw new Exception($"no type layouts for Unity {uf.UnityVersion}");
         if (!layoutDocs.TryGetValue(name, out var doc)) layoutDocs[name] = doc = JsonDocument.Parse(Prep.LayoutsText(name));
         return doc.RootElement.TryGetProperty(cls, out var e) ? e : null;
@@ -547,7 +581,20 @@ static partial class Gles3
         List<byte[]> e4 = new();
         public string Name => (string)Dct(t["m_ParsedForm"])["m_Name"]!;
 
-        static List<D> Sub3(D prog) { var l = Lst(prog["m_PlayerSubPrograms"]); return l.Count > 0 ? Lst(l[3]).Select(Dct).ToList() : new(); }
+        // Prefer the shared programs (slot 3). Some builds compile only per-tier
+        // programs. Choose the lowest matching tier for the shared GLES3 output,
+        // keeping both stages and their parameter indices in the same slot.
+        static int SourceTier(D vertex, D fragment)
+        {
+            var vs = Lst(vertex["m_PlayerSubPrograms"]);
+            var ps = Lst(fragment["m_PlayerSubPrograms"]);
+            if (vs.Count < 4 || ps.Count < 4) return -1;
+            foreach (int tier in new[] { 3, 0, 1, 2 })
+                if (Lst(vs[tier]).Any(s => VS_TYPES.Contains(I(Dct(s)["m_GpuProgramType"]))) &&
+                    Lst(ps[tier]).Any(s => PS_TYPES.Contains(I(Dct(s)["m_GpuProgramType"]))))
+                    return tier;
+            return -1;
+        }
 
         public bool Plan(List<string> jobs)
         {
@@ -562,7 +609,10 @@ static partial class Gles3
                     if (new[] { "progGeometry", "progHull", "progDomain" }.Any(k =>
                         { var l = Lst(Dct(p[k])["m_PlayerSubPrograms"]); return l.Count > 0 && l.Any(x => Lst(x).Count > 0); }))
                         continue;
-                    var vsub = Sub3(pv); var psub = Sub3(pfr);
+                    int tier = SourceTier(pv, pfr);
+                    if (tier < 0) continue;
+                    var vsub = Lst(Lst(pv["m_PlayerSubPrograms"])[tier]).Select(Dct);
+                    var psub = Lst(Lst(pfr["m_PlayerSubPrograms"])[tier]).Select(Dct);
                     var vlist = vsub.Select((s, i) => (i, s)).Where(x => VS_TYPES.Contains(I(x.s["m_GpuProgramType"]))).ToList();
                     var plist = psub.Select((s, i) => (i, s)).Where(x => PS_TYPES.Contains(I(x.s["m_GpuProgramType"]))).ToList();
                     if (vlist.Count == 0 || plist.Count == 0) continue;
@@ -573,8 +623,8 @@ static partial class Gles3
                     foreach (var s in psVars) AddState(Kw(s["m_KeywordIndices"]));
                     if (vsVars.Count * psVars.Count <= MAX_PAIRS)
                         foreach (var a in vsVars) foreach (var b in psVars) AddState(Kw(a["m_KeywordIndices"]).Concat(Kw(b["m_KeywordIndices"])));
-                    var vpbi = Lst(Lst(pv["m_ParameterBlobIndices"])[3]).Select(x => Convert.ToInt64(x)).ToList();
-                    var ppbi = Lst(Lst(pfr["m_ParameterBlobIndices"])[3]).Select(x => Convert.ToInt64(x)).ToList();
+                    var vpbi = Lst(Lst(pv["m_ParameterBlobIndices"])[tier]).Select(x => Convert.ToInt64(x)).ToList();
+                    var ppbi = Lst(Lst(pfr["m_ParameterBlobIndices"])[tier]).Select(x => Convert.ToInt64(x)).ToList();
                     var vidx = vlist.ToDictionary(x => x.s, x => x.i, ReferenceEqualityComparer.Instance);
                     var pidx = plist.ToDictionary(x => x.s, x => x.i, ReferenceEqualityComparer.Instance);
                     var combos = new List<Combo>(); var seen = new HashSet<string>();
@@ -642,6 +692,8 @@ static partial class Gles3
             var pf = Dct(t["m_ParsedForm"]);
             var kwnames = Lst(pf["m_KeywordNames"]).Select(x => (string)x!).ToList();
             var name = (string)pf["m_Name"]!;
+            var video = name == "Hidden/VideoDecodeAndroid" && Environment.GetEnvironmentVariable("PATCH_ANDROID_VIDEO") != null;
+            var convertedVideo = new HashSet<string>();
             var entries = new List<byte[]>(); var paramIx = new Dictionary<string, int>();
             int failed = 0, made = 0;
             var subLayout = TypeTree.Element(TypeTree.Element(Find(layout, "m_PlayerSubPrograms")));
@@ -651,11 +703,13 @@ static partial class Gles3
             {
                 D pv = Dct(p["progVertex"]), pfr = Dct(p["progFragment"]);
                 var subs = new List<(D sub, int pix)>();
+                var external = video ? VideoPass((string)Dct(p["m_State"])["m_Name"]!) : null;
                 foreach (var c in combos)
                 {
                     var pre = pairs[c.Key];
                     if (!File.Exists(pre + ".glsl")) { failed++; continue; }
                     var glsl = File.ReadAllBytes(pre + ".glsl");
+                    if (external != null) glsl = ExternalVideo(glsl);
                     if (FlipY.IsMatch(name)) glsl = FlipYFix(glsl);
                     glsl = FixShadowCaster(glsl);
                     glsl = MatchInterpolation(glsl);
@@ -683,6 +737,11 @@ static partial class Gles3
                 foreach (var (sub, pix) in subs) { vSubs.Add(sub); vPbi.Add((uint)pix); }
                 if (subs.Count > 0)
                 {
+                    if (external != null)
+                    {
+                        Dct(p["m_State"])["m_Name"] = external;
+                        convertedVideo.Add(external);
+                    }
                     // The program's common parameters are merged into every subprogram, GLES3 ones included, and hold
                     // D3D11 constant buffers, which make the player reject the GLES3 parameters. Unity's own
                     // multi-platform shaders keep them empty. Clearing them leaves the D3D11 programs incomplete,
@@ -701,6 +760,7 @@ static partial class Gles3
                     }
                 }
             }
+            if (video && convertedVideo.Count != 2) throw new InvalidDataException("Missing Unity video passes.");
             if (made == 0) return (0, failed);
             var segs = PackEntries(entries);
             var blob = new MemoryStream(); blob.Write((byte[])t["compressedBlob"]!);

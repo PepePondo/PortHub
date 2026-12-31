@@ -1,5 +1,11 @@
 package dev.porthub.ports
 
+import dev.porthub.touch.TouchSettings
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.float
+
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -60,6 +66,51 @@ class GameSettingsTest {
         settings.reset(g)
         assertTrue(settings.waiting(g, GameSettings.LAUNCH))
         assertFalse(settings.waiting(g, GameSettings.HOME))
+    }
+
+    @Test fun sharedPositionsMoveExistingGameMakerActionsOnlyWhenChosen() {
+        val profile = TouchSettings.standard().profile()
+        profile.controls.first { it.bind == "A" }.apply { x = 0.79f; y = 0.57f; size = 1.25f }
+        profile.opacity = 0.42f
+        val games = recipes.filter { it.gameMakerRunner && it.launch?.padMouse == false }
+        assertTrue(games.isNotEmpty())
+        for (r in games) {
+            val original = requireNotNull(r.launch?.layout)
+            val option = r.settings!!.usable(r).single { o -> o.choices.any { it.sharedPositions != null } }
+            val extras = mutableMapOf("porthub_layout" to original.toString())
+            settings.apply(r, extras, mutableMapOf()) { error("Don't read the profile for the original layout") }
+            assertEquals(original.toString(), extras["porthub_layout"])
+            settings.set(r, option, "shared")
+            settings.apply(r, extras, mutableMapOf()) { profile }
+            val result = PortJson.parseToJsonElement(extras.getValue("porthub_layout")).jsonArray
+            assertEquals(original.size, result.size)
+            val changed = setOf("positionX", "positionY", "scale", "opacity")
+            for (i in original.indices) assertEquals(r.id, original[i].jsonObject - changed, result[i].jsonObject - changed)
+            val a = result.map { it.jsonObject }.single {
+                val binding = it["binding"]?.jsonObject
+                binding?.get("vk")?.toString() == "90" || binding?.get("button")?.toString() == "0"
+            }
+            assertEquals(0.79f, a.getValue("positionX").jsonPrimitive.float, 0.0001f)
+            assertEquals(0.57f, a.getValue("positionY").jsonPrimitive.float, 0.0001f)
+            assertEquals(0.175f, a.getValue("scale").jsonPrimitive.float, 0.0001f)
+            assertEquals(0.42f, a.getValue("opacity").jsonPrimitive.float, 0.0001f)
+            settings.reset(r)
+            assertEquals(option.default, settings.values(r)[option.id])
+        }
+    }
+
+    @Test fun missingButtonsKeepTheirActionsAndMouseOnlyGamesKeepTheirLayout() {
+        val game = recipe("risk-of-rain-butterscotch")
+        val layout = game.launch!!.layout!!
+        val profile = TouchSettings.standard().profile()
+        profile.controls.removeAll { it.bind == "A" }
+        val placed = GameMakerPositions().place(layout, profile)
+        val index = layout.indexOfFirst { it.jsonObject["binding"]?.jsonObject?.get("button")?.toString() == "0" }
+        assertEquals(layout[index], placed[index])
+        val mouse = recipe("va-11-hall-a-butterscotch")
+        assertTrue(mouse.settings!!.usable(mouse).flatMap { it.choices }.none { it.sharedPositions != null })
+        val other = game.copy(gameMakerRunner = false)
+        assertTrue(other.settings!!.usable(other).isEmpty())
     }
 
     @Test fun theGameVersionIsRememberedPerPort() {

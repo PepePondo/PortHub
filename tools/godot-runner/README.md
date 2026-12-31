@@ -30,6 +30,9 @@ pack in `PortHub/<game>/Game` (on the SD card if the download was there), and bu
     scripts. Animated Spine figures aren't shown: Spine's own library needs a licence we don't have.
 - **Which files Godot may open:** only those below the folders its activity names, so `GameActivity` names the game's folder and `PortHub/<game>/Saves` (`user://`).
 - **Touch:** the first finger is the mouse. It points for 80 ms before it presses, because desktop games expect the pointer to be there already. Back is Escape.
+- **Shared controller:** set `godot.gamepad` to `true` for games that read a controller. The overlay sends Godot joystick events on first use and keeps direct taps outside the buttons. Turn off **Show touch controls** in the quick menu to return to taps. The layout and per-game changes live in the app's private files. A safe start leaves the overlay out.
+
+  Existing game apps need **Set up again** once for the new template. Test both sticks, the D-pad, presses and releases, and a tap outside the buttons. Check that the game accepts joystick 15, which keeps the low slots free for physical controllers. When adding a template, check its Android trigger range in Godot's `Input::joy_axis` and update `GodotBuilder.inputProperties` and `GodotPadTest`.
 
 ## Games that need Steam
 

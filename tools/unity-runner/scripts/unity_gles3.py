@@ -19,6 +19,17 @@ GLES3_TYPE = 4
 MAX_PAIRS = 4096                          # cap on vertex x fragment variant pairs per pass
 
 
+def source_tier(vs, ps):
+    """Use the shared D3D11 pair or the lowest matching hardware tier."""
+    if len(vs) < 4 or len(ps) < 4:
+        return None
+    for tier in (3, 0, 1, 2):
+        if (any(s['m_GpuProgramType'] in VS_TYPES for s in vs[tier]) and
+                any(s['m_GpuProgramType'] in PS_TYPES for s in ps[tier])):
+            return tier
+    return None
+
+
 # ---- blob entries -------------------------------------------------------------------------------------------
 def read_entries(t, plat):
     pi = t['platforms'].index(plat); blob = bytes(t['compressedBlob'])
@@ -248,15 +259,16 @@ class ShaderJob:
                 pv, pfr = p['progVertex'], p['progFragment']
                 if any(p[k]['m_PlayerSubPrograms'] and any(p[k]['m_PlayerSubPrograms']) for k in ('progGeometry', 'progHull', 'progDomain')):
                     continue
-                vlist = [(i, s) for i, s in enumerate(pv['m_PlayerSubPrograms'][3] if pv['m_PlayerSubPrograms'] else []) if s['m_GpuProgramType'] in VS_TYPES]
-                plist = [(i, s) for i, s in enumerate(pfr['m_PlayerSubPrograms'][3] if pfr['m_PlayerSubPrograms'] else []) if s['m_GpuProgramType'] in PS_TYPES]
-                if not vlist or not plist: continue
+                tier = source_tier(pv['m_PlayerSubPrograms'], pfr['m_PlayerSubPrograms'])
+                if tier is None: continue
+                vlist = [(i, s) for i, s in enumerate(pv['m_PlayerSubPrograms'][tier]) if s['m_GpuProgramType'] in VS_TYPES]
+                plist = [(i, s) for i, s in enumerate(pfr['m_PlayerSubPrograms'][tier]) if s['m_GpuProgramType'] in PS_TYPES]
                 vs_vars = [s for _, s in vlist]; ps_vars = [s for _, s in plist]
                 states = {frozenset(s['m_KeywordIndices']) for s in vs_vars} | {frozenset(s['m_KeywordIndices']) for s in ps_vars}
                 if len(vs_vars) * len(ps_vars) <= MAX_PAIRS:
                     states |= {frozenset(a['m_KeywordIndices']) | frozenset(b['m_KeywordIndices']) for a in vs_vars for b in ps_vars}
-                vpbi = dict(zip(range(len(pv['m_PlayerSubPrograms'][3])), pv['m_ParameterBlobIndices'][3]))
-                ppbi = dict(zip(range(len(pfr['m_PlayerSubPrograms'][3])), pfr['m_ParameterBlobIndices'][3]))
+                vpbi = pv['m_ParameterBlobIndices'][tier]
+                ppbi = pfr['m_ParameterBlobIndices'][tier]
                 vidx = {id(s): i for i, s in vlist}; pidx = {id(s): i for i, s in plist}
                 combos = []; seen = set()
                 for st in sorted(states, key=lambda x: (len(x), sorted(x))):

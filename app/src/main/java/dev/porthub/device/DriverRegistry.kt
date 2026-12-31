@@ -11,12 +11,14 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
 import java.security.MessageDigest
 
 /**
@@ -47,6 +49,13 @@ class DriverRegistry(private val context: Context, private val device: DevicePro
             ?.takeIf { it.id == d.name && it.files.keys.all { f -> File(d, f).isFile } }
     }.sortedBy { it.name.lowercase() }
 
+    private fun reread() {
+        val now = read()
+        if (now == _installed.value) return
+        _installed.value = now
+        device.answers.update { it + 1 }
+    }
+
     fun folder(d: InstalledDriver) = File(root, d.id)
     fun usable(d: InstalledDriver) = d.gpu != null && d.testedOn == Build.FINGERPRINT
     fun find(id: String?): InstalledDriver? = installed.value.firstOrNull { it.id == id }
@@ -62,7 +71,10 @@ class DriverRegistry(private val context: Context, private val device: DevicePro
     /** The player's choice for [recipe] alone, or null to follow [global]. */
     fun forGame(recipe: Recipe): String? = prefs.getString(recipe.id, null)?.takeIf { it == DriverPolicy.SYSTEM || usable(it) }
     fun setForGame(recipe: Recipe, id: String?) = put(recipe.id, id)
-    private fun put(key: String, id: String?) = prefs.edit().apply { if (id == null) remove(key) else putString(key, id) }.apply()
+    private fun put(key: String, id: String?) {
+        prefs.edit().apply { if (id == null) remove(key) else putString(key, id) }.apply()
+        device.answers.update { it + 1 }
+    }
 
     /** What [recipe] should use now. Null: Android's own. */
     fun chosen(recipe: Recipe): InstalledDriver? =
@@ -71,14 +83,17 @@ class DriverRegistry(private val context: Context, private val device: DevicePro
     // ------------------------------------------------------------------ library
 
     /** Adds the package at [uri], or says in an exception why not. */
-    suspend fun add(uri: Uri): InstalledDriver = lock.withLock {
+    suspend fun add(uri: Uri): InstalledDriver = add { context.contentResolver.openInputStream(uri) }
+    suspend fun add(file: File): InstalledDriver = add { file.inputStream() }
+
+    private suspend fun add(open: () -> InputStream?): InstalledDriver = lock.withLock {
         withContext(Dispatchers.IO) {
             check(supported()) { "Other graphics drivers only work on 64-bit ARM devices with Android 9 or newer." }
             val zip = File(context.cacheDir, "driver.zip")
             val part = File(root, PART).apply { deleteRecursively(); mkdirs() }
             try {
                 val sha = MessageDigest.getInstance("SHA-256")
-                (context.contentResolver.openInputStream(uri) ?: throw IOException("That file can't be opened.")).use { input ->
+                (open() ?: throw IOException("That file can't be opened.")).use { input ->
                     zip.outputStream().use { out ->
                         val buf = ByteArray(1 shl 16)
                         var total = 0L
@@ -100,7 +115,7 @@ class DriverRegistry(private val context: Context, private val device: DevicePro
                 part.listFiles().orEmpty().forEach { it.setReadOnly() }
                 val to = folder(tested).apply { deleteRecursively() }
                 if (!part.renameTo(to)) throw IOException("PortHub couldn't keep the driver.")
-                _installed.value = read()
+                reread()
                 tested
             } finally {
                 zip.delete()
@@ -114,31 +129,34 @@ class DriverRegistry(private val context: Context, private val device: DevicePro
         withContext(Dispatchers.IO) {
             prefs.edit().apply { prefs.all.forEach { (k, v) -> if (v == d.id) remove(k) } }.apply()
             folder(d).deleteRecursively()
-            _installed.value = read()
+            reread()
         }
     }
 
-    /** After a system update: what worked before may not now. One that fails stays in the list, but isn't used. */
+    /** After a system update: what worked before may not now. One that fails stays in the list, but isn't used. Also asks drivers from older versions of PortHub what they can do. */
     private suspend fun retest() {
-        for (d in installed.value.filter { it.testedOn != Build.FINGERPRINT }) {
+        for (d in installed.value.filter { it.testedOn != Build.FINGERPRINT || it.gpu != null && it.features == null }) {
             val now = test(d, folder(d)) ?: d.copy(gpu = null, vulkan = null, info = null, testedOn = Build.FINGERPRINT)
             val record = File(folder(d), RECORD)
             record.setWritable(true)
             runCatching { record.writeText(PortJson.encodeToString(InstalledDriver.serializer(), now)) }
         }
-        _installed.value = read()
+        reread()
     }
 
     /** Has libgpuprobe.so load the driver and use it, in a process that may crash or hang. Null when it doesn't work. */
     private suspend fun test(d: InstalledDriver, dir: File): InstalledDriver? = try {
         val libs = context.applicationInfo.nativeLibraryDir
         val r = ProcessRunner.run(listOf(File(libs, "libgpuprobe.so").path, "driver", dir.path, d.library, libs), idleLimitMs = 12_000, pollMs = 1_000)
-        val said = r.output.lines().filter { '=' in it }.associate { it.substringBefore('=') to it.substringAfter('=') }
+        val all = r.output.lines().filter { '=' in it }.groupBy({ it.substringBefore('=') }, { it.substringAfter('=') })
+        val said = all.mapValues { it.value.last() }
         Log.i(TAG, "${d.name}: ${said["vulkan.gpu"]}, works ${said["driver.works"]}, loaded ${said["driver.loaded"]}, exit ${r.exit}")
         if (r.exit != 0 || said["driver.works"] != "1") null else d.copy(
             gpu = said["vulkan.gpu"] ?: "GPU", vulkan = said["vulkan"],
             info = listOfNotNull(said["vulkan.driverName"], said["vulkan.driverInfo"]?.trim()).joinToString(", ").ifEmpty { null },
             testedOn = Build.FINGERPRINT,
+            features = DeviceProfiles.features(all), extensions = all["vulkan.extension"].orEmpty().sorted(),
+            bc7 = DeviceProfiles.yesNo(all, "vulkan.bc7"), bc3 = DeviceProfiles.yesNo(all, "vulkan.bc3"),
         )
     } catch (e: kotlinx.coroutines.CancellationException) {
         throw e

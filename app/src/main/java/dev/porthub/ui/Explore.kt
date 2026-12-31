@@ -69,7 +69,7 @@ internal enum class Refinement(val label: String) {
 }
 
 /** How the ports fit this device, kept for when Discover is opened again. */
-private var lastFits: Pair<Any?, Map<Recipe, Fit>>? = null
+private var lastFits: Pair<Int, Map<Recipe, Fit>>? = null
 
 private fun Fit?.recommended() = this == Fit.TESTED || this == Fit.MEETS
 
@@ -118,16 +118,16 @@ internal fun DiscoverScreen(games: List<Shown>, rail: Boolean, menu: () -> Unit,
     val available = Refinement.entries.filter { it != Refinement.OWNED || Shelf.OWNED in shelves }
     val active = filters.filter { it in available }
     // Match all requirements on one installer. Keep this independent of the text query.
-    val profile by s.device.profile.collectAsStateWithLifecycle()
+    val answers by s.device.answers.collectAsStateWithLifecycle()
     // The last answer stays up while the next is worked out, so the page doesn't jump.
-    var matchesByRecipe by remember(profile) { mutableStateOf(lastFits?.takeIf { it.first == profile }?.second) }
+    var matchesByRecipe by remember(answers) { mutableStateOf(lastFits?.takeIf { it.first == answers }?.second) }
     val fits = matchesByRecipe.orEmpty()
-    LaunchedEffect(games, profile) {
+    LaunchedEffect(games, answers) {
         matchesByRecipe = withContext(Dispatchers.Default) {
             games.flatMap { it.row.installable }.distinct().associateWith {
-                CompatibilityResolver.check(it, profile, s.device.rules).fit
+                s.device.check(it).fit
             }
-        }.also { lastFits = profile to it }
+        }.also { lastFits = answers to it }
     }
     val requirements = when (shelf) {
         Shelf.NATIVE -> listOf(Refinement.NATIVE)
@@ -153,7 +153,8 @@ internal fun DiscoverScreen(games: List<Shown>, rail: Boolean, menu: () -> Unit,
     }
     val results = remember(candidates, shelf, query) {
         candidates.filter {
-            (if (shelf == Shelf.LATER) it.row.unavailable != null else it.row.ports > 0) && !it.game.isPlaceholder && it.row.matches(query) &&
+            // Someone who looks for a game by name should hear why it can't be set up, not that there's no port.
+            (if (shelf == Shelf.LATER) it.row.unavailable != null else it.row.ports > 0 || shelf == Shelf.ALL && query.isNotBlank() && it.row.unavailable != null) && !it.game.isPlaceholder && it.row.matches(query) &&
                 when (shelf) {
                     Shelf.ALL, Shelf.NATIVE, Shelf.DEVICE, Shelf.EASY, Shelf.TESTED, Shelf.PAD, Shelf.TOUCH -> true
                     Shelf.UNTESTED -> it.row.installable.none { r -> r.verified }
@@ -264,6 +265,8 @@ internal fun DiscoverScreen(games: List<Shown>, rail: Boolean, menu: () -> Unit,
                     val game = item.game
                     val match = matches[game.key]
                     val testing = when {
+                        // Before anyone opens it: none of its installers has what it needs here.
+                        match == null && item.row.installable.isNotEmpty() && item.row.installable.all { fits[it] == Fit.UNFIT } -> Fit.UNFIT.label
                         match == null -> item.testing()
                         Refinement.DEVICE in requirements -> fits[match]?.label
                         match.verified -> "Tested by PortHub"

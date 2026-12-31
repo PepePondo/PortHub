@@ -89,6 +89,12 @@ The runner adapts Hades to the device's aspect ratio automatically: wider than 1
 
 PortHub can give the runner a Vulkan driver the player imported (Settings → Graphics drivers). `vkload.c` loads Vulkan through AdrenoTools: `PORTHUB_DRIVER_DIR`, `PORTHUB_DRIVER_LIB` and `PORTHUB_DRIVER_HOOKS` select the driver; without them, or after a fallback, it opens Android's `libvulkan.so`. `BridgeProvider` and `Starts` keep the per-game choice and safe mode; `DriverStart.java` sets the environment once per app process before the native library tests or starts Vulkan. If the selected driver can't be opened or doesn't start Vulkan 1.1, the runner writes `PORTHUB_DRIVER_STATUS` and falls back to Android's driver; `DriverSetting` reports that error. PortHub's `HadesSetup.build` adds `assets/porthub.properties` (`drivers=on` plus the host certificate) and `libhook_impl.so`/`libmain_hook.so` to the signed runner APK. Existing Hades installs need Set up again (or Reinstall) after PortHub is updated to receive the new runner.
 
+## Drivers without PC textures
+
+`bc_layer.c` converts the game's textures for a driver that can read neither BC7 nor BC3, such as Mali's; tools/windows-runner/README.md describes it. On a Redmi phone with a Mali-G68 MC4 the menu runs at over 100 FPS and the first room of a run at about 15 (18 at 540p), with the right colours. `adb shell setprop debug.porthub.bc 0` tries it on another device.
+
+`test_textures.c` holds the converter against another decoder's pixels.
+
 ## Opt-in PortHub build
 
 After the CMake build, use an empty, dedicated asset directory outside the checkout. Run the Python command from tools/hades-runner and Gradle from the repository root.

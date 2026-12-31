@@ -123,7 +123,8 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
         ?: run { Text("Game not found in your library."); return }
 
     val runtimeChanges by s.gameSettings.runtimeChanges.collectAsStateWithLifecycle()
-    val offers = remember(game, catalogPorts, runtimeChanges) { Offers.forGame(game, s.recipes, s.catalog.matchesFor(game.name)) }
+    val answers by s.device.answers.collectAsStateWithLifecycle()
+    val offers = remember(game, catalogPorts, runtimeChanges, answers) { Offers.forGame(game, s.recipes, s.catalog.matchesFor(game.name)) }
     val recipes = remember(offers) { offers.recipes + offers.generic.mapNotNull { Actions.genericRecipe(it, game) } }
     // Fully automatic installers lead; the others fold away as alternatives.
     val (primaryRecipes, alternativeRecipes) = remember(recipes) { Offers.primaryAndAlternatives(recipes) }
@@ -430,9 +431,7 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                 if (listed.isNotEmpty() || consolePorts.isNotEmpty()) LinkText("See what's listed", first, onClick = toDetails)
             }
             showSource -> {
-                val profile by s.device.profile.collectAsStateWithLifecycle()
-                val fit = remember(port, profile) { s.device.check(port) }
-                val blocked = port.unavailable ?: fit.blocks.joinToString(" ").ifEmpty { null }
+                val blocked = port.unavailable
                 if (blocked != null) {
                     StatusLine(blocked, error)
                     if (page != GamePage.DETAILS) PrimaryButton("View installers", first, onClick = toDetails)
@@ -470,9 +469,8 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                 if (installedRecipes.size > 1 && page != GamePage.DETAILS) LinkText("${dev.porthub.ports.PortNames.short(selected.name, game.name, repoOf(selected))} / ${installedRecipes.size} installed", onClick = toDetails)
             }
             else -> {
-                val profile by s.device.profile.collectAsStateWithLifecycle()
-                val fit = remember(port, profile) { s.device.check(port) }
-                val blocked = port.unavailable ?: fit.blocks.joinToString(" ").takeIf { fit.blocks.isNotEmpty() }
+                val fit = remember(port, answers) { s.device.check(port) }
+                val blocked = port.unavailable
                 val stopped = journal[port.id]?.takeIf { paused || it.step != SetupStep.PREFLIGHT && it.status != SetupStatus.DONE }
                 val failed = jobs[actions.setupKey(port)]?.error ?: stopped?.error
                 val input = if (game.store == dev.porthub.store.Store.BACKUP) s.backups.inputFor(port) else null
@@ -485,7 +483,7 @@ fun GameScreen(gameKey: String, actions: Actions, onBack: () -> Unit, onOpen: (S
                     paused -> StatusLine(if (s.journal[port.id]?.step == SetupStep.PREFLIGHT) "Setup is paused before its download." else "Setup is paused. What's downloaded is kept.", warn)
                     stopped != null -> StatusLine("Setup stopped while ${stopped.step.doing}. Files that are right are kept.", warn)
                     game.isPlaceholder && input != null && input.needs.isNotBlank() -> StatusLine("Needs: ${input.needs}")
-                    fit.advice.isNotEmpty() -> StatusLine(fit.advice.joinToString(" "), warn)
+                    fit.warns -> StatusLine((fit.unmet + fit.advice).joinToString(" "), warn)
                     ownFolders[gameKey] != null && actions.ownFolder(port, game) != null -> StatusLine("From your own files in \"${ownFolders.getValue(gameKey).name}\".")
                     s.files.isDownloaded(game) -> StatusLine("The game files are already downloaded.")
                 }
@@ -1132,7 +1130,16 @@ private fun RecipeCard(
                 altButton = if (onOwnFiles != null && !busy) "Use my own files" else null,
                 onAlt = { onOwnFiles?.invoke() },
             )
-            if (recipe.hadesAudio != null) Step(
+            val privateEmbed = recipe.data.mode == "private" && recipe.embed != null
+            if (privateEmbed) Step(
+                done = installed,
+                title = "2. Build and install the game",
+                detail = "The game copies your files into its own storage the first time it opens",
+                job = apkJob,
+                button = "Set up",
+                enabled = setUpEnabled && s.installer.canInstall(),
+                onClick = { actions.setUp(game, recipe) },
+            ) else if (recipe.hadesAudio != null) Step(
                 done = installed,
                 title = "2. Prepare Hades",
                 detail = "Install the Android runner and load the Steam files automatically",
@@ -1166,7 +1173,7 @@ private fun RecipeCard(
                 enabled = !gone && s.installer.canInstall(),
                 onClick = { actions.installApk(game, recipe) },
             )
-            if (recipe.hadesAudio == null && recipe.unity == null && recipe.desktop == null && recipe.godot == null && recipe.needsGameFiles && recipe.data.mode != "source" && !(game.isPlaceholder && input?.noPick == true)) Step(
+            if (!privateEmbed && recipe.hadesAudio == null && recipe.unity == null && recipe.desktop == null && recipe.godot == null && recipe.needsGameFiles && recipe.data.mode != "source" && !(game.isPlaceholder && input?.noPick == true)) Step(
                 done = placed,
                 title = "3. Put the game files in place",
                 detail = "To ${s.placer.destinationLabel(recipe.data)}",

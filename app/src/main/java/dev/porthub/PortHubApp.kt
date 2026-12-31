@@ -122,11 +122,9 @@ class Services(app: Application) {
     val recipes = RecipeRepository(app)
     val device = dev.porthub.device.DeviceProfiles(app, appScope).also { d ->
         recipes.runtime = { r -> if (r.unity?.others.isNullOrEmpty()) r else d.runtime(r, gameSettings.runtime(r)).recipe }
-        // An installed game always keeps its Play button, whatever the rules say.
         recipes.testedCode = { g, r -> files.tested(g, r.id) == true }
-        recipes.blocked = { r -> d.blocked(r)?.takeUnless { isInstalled(r) } }
     }
-    val drivers = dev.porthub.device.DriverRegistry(app, device, appScope)
+    val drivers = dev.porthub.device.DriverRegistry(app, device, appScope).also { device.driver = it::chosen }
     val credits = dev.porthub.ports.CreditsRepository(app)
     val catalog = Catalog(app, http)
     val backups = Backups(app, recipes, catalog)
@@ -269,7 +267,8 @@ class Services(app: Application) {
         device.profile.value.let { community.about(recipe.id, it.model, it.gpu, actions.playRelease(recipe)) }
     val journal = dev.porthub.setup.SetupJournal(java.io.File(app.filesDir, "setup"))
     val icons = dev.porthub.ports.GameIcon(steam, http, java.io.File(app.filesDir, "icons"))
-    val unityBuilder = dev.porthub.ports.UnityBuilder(app, unityPlayer, unityClassLibs, placer, icons, steamId = { steam.steamId64() }, hostProperties = bridge::hostProperties)
+    val unityBuilder = dev.porthub.ports.UnityBuilder(app, unityPlayer, unityClassLibs, placer, icons, steamId = { steam.steamId64() }, hostProperties = bridge::hostProperties,
+        desktopTextures = { device.profile.value.reads("BC3") })
     val desktopBuilder = dev.porthub.ports.DesktopBuilder(app, unityBuilder, placer, icons, hostProperties = bridge::hostProperties)
     val godotBuilder = dev.porthub.ports.GodotBuilder(app, unityBuilder, placer, icons, hostProperties = bridge::hostProperties)
     val homeApps = dev.porthub.ports.HomeApps(app, unityBuilder, icons)

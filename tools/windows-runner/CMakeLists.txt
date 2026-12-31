@@ -30,10 +30,10 @@ set_source_files_properties(${HADES}/bridge.c ${HADES}/wsi.c PROPERTIES
 set_source_files_properties(${HADES}/bridge.c PROPERTIES COMPILE_DEFINITIONS WINDOWS_VK_BRIDGE)
 
 add_library(porthub_windows SHARED
-    src/windows_vk.c
+    src/windows_vk.c src/vk_gaps.c
     src/activity.c src/probe.c src/input.c src/kd_shims.c src/kd_audio.c src/kd_crt.c src/kd_dxvk.c src/more_shims.c
     src/devblocks.c src/shim_core.c src/peload.c src/dispatch.c src/display.c src/stdio_win.c
-    ${HADES}/bridge.c ${HADES}/wsi.c ${HADES}/platform.c ${HADES}/crt.c ${HADES}/math_win.c ${HADES}/diagnostics.c
+    ${HADES}/bridge.c ${HADES}/wsi.c ${HADES}/bc_layer.c ${HADES}/textures.c ${HADES}/platform.c ${HADES}/crt.c ${HADES}/math_win.c ${HADES}/diagnostics.c
     ${BRIDGE}/embed.c ${BRIDGE}/shim_misc.c ${BRIDGE}/shim_extra.c
     ${BXOBJ})
 target_sources(porthub_windows PRIVATE

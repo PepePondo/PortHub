@@ -118,8 +118,6 @@ interface RunnerTools {
 
 /** PortHub's Hades runner. */
 interface HadesTools {
-    /** Why this device can't run it. */
-    fun incompatibility(): String?
     /** Whether the downloaded files are the ones checked last time. When they aren't, the next download checks every file. */
     fun filesKnown(): Boolean
     suspend fun build(progress: (Float?, String) -> Unit): File

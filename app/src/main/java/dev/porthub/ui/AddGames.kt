@@ -286,7 +286,7 @@ internal fun SupportedGamesScreen(back: () -> Unit, open: (String) -> Unit) {
     val games = importable()
     val state by s.imports.state.collectAsStateWithLifecycle()
     val waiting = (state as? ImportState.Checked)?.source
-    val profile by s.device.profile.collectAsStateWithLifecycle()
+    val answers by s.device.answers.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
     /** The filters that are on. A game has to pass all of them. */
     var picks by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
@@ -296,7 +296,7 @@ internal fun SupportedGamesScreen(back: () -> Unit, open: (String) -> Unit) {
     var at by rememberSaveable { mutableStateOf<String?>(null) }
     var needs by rememberSaveable { mutableStateOf(false) }
     var guide by rememberSaveable { mutableStateOf(false) }
-    val fits = remember(games, profile) { games.associate { it.game.key to s.device.check(it.recipe).fit } }
+    val fits = remember(games, answers) { games.associate { it.game.key to s.device.check(it.recipe).fit } }
     val shown = remember(games, fits, query, picks, backwards) {
         val search = GameSearch(query)
         games.filter { g ->
@@ -401,7 +401,7 @@ private fun GameRow(g: Wanted, fit: Fit, chosen: Boolean, modifier: Modifier, on
         Column(Modifier.weight(1f)) {
             Text(g.game.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(g.recipe.files(), style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle)
-            if (fit == Fit.LIMITED || fit == Fit.BLOCKED) Text(fit.label, style = MaterialTheme.typography.bodyMedium, color = fit.color())
+            if (fit == Fit.LIMITED || fit == Fit.UNFIT) Text(fit.label, style = MaterialTheme.typography.bodyMedium, color = fit.color())
             else SetupLevel.of(g.recipe)?.let { Text(it.label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary) }
         }
         Icon(Icons.Outlined.ChevronRight, null, tint = PanelColors.subtle)
@@ -436,8 +436,7 @@ private fun Pane(
         if (needs) { Spacer(Modifier.height(4.dp)); FileRows(LocalCheck.files(g.recipe)) }
         LinkText(if (needs) "Hide required files" else "View required files", Modifier.offset(x = (-8).dp), arrow = false, color = MaterialTheme.colorScheme.primary, onClick = toggle)
     }
-    if (fit == Fit.BLOCKED) PrimaryButton("See why it won't run", Modifier.focusRequester(first), onClick = page)
-    else if (short) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    if (short) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         PrimaryButton("Choose folder", Modifier.weight(1f).focusRequester(first), icon = Icons.Outlined.FolderOpen) { choose(false) }
         SecondaryButton("Choose ZIP", Modifier.weight(1f)) { choose(true) }
     } else {
@@ -445,13 +444,13 @@ private fun Pane(
         SecondaryButton("Choose ZIP") { choose(true) }
     }
     IconRow(Icons.Outlined.Computer, "Transfer from PC", null, tint = MaterialTheme.colorScheme.primary, onClick = transfer)
-    if (fit != Fit.BLOCKED) IconRow(Icons.Outlined.Info, "Open game page", null, tint = MaterialTheme.colorScheme.primary, onClick = page)
+    IconRow(Icons.Outlined.Info, "Open game page", null, tint = MaterialTheme.colorScheme.primary, onClick = page)
 }
 
 /** How the port fits this device: never about the files. */
 @Composable
 private fun FitLine(fit: Fit) = Row(Modifier.padding(top = 2.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-    Icon(if (fit == Fit.LIMITED || fit == Fit.BLOCKED) Icons.Outlined.WarningAmber else Icons.Outlined.PhoneAndroid, null, Modifier.size(16.dp), tint = fit.color())
+    Icon(if (fit == Fit.LIMITED || fit == Fit.UNFIT) Icons.Outlined.WarningAmber else Icons.Outlined.PhoneAndroid, null, Modifier.size(16.dp), tint = fit.color())
     Text(fit.label, style = MaterialTheme.typography.bodyMedium, color = fit.color())
 }
 
@@ -749,11 +748,13 @@ private fun ColumnScope.Verdict(
 ) {
     val s = PortHubApp.services
     val os = m.recipe.platform.label
-    val profile by s.device.profile.collectAsStateWithLifecycle()
-    val fit = remember(profile, m) { s.device.check(m.recipe) }
+    val answers by s.device.answers.collectAsStateWithLifecycle()
+    val fit = remember(answers, m) { s.device.check(m.recipe) }
     var free by remember(m) { mutableLongStateOf(s.imports.freeSpace(m.game)) }
     androidx.lifecycle.compose.LifecycleResumeEffect(m) { free = s.imports.freeSpace(m.game); onPauseOrDispose { } }
-    val full = m.bytes >= free
+    // The game's own app reads the ZIP and can use removable storage, even when internal storage is full.
+    val directZip = source.zip && dev.porthub.ports.OwnApp.of(m.recipe)?.readsZip == true
+    val full = !directZip && m.bytes >= free
     val original by s.imports.original.collectAsStateWithLifecycle()
     val good = m.verdict == LocalMatch.Verdict.READY
     val doubt = m.doubt(original)
@@ -803,7 +804,8 @@ private fun ColumnScope.Verdict(
                 (original as? OriginalState.Comparing)?.let { CheckRow(Mark.BUSY, it.part?.let { p -> "Comparing with the store's original, ${(p * 100).toInt()}%" } ?: "Looking for the store's list of files\u2026") }
                 if (same != null) SameAsOriginal(same)
                 Line()
-                StorageNeed(m.bytes, free)
+                if (directZip) Under("Allow " + formatSize(m.bytes) + " plus space for the cache on internal storage or SD.")
+                else StorageNeed(m.bytes, free)
             }
         }
         // A note of its own, not one of the checks: it isn't something that went wrong.
@@ -852,12 +854,11 @@ private fun ColumnScope.Verdict(
         val anyway: @Composable () -> Unit = { SecondaryButton(if (doubt == null) "Continue anyway" else "Use these files anyway") { start() } }
         when {
             refused -> pair({ PrimaryButton("Choose different files", Modifier.focusRequester(first), onClick = again) }) {
-                if (m.usable && fit.fit != Fit.BLOCKED) {
+                if (m.usable) {
                     if (m.verdict == LocalMatch.Verdict.MISSING) Text("Setup may fail when required files are missing.", Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center, style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle)
                     anyway()
                 }
             }
-            fit.fit == Fit.BLOCKED -> PrimaryButton("Open the game's page", Modifier.focusRequester(first)) { go(false, false) }
             full -> pair({ PrimaryButton("Free up space", Modifier.focusRequester(first), onClick = storage) }, anyway)
             else -> pair({ PrimaryButton("Continue to setup", Modifier.focusRequester(first)) { start() } }) { SecondaryButton("Choose different files", onClick = again) }
         }
@@ -875,7 +876,7 @@ private fun Step(icon: ImageVector, text: String) = Row(horizontalArrangement = 
 
 @Composable
 private fun DeviceAdvice(c: dev.porthub.device.Compatibility, modifier: Modifier = Modifier) {
-    val warn = c.fit == Fit.LIMITED || c.fit == Fit.BLOCKED
+    val warn = c.fit == Fit.LIMITED || c.fit == Fit.UNFIT
     // By name, so it can't be taken for a word about the files.
     if (!warn) return CheckCard(modifier) {
         Text("Device compatibility", style = MaterialTheme.typography.titleMedium)
@@ -888,8 +889,8 @@ private fun DeviceAdvice(c: dev.porthub.device.Compatibility, modifier: Modifier
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("Device compatibility", style = MaterialTheme.typography.titleMedium)
             Text(c.fit.label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = color)
-            Text(if (c.fit == Fit.BLOCKED) "This is about the port, not your files." else "This is about the port, not your files. You can still try it.", style = MaterialTheme.typography.bodyMedium)
-            (c.blocks + c.advice).forEach { Text(it, style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle) }
+            Text("This is about the port, not your files. You can still try it.", style = MaterialTheme.typography.bodyMedium)
+            (c.unmet + c.advice).forEach { Text(it, style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle) }
         }
     }
 }

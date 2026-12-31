@@ -8,6 +8,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.system.ErrnoException;
 import android.system.Os;
 import android.view.InputDevice;
@@ -22,6 +23,7 @@ import android.view.WindowManager;
 import dev.porthub.bridge.BridgeProvider;
 import dev.porthub.bridge.Starts;
 import dev.porthub.bridge.SteamAnswer;
+import dev.porthub.touch.TouchOverlay;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
@@ -37,6 +39,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import org.godotengine.godot.FullScreenGodotApp;
+import org.godotengine.godot.GodotLib;
 import org.godotengine.godot.GodotRenderView;
 
 /**
@@ -51,6 +54,8 @@ public class GameActivity extends FullScreenGodotApp {
     private static final long RAN_AFTER_MS = 60_000;
     private final Runnable ran = () -> Starts.ran(getApplicationContext());
     private File pack, saves;
+    private TouchOverlay overlay;
+    private boolean editing;
 
     @Override
     protected void attachBaseContext(Context base) {
@@ -102,6 +107,10 @@ public class GameActivity extends FullScreenGodotApp {
             Os.setenv("PORTHUB_STARTING", Starts.startingFile(app), true);
         } catch (ErrnoException ignored) { }
         unpackCode();
+        if (!start.safe && "on".equals(BridgeProvider.property(app, "touch"))) {
+            overlay = new TouchOverlay(this, BridgeProvider.property(app, "host"),
+                    new Controls("on".equals(BridgeProvider.property(app, "signedTriggers"))));
+        }
         super.onCreate(state);
         if (Build.VERSION.SDK_INT >= 28)
             getWindow().getAttributes().layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
@@ -155,11 +164,56 @@ public class GameActivity extends FullScreenGodotApp {
         view.getHolder().setFixedSize(width, height);
     }
 
+    /** Godot ignores joystick events before the main loop. This callback arrives on its render thread. */
+    @Override public void onGodotMainLoopStarted() {
+        super.onGodotMainLoopStarted();
+        runOnUiThread(() -> {
+            if (overlay != null && !isFinishing() && !isDestroyed()) overlay.show();
+        });
+    }
+
+    private final class Controls extends GodotPad implements TouchOverlay.Backend {
+        // Godot assigns Android controllers from zero upwards. Keep their slots free for hot-plugging.
+        private static final int DEVICE = 15;
+        private long firstDown;
+        private boolean touching;
+
+        Controls(boolean signedTriggers) { super(signedTriggers); }
+        @Override protected void connect() { GodotLib.joyconnectionchanged(DEVICE, true, "PortHub"); }
+        @Override protected void button(int index, boolean down) { GodotLib.joybutton(DEVICE, index, down); }
+        @Override protected void axis(int index, float value) { GodotLib.joyaxis(DEVICE, index, value); }
+        @Override protected void hat(int x, int y) { GodotLib.joyhat(DEVICE, x, y); }
+        @Override public void pad(int buttons, float[] axes) {
+            if (!editing) update(buttons, axes);
+        }
+
+        // Use the existing hover, click delay and resolution scaling for the first unclaimed finger.
+        @Override public void touch(float x, float y, boolean down) {
+            if ((editing && down) || (!down && !touching)) return;
+            long now = SystemClock.uptimeMillis();
+            if (!touching) firstDown = now;
+            int action = !down ? MotionEvent.ACTION_UP : touching ? MotionEvent.ACTION_MOVE : MotionEvent.ACTION_DOWN;
+            touching = down;
+            MotionEvent event = MotionEvent.obtain(firstDown, now, action, x, y, 0);
+            dispatchTouchEvent(event);
+            event.recycle();
+        }
+
+        @Override public void suspend(boolean on) {
+            if (on) update(0, new float[6]);
+            editing = on;
+        }
+        @Override public void exit() { Starts.ok(getApplicationContext()); finishAndRemoveTask(); }
+    }
+
     /** Godot 4.6 takes --fullscreen as done and never hides Android's bars, not even when the game asks for it. */
     @Override
     public void onWindowFocusChanged(boolean focus) {
         super.onWindowFocusChanged(focus);
-        if (!focus) return;
+        if (!focus) {
+            if (overlay != null) overlay.pause();
+            return;
+        }
         if (Build.VERSION.SDK_INT >= 30) {
             getWindow().setDecorFitsSystemWindows(false);
             WindowInsetsController bars = getWindow().getInsetsController();
@@ -174,19 +228,32 @@ public class GameActivity extends FullScreenGodotApp {
     @Override
     public void onResume() {
         super.onResume();
+        if (overlay != null) overlay.resume();
         getWindow().getDecorView().postDelayed(ran, RAN_AFTER_MS);
     }
 
     @Override
     public void onPause() {
+        if (overlay != null) overlay.pause();
         getWindow().getDecorView().removeCallbacks(ran);
         Starts.ok(getApplicationContext());
         super.onPause();
     }
 
+    @Override public void onDestroy() {
+        if (overlay != null) {
+            overlay.pause();
+            overlay.destroy();
+            overlay = null;
+        }
+        super.onDestroy();
+    }
+
     /** Desktop games open their menu with Escape, so Back is that. Godot would close the game. */
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
+        if (editing && (event.getKeyCode() == KeyEvent.KEYCODE_BACK ||
+                (!event.isSystem() && event.getAction() == KeyEvent.ACTION_DOWN))) return true;
         if (event.getKeyCode() != KeyEvent.KEYCODE_BACK) {
             if (event.isSystem()) return super.dispatchKeyEvent(event);
             beforeFrame(() -> super.dispatchKeyEvent(event));
@@ -309,6 +376,7 @@ public class GameActivity extends FullScreenGodotApp {
 
     @Override
     public boolean dispatchGenericMotionEvent(MotionEvent event) {
+        if (editing && event.isFromSource(InputDevice.SOURCE_JOYSTICK)) return true;
         // Android uses its own again once this returns.
         MotionEvent mine = event.isFromSource(InputDevice.SOURCE_CLASS_POINTER) ? scaled(event) : MotionEvent.obtain(event);
         beforeFrame(() -> {

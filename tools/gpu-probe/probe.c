@@ -108,6 +108,29 @@ static void sampled(PFN_vkGetPhysicalDeviceFormatProperties properties, VkPhysic
     line(key, p.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT ? "1" : "0");
 }
 
+// The core features a driver has, one line each. "vulkan.features=1" says that the list is complete.
+#define FEATURES(X) \
+    X(robustBufferAccess) X(fullDrawIndexUint32) X(imageCubeArray) X(independentBlend) X(geometryShader) \
+    X(tessellationShader) X(sampleRateShading) X(dualSrcBlend) X(logicOp) X(multiDrawIndirect) \
+    X(drawIndirectFirstInstance) X(depthClamp) X(depthBiasClamp) X(fillModeNonSolid) X(depthBounds) X(wideLines) \
+    X(largePoints) X(alphaToOne) X(multiViewport) X(samplerAnisotropy) X(textureCompressionETC2) \
+    X(textureCompressionASTC_LDR) X(textureCompressionBC) X(occlusionQueryPrecise) X(pipelineStatisticsQuery) \
+    X(vertexPipelineStoresAndAtomics) X(fragmentStoresAndAtomics) X(shaderTessellationAndGeometryPointSize) \
+    X(shaderImageGatherExtended) X(shaderStorageImageExtendedFormats) X(shaderStorageImageMultisample) \
+    X(shaderStorageImageReadWithoutFormat) X(shaderStorageImageWriteWithoutFormat) \
+    X(shaderUniformBufferArrayDynamicIndexing) X(shaderSampledImageArrayDynamicIndexing) \
+    X(shaderStorageBufferArrayDynamicIndexing) X(shaderStorageImageArrayDynamicIndexing) X(shaderClipDistance) \
+    X(shaderCullDistance) X(shaderFloat64) X(shaderInt64) X(shaderInt16)
+static void features(PFN_vkGetPhysicalDeviceFeatures get, VkPhysicalDevice device) {
+    if (!get) return;
+    VkPhysicalDeviceFeatures f;
+    get(device, &f);
+#define X(name) if (f.name) line("vulkan.feature", #name);
+    FEATURES(X)
+#undef X
+    line("vulkan.features", "1");
+}
+
 static void vulkan(void *lib, const char *driver) {
     if (!lib) { line("vulkan", "none"); return; }
     PFN_vkGetInstanceProcAddr get = (PFN_vkGetInstanceProcAddr)dlsym(lib, "vkGetInstanceProcAddr");
@@ -128,6 +151,7 @@ static void vulkan(void *lib, const char *driver) {
     LOAD(instance, vkGetPhysicalDeviceProperties2);
     LOAD(instance, vkEnumerateDeviceExtensionProperties);
     LOAD(instance, vkGetPhysicalDeviceFormatProperties);
+    LOAD(instance, vkGetPhysicalDeviceFeatures);
     uint32_t count = 1;
     VkPhysicalDevice device;
     r = vkEnumeratePhysicalDevices(instance, &count, &device);
@@ -161,13 +185,14 @@ static void vulkan(void *lib, const char *driver) {
         line("vulkan.driverInfo", d.driverInfo);
     }
     for (uint32_t i = 0; ext && i < n; i++) line("vulkan.extension", ext[i].extensionName);
+    features(vkGetPhysicalDeviceFeatures, device);
     if (driver && !vkGetPhysicalDeviceFormatProperties) return;
     if (vkGetPhysicalDeviceFormatProperties) {
         sampled(vkGetPhysicalDeviceFormatProperties, device, VK_FORMAT_BC7_UNORM_BLOCK, "vulkan.bc7");
-        // Only the hardware report uses these. Leave imported driver checks as they are.
+        sampled(vkGetPhysicalDeviceFormatProperties, device, VK_FORMAT_BC3_UNORM_BLOCK, "vulkan.bc3");
+        // Only the hardware report uses these.
         if (!driver) {
             sampled(vkGetPhysicalDeviceFormatProperties, device, VK_FORMAT_BC7_SRGB_BLOCK, "vulkan.bc7.srgb");
-            sampled(vkGetPhysicalDeviceFormatProperties, device, VK_FORMAT_BC3_UNORM_BLOCK, "vulkan.bc3");
             sampled(vkGetPhysicalDeviceFormatProperties, device, VK_FORMAT_BC3_SRGB_BLOCK, "vulkan.bc3.srgb");
         }
     }

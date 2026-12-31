@@ -14,6 +14,10 @@ Android stand-ins:
 - `src/mtl.cpp`: Metal on Vulkan. Shaders are translated at run time from the game's Metal libraries (AIR, which is
   LLVM bitcode) to SPIR-V by `air2spv/`, which reuses dxil-spirv's bitcode reader, SPIR-V builder and control-flow
   structurizer.
+  PC textures the driver can't read go through `../hades-runner/bc_layer.c`, always as ETC2, since the game sizes its
+  memory beforehand. Without `VK_KHR_push_descriptor` each draw gets a descriptor set of its own, and without
+  `VK_EXT_extended_dynamic_state` the drawing state goes into the pipeline. `adb shell setprop debug.porthub.bc 0` and
+  `debug.porthub.gaps 1` try that on a device that has them all.
 - `src/host.c`: the NativeActivity. It reads `assets/porthub.properties` (`root`, `exe`, `home`, `log`) that
   PortHub writes into the game's app, and feeds the window, input and screen size to the game.
 

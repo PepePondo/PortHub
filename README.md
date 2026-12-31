@@ -210,7 +210,7 @@ PortHub's folder by itself (asking once for All files access):
 | Plants vs. Zombies | [PvZ-Portable](https://github.com/PepePondo/PvZ-Portable) | Imports the game by itself; plays with a controller; the Steam version's button and almanac texts are right |
 | Kingdoms of Amalur | [open-amalur-android](https://github.com/PepePondo/open-amalur-android) | Plays the game in place, and takes the engine from the official Open Amalur release on first start, so the fork never ships it. |
 | Slay the Spire 2 | [Sts2MobileLauncher](https://github.com/PepePondo/Sts2MobileLauncher) | Imports the files PortHub copied and starts straight into the game. Includes an optional mod, off at first, that keeps the Early Access notice inside its panel (`tools/sts2-disclaimer-fit`). |
-| Axiom Verge, Cobalt Core, Celeste (alternative), Terraria with tModLoader | [RotatingartLauncher](https://github.com/PepePondo/RotatingartLauncher) | Takes the game from PortHub's ZIP and starts it straight away, skipping the launcher's own screens. Runs FNA games on Mono with a stand-in Steam API and a controller touch layout. Cobalt Core gets FMOD fetched on first launch, plus our own stand-ins for the parts it needs. Celeste doesn't start on some devices. |
+| Axiom Verge, Cobalt Core, Celeste (alternative), Solar 2, Terraria with tModLoader | [RotatingartLauncher](https://github.com/PepePondo/RotatingartLauncher) | Takes the game from PortHub's ZIP and starts it straight away, skipping the launcher's own screens. Runs FNA games on Mono with a stand-in Steam API and a controller touch layout. Cobalt Core gets FMOD fetched on first launch, plus our own stand-ins for the parts it needs. Celeste doesn't start on some devices. |
 | Fields of Mistria | [fields-of-mistria-android](https://github.com/PepePondo/fields-of-mistria-android) | Keeps saves where PortHub can reach them, so Steam saves can be downloaded. |
 | Noita (Steam) | [noitadroid](https://github.com/PepePondo/noitadroid) | Works with the Steam version, where the original needs GOG's. Still builds the game on the device from the player's copy, and fixes a crash when a lot of ground breaks apart. |
 | Undertale, DELTARUNE, VA-11 HALL-A, Boneraiser Minions, 12 is Better Than 6, Risk of Rain, DEADBOLT | [Butterscotch](https://github.com/PepePondo/Butterscotch) | A GameMaker runner. Adds functions these games need, touch controls per game, and a controller that can act as keyboard and mouse. |
@@ -246,6 +246,14 @@ embed build.
 - **Steam and GOG cloud saves:** copied into the port's save folder when you press Sync now, where the port keeps saves in shared
   storage (see [Recipes](#recipes)). PortHub asks if both copies changed, and backs up what it replaces.
 - **Smarter downloads:** an existing Steam download is checked locally instead of fetched again.
+
+### Shared positions in GameMaker games
+
+For Butterscotch games with action buttons, open **Game settings → Controls → Touch overlay → Shared positions from PortHub**. Edit the shared profile under **Settings → Controller & touch**. Launch from PortHub to apply changes. Remake any home-screen shortcut app to refresh its copy. Choose the original layout to switch back.
+
+Butterscotch still draws its own controls. Each game keeps its actions, keyboard bindings, menu and fast-forward controls. The shared profile supplies positions, sizes and opacity for matching controls. If a button is missing from the profile, it keeps its original placement. A layout chosen in Butterscotch itself takes precedence. VA-11 HALL-A uses a pointer and keeps its existing controls.
+
+For recipes, add `"sharedPositions": {}` to a choice in a controls option for a GameMaker game with a `launch.layout`. For keyboard buttons, name their positions explicitly, for example `"sharedPositions": {"keyboard": {"90": "A", "88": "B"}}`. This keeps Z and X as the actions at those positions.
 
 ## Console ports from your own backups
 
@@ -283,6 +291,7 @@ from a console release only; their page points to the Consoles tab.
 | --- | --- |
 | `apk.repo`, `apk.tag`, `apk.assetPattern`, `apk.packageName` | The release asset to install. `tag`: `latest`, `newest` (pre-releases too) or a fixed tag. `apk.directUrl` for non-GitHub APKs, `apk.extraAssets` for files needed next to the game (e.g. a patch). |
 | `apk.touchSignerSha256` | For a standalone port with the shared touch provider. Pin the signing certificate to enable layout sync with this package. |
+| `godot.gamepad` | Enable the [shared controller in a Godot game](tools/godot-runner/README.md) that supports gamepads. Leave it out for pointer-only games. |
 | `steam.os`, `steam.osArch`, `steam.branches`, `steam.depots` | Which depots to download (first existing branch wins); `depots` names exact depot ids. |
 | `data.mode` | `shared` (copy to `Internal storage/<target>`, which the port searches), `stage` (copy there, pick it in the port), `saf` (you pick the port's folder), `source` (console dump used in place), `unity` (Unity runner), `none` (the launcher downloads the game itself). |
 | `launch` | `activity`, `gamePath`, `touch`: start a runner with the game's path in the `porthub_game_path` extra, and on-screen buttons in `porthub_touch`. |

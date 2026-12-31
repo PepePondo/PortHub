@@ -5,6 +5,7 @@
 // set 1 = fragment; buffer(i) -> binding i (storage buffer), texture(i) -> 32+i, sampler(i) -> 48+i.
 #include <android/native_window.h>
 #include "vkload.h"
+#include "../../hades-runner/bc_layer.h"
 #include "vk_memory.h"
 #include <pthread.h>
 #include <stdio.h>
@@ -14,6 +15,7 @@
 #include <time.h>
 #include <unistd.h>
 #include <sys/stat.h>
+#include <sys/system_properties.h>
 #include <malloc.h>
 #include <atomic>
 #include <deque>
@@ -22,6 +24,7 @@
 #include <condition_variable>
 #include <string>
 #include <thread>
+#include <tuple>
 #include <unordered_map>
 #include <vector>
 #include "../air2spv/air_converter.hpp"
@@ -51,6 +54,9 @@ static VkPhysicalDeviceMemoryProperties g_memory;
 static VkDeviceSize g_storage_align;
 static uint32_t g_mt_host, g_mt_local, g_mt_read;
 static std::mutex g_qlock;
+// Without VK_KHR_push_descriptor each draw gets a descriptor set of its own, and without VK_EXT_extended_dynamic_state the
+// drawing state is part of the pipeline (PipeState). Many Mali drivers have neither.
+static bool g_push, g_dynamic, g_lines;
 static PFN_vkCmdPushDescriptorSetKHR p_push;
 static PFN_vkCmdSetCullModeEXT p_cull;
 static PFN_vkCmdSetFrontFaceEXT p_front;
@@ -101,16 +107,33 @@ static const char *vk_open(const std::string &driver) {
     f.depthClamp = have.depthClamp; f.depthBiasClamp = have.depthBiasClamp; f.independentBlend = have.independentBlend; f.dualSrcBlend = have.dualSrcBlend;
     f.imageCubeArray = have.imageCubeArray; f.fragmentStoresAndAtomics = have.fragmentStoresAndAtomics; f.shaderInt16 = have.shaderInt16;
     VkPhysicalDeviceExtendedDynamicStateFeaturesEXT eds = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTENDED_DYNAMIC_STATE_FEATURES_EXT }; eds.extendedDynamicState = VK_TRUE;
-    const char *dext[] = { "VK_KHR_push_descriptor", "VK_EXT_extended_dynamic_state", "VK_KHR_swapchain" };
-    VkDeviceCreateInfo dci = { VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO }; dci.pNext = &eds;
+    uint32_t ne = 0; vkEnumerateDeviceExtensionProperties(g_pd, nullptr, &ne, nullptr);
+    std::vector<VkExtensionProperties> ext(ne); vkEnumerateDeviceExtensionProperties(g_pd, nullptr, &ne, ext.data());
+    // "adb shell setprop debug.porthub.gaps 1" imitates a driver without either.
+    char gaps[PROP_VALUE_MAX] = "";
+    bool none = __system_property_get("debug.porthub.gaps", gaps) > 0 && atoi(gaps);
+    g_push = g_dynamic = false; g_lines = f.fillModeNonSolid;
+    for (auto &x : ext) {
+        if (!none && !strcmp(x.extensionName, "VK_KHR_push_descriptor")) g_push = true;
+        if (!none && !strcmp(x.extensionName, "VK_EXT_extended_dynamic_state")) g_dynamic = true;
+    }
+    LOG("push descriptors: %s, extended dynamic state: %s\n", g_push ? "yes" : "no", g_dynamic ? "yes" : "no");
+    const char *dext[3]; uint32_t nd = 0;
+    dext[nd++] = "VK_KHR_swapchain";
+    if (g_push) dext[nd++] = "VK_KHR_push_descriptor";
+    if (g_dynamic) dext[nd++] = "VK_EXT_extended_dynamic_state";
+    VkDeviceCreateInfo dci = { VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO }; dci.pNext = g_dynamic ? &eds : nullptr;
     dci.queueCreateInfoCount = 1; dci.pQueueCreateInfos = &qci; dci.pEnabledFeatures = &f;
-    dci.enabledExtensionCount = 3; dci.ppEnabledExtensionNames = dext;
+    dci.enabledExtensionCount = nd; dci.ppEnabledExtensionNames = dext;
     r = vkCreateDevice(g_pd, &dci, nullptr, &g_dev);
     if (r != VK_SUCCESS) { LOG("vkCreateDevice: %d\n", r); g_dev = VK_NULL_HANDLE; return "Could not create the Vulkan device"; }
 #define GP(v, n) v = (decltype(v))vkGetDeviceProcAddr(g_dev, n); if (!v) return "Missing Vulkan command " n
-    GP(p_push, "vkCmdPushDescriptorSetKHR"); GP(p_cull, "vkCmdSetCullModeEXT"); GP(p_front, "vkCmdSetFrontFaceEXT");
+    if (g_push) { GP(p_push, "vkCmdPushDescriptorSetKHR"); }
+    if (g_dynamic) {
+    GP(p_cull, "vkCmdSetCullModeEXT"); GP(p_front, "vkCmdSetFrontFaceEXT");
     GP(p_topo, "vkCmdSetPrimitiveTopologyEXT"); GP(p_dte, "vkCmdSetDepthTestEnableEXT"); GP(p_dwe, "vkCmdSetDepthWriteEnableEXT");
     GP(p_dcmp, "vkCmdSetDepthCompareOpEXT"); GP(p_ste, "vkCmdSetStencilTestEnableEXT"); GP(p_sop, "vkCmdSetStencilOpEXT");
+    }
 #undef GP
     return nullptr;
 }
@@ -151,6 +174,9 @@ static void vk_init(void) {
     if (const char *used = own ? getenv("PORTHUB_DRIVER_USED") : nullptr)
         if (FILE *uf = fopen(used, "w")) { fprintf(uf, "%s\n", p.deviceName); fclose(uf); }
     LOG("Vulkan device %s, queue family %u, memtypes host %u local %u read %u\n", p.deviceName, g_qfam, g_mt_host, g_mt_local, g_mt_read);
+    bc_always_etc2();
+    bc_look(g_pd, vkGetPhysicalDeviceFormatProperties);
+    bc_device(g_pd, g_dev, vkGetDeviceProcAddr, vkGetPhysicalDeviceMemoryProperties);
     make_dummies();
 }
 
@@ -187,8 +213,8 @@ static Mem mem_alloc(VkMemoryRequirements r, MemoryUse use) {
     if (!(r.memoryTypeBits & (1u << type))) type = resource_type(r.memoryTypeBits, use);
     if (r.size >= (256u << 10)) {   // dedicated: can be freed when the resource is released
         VkMemoryAllocateInfo a = { VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO }; a.allocationSize = r.size; a.memoryTypeIndex = type;
-        Mem m = {}; m.own = true; VK(vkAllocateMemory(g_dev, &a, nullptr, &m.m));
-        if (host) VK(vkMapMemory(g_dev, m.m, 0, VK_WHOLE_SIZE, 0, (void **)&m.map));
+        Mem m = {}; m.own = true; VK(bc_allocate_memory(g_dev, &a, &m.m));
+        if (host) VK(bc_map_memory(g_dev, m.m, 0, VK_WHOLE_SIZE, 0, (void **)&m.map));
         return m;
     }
     for (auto &c : g_chunks) {
@@ -199,8 +225,8 @@ static Mem mem_alloc(VkMemoryRequirements r, MemoryUse use) {
     }
     Chunk c = {}; c.size = 32u << 20; c.type = type;
     VkMemoryAllocateInfo a = { VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO }; a.allocationSize = c.size; a.memoryTypeIndex = type;
-    VK(vkAllocateMemory(g_dev, &a, nullptr, &c.m));
-    if (host) VK(vkMapMemory(g_dev, c.m, 0, VK_WHOLE_SIZE, 0, (void **)&c.map));
+    VK(bc_allocate_memory(g_dev, &a, &c.m));
+    if (host) VK(bc_map_memory(g_dev, c.m, 0, VK_WHOLE_SIZE, 0, (void **)&c.map));
     c.used = r.size; g_chunks.push_back(c);
     return { c.m, 0, c.map, false };
 }
@@ -306,7 +332,7 @@ static VkBuffer mkbuf(VkDeviceSize len, VkBufferUsageFlags use, Mem *out) {
     VkBuffer b; VK(vkCreateBuffer(g_dev, &bi, nullptr, &b));
     VkMemoryRequirements r; vkGetBufferMemoryRequirements(g_dev, b, &r);
     *out = mem_alloc(r, MemoryUse::Upload);
-    VK(vkBindBufferMemory(g_dev, b, out->m, out->off));
+    VK(bc_bind_buffer(g_dev, b, out->m, out->off));
     return b;
 }
 
@@ -333,7 +359,7 @@ static VkImageViewType view_type(uint64_t t) {
 static VkImageView mkview(Tex *t, VkImageViewType vt, VkFormat f, VkImageAspectFlags asp, uint32_t mip0, uint32_t nmip, uint32_t l0, uint32_t nl, VkComponentMapping sw) {
     VkImageViewCreateInfo vi = { VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO }; vi.image = t->img; vi.viewType = vt; vi.format = f; vi.components = sw;
     vi.subresourceRange = { asp, mip0, nmip, l0, nl };
-    VkImageView v; VK(vkCreateImageView(g_dev, &vi, nullptr, &v)); return v;
+    VkImageView v; bc_view(&vi); VK(vkCreateImageView(g_dev, &vi, nullptr, &v)); return v;
 }
 
 // ---- one-shot setup commands (initial layouts), submitted ahead of the next commit
@@ -385,10 +411,10 @@ static Tex *make_tex(uint64_t pf, uint64_t type, uint64_t w, uint64_t h, uint64_
     if (type == 5 || type == 6) ii.flags |= VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT;
     if (usage & 0x10) ii.flags |= VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT;
     if (t->samples > 1) ii.usage &= ~(VK_IMAGE_USAGE_STORAGE_BIT);
-    VkResult r = vkCreateImage(g_dev, &ii, nullptr, &t->img);
+    VkResult r = bc_create_image(g_dev, &ii, &t->img);
     if (r != VK_SUCCESS) { LOG("vkCreateImage %llux%llu fmt %llu usage %#llx failed %d\n", (unsigned long long)w, (unsigned long long)h, (unsigned long long)pf, (unsigned long long)usage, r); abort(); }
     VkMemoryRequirements mr; vkGetImageMemoryRequirements(g_dev, t->img, &mr);
-    if (t_probe) { *t_probe = mr; vkDestroyImage(g_dev, t->img, nullptr); delete t; return nullptr; }
+    if (t_probe) { *t_probe = mr; bc_destroy_image(g_dev, t->img); delete t; return nullptr; }
     if (!t_place) { g_nh_tex += mr.size; g_nh_tex_n++; if (mr.size >= (8u << 20)) LOG("non-heap texture %llux%llu fmt %llu usage %#llx: %llu MB\n",
         (unsigned long long)w, (unsigned long long)h, (unsigned long long)pf, (unsigned long long)usage, (unsigned long long)(mr.size >> 20)); }
     Mem m = mem_alloc(mr, MemoryUse::Image);
@@ -618,11 +644,21 @@ static RPKey compat_key(RPKey k) {   // load/store ops do not affect compatibili
 struct VAttr { uint32_t loc, binding; VkFormat fmt; uint32_t off; };
 struct VBind { uint32_t binding, stride; VkVertexInputRate rate; uint32_t steprate; };
 struct Blend { bool en; VkBlendFactor sc, dc, sa, da; VkBlendOp co, ao; uint32_t mask; uint64_t pf; };
+// The drawing state, for drivers that need it in the pipeline. All zero where it's dynamic.
+struct PipeState {
+    uint8_t topo, cull, front, dtest, dwrite, dcmp, stest;
+    uint8_t face[2][4];   // front, back: fail, pass, depth fail, compare
+    bool operator<(const PipeState &o) const { return memcmp(this, &o, sizeof o) < 0; }
+};
+struct PipeKey {
+    RPKey rk; uint32_t how; PipeState st;
+    bool operator<(const PipeKey &o) const { return std::tie(rk, how, st) < std::tie(o.rk, o.how, o.st); }
+};
 struct Pipe {
     Func *vs, *fs; std::vector<VAttr> attrs; std::vector<VBind> binds; Blend blend[8]; uint64_t dpf, spf, samples, topoclass;
     VkDescriptorSetLayout dsl[2]; VkPipelineLayout layout; bool built;
     std::vector<air2spv::Binding> sb[2];
-    std::map<std::pair<RPKey, uint32_t>, VkPipeline> variants;
+    std::map<PipeKey, VkPipeline> variants;
     std::mutex lk;
 };
 static VkFormat vfmt(uint64_t f) {
@@ -655,18 +691,18 @@ static void pipe_layout(Pipe *p) {
         }
     }
     VkDescriptorSetLayoutCreateInfo li = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO };
-    li.flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR; li.bindingCount = (uint32_t)b.size(); li.pBindings = b.data();
+    li.flags = g_push ? VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR : 0; li.bindingCount = (uint32_t)b.size(); li.pBindings = b.data();
     VK(vkCreateDescriptorSetLayout(g_dev, &li, nullptr, &p->dsl[0]));
     VkPipelineLayoutCreateInfo pi = { VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO }; pi.setLayoutCount = 1; pi.pSetLayouts = p->dsl;
     VK(vkCreatePipelineLayout(g_dev, &pi, nullptr, &p->layout));
     p->built = true;
 }
 
-static VkPipeline pipe_variant(Pipe *p, const RPKey &rk, uint32_t topoclass, uint32_t fill) {
+static VkPipeline pipe_variant(Pipe *p, const RPKey &rk, uint32_t topoclass, uint32_t fill, const PipeState &state) {
     std::lock_guard<std::mutex> l(p->lk);
     if (!p->built) pipe_layout(p);
     RPKey ck = compat_key(rk);
-    auto key = std::make_pair(ck, topoclass | (fill << 4));
+    PipeKey key = { ck, topoclass | (fill << 4), state };
     auto it = p->variants.find(key);
     if (it != p->variants.end()) return it->second;
     VkPipelineShaderStageCreateInfo st[2] = {};
@@ -686,14 +722,21 @@ static VkPipeline pipe_variant(Pipe *p, const RPKey &rk, uint32_t topoclass, uin
     vi.vertexAttributeDescriptionCount = (uint32_t)va.size(); vi.pVertexAttributeDescriptions = va.data();
     VkPipelineInputAssemblyStateCreateInfo ia = { VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO };
     ia.topology = topoclass == 0 ? VK_PRIMITIVE_TOPOLOGY_POINT_LIST : topoclass == 1 ? VK_PRIMITIVE_TOPOLOGY_LINE_LIST : VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+    if (!g_dynamic) ia.topology = (VkPrimitiveTopology)state.topo;
     VkPipelineViewportStateCreateInfo vp = { VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO }; vp.viewportCount = 1; vp.scissorCount = 1;
     VkPipelineRasterizationStateCreateInfo rs = { VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO };
-    rs.polygonMode = fill ? VK_POLYGON_MODE_LINE : VK_POLYGON_MODE_FILL; rs.lineWidth = 1; rs.depthBiasEnable = VK_TRUE;
+    rs.cullMode = state.cull; rs.frontFace = (VkFrontFace)state.front;
+    rs.polygonMode = fill && g_lines ? VK_POLYGON_MODE_LINE : VK_POLYGON_MODE_FILL; rs.lineWidth = 1; rs.depthBiasEnable = VK_TRUE;
     rs.rasterizerDiscardEnable = p->fs ? VK_FALSE : VK_TRUE;
     VkPipelineMultisampleStateCreateInfo ms = { VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO };
     ms.rasterizationSamples = (VkSampleCountFlagBits)rk.samples;
     VkPipelineDepthStencilStateCreateInfo ds = { VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO };
     ds.minDepthBounds = 0; ds.maxDepthBounds = 1;
+    ds.depthTestEnable = state.dtest; ds.depthWriteEnable = state.dwrite; ds.depthCompareOp = (VkCompareOp)state.dcmp; ds.stencilTestEnable = state.stest;
+    for (int i = 0; i < 2; i++) {
+        VkStencilOpState &o = i ? ds.back : ds.front; const uint8_t *f = state.face[i];
+        o.failOp = (VkStencilOp)f[0]; o.passOp = (VkStencilOp)f[1]; o.depthFailOp = (VkStencilOp)f[2]; o.compareOp = (VkCompareOp)f[3];
+    }
     VkPipelineColorBlendAttachmentState cb[8] = {};
     for (uint32_t i = 0; i < rk.ncolor; i++) {
         const Blend &b = p->blend[i];
@@ -707,7 +750,8 @@ static VkPipeline pipe_variant(Pipe *p, const RPKey &rk, uint32_t topoclass, uin
                              VK_DYNAMIC_STATE_CULL_MODE_EXT, VK_DYNAMIC_STATE_FRONT_FACE_EXT, VK_DYNAMIC_STATE_PRIMITIVE_TOPOLOGY_EXT,
                              VK_DYNAMIC_STATE_DEPTH_TEST_ENABLE_EXT, VK_DYNAMIC_STATE_DEPTH_WRITE_ENABLE_EXT, VK_DYNAMIC_STATE_DEPTH_COMPARE_OP_EXT,
                              VK_DYNAMIC_STATE_STENCIL_TEST_ENABLE_EXT, VK_DYNAMIC_STATE_STENCIL_OP_EXT };
-    VkPipelineDynamicStateCreateInfo dy = { VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO }; dy.dynamicStateCount = sizeof dyn / sizeof *dyn; dy.pDynamicStates = dyn;
+    VkPipelineDynamicStateCreateInfo dy = { VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO }; dy.dynamicStateCount = g_dynamic ? sizeof dyn / sizeof *dyn : 7;   // the first seven are Vulkan 1.0's
+    dy.pDynamicStates = dyn;
     VkGraphicsPipelineCreateInfo gi = { VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO };
     gi.stageCount = ns; gi.pStages = st; gi.pVertexInputState = &vi; gi.pInputAssemblyState = &ia; gi.pViewportState = &vp; gi.pRasterizationState = &rs;
     gi.pMultisampleState = &ms; gi.pDepthStencilState = &ds; gi.pColorBlendState = &bs; gi.pDynamicState = &dy; gi.layout = p->layout;
@@ -776,6 +820,7 @@ static id new_render_pipeline(id desc, id *reflection) {
 struct Drawable;
 struct Slot {
     VkCommandPool pool; VkCommandBuffer cb; VkFence fence; VkCommandBuffer initcb;
+    std::vector<VkDescriptorPool> pools; size_t poolat;   // without push descriptors: the sets of this command buffer
     Buf scratch; VkDeviceSize sused;               // per-command-buffer upload ring (unaligned constant offsets)
     std::vector<void *> handlers; std::vector<Drawable *> presents;
     double t0, t1; id self; id renc, benc, cenc;
@@ -800,7 +845,7 @@ static Slot *slot_get(void) {
     VkCommandPoolCreateInfo pi = { VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO }; pi.queueFamilyIndex = g_qfam; pi.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT;
     VK(vkCreateCommandPool(g_dev, &pi, nullptr, &s->pool));
     VkCommandBufferAllocateInfo ai = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO }; ai.commandPool = s->pool; ai.commandBufferCount = 1;
-    VK(vkAllocateCommandBuffers(g_dev, &ai, &s->cb));
+    VK(bc_allocate_commands(g_dev, &ai, &s->cb));
     VkFenceCreateInfo fi = { VK_STRUCTURE_TYPE_FENCE_CREATE_INFO }; VK(vkCreateFence(g_dev, &fi, nullptr, &s->fence));
     s->scratch.len = 4u << 20;
     s->scratch.b = mkbuf(s->scratch.len, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT, &s->scratch.m);
@@ -813,7 +858,7 @@ static Slot *slot_get(void) {
 // Render encoder state
 struct REnc {
     Slot *s; VkCommandBuffer cb; RPKey rk; uint32_t w, h;
-    Pipe *pipe; VkPipeline bound; uint32_t boundtopo; DSS *dss; bool dss_dirty;
+    Pipe *pipe; VkPipeline bound; VkPipelineLayout laid; uint32_t boundtopo; DSS *dss; bool dss_dirty;
     VkCullModeFlags cull; VkFrontFace front; uint32_t fill; bool raster_dirty;
     VkBuffer vb[31]; VkDeviceSize vbo[31];
     struct { Buf *b; VkDeviceSize off; } buf[2][31];
@@ -865,8 +910,8 @@ static void pf_drain(void) {
     std::lock_guard<std::mutex> l(g_pf_lk);
     uint64_t done = g_completed.load();
     while (!g_pf.empty() && g_pf.front().serial + 2 <= done) {
-        vkDestroyBuffer(g_dev, g_pf.front().b, nullptr);
-        if (g_pf.front().m) vkFreeMemory(g_dev, g_pf.front().m, nullptr);
+        bc_destroy_buffer(g_dev, g_pf.front().b);
+        if (g_pf.front().m) bc_free_memory(g_dev, g_pf.front().m);
         g_pf.pop_front();
     }
 }
@@ -913,10 +958,12 @@ static void complete_thread(void) {
 
 static id cmdbuf_new(void) {
     Slot *s = slot_get();
-    VK(vkResetCommandPool(g_dev, s->pool, 0));
+    VK(bc_reset_pool(g_dev, s->pool, 0));
     VkCommandBufferBeginInfo bi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO }; bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     VK(vkBeginCommandBuffer(s->cb, &bi));
     VK(vkResetFences(g_dev, 1, &s->fence));
+    for (auto p : s->pools) VK(vkResetDescriptorPool(g_dev, p, 0));
+    s->poolat = 0;
     s->sused = 0; s->committed = s->done = false; s->t0 = s->t1 = 0;
     return s->self;
 }
@@ -937,23 +984,64 @@ static void bind_info(Slot *s, Buf *b, VkDeviceSize off, VkDescriptorBufferInfo 
     static long cnt; if ((++cnt & 0xffff) == 1) LOG("unaligned constant offsets copied: %ld\n", cnt);
 }
 
+// A descriptor set that lasts as long as the command buffer. Its pools are kept and reset for the next one.
+static VkDescriptorSet set_alloc(Slot *s, VkDescriptorSetLayout layout) {
+    for (;;) {
+        if (s->poolat == s->pools.size()) {
+            const uint32_t sets = 512;
+            VkDescriptorPoolSize sizes[] = { { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, sets * 8 }, { VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, sets * 8 }, { VK_DESCRIPTOR_TYPE_SAMPLER, sets * 8 } };
+            VkDescriptorPoolCreateInfo pi = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO };
+            pi.maxSets = sets; pi.poolSizeCount = 3; pi.pPoolSizes = sizes;
+            VkDescriptorPool p; VK(vkCreateDescriptorPool(g_dev, &pi, nullptr, &p));
+            s->pools.push_back(p);
+        }
+        VkDescriptorSetAllocateInfo ai = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO };
+        ai.descriptorPool = s->pools[s->poolat]; ai.descriptorSetCount = 1; ai.pSetLayouts = &layout;
+        VkDescriptorSet set;
+        VkResult r = vkAllocateDescriptorSets(g_dev, &ai, &set);
+        if (r == VK_SUCCESS) return set;
+        if (r != VK_ERROR_OUT_OF_POOL_MEMORY && r != VK_ERROR_FRAGMENTED_POOL) VK(r);
+        s->poolat++;
+    }
+}
+
+static PipeState pipe_state(REnc *e, uint32_t topo) {
+    PipeState s = {};
+    if (g_dynamic) return s;
+    s.topo = (uint8_t)topo; s.cull = (uint8_t)e->cull; s.front = (uint8_t)e->front;
+    s.dcmp = e->dss ? (uint8_t)e->dss->dcmp : VK_COMPARE_OP_ALWAYS;
+    s.dtest = e->has_depth; s.dwrite = e->has_depth && e->dss && e->dss->dwrite;
+    if (e->dss && e->has_stencil && (e->dss->front.active || e->dss->back.active)) {
+        s.stest = 1;
+        for (int i = 0; i < 2; i++) {
+            const StencilFace &f = i ? e->dss->back : e->dss->front;
+            s.face[i][0] = (uint8_t)f.fail; s.face[i][1] = (uint8_t)f.pass; s.face[i][2] = (uint8_t)f.dfail; s.face[i][3] = (uint8_t)f.cmp;
+        }
+    }
+    return s;
+}
+
 static void renc_flush(REnc *e, uint32_t topo) {
     Pipe *p = e->pipe;
     if (!p) return;
     uint32_t tc = topo <= 0 ? 0 : topo <= 2 ? 1 : 2;
-    VkPipeline pl = pipe_variant(p, e->rk, tc, e->fill);
-    if (pl != e->bound) { vkCmdBindPipeline(e->cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pl); e->bound = pl; e->desc_dirty[0] = e->desc_dirty[1] = e->vb_dirty = true; }
-    if (topo != e->boundtopo) { p_topo(e->cb, (VkPrimitiveTopology)topo); e->boundtopo = topo; }
-    if (e->raster_dirty) { p_cull(e->cb, e->cull); p_front(e->cb, e->front); e->raster_dirty = false; }
+    VkPipeline pl = pipe_variant(p, e->rk, tc, e->fill, pipe_state(e, topo));
+    if (pl != e->bound) { vkCmdBindPipeline(e->cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pl); e->bound = pl;
+        if (g_dynamic || e->laid != p->layout) e->desc_dirty[0] = e->desc_dirty[1] = e->vb_dirty = true;
+        e->laid = p->layout; }
+    if (g_dynamic && topo != e->boundtopo) { p_topo(e->cb, (VkPrimitiveTopology)topo); e->boundtopo = topo; }
+    if (g_dynamic && e->raster_dirty) { p_cull(e->cb, e->cull); p_front(e->cb, e->front); e->raster_dirty = false; }
     if (e->dss_dirty) {
         DSS *d = e->dss;
         DSS def = { VK_COMPARE_OP_ALWAYS, false, {}, {} };
         if (!d) { def.front = def.back = stencil_face(nullptr); d = &def; }
+        if (g_dynamic) {
         p_dte(e->cb, e->has_depth); p_dwe(e->cb, e->has_depth && d->dwrite); p_dcmp(e->cb, d->dcmp);
         bool st = e->has_stencil && (d->front.active || d->back.active);
         p_ste(e->cb, st);
         p_sop(e->cb, VK_STENCIL_FACE_FRONT_BIT, d->front.fail, d->front.pass, d->front.dfail, d->front.cmp);
         p_sop(e->cb, VK_STENCIL_FACE_BACK_BIT, d->back.fail, d->back.pass, d->back.dfail, d->back.cmp);
+        }
         vkCmdSetStencilCompareMask(e->cb, VK_STENCIL_FACE_FRONT_BIT, d->front.rmask); vkCmdSetStencilCompareMask(e->cb, VK_STENCIL_FACE_BACK_BIT, d->back.rmask);
         vkCmdSetStencilWriteMask(e->cb, VK_STENCIL_FACE_FRONT_BIT, d->front.wmask); vkCmdSetStencilWriteMask(e->cb, VK_STENCIL_FACE_BACK_BIT, d->back.wmask);
         e->dss_dirty = false;
@@ -993,7 +1081,12 @@ static void renc_flush(REnc *e, uint32_t topo) {
             }
             n++;
         }
-        if (n) p_push(e->cb, VK_PIPELINE_BIND_POINT_GRAPHICS, p->layout, 0, n, w);
+        if (n && !g_push) {
+            VkDescriptorSet set = set_alloc(e->s, p->dsl[0]);
+            for (uint32_t i = 0; i < n; i++) w[i].dstSet = set;
+            vkUpdateDescriptorSets(g_dev, n, w, 0, nullptr);
+            vkCmdBindDescriptorSets(e->cb, VK_PIPELINE_BIND_POINT_GRAPHICS, p->layout, 0, 1, &set, 0, nullptr);
+        } else if (n) p_push(e->cb, VK_PIPELINE_BIND_POINT_GRAPHICS, p->layout, 0, n, w);
         e->desc_dirty[0] = e->desc_dirty[1] = false;
     }
 }
@@ -1159,8 +1252,8 @@ static id dev_newheap(id, SEL _c, id d) {
     uint64_t opts = P(d, "resourceOptions", 0), storage = P(d, "storageMode", (opts >> 4) & 15);
     hp->type = storage == 2 ? g_mt_local : g_mt_read;   // prefer cached coherent memory for shared heaps
     VkMemoryAllocateInfo a = { VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO }; a.allocationSize = hp->size; a.memoryTypeIndex = hp->type;
-    VK(vkAllocateMemory(g_dev, &a, nullptr, &hp->m));
-    if (storage != 2) VK(vkMapMemory(g_dev, hp->m, 0, VK_WHOLE_SIZE, 0, (void **)&hp->map));
+    VK(bc_allocate_memory(g_dev, &a, &hp->m));
+    if (storage != 2) VK(bc_map_memory(g_dev, hp->m, 0, VK_WHOLE_SIZE, 0, (void **)&hp->map));
     id h = m0_alloc(C_heap); m0_bagset(h, "size", hp->size);   // bag class: its hidden pointer holds the properties
     m0_bagset(h, "m0heap", (uint64_t)(uintptr_t)hp);
     static uint64_t tot; static int n; tot += P(d, "size"); n++;
@@ -1452,7 +1545,7 @@ static void be_b2t(id self, SEL _c, id src, uint64_t so, uint64_t bpr, uint64_t 
     if (c.imageOffset.x + c.imageExtent.width > mw) c.imageExtent.width = mw - c.imageOffset.x;
     if (c.imageOffset.y + c.imageExtent.height > mh) c.imageExtent.height = mh - c.imageOffset.y;
     barrier_img(s->cb, t->img, t->aspect, t->rest, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, mip, 1, is3d ? 0 : layer, 1);
-    vkCmdCopyBufferToImage(s->cb, b->b, t->img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &c);
+    bc_upload(s->cb, b->b, t->img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &c);
     barrier_img(s->cb, t->img, t->aspect, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, t->rest, mip, 1, is3d ? 0 : layer, 1);
 }
 static void be_t2b(id self, SEL _c, id src, uint64_t slice, uint64_t level, const MTLOrigin *org, const MTLSize *sz, id dst, uint64_t dof, uint64_t bpr, uint64_t bpi) {
@@ -1467,7 +1560,7 @@ static void be_t2b(id self, SEL _c, id src, uint64_t slice, uint64_t level, cons
     c.imageOffset = { (int32_t)org->x, (int32_t)org->y, (int32_t)org->z };
     c.imageExtent = { (uint32_t)sz->w, (uint32_t)sz->h, (uint32_t)sz->d };
     barrier_img(s->cb, t->img, t->aspect, t->rest, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, mip, 1, layer, 1);
-    vkCmdCopyImageToBuffer(s->cb, t->img, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, b->b, 1, &c);
+    bc_download(s->cb, t->img, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, b->b, 1, &c);
     barrier_img(s->cb, t->img, t->aspect, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, t->rest, mip, 1, layer, 1);
 }
 static void be_end(id self, SEL _c) { U; barrier_all(benc_slot(self)->cb); }

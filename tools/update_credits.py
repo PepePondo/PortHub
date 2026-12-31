@@ -18,7 +18,9 @@ for p in json.load(open(A+'extra_ports.json', encoding='utf-8'))['ports']:
     for s in p.get('sources', []):
         m = re.match(r'https://github\.com/([^/]+/[^/#?]+)', s)
         if m: repos.add(m[1].removesuffix('.git'))
-repos = sorted({r for r in repos if not r.lower().startswith('pepepondo/')}, key=str.lower)
+# The originals of our own forks keep their links too.
+repos |= {e['forkOf'] for e in json.load(open(A+'credits.json', encoding='utf-8'))['repos'].values() if e.get('forkOf')}
+repos = list({r.lower(): r for r in sorted(repos) if not r.lower().startswith('pepepondo/')}.values())
 
 def api(path):
     p = subprocess.run(['gh', 'api', path], capture_output=True, text=True, encoding='utf-8')

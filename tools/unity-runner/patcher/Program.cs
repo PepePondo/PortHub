@@ -9,6 +9,7 @@
 //        patcher streams <bin/Data> <out dir> <dir on the device>   (moves .resS/.resource data out of the APK; Unity 2021)
 //        patcher libunity <in libunity.so> <out libunity.so>
 //        patcher gles3 <shaderxlat> <work dir> <serialized file>...   (OpenGL ES 3 shaders for D3D11-only Unity 5.3, 2020.3, 2021 and 2022 shaders)
+//        patcher textures <serialized file>...   (DXT1, DXT5 and BC7 textures to ETC2, with the .resS files next to them)
 //        patcher roundtrip <layouts.json> <serialized file>...   (check: re-writes every object with a layout)
 using Mono.Cecil;
 using Mono.Cecil.Cil;
@@ -22,13 +23,16 @@ switch (mode)
     case "libunity": Prep.Libunity(args[1], args[2]); return;
     case "streams": Streams.Move(args[1], args[2], args[3], args.Length > 4 ? args[4] : null); return;
     case "gles3": Gles3.Run(args[1], args[2], args.Skip(3)); return;
+    case "textures": Textures.Run(args.Skip(1)); return;
     case "dumpgles": Gles3.Dump(args[1], args[2], args.Length > 3 ? int.Parse(args[3]) : 6); return;
     case "roundtrip": Prep.Roundtrip(args[1], args.Skip(2)); return;
 }
 var src = args[1];
 var resolver = new TokenResolver();
 resolver.AddSearchDirectory(src);
-var rp = new ReaderParameters { AssemblyResolver = resolver, ReadingMode = ReadingMode.Immediate };
+// Reading security attributes eagerly can ask for the assembly's public key token
+// inside ReadAssembly, before Tokens.Fix can supply it on Android.
+var rp = new ReaderParameters { AssemblyResolver = resolver, ReadingMode = ReadingMode.Deferred };
 var skip = new[] { "mscorlib", "System", "Mono.", "UnityEngine", "Boo.", "UnityScript" };
 
 if (mode == "survey")
@@ -65,6 +69,12 @@ if (mode == "survey")
 if (mode == "patch")
 {
     var dst = args[2];
+    var relativeSaves = Environment.GetEnvironmentVariable("PATCH_RELATIVE_SAVES");
+    int relativeMethods = 0;
+    // PATCH_PAUSE_SAVES=<type>[,<type>]: components that save the game when it quits. Android closes an app in the
+    // background without telling it, so they save when the game leaves the screen too.
+    var pauseSaves = (Environment.GetEnvironmentVariable("PATCH_PAUSE_SAVES") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries);
+    var pauseFound = new HashSet<string>();
     var libs = new HashSet<string>(args[3].Split(','), StringComparer.OrdinalIgnoreCase);
     // What the game sees as its command line: the desktop executable's name (EtG.x86_64, Stacklands.exe...).
     var gameDir = Path.GetDirectoryName(Path.GetFullPath(src).TrimEnd('/', Path.DirectorySeparatorChar))!;
@@ -119,6 +129,37 @@ if (mode == "patch")
         try { a = Tokens.Fix(AssemblyDefinition.ReadAssembly(f, rp)); } catch { continue; }
         var mod = a.MainModule;
         int stubbed = 0, cmdFixed = 0;
+        foreach (var effect in (Environment.GetEnvironmentVariable("PATCH_PLAIN_IMAGES") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (mod.GetType(effect) is not { } type) continue;
+            // Keep the canvas image, its sprite and tint. Avoid modifying the vertex
+            // stream and use the standard UI shader for this component only.
+            var mesh = type.Methods.Single(m => m.Name == "ModifyMesh" && m.HasBody && !m.IsStatic &&
+                m.ReturnType.MetadataType == MetadataType.Void && m.Parameters.Count == 1 &&
+                m.Parameters[0].ParameterType.FullName == "UnityEngine.UI.VertexHelper");
+            var awake = type.Methods.Single(m => m.Name == "Awake" && !m.IsStatic && m.HasBody && m.Parameters.Count == 0);
+            var image = mesh.Body.Instructions.Select(i => i.Operand).OfType<GenericInstanceMethod>().First(m =>
+                m.Name == "GetComponent" && m.DeclaringType.FullName == "UnityEngine.Component" && m.Parameters.Count == 0 &&
+                m.GenericArguments.Single().FullName == "UnityEngine.UI.Image");
+            var graphic = image.GenericArguments[0].Resolve().Module.GetType("UnityEngine.UI.Graphic");
+            var setter = mod.ImportReference(graphic.Properties.Single(p => p.Name == "material").SetMethod);
+            var init = awake.Body.GetILProcessor();
+            var first = awake.Body.Instructions[0];
+            init.InsertBefore(first, init.Create(OpCodes.Ldarg_0));
+            init.InsertBefore(first, init.Create(OpCodes.Call, image));
+            init.InsertBefore(first, init.Create(OpCodes.Dup));
+            var clear = init.Create(OpCodes.Ldnull);
+            init.InsertBefore(first, init.Create(OpCodes.Brtrue, clear));
+            init.InsertBefore(first, init.Create(OpCodes.Pop));
+            init.InsertBefore(first, init.Create(OpCodes.Br, first));
+            init.InsertBefore(first, clear);
+            init.InsertBefore(first, init.Create(OpCodes.Callvirt, setter));
+            mesh.Body = new Mono.Cecil.Cil.MethodBody(mesh);
+            mesh.Body.GetILProcessor().Emit(OpCodes.Ret);
+            cmdFixed++;
+        }
+        foreach (var name in pauseSaves)
+            if (mod.GetType(name) is { } type) { SaveOnPause(type); pauseFound.Add(name); cmdFixed++; }
         foreach (var t in mod.GetTypes())
             foreach (var m in t.Methods)
             {
@@ -154,6 +195,11 @@ if (mode == "patch")
                 }
                 if (!m.HasBody) continue;
                 var il = m.Body.GetILProcessor();
+                if (relativeSaves != null && RedirectRelativeSaves(m, relativeSaves))
+                {
+                    relativeMethods++;
+                    cmdFixed++;
+                }
                 foreach (var i in m.Body.Instructions.ToList())
                 {
                     // Asset bundles must be on normal storage: async texture uploads can't read them from inside the APK.
@@ -536,6 +582,8 @@ if (mode == "patch")
                 cmdFixed++;
             }
         }
+        if (n == "Assembly-CSharp.dll" && libs.Contains("AVProVideo") && mod.GetType("ShinyShoe.SteamClientHades") != null)
+            cmdFixed += MonsterTrain.Adapt(mod);
         cmdFixed += Shims(mod);
         cmdFixed += LockPlayMaker(mod);
         if ((libs.Contains("steam_api64") || libs.Contains("steam_api"))) cmdFixed += NullSafeFacepunch(mod);
@@ -649,6 +697,47 @@ if (mode == "patch")
         if (akRouted + akStubbed > 0) { Console.WriteLine($"  sound: {akRouted} calls go to PortHub's player, {akStubbed} stubbed"); akRouted = akStubbed = 0; }
         if (missingWwise.Count > 0) { Console.WriteLine($"  Wwise entry points missing from the Android library ({missingWwise.Count}):"); foreach (var e in missingWwise) Console.WriteLine("    " + e); missingWwise.Clear(); }
     }
+    if (relativeSaves != null && relativeMethods == 0)
+        throw new InvalidOperationException("This game version doesn't use the expected Saves folder. Check for a PortHub update.");
+    foreach (var name in pauseSaves.Except(pauseFound)) Console.WriteLine($"warning: no {name} in this game version, so it only saves when it quits by itself");
+}
+
+// Adds "void OnApplicationPause(bool paused) { if (paused) OnApplicationQuit(); }".
+static void SaveOnPause(TypeDefinition type)
+{
+    var quit = type.Methods.SingleOrDefault(m => m.Name == "OnApplicationQuit" && !m.IsStatic && m.HasBody && m.Parameters.Count == 0);
+    if (quit == null || type.Methods.Any(m => m.Name == "OnApplicationPause"))
+        throw new InvalidOperationException($"{type.FullName} doesn't save on quitting as expected. Check for a PortHub update.");
+    var types = type.Module.TypeSystem;
+    var pause = new MethodDefinition("OnApplicationPause", MethodAttributes.Private | MethodAttributes.HideBySig, types.Void);
+    pause.Parameters.Add(new ParameterDefinition("paused", ParameterAttributes.None, types.Boolean));
+    var il = pause.Body.GetILProcessor();
+    var ret = il.Create(OpCodes.Ret);
+    il.Emit(OpCodes.Ldarg_1);
+    il.Emit(OpCodes.Brfalse, ret);
+    il.Emit(OpCodes.Ldarg_0);
+    il.Emit(OpCodes.Call, quit);
+    il.Append(ret);
+    type.Methods.Add(pause);
+}
+
+// Android starts in read-only /. Some games concatenate filenames onto "Saves/"
+// and check "Saves" separately. Require both literals and local file I/O.
+static bool RedirectRelativeSaves(MethodDefinition method, string folder)
+{
+    var code = method.Body.Instructions;
+    if (!code.Any(i => i.OpCode == OpCodes.Ldstr && i.Operand is "Saves/") ||
+        !code.Any(i => i.OpCode == OpCodes.Ldstr && i.Operand is "Saves") ||
+        !code.Any(i => i.Operand is MethodReference r && r.DeclaringType.FullName == "System.IO.Directory" && r.Name == "Exists") ||
+        !code.Any(i => i.Operand is MethodReference r && r.DeclaringType.FullName == "System.IO.File"))
+        return false;
+    foreach (var i in code)
+    {
+        if (i.OpCode != OpCodes.Ldstr) continue;
+        if (i.Operand is "Saves") i.Operand = folder;
+        else if (i.Operand is "Saves/") i.Operand = folder + "/";
+    }
+    return true;
 }
 
 // Debug aid: logs "TRACE Type::Method #n" on the 1st, 2nd, 4th, 8th... call of Awake/Start/OnEnable/Update and coroutine steps.

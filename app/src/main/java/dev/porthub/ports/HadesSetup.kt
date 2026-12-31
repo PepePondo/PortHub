@@ -46,7 +46,6 @@ object HadesSetup {
     internal fun invalidate(ctx: Context) {
         cache(ctx).deleteRecursively()
     }
-    private const val VULKAN_1_1 = 0x00401000
     /** AdrenoTools hook libraries PortHub ships; added to the runner APK so it can load a driver the player chose. */
     internal val DRIVER_HOOKS = listOf("libhook_impl.so", "libmain_hook.so")
     /**
@@ -55,25 +54,13 @@ object HadesSetup {
      */
     internal fun driverProperties(hostProperties: String, bc3: Boolean = false) =
         "drivers=on\ntouch=on\n" + (if (bc3) "bc3=on\n" else "") + hostProperties
-    internal fun incompatibility(sdk: Int, arm64: Boolean, vulkan11: Boolean, pages: Long): String? = when {
-        sdk < 31 -> "Hades needs Android 12 or later to restore its Vulkan surface after leaving the game."
-        !arm64 -> "Hades needs a 64-bit ARM Android device."
-        !vulkan11 -> "Hades needs a Vulkan 1.1 graphics driver. There is no OpenGL fallback."
-        pages != 4096L -> "This experimental Hades build supports 4 KB memory pages only. Its audio libraries are not ready for 16 KB devices."
-        else -> null
-    }
-
-    fun incompatibility(ctx: Context) = incompatibility(
-        android.os.Build.VERSION.SDK_INT, "arm64-v8a" in android.os.Build.SUPPORTED_ABIS,
-        ctx.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_VULKAN_HARDWARE_VERSION, VULKAN_1_1),
-        android.system.Os.sysconf(android.system.OsConstants._SC_PAGESIZE)
-    )
     /**
      * The engine reads the game's BC3 textures instead of the 720p ones, which are BC7, when the graphics driver can't
-     * read BC7. They're a folder of their own in the Steam download, with the same names.
+     * read BC7. They're a folder of their own in the Steam download, with the same names. A driver that says it can't read
+     * BC3 either, like Mali's, gets the 720p ones: the runner then turns them into something it can read, and BC7 is the better source.
      */
-    fun fitted(recipe: Recipe, bc7: Boolean?): Recipe {
-        if (recipe.hadesAudio == null || bc7 != false) return recipe
+    fun fitted(recipe: Recipe, bc7: Boolean?, bc3: Boolean?): Recipe {
+        if (recipe.hadesAudio == null || bc7 != false || bc3 == false) return recipe
         fun List<String>.bc3() = map { it.replace("Content/Win/Packages/720p/", "Content/Win/Packages/BC3/") }
         return recipe.copy(
             steam = recipe.steam.copy(files = recipe.steam.files.bc3()),

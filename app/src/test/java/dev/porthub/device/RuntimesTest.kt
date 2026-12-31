@@ -9,7 +9,6 @@ import dev.porthub.store.LibraryGame
 import dev.porthub.store.Store
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -34,11 +33,14 @@ class RuntimesTest {
     /** A change here breaks updates, saves or the build for people who already play. It needs a test on a handheld, not just a new value. */
     private val pinned = mapOf(
         "etg-unity" to Pinned("dev.porthub.unity.etg", "EtG_Data", "2017.4.27f1", "d3c26cf79414", null, "PortHub/Enter the Gungeon/Saves", 311690),
+        "card-survival-unity" to Pinned("dev.porthub.cardsurvival", "Card Survival - Tropical Island_Data", "2022.3.62f2", "f51e93972066", "468448e51a7a", "PortHub/Card Survival Tropical Island/Saves", 1694420),
         "stacklands-unity" to Pinned("dev.porthub.stacklands", "Stacklands_Data", "2022.3.4f1", "831a0d5ffc74", "2b568673601b", "PortHub/Stacklands/Saves", 1948280),
+        "crow-country-unity" to Pinned("dev.porthub.crowcountry", "Crow Country_Data", "2022.3.49f1", "731ec029ad37", "9238ccd69b1d", "PortHub/Crow Country/Saves", 1996010),
         "bomb-rush-cyberfunk-unity" to Pinned("dev.porthub.bombrush", "Bomb Rush Cyberfunk_Data", "2021.3.20f1", "94c3f265c8ce", "685d4b3a9748", "PortHub/Bomb Rush Cyberfunk/Saves/SaveData", 1353230),
         "darkwood-unity" to Pinned("dev.porthub.darkwood", "Darkwood_Data", "2021.3.30f1", "57fae6037195", null, "PortHub/Darkwood/Saves", 274520),
         "ori-de-unity" to Pinned("dev.porthub.ori", "oriDE_Data", "5.3.2f1", "fd0345dae257", null, "PortHub/Ori and the Blind Forest Definitive Edition/Saves/Ori and the Blind Forest DE", 387290),
         "slime-rancher-unity" to Pinned("dev.porthub.slimerancher", "SlimeRancher_Data", "2019.4.29f1", "0e6e3ca61244", "cedf475588b4", "PortHub/Slime Rancher/Saves", 433340),
+        "monster-train-unity" to Pinned("dev.porthub.monstertrain", "MonsterTrain_Data", "2019.4.4f1", "7319da726777", "fb8f50a3c664", "PortHub/Monster Train/Saves", 1102190),
         "risk-of-rain-2-unity" to Pinned("dev.porthub.ror2", "Risk of Rain 2_Data", "2021.3.45f2", "0e4476332c90", "1d286ba194ec", "PortHub/Risk of Rain 2", 632360),
     )
     private val games = pinned.keys.map { id -> recipes.single { it.id == id } }
@@ -69,13 +71,13 @@ class RuntimesTest {
     @Test fun `they run where Android runs 32-bit apps, and say why where it doesn't`() {
         for (r in games) {
             val here = RuntimeResolver.resolve(r, both, rules)
-            assertEquals(r.id, emptyList<String>(), here.chosen.blocks)
+            assertEquals(r.id, emptyList<String>(), here.chosen.unmet)
             assertEquals("${r.id} is used as it is", r, here.recipe)
             val there = CompatibilityResolver.check(r, only64, rules)
-            assertEquals(r.id, listOf("This game runs on a 32-bit engine, and Android on this device only runs 64-bit apps."), there.blocks)
+            assertEquals(r.id, listOf("This game runs on a 32-bit engine, and Android on this device only runs 64-bit apps."), there.unmet)
         }
         // The others aren't held back by it.
-        for (r in recipes.filter { it.unity?.player?.abi == "arm64-v8a" }) assertEquals(r.id, emptyList<String>(), CompatibilityResolver.check(r, only64, rules).blocks)
+        for (r in recipes.filter { it.unity?.player?.abi == "arm64-v8a" }) assertEquals(r.id, emptyList<String>(), CompatibilityResolver.check(r, only64, rules).unmet)
     }
 
     @Test fun `other players PortHub offers are 64-bit, for the same game and from the same download`() {
@@ -113,13 +115,13 @@ class RuntimesTest {
         assertEquals(listOf("arm64-v8a", "2021.3.99f1", "arm64"), listOf(u.player.abi, u.player.version, u.runtime))
         assertEquals("the same app and the same saves", brc.unity!!.packageName to brc.saves, u.packageName to c.recipe.saves)
         assertEquals(brc.unity.classLibs, u.classLibs)
-        assertTrue(CompatibilityResolver.check(c.recipe, only64, rules).blocks.isEmpty())
+        assertTrue(CompatibilityResolver.check(c.recipe, only64, rules).unmet.isEmpty())
     }
 
     @Test fun `a trial is only used when it's asked for`() {
         val c = RuntimeResolver.resolve(with(trial), only64, rules)
         assertNull(c.chosen.id)
-        assertTrue("it says why it can't run", c.chosen.blocks.isNotEmpty())
+        assertTrue("it says why it can't run", c.chosen.unmet.isNotEmpty())
         assertEquals("arm64", RuntimeResolver.resolve(with(trial), only64, rules, wanted = "arm64").chosen.id)
         assertEquals("arm64", RuntimeResolver.resolve(with(trial), both, rules, wanted = "arm64").chosen.id)
     }
@@ -128,7 +130,7 @@ class RuntimesTest {
         assertNull(RuntimeResolver.resolve(with(runtime("x64", "x86_64", experimental = false)), both, rules, wanted = "x64").chosen.id)
         assertNull(RuntimeResolver.resolve(with(done), both, rules, wanted = "gone").chosen.id)
         val c = RuntimeResolver.resolve(with(done), only32, rules)
-        assertTrue("PortHub's own tools need a 64-bit device", c.options.all { it.blocks.isNotEmpty() })
+        assertTrue("PortHub's own tools need a 64-bit device", c.options.all { it.unmet.isNotEmpty() })
         assertNull(c.chosen.id)
     }
 
@@ -144,10 +146,9 @@ class RuntimesTest {
     @Test fun `a game page gets the recipe with the runtime chosen for the device`() {
         val repo = RecipeRepository(recipes.map { if (it.id == brc.id) with(done) else it })
         fun page() = repo.forGame(LibraryGame(Store.STEAM, "1353230", "Bomb Rush Cyberfunk")).single { it.id == brc.id }
-        repo.blocked = { r -> CompatibilityResolver.check(r, only64, rules).blocks.firstOrNull() }
-        assertNotNull(page().unavailable)
+        assertTrue("its own runtime doesn't suit the device", CompatibilityResolver.check(page(), only64, rules).unmet.isNotEmpty())
         repo.runtime = { RuntimeResolver.resolve(it, only64, rules).recipe }
-        assertNull(page().unavailable)
+        assertTrue(CompatibilityResolver.check(page(), only64, rules).unmet.isEmpty())
         assertEquals("arm64-v8a", page().unity!!.player.abi)
     }
 

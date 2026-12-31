@@ -16,7 +16,7 @@ object HadesProvider : PortProvider {
 
     override suspend fun ready(host: SetupHost, refresh: Boolean): Boolean {
         check(host.game.steamAppId == STEAM_ID) { "Only the Steam version of Hades works" }
-        (host.recipe.unavailable ?: host.hades.incompatibility())?.let { error(it) }
+        host.recipe.unavailable?.let { error(it) }
         host.say("Looking for downloaded files")
         return !refresh && host.hades.filesKnown()
     }

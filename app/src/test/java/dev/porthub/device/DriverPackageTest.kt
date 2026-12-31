@@ -78,4 +78,25 @@ class DriverPackageTest {
             if (d.minApi > 33) assertThrows(IOException::class.java) { DriverPackage.unpack(z.inputStream(), "id", tmp.newFolder(), 33) }
         }
     }
+
+    @Test fun aDriverIsOnlySuggestedForItsOwnChip() {
+        assertEquals("RADV for Xclipse", DriverSource.of("Samsung Xclipse 940")?.name)
+        for (gpu in listOf("Adreno (TM) 650", "Mali-G68 MC4", null)) assertEquals(null, DriverSource.of(gpu))
+    }
+
+    /** The files of v1.9.5 and v1.8.0: the ones for Wayland and desktop Linux aren't for games here. */
+    @Test fun onlyTheAndroidPackageOfAReleaseIsTaken() {
+        val rx = Regex(DriverSource.of("Samsung Xclipse 940")!!.asset)
+        val files = listOf("radv-xclipse-27.0.0-devel-1fb017b.zip", "radv-xclipse-glibc-27.0.0-devel-1fb017b.zip", "radv-xclipse-wayland-27.0.0-devel-1fb017b.zip")
+        assertEquals(files.take(1), files.filter { rx.containsMatchIn(it) })
+        assertTrue(rx.containsMatchIn("radv-xclipse-27.0.0-devel-269238e.zip"))
+    }
+
+    @Test fun aChipsKnownTroubleIsSaidFirst() {
+        fun caution(gpu: String) = DriverSource.of(gpu)!!.caution(gpu)
+        assertEquals(null, caution("Samsung Xclipse 940"))
+        assertTrue(caution("Samsung Xclipse 960")!!.contains("ray tracing"))
+        assertTrue(caution("Samsung Xclipse 970")!!.contains("doesn't name"))
+        assertTrue(caution("Xclipse")!!.contains("doesn't name"))
+    }
 }
