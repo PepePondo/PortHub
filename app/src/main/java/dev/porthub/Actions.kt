@@ -2184,7 +2184,11 @@ class Actions(private val ctx: Context) {
 
     /** Where the game app keeps its saves, if that's a folder of its own. */
     private fun ownSaves(game: LibraryGame, recipe: Recipe): java.io.File? =
-        recipe.desktop?.let { s.desktopBuilder.homeDir(it) } ?: recipe.godot?.let { s.godotBuilder.savesDir(it) } ?: recipe.unity?.let { s.unityBuilder.savesDir(folderName(game)) }
+        recipe.desktop?.let { s.desktopBuilder.homeDir(it) } ?: recipe.godot?.let { s.godotBuilder.savesDir(it) }
+            ?: recipe.unity?.let {
+                val persistent = s.unityBuilder.savesDir(folderName(game))
+                if (it.dataPathInShared) dev.porthub.saves.SaveKeeper.unityRoot(persistent, s.placer.savesDir(recipe)) else persistent
+            }
 
     /** The saves as they are now, by their path in a backup. Empty: none yet. Null: PortHub can't reach them. */
     private suspend fun savesNow(game: LibraryGame, recipe: Recipe): Map<String, java.io.File>? {

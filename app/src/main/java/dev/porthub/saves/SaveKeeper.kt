@@ -50,6 +50,11 @@ class SaveKeeper(private val backups: File, private val now: () -> Long = System
     }
 
     companion object {
+        // Some Unity games keep profiles beside persistentDataPath, which may hold only crash reports.
+        // Preserve the usual parent/child handling when the two folders overlap.
+        internal fun unityRoot(persistent: File, synced: File?): File =
+            if (synced != null && !synced.startsWith(persistent) && !persistent.startsWith(synced)) synced else persistent
+
         /** How many copies of each kind are kept. */
         const val MOST = 5
         private const val PART = ".part "

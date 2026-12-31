@@ -582,6 +582,8 @@ data class UnitySpec(
      * 2 opens its chat box, and with it the on-screen keyboard.
      */
     val noPadFallbackKeys: Boolean = false,
+    /** Copy packed Mirror values through aligned locals for 32-bit ARM. */
+    val alignMirror: Boolean = false,
     /**
      * The same for the keys Unity's own player makes from gamepad buttons (Start as Return, the shoulders as Shift):
      * the game's code reads no keyboard keys while a gamepad button is down. For games that switch between gamepad and
