@@ -26,7 +26,14 @@ Steam's functions are left out, so a game sees what it would when Steam isn't ru
 
 The shared runner handles `XAudio2Create` on XAudio2 2.8, 2.9 and the 2.9 redistributable. The redistributable also accepts ordinal 1. WASAPI and XAudio2 use the same AAudio stream setup with separate output streams. No audio DLL download or player configuration is needed.
 
-The current path targets games that mix their own sound and submit PCM buffers. Each engine supports one mono or stereo mastering voice, up to 32 source voices, and one engine callback. Mono and stereo PCM16 and float32 sources use a bounded queue of 64 buffers per voice. A Box64 worker runs the callbacks and mixes 10 ms blocks with per-voice and per-channel gains and basic rate conversion. Buffers stay owned by the guest until completion or voice destruction.
+The current path targets games that mix their own sound and submit PCM buffers. Each engine supports one mono or stereo mastering voice, up to 32 source voices, and one engine callback. Mono and stereo PCM16 and float32 sources use a bounded queue of 64 buffers per voice. A Box64 worker runs the callbacks and mixes 10 ms blocks at 48 kHz with per-voice and per-channel gains. Voices at another rate are interpolated. Buffers stay owned by the guest until completion or voice destruction.
+
+Unreal prepares only one 21 ms block ahead. On a slow device its sound thread misses blocks and sends silence instead, which stutters. The runner can't see that: its queue is never empty. *Queen's Domain* on a Mali-G68 lost 863 blocks in three minutes, and 88 and 5 in two runs with these lines in `Saved/Config/WindowsNoEditor/Engine.ini`, for about 0.1 s more delay. No Set up writes them yet:
+
+```ini
+[/Script/WindowsTargetPlatform.WindowsTargetSettings]
+AudioNumBuffersToEnqueue=6
+```
 
 Submixes, custom device selection, effects, compressed formats, looping, pitch changes, deferred operations and custom routing are unsupported. See the [optional audio probe](smoke/README.md) for a device check.
 
@@ -131,7 +138,7 @@ of the RAM as graphics memory (`dxgi.maxDeviceMemory`, 1810 instead of 1856 MB) 
 
 Mali's drivers, for one, can't read PC textures and lack features that DXVK insists on. The runner fills in for them:
 
-- **PC textures** (BC1 to BC5 and BC7; not BC6H): `../hades-runner/bc_layer.c` stands between DXVK and the driver and converts each texture when it's uploaded, to plain pixels while a sixteenth of the device's memory lasts and then to ETC2, which every phone reads.
+- **PC textures** (BC1 to BC5 and BC7; not BC6H): `../hades-runner/bc_layer.c` stands between DXVK and the driver and converts each texture when it's uploaded, to plain pixels while a sixteenth of the device's memory lasts and then to ETC2, which every phone reads. Unreal games (`*-Shipping.exe`) get ETC2 from the start: with the sixteenth, Android closed *Queen's Domain* on an 8 GB phone as its first beach loaded.
 - **Features** (`src/vk_gaps.c`): wireframe is drawn solid, only the first viewport is used, dual-source blending becomes single-source, and a multi-draw becomes several draws. A shader that names clip or cull distances without using them loses the name.
 - **Shaders:** Mali gives wrong results for a composite constant made of specialization constants, so it becomes a specialization constant itself. Found by [leegao](https://leegao.github.io/winlator-internals/2025/08/10/OpCompositeConstant.html) for Winlator.
 

@@ -222,10 +222,21 @@ static int kd_fstat64(int fd, void *out)
 }
 static int kd_lock_file(FILE *f) { (void)f; return 0; }
 static int kd_unlock_file(FILE *f) { (void)f; return 0; }
-static float kd_fmaxf(float a, float b) { return fmaxf(a, b); }
-static float kd_fminf(float a, float b) { return fminf(a, b); }
-static float kd_powf(float a, float b) { return powf(a, b); }
-static float kd_roundf(float a) { return roundf(a); }
+// The bridge passes integer registers only: floating arguments and results go through XMM0 and XMM1.
+#define BINARY_FP(fn) \
+static u64 kd_##fn(void) \
+{ \
+    uint8_t *xmm = bx_emu_xmm(bx_current_emu()); \
+    float a, b; \
+    memcpy(&a, xmm, sizeof a); \
+    memcpy(&b, xmm + 16, sizeof b); \
+    a = fn(a, b); \
+    memcpy(xmm, &a, sizeof a); \
+    return 0; \
+}
+BINARY_FP(fmaxf)
+BINARY_FP(fminf)
+#undef BINARY_FP
 static FILE *kd_fdopen(int fd, const char *mode) { return fdopen(fd, mode); }
 
 static char *w2u_alloc(const wc16 *s)
@@ -619,7 +630,7 @@ bx_import_t kd_crt_table[] = {
     CRTD("locale", "___mb_cur_max_func", kd_mb_cur_max), CRTD("locale", "localeconv", kd_localeconv),
     CRTD("locale", "setlocale", kd_setlocale),
     CRTD("math", "fmaxf", kd_fmaxf), CRTD("math", "fminf", kd_fminf),
-    CRTD("math", "powf", kd_powf), CRTD("math", "roundf", kd_roundf), CRTD("math", "_fdopen", kd_fdopen),
+    CRTD("math", "_fdopen", kd_fdopen),
     CRTD("runtime", "_assert", kd_assert), CRTD("runtime", "_beginthreadex", kd_beginthreadex),
     CRTD("runtime", "_endthreadex", kd_endthreadex), CRTD("runtime", "_exit", kd_exit_crt),
     CRTD("runtime", "abort", kd_abort), CRTD("runtime", "strerror", kd_strerror),

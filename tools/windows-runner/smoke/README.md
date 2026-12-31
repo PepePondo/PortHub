@@ -10,7 +10,7 @@ The file checks reopen the synthetic executable and read its header and tail wit
 
 The C++ fixture compiles the same polymorphic type into Core.dll and the EXE. It checks typeid through different base classes, name and hash agreement, repeated lookups on workers and separate module cleanup. It also casts down, across and to an unrelated class with `dynamic_cast`, on an object of its own and one from Core.dll. Look for `smoke RTTI OK`. The runner decodes common MSVC x64 scalar, pointer, qualified and template names. Unsupported encodings retain their decorated spelling.
 
-The math checks (130–136) call functions that take or return a value in XMM0 through pointers. The list checks (140–147) use an interlocked list from three threads and read the process times. Look for `smoke math OK` and `smoke lists OK`.
+The math checks (128, 130–136) call functions that take or return a value in XMM0 through pointers. The list checks (140–147) use an interlocked list from three threads and read the process times. Look for `smoke math OK` and `smoke lists OK`.
 
 The processor check (127) counts cores with `GetLogicalProcessorInformationEx` and compares them with `GetSystemInfo`. Look for `smoke processors OK`.
 

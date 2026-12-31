@@ -94,6 +94,7 @@ static void prepare_home(const char *home)
 // The game's program: KD_EXE, or the largest .exe in the game's folder.
 #include <dirent.h>
 #include <sys/stat.h>
+#include "bc_layer.h"
 static char exe[256], game_dir[PATH_MAX];
 const char *kd_game_dir(void) { return game_dir; }
 static int find_exe(void)
@@ -146,6 +147,10 @@ int kd_probe(int argc, char **argv)
     prepare_home(home);
     snprintf(game_dir, sizeof game_dir, "%s", root);
     if (find_exe()) { fprintf(stderr, "[kd] no game program (.exe) in %s\n", root); return 1; }
+    // Unreal games leave an 8 GB phone almost no memory. Where the driver can't read PC textures, keep them small.
+    size_t name = strlen(exe);
+    static const char unreal[] = "-Shipping.exe";
+    if (name >= sizeof unreal && !strcasecmp(exe + name - (sizeof unreal - 1), unreal)) bc_always_etc2();
     if (kd_startup(exe, getenv("KD_ARGS"))) {
         fprintf(stderr, "[kd] invalid Windows executable or command line\n");
         return 1;

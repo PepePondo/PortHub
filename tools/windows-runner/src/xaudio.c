@@ -1,6 +1,8 @@
 // XAudio2 2.8/2.9 streaming voices. The guest owns sample memory until
 // OnBufferEnd. Only the attached Box64 worker calls guest callbacks.
 #include "shim.h"
+#include <sys/resource.h>
+#include <unistd.h>
 #include "worker.h"
 #include "kd_audio.h"
 #include <math.h>
@@ -40,6 +42,7 @@ typedef struct {
     u64 flushed[MAX_BUFFERS];
     u32 pending;
     double phase;
+    float before[2]; // the last frame a resampled voice has passed
     int running, started, busy, destroying;
 } source;
 
@@ -52,6 +55,7 @@ struct engine {
     source *voices[MAX_SOURCES];
     u64 callback;
     AAudioStream *stream;
+    u32 rate; // what is mixed and played; the game sees the rate it asked for
     int running, worker, closing, lost, in_pass;
 };
 
@@ -104,15 +108,25 @@ static void mix(engine *e, source *s, float *out, u32 frames)
             }
             if (s->phase < 1) {
                 const uint8_t *p = b->data + (size_t)(b->begin + s->offset) * v->block;
-                float l = sample(p, stride) * v->volume * v->gain[0];
-                float r = v->channels == 1 ? l : sample(p + stride, stride) * v->volume * v->gain[1];
+                float now[2] = {sample(p, stride), v->channels == 1 ? 0 : sample(p + stride, stride)};
+                if (v->rate != e->rate) { // between this frame and the one before it
+                    float at = (float)s->phase;
+                    for (int c = 0; c < 2; ++c) now[c] = s->before[c] + (now[c] - s->before[c]) * at;
+                }
+                float l = now[0] * v->volume * v->gain[0];
+                float r = v->channels == 1 ? l : now[1] * v->volume * v->gain[1];
                 if (e->master->channels == 1) out[i] += (l + r) * 0.5f;
                 else { out[i*2] += l; out[i*2+1] += r; }
                 ++i;
-                s->phase += (double)v->rate / e->master->rate;
+                s->phase += (double)v->rate / e->rate;
             }
             u32 consumed = (u32)s->phase;
             if (consumed > b->length - s->offset) consumed = b->length - s->offset;
+            if (consumed && v->rate != e->rate) {
+                const uint8_t *p = b->data + (size_t)(b->begin + s->offset + consumed - 1) * v->block;
+                s->before[0] = sample(p, stride);
+                if (v->channels > 1) s->before[1] = sample(p + stride, stride);
+            }
             s->offset += consumed;
             s->phase -= consumed;
             s->played += consumed;
@@ -138,7 +152,9 @@ static void *render(void *arg)
     engine *e = arg;
     pthread_mutex_lock(&e->lock);
     voice *m = e->master;
-    u32 frames = m->rate / 100, count = frames * m->channels;
+    // Windows gives this thread real-time priority. A game busy on every core would starve it.
+    setpriority(PRIO_PROCESS, gettid(), -19);
+    u32 frames = e->rate / 100, count = frames * m->channels;
     float output[1920 * 2]; // 10 ms at up to 192 kHz
     int wrote = 0, audible = 0;
     while (!e->closing) {
@@ -288,7 +304,11 @@ static u32 create_master(engine *e, voice **out, u32 channels, u32 rate, u32 fla
     *m = (voice){master_vt, e, flags, channels, rate, 4 * channels, 1, {1, 1}};
     e->master = m;
     e->closing = e->lost = 0;
-    e->stream = kd_audio_open(rate, channels, AAUDIO_FORMAT_PCM_FLOAT);
+    // Play at the device's usual rate: a 48 kHz voice then needs no resampling, whatever rate the game picked.
+    e->rate = 48000;
+    e->stream = kd_audio_open(e->rate, channels, AAUDIO_FORMAT_PCM_FLOAT);
+    // The low-latency default holds a few milliseconds, too little for a game that is late now and then.
+    if (e->stream) AAudioStream_setBufferSizeInFrames(e->stream, e->rate * 6 / 100);
     if (!e->stream || AAudioStream_requestStart(e->stream) != AAUDIO_OK) {
         close_master(e);
         hr = DEVICE_LOST;
