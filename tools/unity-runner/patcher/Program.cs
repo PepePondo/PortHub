@@ -13,6 +13,7 @@
 //        patcher roundtrip <layouts.json> <serialized file>...   (check: re-writes every object with a layout)
 using Mono.Cecil;
 using Mono.Cecil.Cil;
+using Mono.Cecil.Rocks;
 
 var mode = args[0];
 switch (mode)
@@ -584,6 +585,38 @@ if (mode == "patch")
         }
         if (n == "Assembly-CSharp.dll" && libs.Contains("AVProVideo") && mod.GetType("ShinyShoe.SteamClientHades") != null)
             cmdFixed += MonsterTrain.Adapt(mod);
+        if (n == "Assembly-CSharp.dll" && Environment.GetEnvironmentVariable("PATCH_TEXTURE_LOADER") is string loader)
+        {
+            var dir = Environment.GetEnvironmentVariable("PATCH_TEXTURE_DIR") ?? throw new IOException("Missing texture folder");
+            using var helper = AssemblyDefinition.ReadAssembly(loader);
+            var resolve = mod.ImportReference(helper.MainModule.GetType("PortHub.TexturePacks").Methods.Single(m => m.Name == "Resolve"));
+            var hooks = 0;
+            foreach (var method in mod.GetTypes().SelectMany(t => t.Methods).Where(m => m.HasBody))
+            {
+                var il = method.Body.GetILProcessor();
+                var before = hooks;
+                foreach (var call in method.Body.Instructions.ToArray())
+                {
+                    if (call.OpCode != OpCodes.Callvirt && call.OpCode != OpCodes.Call) continue;
+                    if (call.Operand is not MethodReference target || target.DeclaringType.FullName != "UnityEngine.Material"
+                        || target.Name is not ("SetTexture" or "set_mainTexture")
+                        || target.Parameters.LastOrDefault()?.ParameterType.FullName != "UnityEngine.Texture") continue;
+                    // Preserve incoming branches to the instruction. The texture is the last argument on the stack.
+                    if (before == hooks) method.Body.SimplifyMacros();
+                    var assign = il.Create(call.OpCode, target);
+                    call.OpCode = OpCodes.Ldstr;
+                    call.Operand = dir;
+                    il.InsertAfter(call, assign);
+                    il.InsertAfter(call, il.Create(OpCodes.Call, resolve));
+                    hooks++;
+                }
+                if (before != hooks) method.Body.OptimizeMacros();
+            }
+            if (hooks == 0) throw new IOException("No compatible texture assignments in this version of the game");
+            File.Copy(loader, Path.Combine(dst, "PortHub.TexturePacks.dll"), true);
+            Console.WriteLine($"  texture packs: {hooks} material assignments");
+            cmdFixed += hooks;
+        }
         cmdFixed += Shims(mod);
         cmdFixed += LockPlayMaker(mod);
         if ((libs.Contains("steam_api64") || libs.Contains("steam_api"))) cmdFixed += NullSafeFacepunch(mod);

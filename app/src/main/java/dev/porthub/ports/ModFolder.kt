@@ -46,6 +46,7 @@ data class ModOption(val path: List<String>, val value: String, val kind: Kind) 
 data class Mod(
     val id: String, val name: String, val version: String, val author: String, val on: Boolean, val options: List<ModOption>,
     val uid: String = "", val needs: List<String> = emptyList(), val problem: String? = null,
+    val texturePreview: File? = null,
 )
 
 /**

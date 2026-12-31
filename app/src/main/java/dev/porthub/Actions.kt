@@ -1233,7 +1233,13 @@ class Actions(private val ctx: Context) {
     fun mods(game: LibraryGame, recipe: Recipe): dev.porthub.ports.ModFolder? {
         val dir = recipe.mods?.let { java.io.File(s.placer.sharedRoot(), it.dir) }
             ?: recipe.unity?.takeIf { it.mods.isNotEmpty() }?.let { java.io.File(s.unityBuilder.savesDir(folderName(game)), "Mods") }
-        return dir?.let { if (recipe.mods?.kind == "tmodloader") dev.porthub.ports.TmodFolder(it) else dev.porthub.ports.ModFolder(it) }
+        return dir?.let {
+            when (recipe.mods?.kind) {
+                "tmodloader" -> dev.porthub.ports.TmodFolder(it)
+                "textures" -> dev.porthub.ports.TexturePackFolder(it)
+                else -> dev.porthub.ports.ModFolder(it)
+            }
+        }
     }
 
     val configFiles = dev.porthub.ports.ConfigFiles(java.io.File(ctx.filesDir, "config-originals"))
