@@ -123,7 +123,7 @@ but reaches only 7 to 9 FPS, limited by its GPU.
 
 At the beach *Queen's Domain* holds about 3.7 GB of its own and 1.8 GB for graphics. An 8 GB device then
 has 0.1 to 0.5 GB left, so Android may close the game, above all with other apps open. The use stayed flat
-over a 9 minute walk, so nothing leaks. Two settings made no difference on the Retroid: reporting a quarter
+over an 8 minute walk, so nothing leaks. Two settings made no difference on the Retroid: reporting a quarter
 of the RAM as graphics memory (`dxgi.maxDeviceMemory`, 1810 instead of 1856 MB) and Unreal's
 `r.Streaming.PoolSize=400` (1826 MB).
 
