@@ -116,6 +116,17 @@ use, part of the game sits in swap, so the first minute or two runs at 17 to 33 
 Compare long runs only: short ones showed
 anything from 16 to 38 for the same settings.
 
+A Mali-G68 (Android 13, with the BC6H textures of `../hades-runner/textures.c`) draws everything right
+but reaches only 7 to 9 FPS, limited by its GPU.
+
+### Memory
+
+At the beach *Queen's Domain* holds about 3.7 GB of its own and 1.8 GB for graphics. An 8 GB device then
+has 0.1 to 0.5 GB left, so Android may close the game, above all with other apps open. The use stayed flat
+over a 9 minute walk, so nothing leaks. Two settings made no difference on the Retroid: reporting a quarter
+of the RAM as graphics memory (`dxgi.maxDeviceMemory`, 1810 instead of 1856 MB) and Unreal's
+`r.Streaming.PoolSize=400` (1826 MB).
+
 ## Building
 
 Apply `box64-volatile.patch` to the Box64 0.4.4 source (`patch -p1 < box64-volatile.patch`), then build it
