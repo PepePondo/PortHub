@@ -27,6 +27,7 @@ typedef uint64_t u64; typedef uint32_t u32;
 #define LOG_TAG "porthub-il2cpp"
 
 void shim_note_image(uint8_t* b, size_t s);
+void glformat_install(void);   // glformat.c
 void* cur_teb(void);
 extern int bx_trace_imports;
 
@@ -330,6 +331,7 @@ static void do_init(void)
     load_config();
     mount_obbs();
     patch_libunity();
+    glformat_install();
     redirect_stderr();
     bx_trace_imports = 0;
     plugins_install();

@@ -28,6 +28,9 @@ class SignalisTest {
         assertEquals(game.apk.packageName, game.touchPackage)
         assertTrue(loader.clipFog)
         assertFalse(Il2cppSpec().clipFog)
+        assertEquals("rgb10a2", loader.renderTargets)
+        assertNull(Il2cppSpec().renderTargets)
+        assertEquals(mapOf("save/01/settings.ini" to listOf("fogfx=false", "mirrorfx=false")), unity.firstSettings)
         assertTrue(loader.nativeStackRoots)
         assertFalse(Il2cppSpec().nativeStackRoots)
         assertEquals("legacyDualShock", loader.pad)
@@ -39,6 +42,15 @@ class SignalisTest {
         assertEquals("hatDpad=on\n", UnityBuilder.padProperty(Il2cppSpec(pad = "incontrol")))
         assertEquals("", UnityBuilder.padProperty(Il2cppSpec(hatDpad = false)))
         assertEquals("xinput=legacy\n", UnityBuilder.padProperty(Il2cppSpec(pad = "legacyDualShock", hatDpad = false)))
+    }
+
+    @Test fun firstSettingsStayInsideTheSavesFolder() {
+        assertEquals("", UnityBuilder.firstSettingsLine(UnitySpec(player = game.unity!!.player, dataDir = "D", packageName = "p")))
+        val spec = requireNotNull(game.unity)
+        val line = UnityBuilder.firstSettingsLine(spec.copy(firstSettings = mapOf("save/a.ini" to listOf("x=1", "y=2"), "b.ini" to listOf("z=3"))))
+        assertEquals("firstSettings=save/a.ini|x=1|y=2;b.ini|z=3\n", line)
+        for (bad in listOf("../a.ini", "/a.ini", "save/../../a.ini", "a|b.ini"))
+            assertThrows(IllegalArgumentException::class.java) { UnityBuilder.firstSettingsLine(spec.copy(firstSettings = mapOf(bad to listOf("x=1")))) }
     }
 
     @Test fun onlySteamSaveTreeMapsAndUploadsStayOff() {

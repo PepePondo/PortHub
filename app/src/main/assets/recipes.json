@@ -5842,11 +5842,13 @@
           "Resources/unity_builtin_extra"
         ],
         "unityArgs": "-force-gles30",
+        "firstSettings": { "save/01/settings.ini": ["fogfx=false", "mirrorfx=false"] },
         "il2cpp": {
           "writableDataPath": true,
           "nativeStackRoots": true,
           "steamId": true,
           "clipFog": true,
+          "renderTargets": "rgb10a2",
           "pad": "legacyDualShock",
           "fmod201To202": true,
           "needsSteam": true,
@@ -5860,7 +5862,7 @@
         }
       },
       "experimental": true,
-      "notes": "Experimental. Requires the Windows Steam edition. PortHub uses Unity’s Android player and translates the Windows game code with Box64. Tested through the first save point on Adreno 740. Button prompts use PlayStation symbols. Getting your PC saves from Steam Cloud hasn't been tested yet, and PortHub doesn't send saves back."
+      "notes": "Experimental. Requires the Windows Steam edition. PortHub uses Unity’s Android player and translates the Windows game code with Box64. Tested through the first save point on Adreno 740. Volumetric Effects and Reflections start off because they slow the game down; you can turn them on under Graphics in the game. Button prompts use PlayStation symbols. Getting your PC saves from Steam Cloud hasn't been tested yet, and PortHub doesn't send saves back."
     },
     {
       "id": "hades2-macos",

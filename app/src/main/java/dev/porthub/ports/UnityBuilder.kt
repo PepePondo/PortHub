@@ -185,7 +185,7 @@ class UnityBuilder(
             }
             val envLine = if (spec.env.isNotEmpty()) "env=${spec.env.joinToString(";")}\n" else ""
             val steam = steamProperty(recipe, fromSteam)
-            assemble(unsigned, recipe, spec, assets, dex, icon, "saves=${saves.path}\nargs=${spec.unityArgs}\nsettings=${settings.joinToString(",")}\n$steam$data$pad$envLine${prefsLine(spec)}", engine)
+            assemble(unsigned, recipe, spec, assets, dex, icon, "saves=${saves.path}\nargs=${spec.unityArgs}\nsettings=${settings.joinToString(",")}\n$steam$data$pad$envLine${prefsLine(spec)}${firstSettingsLine(spec)}", engine)
             progress(null, "Signing the game's app")
             val signed = File(context.workFiles, "unitybuild/${recipe.id}.apk")
             sign(unsigned, signed)
@@ -269,6 +269,7 @@ class UnityBuilder(
                     if (il.fmod201To202 && fmodLibs.isNotEmpty()) append("fmod201To202=1\n")
                     if (il.steamId && fromSteam) steamId()?.let { append("steamid=$it\n") }
                     il.computeBuffers?.let { append("computeBuffers=$it\n") }
+                    il.renderTargets?.let { append("renderTargets=$it\n") }
                     il.patch?.let { append("patch=$it\n") }
                 })
 
@@ -283,7 +284,7 @@ class UnityBuilder(
                 val env = if (spec.env.isNotEmpty()) "env=${spec.env.joinToString(";")}\n" else ""
                 val props = "saves=${saves.path}\nargs=${spec.unityArgs}\nil2cppRoot=${gameDir.path}\n$env" +
                     (if (fmodLibs.isNotEmpty()) "fmod=on\n" else "") + padProperty(il) +
-                    (if (spec.noPadFallbackKeys) "padFallback=off\n" else "") + prefsLine(spec) +
+                    (if (spec.noPadFallbackKeys) "padFallback=off\n" else "") + prefsLine(spec) + firstSettingsLine(spec) +
                     steamProperty(recipe, fromSteam)
                 val unsigned = File(work, "unsigned.apk")
                 assemble(unsigned, recipe, spec, assets, dex, icon, props, engine)
@@ -789,6 +790,16 @@ class UnityBuilder(
             il.pad == "legacyDualShock" -> "xinput=legacy\n"
             il.hatDpad -> "hatDpad=on\n"
             else -> ""
+        }
+
+        /** GameActivity's "firstSettings=<file>|<line>|<line>;<file>|..." line. */
+        internal fun firstSettingsLine(spec: UnitySpec): String {
+            if (spec.firstSettings.isEmpty()) return ""
+            for ((file, lines) in spec.firstSettings) {
+                require(file.split('/').none { it.isEmpty() || it == "." || it == ".." }) { "Not a file in the saves folder: $file" }
+                require((lines + file).none { text -> text.any { it == '|' || it == ';' || it == '\n' || it == '\r' } }) { "Can't be passed on: $file" }
+            }
+            return "firstSettings=" + spec.firstSettings.entries.joinToString(";") { (file, lines) -> (listOf(file) + lines).joinToString("|") } + "\n"
         }
 
         /** Both Unity players check this property in GameActivity before starting the engine. */

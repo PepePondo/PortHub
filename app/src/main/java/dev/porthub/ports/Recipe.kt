@@ -595,6 +595,12 @@ data class UnitySpec(
      */
     val playerPrefs: Map<String, Int> = emptyMap(),
     /**
+     * The same for games that keep their settings in a text file: lines written before the game first starts, by file
+     * in the saves folder ("save/01/settings.ini"). A file that's already there, such as one from Steam Cloud, is
+     * never changed.
+     */
+    val firstSettings: Map<String, List<String>> = emptyMap(),
+    /**
      * Environment variables set before Unity's player starts, as "NAME=value". Risk of Rain 2 sets
      * GC_FREE_SPACE_DIVISOR=1: Mono's collector (incremental mode crashes it) then pauses the game a third as often.
      */
@@ -659,6 +665,8 @@ data class Il2cppSpec(
     val needsSteam: Boolean = false,
     /** Loader computeBuffers=: "cpu" keeps ComputeBuffers in memory and draws indirect instancing from a texture (GLES 3.0). */
     val computeBuffers: String? = null,
+    /** Loader renderTargets=: "rgb10a2" swaps 16-bit-per-channel render targets for 10-bit ones, which Adreno blends much faster. */
+    val renderTargets: String? = null,
     /** Loader patch=: byte patches to GameAssembly.dll ("rva:old hex:new hex;..."), applied only where the old bytes match. */
     val patch: String? = null,
     /**

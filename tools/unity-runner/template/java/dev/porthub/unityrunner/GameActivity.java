@@ -139,6 +139,7 @@ public class GameActivity extends Activity {
             if (value > 0) try { android.system.Os.setenv("PORTHUB_" + name.toUpperCase(java.util.Locale.ROOT), Integer.toString(value), true); } catch (Exception ignored) { }
         }
         seedPlayerPrefs(property("prefs"));
+        writeFirstSettings(property("saves"), property("firstSettings"));
         if ("on".equals(property("fmod"))) loadFmod();
         if ("on".equals(property("touch"))) startTouch();
         player23 = newPlayer2023();
@@ -277,6 +278,27 @@ public class GameActivity extends Activity {
             try { ed.putInt(key, Integer.parseInt(kv.substring(eq + 1).trim())); changed = true; } catch (NumberFormatException ignored) { }
         }
         if (changed) ed.commit();
+    }
+
+    /**
+     * "firstSettings=save/settings.ini|key=value|key=value;...": settings files in the saves folder PortHub starts a
+     * game off with. A file that's already there is the player's own and stays as it is.
+     */
+    private void writeFirstSettings(String saves, String files) {
+        if (saves == null || saves.isEmpty() || files == null) return;
+        for (String entry : files.split(";")) {
+            String[] parts = entry.split("\\|");
+            File f = new File(saves, parts[0]);
+            if (parts.length < 2 || f.exists()) continue;
+            f.getParentFile().mkdirs();
+            StringBuilder text = new StringBuilder();
+            for (int i = 1; i < parts.length; i++) text.append(parts[i]).append("\r\n");
+            try (OutputStream out = new FileOutputStream(f)) {
+                out.write(text.toString().getBytes("UTF-8"));
+            } catch (java.io.IOException e) {
+                f.delete();
+            }
+        }
     }
 
     private String property(String key) {

@@ -42,12 +42,17 @@ writableDataPath=1      Unity 2020 games writing beside their data use persisten
 nativeStackRoots=1      include live ARM64 stack frames and saved registers in the guest GC scan during native-to-guest calls
 patch=<rva>:<old hex>:<new hex>[;...]   byte patches to GameAssembly.dll, applied only where the old bytes match
 computeBuffers=cpu      keep ComputeBuffers in memory and draw DrawMeshInstancedIndirect as a procedural draw
+renderTargets=rgb10a2   turn 16-bit-per-channel (ARGB64) render targets into 10-bit ones, which Adreno blends much faster
 ```
 
 `computeBuffers=cpu` is for GLES 3.0, which has no storage or indirect-argument buffers. At each indirect draw the
 buffer bound to the material is copied into `_InstanceTex` (RGBA32F, 1024 texels a row) and the draw becomes
 DrawMeshInstancedProcedural; the shader needs a GLES program that reads its instances from there (the patcher's
 `GlesOverrides.cs`).
+
+`renderTargets=rgb10a2` is for games that light their scene in ARGB64 targets (GL_RGBA16). SIGNALIS's first room with
+fog went from 34 to 59 FPS on an Adreno 650. Colours keep 10 bits and alpha only 2, so compare pictures before using it.
+It also catches ARGB64 textures loaded from files, whose upload would then fail: don't use it for games that have those.
 
 The game folder also holds `GameAssembly.dll`, `<data>/il2cpp_data` and `stub-x64`. The engine's data goes in the
 OBB files.
