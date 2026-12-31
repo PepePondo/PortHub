@@ -1618,7 +1618,8 @@ class Actions(private val ctx: Context) {
         /** The store said how big the game is: all of it, and what isn't here yet. */
         val size: (Long, Long) -> Unit = { total, missing ->
             val later = if (fits) null else laterSpace(game, recipe)
-            s.work.space.claim(key, game.name, dir, missing, later?.let { (total - it.first).coerceAtLeast(0) } ?: 0, later?.second)
+            val place = later?.let { (total - it.first).coerceAtLeast(0) } ?: 0
+            s.work.space.claim(key, game.name, dir, missing, if (recipe.unity != null && recipe.unity.il2cpp == null) dev.porthub.work.Space.toInstall(place) else place, later?.second)
         }
         val request = requestFor(recipe, game)
         ownFolder(recipe, game)?.let { return copyOwnFiles(game, recipe, request, it, dir, key, progress) }
@@ -2090,7 +2091,7 @@ class Actions(private val ctx: Context) {
             check(s.installer.uninstall(packageName)) { "The old ${game.name} app wasn't uninstalled" }
         }
         keepInstalled(recipe, packageName, key)
-        val pkg = installSaying(apk, key)
+        val pkg = installSaying(apk, key, builtAs = recipe.game ?: game.name)
         s.installer.rememberPackage(recipe.id, pkg)
         s.previousApps.commit(recipe.id, placedBuild(game, recipe))
         } catch (e: InstallNotConfirmedException) {
@@ -2481,10 +2482,10 @@ class Actions(private val ctx: Context) {
      * Installs [apk] and says on the jobs [keys] what's really happening: handing a game of gigabytes to Android takes a
      * while before there's a dialog to confirm, and so can what comes after it.
      */
-    private suspend fun installSaying(apk: java.io.File, vararg keys: String, confirm: String = "Confirm the install in Android's dialog…"): String {
+    private suspend fun installSaying(apk: java.io.File, vararg keys: String, confirm: String = "Confirm the install in Android's dialog…", builtAs: String? = null): String {
         fun say(progress: Float?, message: String) = keys.forEach { k -> s.jobs.update(k) { it.copy(progress = progress, message = message) } }
         say(null, "Getting the app ready to install…")
-        return s.installer.install(apk, { say(it, "Getting the app ready to install…") }, { say(null, confirm) })
+        return s.installer.install(apk, { say(it, "Getting the app ready to install…") }, { say(null, confirm) }, builtAs)
             .also { say(null, "Installed. Finishing up…"); s.journal.installed(it, s.installer.signer(it)) }
     }
 

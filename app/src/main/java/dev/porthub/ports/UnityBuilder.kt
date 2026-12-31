@@ -124,6 +124,7 @@ class UnityBuilder(
                 put("PATCH_STREAMING", streaming.path)
                 put("PATCH_PERSISTENT", saves.path)
                 if (spec.relativeSaves) put("PATCH_RELATIVE_SAVES", saves.path)
+                if (spec.saveOnPause.isNotEmpty()) put("PATCH_PAUSE_SAVES", spec.saveOnPause.joinToString(","))
                 if (spec.akplayer) put("PATCH_AKPLAYER", assetFile("PortHub.AkPlayer.dll").path)
                 if (spec.alignMirror) put("PATCH_ALIGN_MIRROR", "1")
                 if (spec.androidInput) put("PATCH_ANDROID_INPUT", assetFile("PortHub.AndroidInput.dll").path)

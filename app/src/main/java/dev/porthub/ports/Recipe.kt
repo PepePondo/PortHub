@@ -574,6 +574,8 @@ data class UnitySpec(
     val dataPathInShared: Boolean = false,
     /** The game opens files under a literal "Saves/" relative to its working directory. */
     val relativeSaves: Boolean = false,
+    /** Components whose OnApplicationQuit saves the game: they also save when it leaves the screen, as Android may close it there. */
+    val saveOnPause: List<String> = emptyList(),
     /**
      * Drop the keys Android adds for gamepad buttons an app doesn't take (Start and A become Enter, Select becomes
      * Menu). The game still sees the buttons themselves. For games where Enter does something unwanted: Risk of Rain
