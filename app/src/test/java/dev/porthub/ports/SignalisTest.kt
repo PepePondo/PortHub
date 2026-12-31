@@ -30,7 +30,7 @@ class SignalisTest {
         assertFalse(Il2cppSpec().clipFog)
         assertEquals("rgb10a2", loader.renderTargets)
         assertNull(Il2cppSpec().renderTargets)
-        assertEquals(mapOf("save/01/settings.ini" to listOf("fogfx=false", "mirrorfx=false")), unity.firstSettings)
+        assertEquals(mapOf("save/01/settings.ini" to listOf("mirrorfx=false")), unity.firstSettings)
         assertTrue(loader.nativeStackRoots)
         assertFalse(Il2cppSpec().nativeStackRoots)
         assertEquals("legacyDualShock", loader.pad)
