@@ -72,6 +72,10 @@ if (mode == "patch")
     var dst = args[2];
     var relativeSaves = Environment.GetEnvironmentVariable("PATCH_RELATIVE_SAVES");
     int relativeMethods = 0;
+    // PATCH_PAUSE_SAVES=<type>[,<type>]: components that save the game when it quits. Android closes an app in the
+    // background without telling it, so they save when the game leaves the screen too.
+    var pauseSaves = (Environment.GetEnvironmentVariable("PATCH_PAUSE_SAVES") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries);
+    var pauseFound = new HashSet<string>();
     var libs = new HashSet<string>(args[3].Split(','), StringComparer.OrdinalIgnoreCase);
     // What the game sees as its command line: the desktop executable's name (EtG.x86_64, Stacklands.exe...).
     var gameDir = Path.GetDirectoryName(Path.GetFullPath(src).TrimEnd('/', Path.DirectorySeparatorChar))!;
@@ -155,6 +159,8 @@ if (mode == "patch")
             mesh.Body.GetILProcessor().Emit(OpCodes.Ret);
             cmdFixed++;
         }
+        foreach (var name in pauseSaves)
+            if (mod.GetType(name) is { } type) { SaveOnPause(type); pauseFound.Add(name); cmdFixed++; }
         foreach (var t in mod.GetTypes())
             foreach (var m in t.Methods)
             {
@@ -726,6 +732,26 @@ if (mode == "patch")
     }
     if (relativeSaves != null && relativeMethods == 0)
         throw new InvalidOperationException("This game version doesn't use the expected Saves folder. Check for a PortHub update.");
+    foreach (var name in pauseSaves.Except(pauseFound)) Console.WriteLine($"warning: no {name} in this game version, so it only saves when it quits by itself");
+}
+
+// Adds "void OnApplicationPause(bool paused) { if (paused) OnApplicationQuit(); }".
+static void SaveOnPause(TypeDefinition type)
+{
+    var quit = type.Methods.SingleOrDefault(m => m.Name == "OnApplicationQuit" && !m.IsStatic && m.HasBody && m.Parameters.Count == 0);
+    if (quit == null || type.Methods.Any(m => m.Name == "OnApplicationPause"))
+        throw new InvalidOperationException($"{type.FullName} doesn't save on quitting as expected. Check for a PortHub update.");
+    var types = type.Module.TypeSystem;
+    var pause = new MethodDefinition("OnApplicationPause", MethodAttributes.Private | MethodAttributes.HideBySig, types.Void);
+    pause.Parameters.Add(new ParameterDefinition("paused", ParameterAttributes.None, types.Boolean));
+    var il = pause.Body.GetILProcessor();
+    var ret = il.Create(OpCodes.Ret);
+    il.Emit(OpCodes.Ldarg_1);
+    il.Emit(OpCodes.Brfalse, ret);
+    il.Emit(OpCodes.Ldarg_0);
+    il.Emit(OpCodes.Call, quit);
+    il.Append(ret);
+    type.Methods.Add(pause);
 }
 
 // Android starts in read-only /. Some games concatenate filenames onto "Saves/"

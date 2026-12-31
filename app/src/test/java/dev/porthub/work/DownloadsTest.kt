@@ -190,6 +190,15 @@ class DownloadsTest {
             .also { assertFalse(it is TightSpace) }
     }
 
+    @Test fun `installing a built app takes a copy of it`() {
+        val mb = 1L shl 20
+        assertEquals((400 + 400 + 256) * mb, Space.toInstall(400 * mb))
+        assertEquals(0, Space.toInstall(0))
+        // Crow Country on a Retroid Pocket 5: Android refused with 822 MB free.
+        assertFalse(Space.installFits(1050 * mb, 822 * mb))
+        assertTrue(Space.installFits(1050 * mb, 1900 * mb))
+    }
+
     @Test fun `a download that's all here needs nothing`() {
         free["int"] = 10L shl 20
         space.claim("a", "A", int, 0)
