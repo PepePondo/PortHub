@@ -6,7 +6,8 @@ import android.system.Os;
 import android.view.AttachedSurfaceControl;
 import android.view.Surface;
 import android.view.SurfaceControl;
-import android.view.View;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.view.WindowManager;
 
 import dev.porthub.bridge.BridgeProvider;
@@ -68,6 +69,7 @@ public class GameActivity extends NativeActivity {
         touch = new TouchOverlay(this, BridgeProvider.property(this, "host"), new TouchOverlay.Backend() {
             @Override public void pad(int b, float[] a) { nativePad(b, a[0], a[1], a[2], a[3], a[4], a[5]); }
             @Override public void touch(float x, float y, boolean down) { nativeTouch(x, y, down); }
+            @Override public boolean handlesMouse() { return true; }
             @Override public void suspend(boolean on) { nativeSuspend(on); }
             @Override public void exit() { Starts.ok(GameActivity.this); finishAndRemoveTask(); }
         });
@@ -84,6 +86,8 @@ public class GameActivity extends NativeActivity {
         if (!stub.setExecutable(true, true)) throw new java.io.IOException("stub-x64");
         File log = new File(BridgeProvider.property(this, "log"));
         log.getParentFile().mkdirs();
+        // The run before stays readable, so opening the game again after a crash doesn't lose what it said.
+        if (log.length() > 0) log.renameTo(new File(log.getParentFile(), log.getName().replaceFirst("\\.log$", "") + ".prev.log"));
         Os.setenv("KD_STUB", stub.getPath(), true);
         Os.setenv("KD_DXVK_DIR", dir.getPath(), true);
         Os.setenv("KD_LOG_FILE", log.getPath(), true);
@@ -129,10 +133,11 @@ public class GameActivity extends NativeActivity {
         if (focus) { hideBars(); touch.show(); }
     }
 
-    @SuppressWarnings("deprecation")
     private void hideBars() {
-        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN
-            | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-            | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+        getWindow().setDecorFitsSystemWindows(false);
+        WindowInsetsController bars = getWindow().getInsetsController();
+        if (bars == null) return;
+        bars.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+        bars.hide(WindowInsets.Type.systemBars());
     }
 }

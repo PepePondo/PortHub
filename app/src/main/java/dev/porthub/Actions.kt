@@ -1052,7 +1052,12 @@ class Actions(private val ctx: Context) {
                 intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION)
             }
         }
-        ctx.startActivity(intent)
+        dev.porthub.diagnostics.Log.about("play:${recipe.id}") {
+            val version = runCatching { ctx.packageManager.getPackageInfo(pkg, 0).versionName }.getOrNull()
+            dev.porthub.diagnostics.Log.i("Play", "starting $pkg $version" + if (safe) " in safe mode" else "")
+            try { ctx.startActivity(intent) } catch (e: RuntimeException) { dev.porthub.diagnostics.Log.e("Play", "Android didn't start it", e); throw e }
+        }
+        started = Started(recipe.id, android.os.SystemClock.elapsedRealtime())
         if (!safe) s.gameSettings.markApplied(recipe, dev.porthub.ports.GameSettings.LAUNCH)
         game?.let { s.history.played(it.key) }
         // Semi-automatic: float the steps left to do inside the port over it (when the player turned that on).
@@ -1288,6 +1293,36 @@ class Actions(private val ctx: Context) {
     private fun part(id: String, title: String, text: String?, required: Boolean = false) =
         dev.porthub.diagnostics.ReportPart(id, title, dev.porthub.diagnostics.ReportCleaner.clean(text.orEmpty()), required)
 
+    /** The game PortHub started last, and when. */
+    private class Started(val recipe: String, val at: Long)
+    @Volatile private var started: Started? = null
+
+    /** The player is back in PortHub. Of a port that can't say how it ended, how soon that was tells whether it even started. */
+    fun noteReturn() {
+        val start = started ?: return
+        started = null
+        val seconds = (android.os.SystemClock.elapsedRealtime() - start.at) / 1000
+        dev.porthub.diagnostics.Log.about("play:${start.recipe}") { dev.porthub.diagnostics.Log.i("Play", "back in PortHub $seconds s after the start") }
+    }
+
+    /** What the device has left and what's connected to it: many problems come from that. */
+    private fun conditions(): List<String> {
+        fun gb(bytes: Long) = "%.1f GB".format(java.util.Locale.ROOT, bytes / 1e9)
+        val memory = android.app.ActivityManager.MemoryInfo().also { ctx.getSystemService(android.app.ActivityManager::class.java).getMemoryInfo(it) }
+        val pads = android.view.InputDevice.getDeviceIds().toList().mapNotNull(android.view.InputDevice::getDevice)
+            .filter { !it.isVirtual && it.supportsSource(android.view.InputDevice.SOURCE_GAMEPAD) }.map { d ->
+                dev.porthub.diagnostics.Around.pad(d.vendorId, d.productId, d.hasKeys(*dev.porthub.diagnostics.Around.KEYS), d.motionRanges.map { android.view.MotionEvent.axisToString(it.axis).removePrefix("AXIS_") })
+            }.distinct()
+        val power = ctx.getSystemService(android.os.PowerManager::class.java)
+        return listOfNotNull(
+            runCatching { "Free storage: ${gb(s.placer.sharedRoot().usableSpace)}, for PortHub's own files: ${gb(ctx.filesDir.usableSpace)}" }.getOrNull(),
+            "Free memory: ${gb(memory.availMem)} of ${gb(memory.totalMem)}" + if (memory.lowMemory) ", low" else "",
+            "Battery saver: ${if (power.isPowerSaveMode) "on" else "off"}" + if (android.os.Build.VERSION.SDK_INT >= 29) ", heat: ${dev.porthub.diagnostics.Around.heat(power.currentThermalStatus)}" else "",
+            "Controllers: " + pads.joinToString("; ").ifEmpty { "none" },
+            runCatching { android.provider.Settings.Secure.getString(ctx.contentResolver, android.provider.Settings.Secure.DEFAULT_INPUT_METHOD) }.getOrNull()?.substringBefore('/')?.ifBlank { null }?.let { "Keyboard app: $it" },
+        )
+    }
+
     /** What sending needs to know about this device. */
     private fun facts(port: String, release: String): dev.porthub.diagnostics.SendFacts {
         val device = s.device.profile.value
@@ -1303,6 +1338,7 @@ class Actions(private val ctx: Context) {
                 part("about", "About", "PortHub ${BuildConfig.VERSION_NAME}, Android ${android.os.Build.VERSION.RELEASE}", required = true),
                 part("crash", "Crash", why, required = true),
                 part("device", "Device", s.device.report()),
+                part("state", "Settings and state", conditions().joinToString("\n")),
                 part("log", "PortHub's log", if (crash == null) dev.porthub.diagnostics.Log.tail(400, 60_000) else before),
             ), facts = facts("porthub", "PortHub ${BuildConfig.VERSION_NAME}").copy(crash = why?.let(dev.porthub.diagnostics.CrashText::trouble)))
         }
@@ -1313,21 +1349,24 @@ class Actions(private val ctx: Context) {
         val status = portStatus(recipe)
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             val pkg = s.installer.knownPackage(recipe)
-            val version = pkg?.let { runCatching { ctx.packageManager.getPackageInfo(it, 0).versionName }.getOrNull() }
+            val app = pkg?.let { runCatching { ctx.packageManager.getPackageInfo(it, 0) }.getOrNull() }
+            val runsAs = pkg?.let(s.installer::runsAs)
+            val engine = dev.porthub.device.RuntimeResolver.engine(recipe, runsAs)
             val record = s.journal.records.value[recipe.id]
             val dir = java.io.File(s.placer.sharedRoot(), "PortHub/${folderName(game)}")
             val runs = if (status?.diagnostics == true && pkg != null) s.bridge.diagnostics(pkg, s.unityBuilder.signingCertificate()) else null
             // The run that crashed may not be the last one: players open the game again to see if it works.
             val before = runs?.crashed == 1
-            val names = if (before) listOf("previous-run.log", "Logs/game.prev.log") else listOf("last-run.log", "Logs/game.log")
-            val log = names.map { java.io.File(dir, it) }.firstOrNull { it.isFile && it.canRead() }
+            val target = recipe.data.target?.let { java.io.File(s.placer.sharedRoot(), it) }
+            val log = dev.porthub.ports.GameLogs.find(listOfNotNull(dir, target).distinct(), before)
                 ?: if (recipe.hadesAudio != null && pkg != null) hadesSaves().log() else null
             val about = listOfNotNull(
                 "PortHub ${BuildConfig.VERSION_NAME}, Android ${android.os.Build.VERSION.RELEASE}",
                 "Game: ${game.name} (${game.store.label})", "Port: ${recipe.name} [${recipe.id}]",
-                "App: ${if (version == null) "not installed" else "$pkg $version" + (s.installer.runsAs(pkg!!)?.let { ", $it" } ?: "")}",
-                dev.porthub.device.RuntimeResolver.engine(recipe)?.let { "Runs on: $it" },
+                "App: " + (app?.let { "$pkg ${it.versionName}" + runsAs?.let { r -> ", $r" }.orEmpty() + dev.porthub.diagnostics.Around.installed(it.lastUpdateTime) } ?: "not installed"),
+                engine?.let { "Runs on: $it" },
                 status?.failedAt?.let { "The last start ended in a crash" },
+                (s.files.lastRecord(game) ?: recipe.data.target?.let(s.files::placedBuild))?.let { dev.porthub.diagnostics.Around.files(it, game.store.label, s.files.tested(game, recipe.id)) },
                 if (usesUnchecked(game, recipe)) "Files: the player's own, used although they didn't pass the check" else null,
                 record?.let { "Last setup: ${it.step} ${it.status}" + (it.error?.let { e -> " ($e)" } ?: "") },
             )
@@ -1344,6 +1383,9 @@ class Actions(private val ctx: Context) {
                 },
                 s.gameSettings.values(recipe).takeIf { it.isNotEmpty() }?.let { v -> "Settings: " + v.entries.joinToString { "${it.key}=${it.value}" } },
                 (s.jobs.state.value[setupKey(recipe)]?.takeIf { it.running })?.let { "Now: " + (setupPart(game, recipe, s.jobs.state.value)?.message?.ifBlank { null } ?: it.message) },
+                if (pkg == null) null else runCatching { touch(recipe) }.getOrNull()?.let(dev.porthub.diagnostics.Around::touch),
+                pkg?.let { "File access: ${dev.porthub.ports.FileAccess.said(ctx, it)}" },
+                *conditions().toTypedArray(),
                 "May install apps: ${if (s.installer.canInstall()) "yes" else "no"}" +
                     s.dialogs.requests.value.joinToString("") { ". Waiting for: ${it.title} (opened ${it.opened} times, ${if (it.seen) "shown" else "not seen"})" },
             )
@@ -1352,13 +1394,19 @@ class Actions(private val ctx: Context) {
                 part("runs", "How the game closed", runs?.text()?.ifBlank { null }),
                 part("device", "Device", s.device.report()),
                 part("state", "Settings and state", state.joinToString("\n")),
-                part("log", "PortHub's log for this game", dev.porthub.diagnostics.Log.tail { e -> e.work?.substringAfter(':') in setOf(recipe.id, game.key) }),
-                part("game", if (before) "The game's log from the run that crashed" else "The game's last log", log?.let { dev.porthub.ports.logTail(it) }),
+                part("log", "PortHub's log for this game", dev.porthub.diagnostics.Log.tail(200) { e ->
+                    // Only this game's own jobs. What's logged outside any job can be about another game, and which games a player has stays theirs.
+                    e.work?.substringAfter(':') in setOf(recipe.id, game.key)
+                }),
+                part("game", if (before) "The game's log from the run that crashed" else "The game's last log", log?.let {
+                    // Which file and from when: an old one may not be about this problem.
+                    "${it.name}, written ${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.ROOT).format(java.util.Date(it.lastModified()))}\n" + dev.porthub.ports.GameLogs.tail(it)
+                }),
             ), facts = facts(recipe.id, playRelease(recipe) ?: "not installed").let { f ->
                 val failed = record?.takeIf { it.error != null && it.status != dev.porthub.setup.SetupStatus.DONE }
                 f.copy(
-                    driver = if ((runs?.crashed ?: 0) > 0) null else driverName(status), engine = dev.porthub.device.RuntimeResolver.engine(recipe), step = failed?.step?.name, setup = failed?.error, crash = runs?.trouble(),
-                    abi = if (pkg != null && s.installer.runsAs(pkg) == "32-bit") android.os.Build.SUPPORTED_32_BIT_ABIS.firstOrNull() ?: f.abi else f.abi,
+                    driver = if ((runs?.crashed ?: 0) > 0) null else driverName(status), engine = engine, step = failed?.step?.name, setup = failed?.error, crash = runs?.trouble(), oddEnd = runs?.oddEnd(),
+                    abi = if (runsAs == "32-bit") android.os.Build.SUPPORTED_32_BIT_ABIS.firstOrNull() ?: f.abi else f.abi,
                 )
             })
             ""

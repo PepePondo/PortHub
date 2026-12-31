@@ -3,7 +3,7 @@ import { GitHub, GitHubSaysNo } from './github.js'
 import { CONSENT, MAX_BYTES, Refused, hex, issueBody, mark, problemId, read, title, updated } from './report.js'
 
 /** [failures]: how many runs in a row GitHub may fail before the maintainers hear of it; six are an hour. */
-export const LIMITS = { senderHour: 10, day: 500, issuesDay: 10, perRun: 5, failures: 6 }
+export const LIMITS = { senderHour: 10, day: 300, issuesDay: 10, perRun: 5, failures: 6 }
 const HOUR = 3_600_000
 const DAY = 24 * HOUR
 const KEEP = 30 * DAY
@@ -200,8 +200,10 @@ async function write(env, github, now) {
     if (p.issue === null && left <= 0) continue
     if (!github.token) await github.signIn()
     const versions = (await env.DB.prepare('SELECT * FROM problem_versions WHERE problem = ? ORDER BY first DESC LIMIT 20').bind(p.id).all()).results
-    const last = (await env.DB.prepare("SELECT body FROM reports WHERE problem = ? AND state = 'waiting' ORDER BY made DESC LIMIT 3").bind(p.id).all()).results
-    const text = issueBody(p, versions, last.map((r) => JSON.parse(r.body).words).filter(Boolean))
+    // Of ten reports what's short, and of the newest that has them also the logs: reading ten reports' logs would take too long.
+    const last = (await env.DB.prepare(`SELECT made, CASE WHEN id = (SELECT id FROM reports WHERE problem = ?1 AND state = 'waiting' AND json_type(body, '$.parts') IS NOT NULL ORDER BY made DESC LIMIT 1)
+      THEN body ELSE json_remove(body, '$.parts', '$.stack') END AS body FROM reports WHERE problem = ?1 AND state = 'waiting' ORDER BY made DESC LIMIT 10`).bind(p.id).all()).results
+    const text = issueBody(p, versions, last.map((r) => ({ ...JSON.parse(r.body), made: r.made })))
     if (p.issue === null) { await create(env, github, p, text, now); left-- } else await update(env, github, p, versions, text, now)
   }
 }

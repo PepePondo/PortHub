@@ -1,0 +1,194 @@
+# Card Survival: Tropical Island
+Card Survival - Tropical Island.exe	666624:9837cf73ee29ff3b9711
+Card Survival - Tropical Island_Data/app.info	50:5032aeefec048bc2a39e
+Card Survival - Tropical Island_Data/boot.config	93:8a8ef085b3c842ec3b49
+Card Survival - Tropical Island_Data/globalgamemanagers	62596:716595ccb45f1a667ca5
+Card Survival - Tropical Island_Data/globalgamemanagers.assets	116880:1807238bf927b196bb6c
+Card Survival - Tropical Island_Data/globalgamemanagers.assets.resS	2796240:8c8d65e4df4f89c0fa77
+Card Survival - Tropical Island_Data/level0	47536:b635ca22b3316c4ca852
+Card Survival - Tropical Island_Data/level1	784360:72f5c2d0c160f6950f26
+Card Survival - Tropical Island_Data/level2	1407664:22bb55f884fbd43b2243
+Card Survival - Tropical Island_Data/level3	1896:cf2427cee0e67bf5d7c6
+Card Survival - Tropical Island_Data/Managed/Accessibility.dll	12288:7330aa847544837bf354
+Card Survival - Tropical Island_Data/Managed/Assembly-CSharp-firstpass.dll	399872:40ac1a849d6e72b0f58b
+Card Survival - Tropical Island_Data/Managed/Assembly-CSharp.dll	998400:3e6ea9c7ebeed703d59e
+Card Survival - Tropical Island_Data/Managed/DemiLib.dll	11776:a3e451ac6337515734df
+Card Survival - Tropical Island_Data/Managed/DOTween.dll	159744:f6b609c2c0b2351b5f0f
+Card Survival - Tropical Island_Data/Managed/DOTweenPro.dll	15872:1e39e1a6c4bbccd9dbb1
+Card Survival - Tropical Island_Data/Managed/Mono.Data.Sqlite.dll	166912:d7cd69652930df95ebc3
+Card Survival - Tropical Island_Data/Managed/Mono.Posix.dll	214528:46985e5811631a472399
+Card Survival - Tropical Island_Data/Managed/Mono.Security.dll	241152:621dffdbd90aef247d07
+Card Survival - Tropical Island_Data/Managed/Mono.WebBrowser.dll	166912:ee99c54f7b5f986de7d2
+Card Survival - Tropical Island_Data/Managed/mscorlib.dll	4631552:5d19e8972ccbe551d2d0
+Card Survival - Tropical Island_Data/Managed/netstandard.dll	90112:c2db6e7376977c5c7f17
+Card Survival - Tropical Island_Data/Managed/Newtonsoft.Json.dll	691712:c1707b17df636cd6d4a8
+Card Survival - Tropical Island_Data/Managed/Novell.Directory.Ldap.dll	246272:b31623621bab262c9bbd
+Card Survival - Tropical Island_Data/Managed/Ookii.Dialogs.dll	133632:c7c3cc354c6f109c545a
+Card Survival - Tropical Island_Data/Managed/System.ComponentModel.Composition.dll	257024:22b20ae69b2f22cb5703
+Card Survival - Tropical Island_Data/Managed/System.ComponentModel.DataAnnotations.dll	84992:29879b72804d66113202
+Card Survival - Tropical Island_Data/Managed/System.Configuration.dll	124928:be7973deb1ba181bb158
+Card Survival - Tropical Island_Data/Managed/System.Core.dll	1113088:3da6e99cf1252905ee90
+Card Survival - Tropical Island_Data/Managed/System.Data.DataSetExtensions.dll	29696:8bdfb7f32e7aed506571
+Card Survival - Tropical Island_Data/Managed/System.Data.dll	2125312:ba738301e76f0b124597
+Card Survival - Tropical Island_Data/Managed/System.Design.dll	282112:3a3b2b57ae22ae6c24c4
+Card Survival - Tropical Island_Data/Managed/System.DirectoryServices.dll	93184:9f9402e3db0619b83dd6
+Card Survival - Tropical Island_Data/Managed/System.dll	2639872:1cf8a12f3677d8d711bd
+Card Survival - Tropical Island_Data/Managed/System.Drawing.Design.dll	29696:49212044f3feb3690d6d
+Card Survival - Tropical Island_Data/Managed/System.Drawing.dll	489984:5bc47329baa3d6258c52
+Card Survival - Tropical Island_Data/Managed/System.EnterpriseServices.dll	44544:a3216f319705da76ffae
+Card Survival - Tropical Island_Data/Managed/System.IO.Compression.dll	114688:500d25c823f91af5667c
+Card Survival - Tropical Island_Data/Managed/System.IO.Compression.FileSystem.dll	18432:646da710f32683556ceb
+Card Survival - Tropical Island_Data/Managed/System.Net.Http.dll	122880:e3a0c9315e4d1ba34baf
+Card Survival - Tropical Island_Data/Managed/System.Numerics.dll	119296:f6b7b9419f05ca3eb0be
+Card Survival - Tropical Island_Data/Managed/System.Runtime.Serialization.dll	934400:91cbc3d5426e478dacfc
+Card Survival - Tropical Island_Data/Managed/System.Runtime.Serialization.Formatters.Soap.dll	38400:c312db11ce7f54754c66
+Card Survival - Tropical Island_Data/Managed/System.Security.dll	320000:cec7babdca5a0744a31a
+Card Survival - Tropical Island_Data/Managed/System.ServiceModel.Internals.dll	215040:a159585269445889ba53
+Card Survival - Tropical Island_Data/Managed/System.Transactions.dll	35328:4cfb4c0b3d955defd3f8
+Card Survival - Tropical Island_Data/Managed/System.Web.ApplicationServices.dll	33792:a5cf3ee7a1d7b38e7d68
+Card Survival - Tropical Island_Data/Managed/System.Web.dll	3138560:c9d75207479fb86e1fce
+Card Survival - Tropical Island_Data/Managed/System.Web.Services.dll	782336:3874250dff01dfe64e6b
+Card Survival - Tropical Island_Data/Managed/System.Windows.Forms.dll	3053568:3b578dc5ed7ed9694d53
+Card Survival - Tropical Island_Data/Managed/System.Xml.dll	3160064:a26978f20a9db67f5527
+Card Survival - Tropical Island_Data/Managed/System.Xml.Linq.dll	136704:069e0a34dc463a17a479
+Card Survival - Tropical Island_Data/Managed/Unity.AI.Navigation.dll	20480:b03fd4f2508863c990cc
+Card Survival - Tropical Island_Data/Managed/Unity.Analytics.DataPrivacy.dll	8704:6d5af17b646f74c25e78
+Card Survival - Tropical Island_Data/Managed/Unity.Recorder.Base.dll	5632:3b2a5293bd51f17c6cb6
+Card Survival - Tropical Island_Data/Managed/Unity.Recorder.dll	7168:93da0c3243d4ba3d2e8c
+Card Survival - Tropical Island_Data/Managed/Unity.Services.Analytics.dll	73728:8e0a6eb8fbb7582222c2
+Card Survival - Tropical Island_Data/Managed/Unity.Services.Core.Analytics.dll	5632:252f0982652e87ba7929
+Card Survival - Tropical Island_Data/Managed/Unity.Services.Core.Components.dll	10752:19008fd45cfb92430797
+Card Survival - Tropical Island_Data/Managed/Unity.Services.Core.Configuration.dll	14336:2216865596db69e70394
+Card Survival - Tropical Island_Data/Managed/Unity.Services.Core.Device.dll	6656:8db81c235d480cfe1458
+Card Survival - Tropical Island_Data/Managed/Unity.Services.Core.dll	16384:10cb1085731c034c73ae
+Card Survival - Tropical Island_Data/Managed/Unity.Services.Core.Environments.dll	5632:7824fde0947430f1526e
+Card Survival - Tropical Island_Data/Managed/Unity.Services.Core.Environments.Internal.dll	5120:7e9d0d70ae02ad8450eb
+Card Survival - Tropical Island_Data/Managed/Unity.Services.Core.Internal.dll	74240:2019f3c9000747bfb8e7
+Card Survival - Tropical Island_Data/Managed/Unity.Services.Core.Networking.dll	8192:58c3ea819c779a96e314
+Card Survival - Tropical Island_Data/Managed/Unity.Services.Core.Registration.dll	18432:73acc36023b3d73e1455
+Card Survival - Tropical Island_Data/Managed/Unity.Services.Core.Scheduler.dll	12800:fc82797d6236483fc4c5
+Card Survival - Tropical Island_Data/Managed/Unity.Services.Core.Telemetry.dll	8704:aabb253813c48ad48c03
+Card Survival - Tropical Island_Data/Managed/Unity.Services.Core.Threading.dll	7168:5958d28c23990b8cc0e7
+Card Survival - Tropical Island_Data/Managed/Unity.TextMeshPro.dll	380416:ebed84238a8b56263787
+Card Survival - Tropical Island_Data/Managed/Unity.Timeline.dll	127488:982a5f03407d7612fb38
+Card Survival - Tropical Island_Data/Managed/UnityEngine.AccessibilityModule.dll	23984:d86324a1ad6938dc246b
+Card Survival - Tropical Island_Data/Managed/UnityEngine.AIModule.dll	58792:cde4d8fd362929779001
+Card Survival - Tropical Island_Data/Managed/UnityEngine.AndroidJNIModule.dll	95144:26d1808be8c309e60e30
+Card Survival - Tropical Island_Data/Managed/UnityEngine.AnimationModule.dll	164272:8b60c9eabcc1f9b6394a
+Card Survival - Tropical Island_Data/Managed/UnityEngine.ARModule.dll	21424:091137cdb7e2c0dfd574
+Card Survival - Tropical Island_Data/Managed/UnityEngine.AssetBundleModule.dll	33200:a007e4b3490647cc448e
+Card Survival - Tropical Island_Data/Managed/UnityEngine.AudioModule.dll	71592:e5b82e0d92fdb9b8dd31
+Card Survival - Tropical Island_Data/Managed/UnityEngine.ClothModule.dll	26544:40502a6543f8a8c08b05
+Card Survival - Tropical Island_Data/Managed/UnityEngine.ClusterInputModule.dll	21936:fc12c43c1faaca3bd76f
+Card Survival - Tropical Island_Data/Managed/UnityEngine.ClusterRendererModule.dll	22440:657a4d10dd0dd4840ee9
+Card Survival - Tropical Island_Data/Managed/UnityEngine.ContentLoadModule.dll	27560:b3329476bdac4e5212e2
+Card Survival - Tropical Island_Data/Managed/UnityEngine.CoreModule.dll	1393584:f9d63875f242caff2e78
+Card Survival - Tropical Island_Data/Managed/UnityEngine.CrashReportingModule.dll	21416:760cc9da450a0136fb98
+Card Survival - Tropical Island_Data/Managed/UnityEngine.DirectorModule.dll	25000:dc7f2c2b260ee8b11a86
+Card Survival - Tropical Island_Data/Managed/UnityEngine.dll	126896:ffc9c2276f5806f1ab97
+Card Survival - Tropical Island_Data/Managed/UnityEngine.DSPGraphModule.dll	29616:58e2d7f43b7517b24cba
+Card Survival - Tropical Island_Data/Managed/UnityEngine.GameCenterModule.dll	40368:4dc97b3906603278c4a8
+Card Survival - Tropical Island_Data/Managed/UnityEngine.GIModule.dll	20400:68e02eb50f79206568b8
+Card Survival - Tropical Island_Data/Managed/UnityEngine.GridModule.dll	25520:098df9010b9c305671a2
+Card Survival - Tropical Island_Data/Managed/UnityEngine.HotReloadModule.dll	20400:b46cbdda6fc67e2d6a3c
+Card Survival - Tropical Island_Data/Managed/UnityEngine.ImageConversionModule.dll	24496:a02ad9f1a2eba49af4a6
+Card Survival - Tropical Island_Data/Managed/UnityEngine.IMGUIModule.dll	191400:50d5ab69b6ed72aa95ec
+Card Survival - Tropical Island_Data/Managed/UnityEngine.InputLegacyModule.dll	39336:01fcc168fff6b4094268
+Card Survival - Tropical Island_Data/Managed/UnityEngine.InputModule.dll	23984:a4896ca39d10b9ee7790
+Card Survival - Tropical Island_Data/Managed/UnityEngine.JSONSerializeModule.dll	22440:95f9108df04f963364ce
+Card Survival - Tropical Island_Data/Managed/UnityEngine.LocalizationModule.dll	21416:ce1eaaede074f1d2b84f
+Card Survival - Tropical Island_Data/Managed/UnityEngine.NVIDIAModule.dll	34216:badcc4c216f944d9d48a
+Card Survival - Tropical Island_Data/Managed/UnityEngine.ParticleSystemModule.dll	161704:6dee130af4b91ba1ce2c
+Card Survival - Tropical Island_Data/Managed/UnityEngine.PerformanceReportingModule.dll	20912:e320a9303741b042c22c
+Card Survival - Tropical Island_Data/Managed/UnityEngine.Physics2DModule.dll	141744:199cca8df457d404fe26
+Card Survival - Tropical Island_Data/Managed/UnityEngine.PhysicsModule.dll	138664:10011f499e208ab4081b
+Card Survival - Tropical Island_Data/Managed/UnityEngine.ProfilerModule.dll	20392:4c9f46770c68ddb78c04
+Card Survival - Tropical Island_Data/Managed/UnityEngine.PropertiesModule.dll	155560:2918c42b5f996740c2e5
+Card Survival - Tropical Island_Data/Managed/UnityEngine.RuntimeInitializeOnLoadManagerInitializerModule.dll	20392:8b67cfae80a268c2c3ee
+Card Survival - Tropical Island_Data/Managed/UnityEngine.ScreenCaptureModule.dll	21424:0cbd5c7a2f866af0ac3a
+Card Survival - Tropical Island_Data/Managed/UnityEngine.SharedInternalsModule.dll	33192:8b32e4f5a30dd91d35ab
+Card Survival - Tropical Island_Data/Managed/UnityEngine.SpatialTracking.dll	11776:6787dec3d615bb84bff2
+Card Survival - Tropical Island_Data/Managed/UnityEngine.SpriteMaskModule.dll	22440:8fbcbd5563987cbec3d4
+Card Survival - Tropical Island_Data/Managed/UnityEngine.SpriteShapeModule.dll	26536:6646e81d3f065255f36b
+Card Survival - Tropical Island_Data/Managed/UnityEngine.StreamingModule.dll	20912:c082e35927fec05e4713
+Card Survival - Tropical Island_Data/Managed/UnityEngine.SubstanceModule.dll	25008:193b336898fd4a2ed1e0
+Card Survival - Tropical Island_Data/Managed/UnityEngine.SubsystemsModule.dll	35240:ab5e3a4294d48259b3da
+Card Survival - Tropical Island_Data/Managed/UnityEngine.TerrainModule.dll	101296:b36d0eeca0448f6360c2
+Card Survival - Tropical Island_Data/Managed/UnityEngine.TerrainPhysicsModule.dll	21416:091c6ee40bc23d98505b
+Card Survival - Tropical Island_Data/Managed/UnityEngine.TextCoreFontEngineModule.dll	72616:c0e85ceb5fcfd08cb913
+Card Survival - Tropical Island_Data/Managed/UnityEngine.TextCoreTextEngineModule.dll	249256:5ea35c73fc6e49e9da95
+Card Survival - Tropical Island_Data/Managed/UnityEngine.TextRenderingModule.dll	39344:4b43d65fa8dac85ace09
+Card Survival - Tropical Island_Data/Managed/UnityEngine.TilemapModule.dll	47024:f862ad040e17fc20e6ec
+Card Survival - Tropical Island_Data/Managed/UnityEngine.TLSModule.dll	27056:f66cdd3ba24f8df1a135
+Card Survival - Tropical Island_Data/Managed/UnityEngine.UI.dll	264704:a10e525bad819cb0f8eb
+Card Survival - Tropical Island_Data/Managed/UnityEngine.UIElementsModule.dll	1536424:9f43db35a4044f6feba2
+Card Survival - Tropical Island_Data/Managed/UnityEngine.UIModule.dll	36784:35cc9c45164aa3f765a8
+Card Survival - Tropical Island_Data/Managed/UnityEngine.UmbraModule.dll	20392:abd6dd6e34e18eaf50ec
+Card Survival - Tropical Island_Data/Managed/UnityEngine.UnityAnalyticsCommonModule.dll	21416:8a3c7deae564bf7db0d5
+Card Survival - Tropical Island_Data/Managed/UnityEngine.UnityAnalyticsModule.dll	44976:475db72402f4ea5bf3d6
+Card Survival - Tropical Island_Data/Managed/UnityEngine.UnityConnectModule.dll	22448:8492b1456a4fc796a1dc
+Card Survival - Tropical Island_Data/Managed/UnityEngine.UnityCurlModule.dll	21936:be71fe7271c98b30ead5
+Card Survival - Tropical Island_Data/Managed/UnityEngine.UnityTestProtocolModule.dll	20392:2d128565146c43b5c15b
+Card Survival - Tropical Island_Data/Managed/UnityEngine.UnityWebRequestAssetBundleModule.dll	23472:7129db4fc494e586d006
+Card Survival - Tropical Island_Data/Managed/UnityEngine.UnityWebRequestAudioModule.dll	22952:c52c25ee08ad53851669
+Card Survival - Tropical Island_Data/Managed/UnityEngine.UnityWebRequestModule.dll	58792:674a764b91f031ed2a0d
+Card Survival - Tropical Island_Data/Managed/UnityEngine.UnityWebRequestTextureModule.dll	21936:e3ab39a46361f2116527
+Card Survival - Tropical Island_Data/Managed/UnityEngine.UnityWebRequestWWWModule.dll	31656:75fc85da5ac95bb53702
+Card Survival - Tropical Island_Data/Managed/UnityEngine.VehiclesModule.dll	24496:8a908dc263188615e4bc
+Card Survival - Tropical Island_Data/Managed/UnityEngine.VFXModule.dll	58800:de02949d19b0e6a070ff
+Card Survival - Tropical Island_Data/Managed/UnityEngine.VideoModule.dll	41384:e70d042824d30db82974
+Card Survival - Tropical Island_Data/Managed/UnityEngine.VirtualTexturingModule.dll	36264:051fb47f01c11119c954
+Card Survival - Tropical Island_Data/Managed/UnityEngine.VRModule.dll	27056:fc0246cec5b685e1b25b
+Card Survival - Tropical Island_Data/Managed/UnityEngine.WindModule.dll	21416:b0cccc70a0630a5524cb
+Card Survival - Tropical Island_Data/Managed/UnityEngine.XR.LegacyInputHelpers.dll	23552:2dd046b895c6de47e58e
+Card Survival - Tropical Island_Data/Managed/UnityEngine.XRModule.dll	71080:09f8f88b28bed536ff74
+Card Survival - Tropical Island_Data/Plugins/Steamworks.NET.txt	239:ddf1973bcf33282da03d
+Card Survival - Tropical Island_Data/Plugins/x86_64/steam_api64.dll	265504:238243867b2f2daf54ac
+Card Survival - Tropical Island_Data/resources.assets	18279660:b5c2fe5c10f1564c1354
+Card Survival - Tropical Island_Data/resources.assets.resS	34035056:45275d88c4676f35e10d
+Card Survival - Tropical Island_Data/Resources/unity default resources	1564240:6f5ea5605cb6771e20ab
+Card Survival - Tropical Island_Data/Resources/unity_builtin_extra	333684:e091c449cd65ff969e38
+Card Survival - Tropical Island_Data/RuntimeInitializeOnLoads.json	1288:5ea09afb0c554f5d17c5
+Card Survival - Tropical Island_Data/ScriptingAssemblies.json	3584:be703139ec2f49520629
+Card Survival - Tropical Island_Data/sharedassets0.assets	62311232:8fab002e17bb0741f900
+Card Survival - Tropical Island_Data/sharedassets0.assets.resS	162291136:a764c43f3f4c5ab8e56a
+Card Survival - Tropical Island_Data/sharedassets0.resource	43648768:873246d16bfcf05d0052
+Card Survival - Tropical Island_Data/sharedassets1.assets	1364360:b12598361064c9cbf735
+Card Survival - Tropical Island_Data/sharedassets1.assets.resS	16089040:398caed10d8ffa41ae7e
+Card Survival - Tropical Island_Data/sharedassets1.resource	7232:61ac68f60ea7d392c110
+Card Survival - Tropical Island_Data/sharedassets2.assets	1229712:83b366d1d395d97d9f69
+Card Survival - Tropical Island_Data/sharedassets2.assets.resS	2354656:6ed261663818155605ad
+Card Survival - Tropical Island_Data/sharedassets2.resource	4373024:ae790c8323f6b27b64d8
+Card Survival - Tropical Island_Data/sharedassets3.assets	277:36843761f0127d9f7529
+Card Survival - Tropical Island_Data/StreamingAssets/Localization/De.csv	1559398:251070893af8b969e775
+Card Survival - Tropical Island_Data/StreamingAssets/Localization/Es.csv	1534123:e4f7db929c387ca33bd1
+Card Survival - Tropical Island_Data/StreamingAssets/Localization/Fr.csv	1602926:f8789ab19c49863dac3e
+Card Survival - Tropical Island_Data/StreamingAssets/Localization/Hun.csv	1543395:ce3c6376cb7bd3b41e17
+Card Survival - Tropical Island_Data/StreamingAssets/Localization/Jp.csv	1577295:f22b4d829abaf50d41a6
+Card Survival - Tropical Island_Data/StreamingAssets/Localization/Kr.csv	1559704:20ff2abde852660e8655
+Card Survival - Tropical Island_Data/StreamingAssets/Localization/Pl.csv	1528283:85521aadcfe33a0c5e43,1526778:6d9df00c12c785e3c643
+Card Survival - Tropical Island_Data/StreamingAssets/Localization/SimpCn.csv	1445721:c693f66c4a176409caa4
+Card Survival - Tropical Island_Data/StreamingAssets/Localization/Tr.csv	1531958:c1a212ba0392d4780925
+Card Survival - Tropical Island_Data/StreamingAssets/UnityServicesProjectConfiguration.json	1075:bde80d3689f68fdb6fe4
+MonoBleedingEdge/EmbedRuntime/mono-2.0-bdwgc.dll	7897520:5132ab61340f7f2184fd
+MonoBleedingEdge/EmbedRuntime/MonoPosixHelper.dll	611240:3e8248556be43d31e04f
+MonoBleedingEdge/etc/mono/2.0/Browsers/Compat.browser	1605:187dff516f9448e63ea5
+MonoBleedingEdge/etc/mono/2.0/DefaultWsdlHelpGenerator.aspx	60575:b3e4b508aab3cf201c06
+MonoBleedingEdge/etc/mono/2.0/machine.config	29066:3fbcec786ac4b6e81b6d
+MonoBleedingEdge/etc/mono/2.0/settings.map	2622:dd2be2dbccd347367193
+MonoBleedingEdge/etc/mono/2.0/web.config	11635:574e4b24015852d45ac8
+MonoBleedingEdge/etc/mono/4.0/Browsers/Compat.browser	1605:187dff516f9448e63ea5
+MonoBleedingEdge/etc/mono/4.0/DefaultWsdlHelpGenerator.aspx	60575:b3e4b508aab3cf201c06
+MonoBleedingEdge/etc/mono/4.0/machine.config	33598:7a9bca61e6af9ad720da
+MonoBleedingEdge/etc/mono/4.0/settings.map	2622:8e17e2aec423a8e6fb43
+MonoBleedingEdge/etc/mono/4.0/web.config	18802:771648fadc7ed9a422b4
+MonoBleedingEdge/etc/mono/4.5/Browsers/Compat.browser	1605:187dff516f9448e63ea5
+MonoBleedingEdge/etc/mono/4.5/DefaultWsdlHelpGenerator.aspx	60575:b3e4b508aab3cf201c06
+MonoBleedingEdge/etc/mono/4.5/machine.config	34056:392e5ae6b3dad59418bd
+MonoBleedingEdge/etc/mono/4.5/settings.map	2622:8e17e2aec423a8e6fb43
+MonoBleedingEdge/etc/mono/4.5/web.config	18811:56c4c47501664bc3bcd5
+MonoBleedingEdge/etc/mono/browscap.ini	311984:2d5454e161de8a5b6591
+MonoBleedingEdge/etc/mono/config	3815:52795ffda8b88701793a
+MonoBleedingEdge/etc/mono/mconfig/config.xml	25817:936520d5bb5c00a1985d
+UnityCrashHandler64.exe	1185192:9982ae3a246ce24bc99e
+UnityPlayer.dll	31100840:422e2ad3b5b564db09be

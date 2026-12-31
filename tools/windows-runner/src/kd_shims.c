@@ -5,6 +5,8 @@
 #include "shim.h"
 const char *kd_exe(void);
 #include "kd_audio.h"
+#include "display.h"
+#include "pointer.h"
 #include <ctype.h>
 #include <time.h>
 #include <errno.h>
@@ -1266,7 +1268,10 @@ static kd_msg_t kd_queue[KD_QN];
 static u32 kd_q_head, kd_q_tail;
 static u32 kd_keystate[256];
 static u32 kd_hold[256];
-static int kd_mouse_x, kd_mouse_y, kd_mouse_release;
+static _Atomic int kd_mouse_x, kd_mouse_y;
+static pthread_mutex_t mouse_lock = PTHREAD_MUTEX_INITIALIZER;
+static pointer_button left_button;
+static int press_x, press_y, motion_x, motion_y, have_motion;
 
 static void kd_push_msg(u32 msg, u64 wp, u64 lp)
 {
@@ -1326,48 +1331,60 @@ void kd_input_key_tap(u32 vk)
 
 void kd_input_mouse_move(int x, int y)
 {
-    kd_mouse_x = x;
-    kd_mouse_y = y;
-    kd_push_msg(0x0200 /* WM_MOUSEMOVE */, 0, ((u64)(u16)y << 16) | (u16)x);
+    pthread_mutex_lock(&mouse_lock);
+    motion_x = x;
+    motion_y = y;
+    have_motion = 1;
+    pthread_mutex_unlock(&mouse_lock);
 }
 
-static u32 kd_mouse_down;
 void kd_input_mouse_button(int down, int x, int y)
 {
-    kd_mouse_x = x;
-    kd_mouse_y = y;
-    if (down) {
-        if (kd_mouse_down) return;
-        kd_mouse_down = 1;
-        kd_mouse_release = 0;
-        kd_keystate[0x01 /* VK_LBUTTON */] = 1;
-        kd_push_msg(0x0201, 1, ((u64)(u16)y << 16) | (u16)x);
-    } else {
-        if (!kd_mouse_down) return;
-        // Let short taps span at least a couple of presented frames.
-        if (!kd_mouse_release) kd_mouse_release = 3;
+    pthread_mutex_lock(&mouse_lock);
+    if (down && !left_button.press) {
+        press_x = x;
+        press_y = y;
     }
+    motion_x = x;
+    motion_y = y;
+    have_motion = 1;
+    pointer_request(&left_button, down, x != kd_mouse_x || y != kd_mouse_y);
+    pthread_mutex_unlock(&mouse_lock);
 }
 
-static void kd_mouse_finish_release(int x, int y)
+void kd_cancel_mouse(void)
 {
-    kd_mouse_down = 0;
-    kd_mouse_x = x;
-    kd_mouse_y = y;
-    kd_keystate[0x01] = 0;
-    kd_push_msg(0x0202, 0, ((u64)(u16)y << 16) | (u16)x);
+    pthread_mutex_lock(&mouse_lock);
+    pointer_cancel(&left_button);
+    have_motion = 0;
+    pthread_mutex_unlock(&mouse_lock);
 }
 
 // ---------- input hold bookkeeping ----------
-// frames left before a synthetic mouse-up is delivered
-static void kd_mouse_finish_release(int x, int y);
 static void kd_input_frame(void)
 {
     for (int vk = 0; vk < 256; ++vk) {
         if (kd_hold[vk] && !--kd_hold[vk]) kd_release_key((u32)vk);
     }
-    if (kd_mouse_release && !--kd_mouse_release)
-        kd_mouse_finish_release(kd_mouse_x, kd_mouse_y);
+    pthread_mutex_lock(&mouse_lock);
+    // Keep the original target through button-down, even if a drag or hover
+    // arrives before the next present. Publish mouse messages on one thread.
+    if (left_button.press || have_motion) {
+        int x = left_button.press ? press_x : motion_x;
+        int y = left_button.press ? press_y : motion_y;
+        if (x != kd_mouse_x || y != kd_mouse_y) {
+            kd_mouse_x = x;
+            kd_mouse_y = y;
+            kd_push_msg(0x0200 /* WM_MOUSEMOVE */, left_button.held, ((u64)(u16)y << 16) | (u16)x);
+        }
+        if (!left_button.press) have_motion = 0;
+    }
+    int change = pointer_frame(&left_button);
+    if (change) {
+        kd_keystate[0x01 /* VK_LBUTTON */] = left_button.held;
+        kd_push_msg(change > 0 ? 0x0201 : 0x0202, left_button.held, ((u64)(u16)kd_mouse_y << 16) | (u16)kd_mouse_x);
+    }
+    pthread_mutex_unlock(&mouse_lock);
 }
 
 static int kd_translate_vk(u32 vk)
@@ -1400,7 +1417,8 @@ static u64 kd_RegisterClassW(const void *cls)
 static u64 kd_CreateWindowExW(u64 exstyle, const WCHAR16 *cls, const WCHAR16 *title, u64 style,
                               int x, int y, int w, int h, u64 parent, u64 menu, u64 inst, u64 param)
 {
-    (void)exstyle; (void)style; (void)x; (void)y; (void)w; (void)h; (void)parent; (void)menu; (void)inst; (void)param;
+    (void)exstyle; (void)style; (void)x; (void)y; (void)menu; (void)inst; (void)param;
+    if (!parent) display_client(w, h);
     char *c = cls ? w2u(cls, -1) : strdup("");
     char *t = title ? w2u(title, -1) : strdup("");
     fprintf(stderr, "[kd] CreateWindowExW class='%s' title='%s'\n", c, t);
@@ -1503,7 +1521,11 @@ static u64 kd_PostMessageW(u64 hwnd, u32 msg, u64 wp, u64 lp)
 static u64 kd_SendMessageW(u64 hwnd, u32 msg, u64 wp, u64 lp)
 { (void)hwnd; return kd_wndproc ? bx_call(kd_wndproc, 4, (u64)kd_hwnd, msg, wp, lp) : 0; }
 static u64 kd_SetWindowPos(u64 hwnd, u64 after, int x, int y, int cx, int cy, u32 flags)
-{ (void)hwnd; (void)after; (void)x; (void)y; (void)cx; (void)cy; (void)flags; return 1; }
+{
+    (void)after; (void)x; (void)y;
+    if (hwnd == (u64)kd_hwnd && !(flags & 1 /* SWP_NOSIZE */)) display_client(cx, cy);
+    return 1;
+}
 static u64 kd_GetWindowLongPtrW(u64 hwnd, int idx) { (void)hwnd; (void)idx; return 0; }
 static u64 kd_SetWindowLongPtrW(u64 hwnd, int idx, u64 val) { (void)hwnd; (void)idx; (void)val; return 0; }
 static u64 kd_IsWindowVisible(u64 hwnd) { (void)hwnd; return 1; }

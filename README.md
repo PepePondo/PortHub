@@ -38,7 +38,7 @@ What we stick to:
 | --- | --- |
 | **Community ports** | Ports made by their own developers, installed from their own releases. Most come from the [OpenPortsGames](https://openportsgames.com) catalog; `assets/extra_ports.json` adds ones from GitHub that aren't listed there yet. |
 | **PortHub forks** | Community ports with small changes so they find the game and start straight into it ([full list](#what-we-built-or-changed-for-1-click)). They credit the original developer. |
-| **PortHub's own** | Apps PortHub builds on your device from your copy of the game. The Unity runner plays Enter the Gungeon, Stacklands, Bomb Rush Cyberfunk, Darkwood, Ori, Risk of Rain 2 and Slime Rancher on Unity's own Android player, no port needed. Embed builds put your game inside a community port's APK (CelesteAndroid). |
+| **PortHub's own** | Apps PortHub builds on your device from your copy of the game. The Unity runner plays Enter the Gungeon, Stacklands, Bomb Rush Cyberfunk, Darkwood, Ori, Risk of Rain 2, Slime Rancher, Crow Country, Monster Train and Card Survival on Unity's own Android player, no port needed. Embed builds put your game inside a community port's APK (CelesteAndroid). |
 
 Each port has a **recipe** that says which files it needs, where they go and how it starts (see
 [Recipes](#recipes)). Community ports without one get a generic setup: install the APK and copy the game to
@@ -188,6 +188,8 @@ into one tap.
 | Ori and the Blind Forest: DE | Unity runner: Unity 5.3, with our own controller support. |
 | Risk of Rain 2 | Unity runner: the Windows build with sound, tuned to fix garbage-collection stutter. |
 | Slime Rancher | Unity runner: the Windows build, with its Direct3D shaders converted to OpenGL ES and controllers recognized as on Android. |
+| Crow Country, Card Survival: Tropical Island | Unity runner: the Windows builds, with their Direct3D shaders converted. Card Survival also saves when you leave it. |
+| Monster Train | Unity runner: the Windows build, with its videos on Android's decoder and controller support added. |
 | MONOMOON, Buckshot Roulette, Vital Shell, Overlooting, Digseum, Nodebuster, Funi Raccoon Game, Outhold, Ballionaire, Arctic Eggs, Magic Archery, A Game About Feeding A Black Hole | Godot runner: the game's own pack on Godot's Android player, with touch as the mouse, stand-ins for desktop add-ons, and C# games on Microsoft's .NET for Android. |
 | HoloCure, OTXO | Windows runner: the game's own Windows version through Box64 and DXVK, without Wine. Built on [santigt11](https://github.com/santigt11)'s runner. |
 | Celeste | Embed build: your Steam files go inside CelesteAndroid's APK, which imports them on first launch. |
@@ -383,9 +385,11 @@ Since version 0.5.1 you can send a report straight from PortHub: on a game's pag
 <img src="docs/screenshots/send.webp" alt="The page before sending, which says what happens with the report and asks what it's about" width="640">
 
 - **You decide each time.** PortHub shows the exact contents, and nothing leaves your device until you press **Send**. With no connection, a report you sent waits and goes out later.
-- **What's in it:** the port and its version, PortHub's version, your device model, chips, graphics driver and Android version, the engine the game runs on, and a random number for that report. For a problem, also the error and
-  the first lines of a crash. For "how it runs", also your answers. And anything you write yourself.
-- **What isn't:** your store accounts, games list, saves, files, or logs. Account names, addresses and names of your own files are taken out of the text, but don't write anything private in it.
+- **What's in it:** the port and its version, PortHub's version, your device model, chips, graphics driver and Android version, the engine the game runs on, and a random number for that report. For a problem, also the error,
+  the first lines of a crash, how the game closed, its last log, PortHub's own log about that game, the game's settings in PortHub, your device's details and free space, and the maker's and model's numbers of connected controllers. For "how it runs", also your answers. And anything you write yourself.
+- **A report about PortHub itself** has PortHub's whole log, and that names the games it worked on. A report about a game only has what's about that game.
+- **Logs:** they go with a problem since 0.6.1; older versions leave them out. They're switched on when the report opens, because most problems can't be found without them. You can switch each part off, and read all of it first.
+- **What isn't:** your store accounts, games list, saves or files. Account names, addresses and names of your own files are taken out of the text, but don't write anything private in it.
 - **Where it goes:** our report server, which runs at Cloudflare. Cloudflare sees your network address, as with every website. We keep only a scrambled form of it, for a day, to stop floods of reports.
 - **Who sees it:** problems become issues in a private GitHub repository that only maintainers can read. "How it runs" answers that we accept are shown to other players, without your note or the random number.
 - **How long:** 30 days, then only counts stay. Before that you can delete a report yourself: **Settings > About & diagnostics**, open it, **Delete it from the server**. It's then also taken out of the issue it became, but GitHub keeps the issue's earlier versions, which only maintainers can see.
@@ -427,10 +431,10 @@ that bug is fixed.
 - **Logs:**
   - A game: open its page, the menu at the top right, then **Report a problem**. PortHub gathers the device, the port and the
     last logs, shows you all of it, and lets you leave parts out. Then share, copy or save it, or open a GitHub issue with
-    it. PortHub sends nothing by itself.
+    it. **Send it to PortHub** sends the same parts, logs included, to PortHub's maintainer. PortHub sends nothing by itself.
   - PortHub crashes: PortHub shows a crash report the next time it opens, with the same choices. It also stays in
     Settings > About & diagnostics.
-  - Unity runner games write `Internal storage/PortHub/<game>/last-run.log` every time they run, and keep the one before as `previous-run.log`. Attach the one from the run that went wrong.
+  - Unity and Godot runner games write `Internal storage/PortHub/<game>/last-run.log` every time they run, and keep the one before as `previous-run.log`. Attach the one from the run that went wrong.
   - With a computer: reproduce the bug, then run `adb logcat -d > log.txt` and attach the file.
 - **Screenshots or a short video** for anything visual (black screens, broken graphics, wrong controls).
 

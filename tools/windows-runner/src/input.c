@@ -12,10 +12,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "display.h"
 
 void kd_input_key(uint32_t vk, int down);
 void kd_input_mouse_move(int x, int y);
 void kd_input_mouse_button(int down, int x, int y);
+void kd_cancel_mouse(void);
 
 typedef struct {
     uint16_t buttons;
@@ -66,7 +68,7 @@ static int16_t touch_lx, touch_ly, touch_rx, touch_ry;
 static uint8_t touch_lt, touch_rt;
 static int touch_suspended;
 // The overlay's free finger as a left mouse button (menus).
-static int touch_mouse_down, touch_mouse_x, touch_mouse_y;
+static int touch_mouse_down;
 
 static int16_t axis16(float v)
 {
@@ -254,19 +256,21 @@ static int handle(AInputEvent *e)
     }
     int action = AMotionEvent_getAction(e) & AMOTION_EVENT_ACTION_MASK;
     int x = (int)AMotionEvent_getX(e, 0), y = (int)AMotionEvent_getY(e, 0);
+    display_pointer(&x, &y);
     switch (action) {
         case AMOTION_EVENT_ACTION_DOWN:
-            kd_input_mouse_move(x, y);
             kd_input_mouse_button(1, x, y);
             return 1;
         case AMOTION_EVENT_ACTION_MOVE:
+        case AMOTION_EVENT_ACTION_HOVER_ENTER:
+        case AMOTION_EVENT_ACTION_HOVER_MOVE:
             kd_input_mouse_move(x, y);
             return 1;
         case AMOTION_EVENT_ACTION_UP:
             kd_input_mouse_button(0, x, y);
             return 1;
         case AMOTION_EVENT_ACTION_CANCEL:
-            kd_input_mouse_button(0, x, y);
+            kd_cancel_mouse();
             return 1;
     }
     return 0;
@@ -302,6 +306,7 @@ void kd_input_focus(ANativeActivity *app, int focused)
 {
     (void)app;
     fprintf(stderr, "[kd] window focus %d\n", focused);
+    if (!focused) kd_cancel_mouse();
     if (!focused && pad_connected) {
         pthread_mutex_lock(&pad_lock);
         pad_keys = pad_hat = 0;
@@ -335,28 +340,24 @@ JNIEXPORT void JNICALL Java_dev_porthub_windowsrunner_GameActivity_nativePad(JNI
 JNIEXPORT void JNICALL Java_dev_porthub_windowsrunner_GameActivity_nativeTouch(JNIEnv *e, jclass c, jfloat x, jfloat y, jboolean down)
 {
     (void)e; (void)c;
-    int was;
+    int px = (int)x, py = (int)y;
+    display_pointer(&px, &py);
     pthread_mutex_lock(&pad_lock);
     if (touch_suspended) {
         pthread_mutex_unlock(&pad_lock);
         return;
     }
-    touch_mouse_x = (int)x; touch_mouse_y = (int)y;
-    was = touch_mouse_down;
-    if (down) touch_mouse_down = 1; else touch_mouse_down = 0;
+    int was = touch_mouse_down;
+    touch_mouse_down = down;
     pthread_mutex_unlock(&pad_lock);
-    if (down) {
-        if (!was) kd_input_mouse_move(touch_mouse_x, touch_mouse_y);
-        kd_input_mouse_button(1, touch_mouse_x, touch_mouse_y);
-    } else if (was) {
-        kd_input_mouse_button(0, touch_mouse_x, touch_mouse_y);
-    }
+    // Motion without a pressed button is mouse hover. A drag only moves the cursor.
+    if (down == was) kd_input_mouse_move(px, py);
+    else kd_input_mouse_button(down, px, py);
 }
 
 JNIEXPORT void JNICALL Java_dev_porthub_windowsrunner_GameActivity_nativeSuspend(JNIEnv *e, jclass c, jboolean on)
 {
     (void)e; (void)c;
-    int release_mouse;
     pthread_mutex_lock(&pad_lock);
     touch_suspended = on ? 1 : 0;
     if (on) {
@@ -364,9 +365,8 @@ JNIEXPORT void JNICALL Java_dev_porthub_windowsrunner_GameActivity_nativeSuspend
         touch_lx = touch_ly = touch_rx = touch_ry = 0;
         touch_lt = touch_rt = 0;
     }
-    release_mouse = on && touch_mouse_down;
     touch_mouse_down = 0;
     pad_publish();
     pthread_mutex_unlock(&pad_lock);
-    if (release_mouse) kd_input_mouse_button(0, touch_mouse_x, touch_mouse_y);
+    if (on) kd_cancel_mouse();
 }

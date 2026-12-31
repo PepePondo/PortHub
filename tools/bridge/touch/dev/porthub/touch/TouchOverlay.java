@@ -33,6 +33,8 @@ public final class TouchOverlay implements InputManager.InputDeviceListener {
     public interface Backend {
         void pad(int buttons, float[] axes);
         void touch(float x, float y, boolean down);
+        /** Route mouse movement and taps through this window even when a pad hides the controls. */
+        default boolean handlesMouse() { return false; }
         /** True while the menu or editor is open: the game gets no input at all, from a controller either. */
         void suspend(boolean on);
         void exit();
@@ -73,6 +75,7 @@ public final class TouchOverlay implements InputManager.InputDeviceListener {
                 backend.touch(x + here[0] - there[0], y + here[1] - there[1], down);
             }
         });
+        if (backend.handlesMouse()) pad.forwardMouseHover();
         root = new FrameLayout(activity);
         root.addView(pad, new FrameLayout.LayoutParams(-1, -1));
         root.setOnApplyWindowInsetsListener((v, insets) -> {
@@ -86,11 +89,14 @@ public final class TouchOverlay implements InputManager.InputDeviceListener {
             pad.insets(0, 0, 0, 0);
             return insets;
         });
-        // Not focusable, so controller buttons keep going to the game.
+        // Not focusable, so controller buttons keep going to the game. That alone would put this window above Android's keyboard
+        // and take its touches: FLAG_ALT_FOCUSABLE_IM keeps it below.
         WindowManager.LayoutParams p = new WindowManager.LayoutParams(-1, -1, WindowManager.LayoutParams.TYPE_APPLICATION_PANEL,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
                 | WindowManager.LayoutParams.FLAG_SPLIT_TOUCH | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED, PixelFormat.TRANSLUCENT);
         p.token = activity.getWindow().getDecorView().getWindowToken();
+        // The controls stay where they are when the keyboard opens.
+        p.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING;
         if (Build.VERSION.SDK_INT >= 28) p.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         windows.addView(root, p);
         inputs.registerInputDeviceListener(this, new Handler(Looper.getMainLooper()));
@@ -114,12 +120,11 @@ public final class TouchOverlay implements InputManager.InputDeviceListener {
     // Some engines redirect Activity.getFilesDir() to the game's saves. Use the same private folder as BridgeProvider.
     private TouchSettings load() { TouchSettings s = TouchStore.load(activity.getApplicationContext()); return s == null ? TouchSettings.standard() : s; }
 
-    /** Hidden altogether while a controller is connected, if the player wants that. An open menu stays. */
+    /** A runner drawing on a separate surface may still need this window for pointer input. */
     private void refresh() {
-        pad.onlyMenu(!settings.on && edit == null);
         boolean hide = settings.hideWithPad && panel == null && padConnected(inputs);
-        if (hide) pad.release();
-        root.setVisibility(hide ? View.GONE : View.VISIBLE);
+        pad.controls(!settings.on && edit == null, hide);
+        root.setVisibility(hide && !backend.handlesMouse() ? View.GONE : View.VISIBLE);
     }
     @Override public void onInputDeviceAdded(int id) { if (root != null) refresh(); }
     @Override public void onInputDeviceRemoved(int id) { if (root != null) refresh(); }

@@ -21,6 +21,7 @@ import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import dev.porthub.bridge.BridgeProvider;
+import dev.porthub.bridge.RunLog;
 import dev.porthub.bridge.Starts;
 import dev.porthub.bridge.SteamAnswer;
 import dev.porthub.touch.TouchOverlay;
@@ -96,6 +97,7 @@ public class GameActivity extends FullScreenGodotApp {
 
     @Override
     public void onCreate(Bundle state) {
+        RunLog.keep(saves.getPath());
         Context app = getApplicationContext();
         giveFolders(app);
         Starts start = Starts.begin(app);

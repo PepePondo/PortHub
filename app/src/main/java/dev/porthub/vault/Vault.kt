@@ -210,7 +210,7 @@ class Vault(private val context: Context) {
         val needed = build.files.sumOf { if (it.path in kept) 0L else it.size }
         dest.mkdirs()
         val free = dest.usableSpace
-        if (needed >= free) throw IOException("Not enough free storage: copying your files needs ${needed shr 20} MB, ${free shr 20} MB free.")
+        if (needed >= free) throw IOException("Not enough free storage: copying your files needs ${needed shr 20} MB, ${free shr 20} MB free. If \"${source.name}\" holds more than this game, choose the game's own folder.")
         val done = ArrayList(kept.values)
         var bytes = 0L
         fun save() {

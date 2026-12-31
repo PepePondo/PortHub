@@ -30,6 +30,21 @@ object FileAccess {
         }
     }
 
+    /**
+     * What a report says about [pkg]'s access. PortHub's own runners ask for the Storage permission, which still covers shared storage for
+     * them on every Android, and other ports ask for "All files access".
+     */
+    fun said(context: Context, pkg: String): String {
+        if (granted(context, pkg)) return "yes"
+        val asks = runCatching { context.packageManager.getPackageInfo(pkg, PackageManager.GET_PERMISSIONS).requestedPermissions }.getOrNull().orEmpty()
+        val storage = Manifest.permission.WRITE_EXTERNAL_STORAGE
+        return when {
+            storage in asks && context.packageManager.checkPermission(storage, pkg) == PackageManager.PERMISSION_GRANTED -> "yes, the Storage permission"
+            storage in asks || Manifest.permission.MANAGE_EXTERNAL_STORAGE in asks -> "no"
+            else -> "it doesn't ask for it"
+        }
+    }
+
     /** The Settings screen that grants it. Before Android 11 that's PortHub's app info page, under Permissions. */
     fun settingsIntent(context: Context): Intent = Intent(
         if (Build.VERSION.SDK_INT >= 30) Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION

@@ -67,6 +67,42 @@ class ProcessRunnerTest {
         assertTrue(System.currentTimeMillis() - t0 < 20_000)
     }
 
+    private suspend fun stoppedAfter(quietLimitMs: Long, cpu: (Process) -> Long?): Long {
+        val t0 = System.currentTimeMillis()
+        try {
+            withTimeout(30_000) { ProcessRunner.run(fake("hang"), idleLimitMs = 1_500, pollMs = 100, quietLimitMs = quietLimitMs, cpuTime = cpu) }
+            fail("expected a limit to stop it")
+        } catch (_: IllegalStateException) {
+        }
+        return System.currentTimeMillis() - t0
+    }
+
+    @Test fun `a quiet process that is still at work gets longer, but not for ever`() = runBlocking {
+        var used = 0L
+        val took = stoppedAfter(5_000) { used += 50; used }
+        assertTrue("took $took ms", took in 5_000..20_000)
+    }
+
+    @Test fun `a quiet process that does nothing gets no longer`() = runBlocking {
+        val took = stoppedAfter(25_000) { 40 }
+        assertTrue("took $took ms", took < 15_000)
+        assertTrue(stoppedAfter(25_000) { null } < 15_000)
+    }
+
+    @Test fun `counts the processor time of a process and those it started`() {
+        val proc = java.nio.file.Files.createTempDirectory("proc").toFile()
+        fun stat(pid: Int, parent: Int, vararg times: Int) = File(proc, "$pid").apply { mkdirs() }
+            .resolve("stat").writeText("$pid (a (b) c) S $parent 1 1 0 -1 4 0 0 0 0 ${times.joinToString(" ")} 20 0 1 0 99\n")
+        try {
+            stat(10, 1, 100, 20, 3, 4); stat(11, 10, 50, 5, 0, 0); stat(12, 11, 7, 0, 0, 0); stat(13, 1, 9_000, 0, 0, 0)
+            File(proc, "self").mkdirs(); File(proc, "14").mkdirs()
+            assertEquals(127L + 55 + 7, ProcessRunner.cpuTicks(10, proc))
+            assertEquals(null, ProcessRunner.cpuTicks(99, proc))
+        } finally {
+            proc.deleteRecursively()
+        }
+    }
+
     private val gb = 1L shl 30
     private val botw = 14_476_288_345L + 993_855_424L // base + update, as on the Retroid
     private fun plan(sharedFree: Long, privateFree: Long, same: Boolean) =

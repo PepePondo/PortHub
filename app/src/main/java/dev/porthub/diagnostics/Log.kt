@@ -34,6 +34,13 @@ object Log {
     /** Marks everything logged inside as part of the job [key], on whichever thread it runs. */
     fun during(key: String): CoroutineContext = work.asContextElement(Work(key, "%06x".format(kotlin.random.Random.nextInt(1 shl 24))))
 
+    /** Does [write] with everything it logs marked as part of the job [key]. For code that isn't a job itself. */
+    fun about(key: String, write: () -> Unit) {
+        val before = work.get()
+        work.set(Work(key, "%06x".format(kotlin.random.Random.nextInt(1 shl 24))))
+        try { write() } finally { work.set(before) }
+    }
+
     fun d(tag: String, text: String, error: Throwable? = null) { android { android.util.Log.d(tag, text, error) } }
     fun i(tag: String, text: String, error: Throwable? = null) { android { android.util.Log.i(tag, text, error) }; keep("I", tag, text, error) }
     fun w(tag: String, text: String, error: Throwable? = null) { android { android.util.Log.w(tag, text, error) }; keep("W", tag, text, error) }

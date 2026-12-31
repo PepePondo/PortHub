@@ -101,6 +101,16 @@ class LocalCheckTest {
         assertFalse(two is OtherGameException)
     }
 
+    @Test fun `finds a game deep in a folder full of other things`() {
+        val all = port.copy(data = port.data.copy(include = listOf("**")))
+        val build = find(all, files("DCIM/a.jpg", "Emulation/PC/Westwood/Red Alert/game.dat", "Emulation/PC/Westwood/Red Alert/music/a.ogg", "Movies/b.mp4"))
+        assertEquals("Emulation/PC/Westwood/Red Alert", build.root)
+        assertEquals(listOf("game.dat", "music/a.ogg"), build.files.map { it.path })
+        // A copy nearer the top still wins, such as a backup kept inside the game.
+        assertEquals("Games", find(all, files("Games/game.dat", "Games/old/1/2/3/game.dat")).root)
+        assertThrows(WrongBuildException::class.java) { find(all, files("a/b/c/d/game.dat", "a/b/c/e/game.dat")) }
+    }
+
     @Test fun `refuses another game's folder`() {
         val e = assertThrows(WrongBuildException::class.java) { find(port, files("other.exe", "data/x.pak")) }
         assertTrue(e.message, "doesn't look like Some Game" in e.message!!)

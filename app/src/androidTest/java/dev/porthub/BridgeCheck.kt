@@ -8,6 +8,8 @@ import android.os.Bundle
 import dev.porthub.ports.PortBridge
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 
 /**
@@ -17,6 +19,7 @@ import kotlinx.coroutines.runBlocking
  * out of the library again (the app keeps its copy; `-e drivers none` has it go back to Android's driver). `-e safe 1` asks for a safe start.
  * `-e touch read|show|standard` prints the app's touch settings, after keeping them visible beside a controller or going back to the
  * standard ones; `-e touch check` tests how touch layouts are read. `-e access a,b` prints which of those apps have access to all files.
+ * `-e report <recipe>,<recipe>` prints exactly what a report about each game that's set up would send, without sending or showing it.
  * `-e clean <text in base64>` prints the text as a report would show it.
  */
 class BridgeCheck : Instrumentation() {
@@ -28,8 +31,9 @@ class BridgeCheck : Instrumentation() {
     private var access: String? = null
     private var clean: String? = null
     private var update: String? = null
+    private var report: String? = null
     override fun onCreate(arguments: Bundle) { super.onCreate(arguments); pkg = arguments.getString("pkg").orEmpty(); panel = arguments.getString("panel")
-        drivers = arguments.getString("drivers").orEmpty().split(',').filter { it.isNotEmpty() }; safe = arguments.getString("safe") != null; touch = arguments.getString("touch"); access = arguments.getString("access"); clean = arguments.getString("clean"); update = arguments.getString("update"); start()
+        drivers = arguments.getString("drivers").orEmpty().split(',').filter { it.isNotEmpty() }; safe = arguments.getString("safe") != null; touch = arguments.getString("touch"); access = arguments.getString("access"); clean = arguments.getString("clean"); update = arguments.getString("update"); report = arguments.getString("report"); start()
     }
 
     @Suppress("DEPRECATION")
@@ -48,6 +52,11 @@ class BridgeCheck : Instrumentation() {
             // What the updater says about each APK, by path.
             waitForIdleSync()
             files.split(',').forEach { out.putString(it, dev.porthub.PortHubApp.services.updater.problemWith(java.io.File(it)) ?: "accepted") }
+            return finish(Activity.RESULT_OK, out)
+        }
+        report?.let { ids ->
+            waitForIdleSync()
+            for (id in ids.split(',')) out.putString(id, runCatching { runBlocking { whatIsSent(id) } }.getOrElse { it.toString() })
             return finish(Activity.RESULT_OK, out)
         }
         val ctx = targetContext
@@ -90,6 +99,20 @@ class BridgeCheck : Instrumentation() {
             ctx.contentResolver.call(Uri.parse("content://$pkg.porthub"), m, null, null).apply { this?.size() }.toString()
         }.getOrElse { it.toString() })
         finish(Activity.RESULT_OK, out)
+    }
+
+    private suspend fun whatIsSent(id: String): String = kotlinx.coroutines.withTimeout(40_000) {
+        val s = PortHubApp.services
+        val recipe = s.recipes.all.first { it.id == id }
+        val key = requireNotNull(s.journal.records.value[id]) { "not set up" }.game
+        val game = s.library.first { games -> games.any { it.key == key } }.first { it.key == key }
+        s.actions.closeReport()
+        s.actions.reviewReport(game, recipe)
+        val draft = s.actions.reportDraft.filterNotNull().first()
+        s.actions.closeReport()
+        val facts = draft.facts!!
+        val type = facts.guess ?: dev.porthub.diagnostics.ProblemType.CONTROLS
+        "asks: ${facts.ask(type, "")}\n" + dev.porthub.diagnostics.SentReport.readable(facts.report(java.util.UUID.randomUUID().toString(), "", type, draft.kept(emptySet())).json())
     }
 
     /** Here and not in the unit tests, because org.json is Android's. */

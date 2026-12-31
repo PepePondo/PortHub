@@ -38,7 +38,7 @@ existing safe-start logic also keeps the failed driver off until the player retr
 happens when the driver stops working during play (`VK_ERROR_DEVICE_LOST`): the game closes, because
 DXVK can't go on. OTXO does this with Mesa Turnip 26.0.0 R1 on an Adreno 650; HoloCure doesn't.
 
-For a launch failure, keep `PortHub/<game>/Logs/game.log` before starting again. Look for the
+For a launch failure, look at `PortHub/<game>/Logs/game.log`; the start before it is in `game.prev.log`. Look for the
 driver, the GPU features before the BC workaround, the D3D11 result and the first presentation.
 Compare with a safe start on the same game files. Passing the driver test alone doesn't tell us
 whether DXVK can draw the game.

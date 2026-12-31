@@ -11,6 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
 
 /** Copies downloaded game files to where a port expects them. */
 class DataPlacer(private val context: Context) {
@@ -126,12 +127,7 @@ class DataPlacer(private val context: Context) {
                 out.parentFile?.mkdirs()
                 val size = file.length()
                 if (spec.move) {
-                    // Same storage, but Android/data is mounted apart from shared storage, so renaming may fail.
-                    if (!file.renameTo(out) || out.length() != size) {
-                        file.inputStream().use { i -> out.outputStream().use { o -> i.copyTo(o, 1 shl 20) } }
-                        check(out.length() == size) { "Couldn't copy $rel (${out.length()} of $size bytes written)" }
-                        file.delete()
-                    }
+                    moveFile(file, out, rel)
                 } else file.inputStream().use { i -> out.outputStream().use { o -> i.copyTo(o, 1 shl 20) } }
                 done += size
                 onProgress(ratio(done, plan.totalBytes), rel)
@@ -262,6 +258,21 @@ class DataPlacer(private val context: Context) {
                 names.none { it == r || it.endsWith("/$r") || it.startsWith("$r/") || "/$r/" in it }
             }
             return Plan(files, files.sumOf { it.first.length() }, missing)
+        }
+
+        /**
+         * Moves [file] to [out], which goes by [rel] in messages. Within one storage that's a rename, but Android/data is mounted
+         * apart from shared storage, so that may fail and the file is copied. [rename]: for tests.
+         */
+        internal fun moveFile(file: File, out: File, rel: String, rename: (File, File) -> Boolean = File::renameTo) {
+            if (!file.isFile) throw IOException("$rel is missing from the download. Set up again to get it back.")
+            if (out.parentFile?.isDirectory == false) throw IOException("Couldn't make the folder for $rel in ${out.parent}")
+            val size = file.length()
+            // A renamed file is whole, and there's nothing left to copy from. Shared storage may go on giving the size of the file it replaced.
+            if (rename(file, out)) return
+            file.inputStream().use { i -> out.outputStream().use { o -> i.copyTo(o, 1 shl 20) } }
+            check(out.length() == size) { "Couldn't copy $rel (${out.length()} of $size bytes written)" }
+            file.delete()
         }
 
         /** [files] with their paths changed by [DataSpec.folders]. */

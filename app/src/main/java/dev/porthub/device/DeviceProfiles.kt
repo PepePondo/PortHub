@@ -160,6 +160,7 @@ class DeviceProfiles(private val context: Context, scope: CoroutineScope) {
 
     /** What a tester can paste into a bug report. No serial numbers, accounts or game names. */
     fun report(): String = profile.value.let { p ->
+        // Qualcomm writes its driver's version as V@0676.42, which would be taken out as an email address.
         fun texture(format: String, supported: Boolean?) = supported?.let { "Vulkan $format sampling: ${if (it) "yes" else "no"}" }
         listOfNotNull(
             "${p.manufacturer} ${p.model}", "Android ${CompatibilityResolver.androidName(p.sdk)} (API ${p.sdk})", p.soc?.let { "Chip: $it" },
@@ -168,7 +169,7 @@ class DeviceProfiles(private val context: Context, scope: CoroutineScope) {
             texture("BC7 UNORM", p.bc7), texture("BC7 sRGB", p.bc7Srgb),
             texture("BC3 UNORM", p.bc3), texture("BC3 sRGB", p.bc3Srgb),
             missing(p, rules)?.let { "Vulkan driver lacks: $it" },
-            "OpenGL ES: ${p.gles ?: "not known"}", p.glesDriver?.let { "OpenGL ES driver: $it" },
+            "OpenGL ES: ${p.gles ?: "not known"}", p.glesDriver?.let { "OpenGL ES driver: ${it.replace("V@", "V")}" },
             p.ramMb?.let { "Memory: $it MB" },
             p.screen?.let { "Screen: $it" }, p.webView?.let { "WebView: $it" }, "Firmware: ${p.firmware}",
             "PortHub ${dev.porthub.BuildConfig.VERSION_NAME}",

@@ -102,6 +102,9 @@ class GameFiles(private val context: Context) {
     /** Which build the finished download is. Null for downloads made by versions that didn't keep this, until they're checked. */
     fun record(game: LibraryGame): BuildRecord? = if (isDownloaded(game)) records.read(game.key) else null
 
+    /** Which build [game] was set up from, also after its download was deleted to free the space. Only for telling: nothing may rely on those files. */
+    fun lastRecord(game: LibraryGame): BuildRecord? = record(game) ?: records.read("was:${game.key}")
+
     /** The finished download can serve [request], as far as the records say. */
     fun isDownloadedFor(game: LibraryGame, request: BuildRequest): Boolean = isDownloaded(game) &&
         (record(game)?.let { it.request.selection == request.selection }
@@ -169,6 +172,7 @@ class GameFiles(private val context: Context) {
     }
 
     fun delete(game: LibraryGame) {
+        record(game)?.let { r -> runCatching { records.write("was:${game.key}", r) } }
         dir(game).deleteRecursively()
         // One from before downloads went to the other storage would never be used again.
         stores().filter { it.name == game.id && it.parentFile?.name == game.store.name.lowercase() }.forEach { it.deleteRecursively() }

@@ -156,6 +156,9 @@ class RuntimesTest {
         assertEquals("Unity 2021.3.20f1, 32-bit", RuntimeResolver.engine(brc))
         assertEquals("Unity 2021.3.99f1, 64-bit", RuntimeResolver.engine(RuntimeResolver.resolve(with(done), only64, rules).recipe))
         assertNull(RuntimeResolver.engine(recipes.first { it.unity == null }))
+        // An installed game counts by what it runs as, not by the recipe's own player.
+        assertEquals("Unity 2021.3.99f1, 64-bit", RuntimeResolver.engine(with(done), "64-bit"))
+        for (bits in listOf("32-bit", null)) assertEquals("Unity 2021.3.20f1, 32-bit", RuntimeResolver.engine(with(done), bits))
     }
 
     @Test fun `recipes don't claim a runtime was chosen`() = assertTrue(recipes.none { it.unity?.runtime != null })

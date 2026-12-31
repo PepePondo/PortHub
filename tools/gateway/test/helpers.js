@@ -93,6 +93,8 @@ export const problem = (more = {}) => ({
   v: 1, consent: 1, id: randomUUID(), kind: 'problem', port: 'some-game', release: 'v1', app: '0.4.2', model: 'Pocket 5', android: '13', type: 'crash', abi: 'arm64-v8a', engine: 'Unity 6000.0.73f1',
   error: 'java.lang.IllegalStateException: code 12', stack: 'java.lang.IllegalStateException: code 12\n\tat a.b.C.run(C.kt:31)\n\tat a.b.D.go(D.kt:9)', ...more,
 })
+/** As PortHub sends it since 0.6.1, with logs. */
+export const detailed = (more = {}) => problem({ v: 2, consent: 2, parts: { about: 'PortHub 1', game: 'line one\nthe end', device: 'Pocket 5' }, ...more })
 /** From another sender each time. */
 let last = 0
 export const ip = () => { last++; return `198.51.${last >> 8}.${last & 255}` }

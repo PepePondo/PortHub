@@ -1,7 +1,9 @@
 // Win64 display data for a single landscape output. The CLI probe has no
 // Android window. Stop explicitly when the game requests one.
 #include "display.h"
+#include "pointer.h"
 #include "shim.h"
+#include <stdatomic.h>
 #include <android/log.h>
 #include <stdlib.h>
 #include <string.h>
@@ -23,6 +25,21 @@ static char monitor, dc;
 
 #define MAX_MODES 8
 static int native_w = 1280, native_h = 720;
+// The game thread creates/resizes the window. Android reads both dimensions together.
+static _Atomic(pointer_size) client;
+
+void display_client(int width, int height)
+{
+    if (width > 0 && height > 0) client = (pointer_size){ width, height };
+}
+
+void display_pointer(int *x, int *y)
+{
+    pointer_size size = client;
+    *x = pointer_axis(*x, native_w, size.width);
+    *y = pointer_axis(*y, native_h, size.height);
+}
+
 static int render_w = 1280, render_h = 720;
 static int modes_built, mode_count, mode_w[MAX_MODES], mode_h[MAX_MODES];
 static const int candidates[] = {1080, 720, 540};

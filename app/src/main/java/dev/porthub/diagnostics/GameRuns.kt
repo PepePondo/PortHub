@@ -76,6 +76,17 @@ class GameRuns(
 
     private fun details(run: GameRun) = javaOf(run)?.trim() ?: nativeOf(run)?.text() ?: hungOf(run)
 
+    /**
+     * The last run ended by itself with an error code, or was gone within a minute. Neither has to be a crash, but a player who says it
+     * crashes most likely means that.
+     */
+    fun oddEnd(): Trouble? {
+        val run = runs.firstOrNull() ?: return null
+        val exit = exitOf(run) ?: return null
+        val soon = exit.time - run.started < SHORT_MS
+        return if (exit.reason == 1 && exit.status != 0 || exit.reason == 2 && soon) Trouble(exit.why + if (soon) ", within a minute of its start" else "") else null
+    }
+
     /** The newest bad end, for sending. */
     fun trouble(): Trouble? {
         val run = crashed?.let(runs::get) ?: return null
@@ -88,6 +99,7 @@ class GameRuns(
 
     companion object {
         private const val SLACK_MS = 5_000L
+        private const val SHORT_MS = 60_000L
         private fun time(ms: Long) = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT).format(Date(ms))
 
         /** "<ms> <process id> <settings>", as the game's app keeps it. */

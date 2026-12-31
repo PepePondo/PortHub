@@ -30,6 +30,26 @@ class DataPlacerTest {
         assertTrue(plan.missing.isEmpty())
     }
 
+    @Test fun aRenamedFileIsNotCopiedAgain() {
+        val from = file(tmp.root, "dl/a.bin", "new"); val out = file(tmp.root, "game/a.bin", "older")
+        // As on shared storage, where the new name may go on showing the size of the file it replaced.
+        DataPlacer.moveFile(from, out, "a.bin") { f, _ -> f.delete() }
+        assertFalse(from.exists())
+    }
+
+    @Test fun aFileThatCantBeRenamedIsCopied() {
+        val from = file(tmp.root, "dl/a.bin", "new"); val out = File(tmp.root, "a.bin")
+        DataPlacer.moveFile(from, out, "a.bin") { _, _ -> false }
+        assertEquals("new", out.readText())
+        assertFalse(from.exists())
+    }
+
+    @Test fun aMoveThatCantWorkSaysWhy() {
+        fun why(from: File, out: File) = org.junit.Assert.assertThrows(java.io.IOException::class.java) { DataPlacer.moveFile(from, out, "Maps/a.bin") }.message!!
+        assertTrue("missing from the download" in why(File(tmp.root, "gone"), File(tmp.root, "a.bin")))
+        assertTrue("Couldn't make the folder" in why(file(tmp.root, "dl/a.bin"), File(tmp.root, "none/a.bin")))
+    }
+
     @Test fun aMissingRootMarkerIsReportedAndNothingIsCopied() {
         val dl = tmp.newFolder("download")
         file(dl, "game.exe")

@@ -30,6 +30,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -50,7 +51,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-internal enum class ReportPage { MAIN, READ, GITHUB, SEND, SENT }
+internal enum class ReportPage { MAIN, READ, GITHUB, SEND, SENDS, SENT }
 
 /** Goes through a report before anything is done with it. Shown over whatever screen is open. Nothing is sent before the player says so, for each report. */
 @Composable
@@ -77,6 +78,8 @@ private fun Review(draft: ReportDraft, old: KeptReport?, close: () -> Unit) {
     // The one that goes to the server. Changing the words afterwards makes another report, but doesn't send it again.
     var sent by remember { mutableStateOf(old) }
     var busy by remember { mutableStateOf(false) }
+    // The player chose to write something: the first page then opens at its text box, not where they left it.
+    var writing by remember { mutableStateOf(false) }
     val sending = s.reportSending
     val sendId = rememberSaveable { draft.facts?.play?.id ?: java.util.UUID.randomUUID().toString() }
     val text by produceState(old?.text, words, without) {
@@ -113,20 +116,26 @@ private fun Review(draft: ReportDraft, old: KeptReport?, close: () -> Unit) {
     }
     // Each page has its own place, so the next one starts at its top.
     val scrolls = remember { ReportPage.entries.associateWith { androidx.compose.foundation.ScrollState(0) } }
-    PanelDialog({ if (page == ReportPage.MAIN) close() else page = ReportPage.MAIN }, scrolls.getValue(page)) {
+    // Made while the player is still on the first page, away from the screen's own thread: it can hold a lot of log. Null while it isn't ready.
+    val json by produceState<String?>(null, words, type, without) {
+        value = null
+        value = withContext(Dispatchers.Default) { draft.facts?.report(sendId, words, type, draft.kept(without))?.json() }
+    }
+    PanelDialog({ page = when (page) { ReportPage.MAIN -> { close(); page }; ReportPage.SENDS -> ReportPage.SEND; else -> ReportPage.MAIN } }, scrolls.getValue(page)) {
         when (page) {
             ReportPage.READ -> ReadContent(text.orEmpty()) { page = ReportPage.MAIN }
             ReportPage.SENT -> ReadContent(sent?.payload?.let(SentReport::readable).orEmpty(), "What goes to the server") { page = ReportPage.MAIN }
+            ReportPage.SENDS -> ReadContent(json?.let { SentReport.readable(it) }.orEmpty(), "Everything that is sent") { page = ReportPage.SEND }
             ReportPage.SEND -> {
-                val json = remember(words, type) { draft.facts?.report(sendId, words, type)?.json().orEmpty() }
-                SendContent(draft.play, type, { type = it }, json, onSend = {
+                SendContent(draft.play, draft.facts?.port == "porthub", type, { type = it }, json, draft.facts?.ask(type, words), onRead = { page = ReportPage.SENDS }, onWrite = { writing = true; page = ReportPage.MAIN }, onSend = {
                     page = ReportPage.MAIN
                     val t = text
-                    if (t != null && json.isNotEmpty()) server { by ->
+                    val now = json
+                    if (t != null && now != null) server { by ->
                         said = "Sending\u2026"
                         val r = s.reports.keep(draft.about, t, draft.play)
                         kept = r; sent = r
-                        by.send(r.id, json)
+                        by.send(r.id, now)
                         null
                     }
                 }) { page = ReportPage.MAIN }
@@ -155,7 +164,7 @@ private fun Review(draft: ReportDraft, old: KeptReport?, close: () -> Unit) {
                 onCopy = { use { t -> clipboard.setText(AnnotatedString(t)); "Copied" } },
                 onSave = { use { t -> withContext(Dispatchers.IO) { s.actions.saveReport(draft.about, t) } } },
                 onDelete = { old?.let { r -> scope.launch { withContext(Dispatchers.IO) { s.reports.delete(r.id) }; close() } } },
-                onClose = close,
+                onClose = close, writing = writing, onWriting = { scrolls.getValue(ReportPage.MAIN).scrollTo(0); writing = false },
                 sending = if (sending == null) null else SendRow(
                     sent?.takeIf { it.payload != null }, canSend = draft.facts != null && text != null && !busy, busy = busy,
                     onSend = { said = null; page = ReportPage.SEND }, onRead = { page = ReportPage.SENT },
@@ -176,15 +185,23 @@ private fun Review(draft: ReportDraft, old: KeptReport?, close: () -> Unit) {
 internal fun ReportContent(
     draft: ReportDraft, words: String, onWords: (String) -> Unit, without: Set<String>, onPart: (String, Boolean) -> Unit, bytes: Long?, said: String?, old: Boolean,
     onRead: () -> Unit, onGitHub: () -> Unit, onShare: () -> Unit, onCopy: () -> Unit, onSave: () -> Unit, onDelete: () -> Unit, onClose: () -> Unit,
-    sending: SendRow? = null,
+    sending: SendRow? = null, writing: Boolean = false, onWriting: suspend () -> Unit = {},
 ) {
     val ctx = LocalContext.current
+    val box = remember { androidx.compose.ui.focus.FocusRequester() }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        if (!writing) return@LaunchedEffect
+        // A frame later, when the page is laid out and can scroll.
+        androidx.compose.runtime.withFrameNanos { }
+        onWriting()
+        runCatching { box.requestFocus() }
+    }
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(if (draft.play) "How it runs" else if (old) "Report" else "Report a problem", style = MaterialTheme.typography.titleLarge)
         Text(draft.about + if (old) " / ${dated(draft.made)}" else "", style = MaterialTheme.typography.bodySmall, color = PanelColors.subtle)
     }
     if (!old) {
-        OutlinedTextField(words, onWords, Modifier.fillMaxWidth(), label = { Text(if (draft.play) "Anything to add? (optional)" else "What went wrong? (optional)") }, minLines = 2, maxLines = 6)
+        OutlinedTextField(words, onWords, Modifier.fillMaxWidth().focusRequester(box), label = { Text(if (draft.play) "Anything to add? (optional)" else "What went wrong, and what did you do just before? (optional)") }, minLines = 2, maxLines = 6)
         GroupLabel("What's in it")
         Column {
             for (p in draft.parts) if (p.text.isNotBlank()) Row(
@@ -259,11 +276,11 @@ private fun SendButtons(row: SendRow) {
 
 /** What sending means, and everything that would be sent. The button on this page is the player's consent, so a change to what it says needs a new [SentReport.CONSENT]. */
 @Composable
-internal fun SendContent(play: Boolean, type: ProblemType?, onType: (ProblemType) -> Unit, json: String, onSend: () -> Unit, onBack: () -> Unit) {
+internal fun SendContent(play: Boolean, porthub: Boolean, type: ProblemType?, onType: (ProblemType) -> Unit, json: String?, ask: String?, onRead: () -> Unit, onWrite: () -> Unit, onSend: () -> Unit, onBack: () -> Unit) {
     Text("Send this report?", style = MaterialTheme.typography.titleLarge)
     Text(
         if (play) "It helps other players. Once somebody has checked it, PortHub can show everyone your answers with the port's version, the device model and its graphics chip. Your note isn't shown."
-        else "It helps PortHub's maintainer find the problem. It can be copied into an issue on GitHub that only maintainers see. Logs aren't sent: Share and Save include them.",
+        else "It helps PortHub's maintainer find the problem. It can be copied into an issue on GitHub that only maintainers see. The logs and details you left switched on go with it, because without them most problems can't be found." + if (porthub) " PortHub's whole log names the games it worked on." else "",
     )
     Text("It goes to PortHub's report server at Cloudflare, which sees your network address, as every website does. PortHub's part keeps a scrambled form of it for a day, against floods of reports.")
     Text("The report is deleted after 30 days, and only counts stay. Until then you can delete it yourself: open it under About & diagnostics." + if (play) " Answers already shown to players stay, without the random id." else " It's then taken out of the issue too, but GitHub keeps the issue's earlier versions, which only maintainers can see.")
@@ -271,14 +288,21 @@ internal fun SendContent(play: Boolean, type: ProblemType?, onType: (ProblemType
         GroupLabel("What is it about?")
         Chips(ProblemType.entries, { it.label }, { it == type }, onType)
     }
-    GroupLabel("Everything that is sent")
-    val pieces = remember(json) { SentReport.readable(json).lines().chunked(8).map { it.joinToString("\n") } }
+    GroupLabel("What is sent")
+    // The logs would push the button far down, so they're only named here and have a page of their own.
+    val pieces = remember(json) { json?.let { SentReport.readable(it, whole = false) }.orEmpty().lines().chunked(8).map { it.joinToString("\n") } }
     Column(Modifier.fillMaxWidth().background(PanelColors.item, Corner).padding(vertical = 6.dp)) {
         for (p in pieces) Text(p, Modifier.fillMaxWidth().focusRing(Corner, 2.dp).focusable().padding(horizontal = 10.dp, vertical = 2.dp), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
     }
-    val ready = play || type != null
-    if (!ready) Text("Choose what it's about first.", color = PanelColors.subtle)
-    PanelButton("Send", onSend, primary = true, enabled = ready)
+    if (!play) PanelButton("Read all of it" + (json?.let { "  (${Formatter.formatShortFileSize(LocalContext.current, it.toByteArray().size.toLong())})" } ?: ""), onRead, enabled = json != null)
+    val chosen = play || type != null
+    if (!chosen) Text("Choose what it's about first.", color = PanelColors.subtle)
+    // Only a hint: the player can always send it as it is.
+    ask?.let {
+        Text("You haven't written anything yet, and the logs may not show this problem. $it", color = PanelColors.subtle)
+        PanelButton("Write something", onWrite)
+    }
+    PanelButton("Send", onSend, primary = true, enabled = chosen && json != null)
     PanelButton("Back", onBack)
 }
 

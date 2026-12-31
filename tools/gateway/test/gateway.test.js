@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { after, before, beforeEach, test } from 'node:test'
-import { KEYS, REPO, gateway, ip, play, pretendGitHub, problem } from './helpers.js'
+import { KEYS, REPO, detailed, gateway, ip, play, pretendGitHub, problem } from './helpers.js'
 
 const HOUR = 3_600_000; const DAY = 24 * HOUR
 let hub, g
@@ -55,10 +55,10 @@ test('"how it runs" never makes an issue, and a changed mind counts once', async
 })
 
 test('refuses what is too large, broken or agreed to under other words', async () => {
-  assert.equal((await g.post(null, { raw: 'x'.repeat(17_000) })).code, 413)
+  assert.equal((await g.post(null, { raw: 'x'.repeat(50_000) })).code, 413)
   assert.equal((await g.post(null, { raw: '{' })).code, 400)
-  assert.equal((await g.post(play({ consent: 2 }))).reason, 'consent is not right')
-  const stream = new ReadableStream({ start(c) { for (let i = 0; i < 5; i++) c.enqueue(new Uint8Array(8192).fill(97)); c.close() } })
+  assert.equal((await g.post(play({ consent: 3 }))).reason, 'consent is not right')
+  const stream = new ReadableStream({ start(c) { for (let i = 0; i < 7; i++) c.enqueue(new Uint8Array(8192).fill(97)); c.close() } })
   const long = await g.mf.dispatchFetch('http://gateway/v1/reports', { method: 'POST', body: stream, duplex: 'half', headers: { 'cf-connecting-ip': ip() } })
   assert.equal(long.status, 413); await long.text()
   assert.equal((await g.one('SELECT refused FROM days')).refused, 4)
@@ -83,9 +83,9 @@ test('the limits also hold for reports that arrive at the same moment', async ()
   const codes = (await Promise.all(Array.from({ length: 30 }, (_, i) => g.post(problem({ error: `kind ${i}`, port: `game-${i}` }), same)))).map((a) => a.code)
   assert.equal(codes.filter((c) => c === 200).length, 10); assert.equal(codes.filter((c) => c === 429).length, 20)
   assert.equal((await g.one('SELECT MAX(count) AS n FROM senders')).n, 10); assert.equal((await g.one('SELECT COUNT(*) AS n FROM problems')).n, 10)
-  await g.db.prepare('UPDATE days SET accepted = 495').run()
+  await g.db.prepare('UPDATE days SET accepted = 295').run()
   const day = (await Promise.all(Array.from({ length: 20 }, () => g.post(play(), { ip: ip() })))).map((a) => a.code)
-  assert.equal(day.filter((c) => c === 200).length, 5); assert.equal((await g.one('SELECT accepted FROM days')).accepted, 500)
+  assert.equal(day.filter((c) => c === 200).length, 5); assert.equal((await g.one('SELECT accepted FROM days')).accepted, 300)
 })
 
 test('a deleted problem report leaves nothing to make an issue of', async () => {
@@ -95,6 +95,35 @@ test('a deleted problem report leaves nothing to make an issue of', async () => 
   // Somebody else has the same problem: it stays.
   const [a, b] = [problem(), problem()]; await g.post(a); await g.post(b, { ip: ip() }); await g.remove(a.id); await g.tick()
   assert.equal(hub.issues.length, 1)
+})
+
+test('an issue names the devices, and has the logs of the newest report that came with some', async () => {
+  const now = Date.now()
+  await g.post(problem({ gpu: 'Mali-G77', words: 'no log here' })); await g.tick(now)
+  assert.match(hub.issues[0].body, /Pocket 5, Mali-G77, Android 13/); assert.ok(!hub.issues[0].body.includes('<details>'))
+  const old = detailed({ parts: { game: 'an older log' } }); const fresh = detailed({ model: 'Thor', driver: 'Turnip', parts: { game: 'boom at the end', log: 'Jobs: failed' } })
+  await g.post(old, { ip: ip() }); await g.db.prepare('UPDATE reports SET made = made - 5000').run(); await g.post(fresh, { ip: ip() })
+  await g.db.prepare('UPDATE reports SET made = made - 1000').run(); await g.post(problem({ model: 'Third' }), { ip: ip() })
+  await g.tick(now + DAY + HOUR)
+  const { body } = hub.issues[0]
+  assert.match(body, /Thor, driver: Turnip, Android 13/); assert.match(body, /<summary>The game's log<\/summary>\n\n```text\nboom at the end\n```/); assert.match(body, /Jobs: failed/); assert.ok(!body.includes('older log'))
+  await g.remove(fresh.id); await g.tick(now + DAY + 2 * HOUR); assert.match(hub.issues[0].body, /older log/); assert.ok(!hub.issues[0].body.includes('boom'))
+  await g.remove(old.id); await g.tick(now + DAY + 3 * HOUR); assert.ok(!hub.issues[0].body.includes('<details>'))
+  assert.ok(!(await g.stored()).includes('older log'))
+})
+
+test('logs only come with the consent that names them, and only the known ones', async () => {
+  for (const wrong of [{ consent: 1 }, { parts: { other: 'x' } }, { parts: ['x'] }, { parts: 'x' }, { parts: { game: 5 } }, { parts: { game: 'x'.repeat(20_001) } }]) assert.equal((await g.post(detailed(wrong), { ip: ip() })).code, 400, JSON.stringify(wrong).slice(0, 60))
+  assert.equal((await g.post({ ...play({ v: 2, consent: 2 }), parts: { game: 'x' } }, { ip: ip() })).code, 400)
+  assert.equal((await g.post(play({ v: 2, consent: 2 }), { ip: ip() })).code, 200)
+  assert.equal((await g.post(detailed({ parts: undefined }), { ip: ip() })).code, 200)
+})
+
+test('the longest report still fits into an issue', async () => {
+  const lines = (n) => Array.from({ length: n / 20 }, (_, i) => `line ${String(i).padStart(13, '0')}`).join('\n').slice(0, n)
+  for (let i = 0; i < 3; i++) assert.equal((await g.post(detailed({ words: 'w'.repeat(99).concat(' ').repeat(40).slice(0, 4000), parts: { game: lines(19_000) + '\nTHE END', log: lines(15_000), runs: '`'.repeat(50) } }), { ip: ip() })).code, 200)
+  await g.tick()
+  assert.ok(hub.issues[0].body.length <= 61_000, `${hub.issues[0].body.length}`); assert.match(hub.issues[0].body, /THE END/); assert.ok(hub.issues[0].body.endsWith('<!-- porthub:end -->'))
 })
 
 test("a player's words leave the issue when the report is deleted or too old, also a closed one", async () => {
@@ -111,13 +140,13 @@ test("a player's words leave the issue when the report is deleted or too old, al
   const calls = hub.calls.length; await g.tick(now + 32 * DAY); assert.equal(hub.calls.length, calls)
 })
 
-test('stops at 500 a day, and at ten new issues a day', async () => {
+test('stops at 300 a day, and at ten new issues a day', async () => {
   for (let i = 0; i < 12; i++) await g.post(problem({ port: `game-${i}` }), { ip: ip() })
   const now = Date.now()
   for (let i = 0; i < 4; i++) await g.tick(now + i)
   assert.equal(hub.issues.length, 10)
   await g.tick(now + DAY); assert.equal(hub.issues.length, 12)
-  await g.db.prepare('UPDATE days SET accepted = 500').run()
+  await g.db.prepare('UPDATE days SET accepted = 300').run()
   assert.equal((await g.post(play(), { ip: ip() })).code, 429)
 })
 
@@ -235,9 +264,9 @@ test('reports go after 30 days and addresses after one, also while switched off'
 })
 
 test('the off switch stops taking reports, but not deleting them', async () => {
-  const p = play(); await g.post(p); assert.deepEqual(await g.status(), { open: true, consent: 1 })
+  const p = play(); await g.post(p); assert.deepEqual(await g.status(), { open: true, consent: 2 })
   await g.db.prepare("UPDATE settings SET value = 'no' WHERE name = 'open'").run()
-  assert.deepEqual(await g.status(), { open: false, consent: 1 })
+  assert.deepEqual(await g.status(), { open: false, consent: 2 })
   assert.deepEqual(await g.post(play()), { code: 503, retry: '86400', status: 'off' })
   assert.equal((await g.remove(p.id)).status, 'deleted')
 })
@@ -247,7 +276,7 @@ test('nothing private gets into the database, the log or an issue', async () => 
     'mail jane@example.com, steam 76561198000000001', 'Authorization: Bearer hunter2hunter2', 'https://me:hunter2@site.example/a?code=hunter2', '/storage/emulated/0/Janes stuff/x.z64', 'C:\\Users\\Jane\\x',
     'token=hunter2', 'my address 203.0.113.77', '@someone [x](javascript:hunter) ![x](https://a.example/p.png) <img src=x>', '```\nout of the block @someone\n```',
   ].join('\n')
-  const sent = problem({ words, error: 'open /storage/emulated/0/Jane.iso: failed with token=hunter2', stack: `x: jane@example.com\n\tat a.b.C.run(C.kt:1)\nCookie: hunter2`, model: 'jane@example.com' })
+  const sent = detailed({ parts: { game: `${words}\n</details> <!-- porthub:end --> @someone`, log: words }, words, error: 'open /storage/emulated/0/Jane.iso: failed with token=hunter2', stack: `x: jane@example.com\n\tat a.b.C.run(C.kt:1)\nCookie: hunter2`, model: 'jane@example.com' })
   assert.equal((await g.post(sent, { ip: '203.0.113.9' })).status, 'accepted')
   await g.post({ ...play(), hunter2: 'jane' }, { ip: '203.0.113.9' }); await g.post(null, { raw: '{"hunter2": jane', ip: '203.0.113.9' })
   await g.tick()

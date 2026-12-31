@@ -161,12 +161,15 @@ object LocalCheck {
 
     /**
      * The folder of [paths] that is the game: the shallowest that holds everything in [required], so picking the folder
-     * around the game works too. Null when none holds more than half of it. With [marker], only folders that hold that count.
+     * around the game works too, however deep the game is in it. Null when none holds more than half of it. With [marker], only
+     * folders that hold that count.
      */
     fun findRoot(paths: List<String>, required: List<String>, marker: String?, game: String): String? {
         val entries = HashSet<String>()
         // Lower case -> as it's written. A folder is known by the files in it.
         val folders = LinkedHashMap<String, String>().apply { put("", "") }
+        // Those further down only count when they hold all of it.
+        val deep = LinkedHashMap<String, String>()
         for (path in paths) {
             entries += path.lowercase()
             var end = path.indexOf('/')
@@ -174,14 +177,16 @@ object LocalCheck {
             while (end >= 0) {
                 val folder = path.substring(0, end)
                 entries += folder.lowercase()
-                if (++depth <= ROOT_DEPTH) folders.putIfAbsent(folder.lowercase(), folder)
+                (if (++depth <= ROOT_DEPTH) folders else deep).putIfAbsent(folder.lowercase(), folder)
                 end = path.indexOf('/', end + 1)
             }
         }
         fun holds(folder: String, name: String) = (if (folder.isEmpty()) name else "$folder/$name").lowercase() in entries
         fun depth(folder: String) = if (folder.isEmpty()) 0 else folder.count { it == '/' } + 1
         val roots = folders.values.filter { marker == null || holds(it, marker) }
-        val whole = roots.filter { f -> required.all { holds(f, it) } }
+        val whole = roots.filter { f -> required.all { holds(f, it) } }.ifEmpty {
+            deep.values.filter { f -> (marker == null || holds(f, marker)) && required.all { holds(f, it) } }
+        }
         if (whole.isNotEmpty()) {
             val top = whole.minOf(::depth)
             val first = whole.filter { depth(it) == top }

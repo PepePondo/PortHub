@@ -103,4 +103,10 @@ class GameRunsTest {
         assertNull(GameRuns.java("5 6"))
         assertNull(GameRuns.java(""))
     }
+
+    @Test fun aGameThatWasGoneAtOnceSaysSo() {
+        fun end(reason: Int, status: Int, at: Long) = GameRuns(listOf(GameRun(1_000, 20, "")), listOf(GameExit(at, 20, reason, status, 0, ""))).oddEnd()?.error
+        assertEquals("it quit with error code 1, within a minute of its start", end(1, 1, 4_000)); assertEquals("it quit with error code 1", end(1, 1, 400_000))
+        assertNull(end(1, 0, 4_000)); assertNull(end(2, 9, 400_000)); assertTrue("signal 9" in end(2, 9, 4_000)!!); assertNull(end(10, 0, 4_000))
+    }
 }

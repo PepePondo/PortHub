@@ -60,13 +60,21 @@ A new database starts **switched off**. The switch is one row, and works at once
 npx wrangler d1 execute DB --remote --env <environment> --command "UPDATE settings SET value = 'yes' WHERE name = 'open'"
 ```
 
+### All reports about one problem
+
+An issue shows the logs of the newest report only. The hidden mark at its top has the problem's id, and the others are in the database for 30 days:
+
+```
+npx wrangler d1 execute DB --remote --env live --command "SELECT made, body FROM reports WHERE problem = '<id>' ORDER BY made DESC"
+```
+
 ## What PortHub sends
 
-`POST /v1/reports` with JSON, 16 KB at most. Fields it doesn't know are refused, so nothing extra can slip in.
+`POST /v1/reports` with JSON, 48 KB at most. Fields it doesn't know are refused, so nothing extra can slip in.
 
-- Always: `v` (1), `consent` (1), `id` (random UUID), `kind`, `port`, `release`, `app`, `model`, `android`. Optional: `chip`, `gpu`, `driver`, `engine`, `words`.
+- Always: `v` and `consent` (both 2; both 1 from PortHub up to 0.6.0), `id` (random UUID), `kind`, `port`, `release`, `app`, `model`, `android`. Optional: `chip`, `gpu`, `driver`, `engine`, `words`.
 - `kind: "play"`: `result`, optional `smooth` and `problems`, with `PlayReport`'s names.
-- `kind: "problem"`: `type`, `abi`, optional `step`, `error`, `stack`.
+- `kind: "problem"`: `type`, `abi`, optional `step`, `error`, `stack`, and with form 2 `parts`: texts by name (`about`, `crash`, `runs`, `game`, `log`, `state`, `device`), 20,000 characters each at most.
 
 | Answer | Meaning |
 |---|---|

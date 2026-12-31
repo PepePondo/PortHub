@@ -53,11 +53,39 @@ class SentReportTest {
         for ((name, value) in fields(r)) assertTrue(name, value.jsonPrimitive.content in shown)
     }
 
+    private val parts = listOf(
+        ReportPart("about", "About", "PortHub 1", true), ReportPart("game", "The game's log from the run that crashed", (1..5_000).joinToString("\n") { "line $it" }), ReportPart("runs", "How", " "),
+        ReportPart("unknown", "Something else", "stays here"),
+    )
+
+    @Test fun theLogsGoWithEveryProblem() {
+        for (type in ProblemType.entries) {
+            val sent = facts.report(id, "", type, parts); val game = sent.parts!!.getValue("game")
+            assertEquals(setOf("about", "game"), sent.parts!!.keys); assertFalse("stays here" in sent.json())
+            assertTrue(game, game.length <= 18_000 && game.startsWith("line 1\n") && game.endsWith("\nline 5000") && Regex("\\n\\[\\d+ lines left out]\\n") in game)
+        }
+        assertNull("the note about how it runs says that no logs go with it", facts.copy(play = play).report(id, "", null, parts).parts)
+        assertNull(facts.report(id, "", ProblemType.SOUND).parts)
+        val r = facts.report(id, "", ProblemType.CRASH, parts).json()
+        assertTrue("line 5000" in SentReport.readable(r)); assertFalse("line 5000" in SentReport.readable(r, whole = false)); assertTrue("The game's log: " in SentReport.readable(r, whole = false))
+        assertTrue(facts.copy(crash = null, oddEnd = Trouble("it quit with error code 1")).let { it.copy(step = null).guess == null && it.report(id, "", ProblemType.CRASH).error == "it quit with error code 1" })
+    }
+
+    @Test fun leavingTheMiddleOutKeepsWholeLines() {
+        assertEquals("a\nb", SendFacts.middleOut("a\nb", 10))
+        val lines = (1..100).joinToString("\n") { "number $it" }; val cut = SendFacts.middleOut(lines, 300)
+        val left = Regex("\\[(\\d+) lines").find(cut)!!.groupValues[1].toInt()
+        assertTrue(cut, cut.length <= 300 && cut.lines().all { it in lines.lines() || it.startsWith("[") }); assertEquals(100, cut.lines().size - 1 + left)
+        assertTrue(SendFacts.middleOut("x".repeat(5_000), 300).length <= 300)
+    }
+
     @Test fun aLongReportIsCutToFit() {
         val long = facts.copy(crash = Trouble("an error ".repeat(100), (1..2000).joinToString("\n") { "\tat a.b.C.m$it(C.kt:$it)" }))
         val r = long.report(id, "\uD83D\uDE00\u6f22".repeat(4_000), ProblemType.CRASH)
         assertTrue(r.json().toByteArray().size <= SentReport.MAX_BYTES); assertTrue(r.error!!.length in 490..500); assertFalse(r.words!!.last().isHighSurrogate())
         assertTrue(r.stack == null || r.stack!!.endsWith(")"))
+        val full = long.report(id, "\u6f22".repeat(4_000), ProblemType.CRASH, SentReport.PARTS.keys.map { ReportPart(it, it, "\u6f22\u6f22\t\"\n".repeat(20_000)) })
+        assertTrue(full.json().toByteArray().size <= SentReport.MAX_BYTES); assertEquals(SentReport.PARTS.keys, full.parts!!.keys); assertEquals(4_000, full.words!!.length)
     }
 
     @Test fun crashesGiveTheirFirstLines() {
@@ -116,7 +144,11 @@ class SentReportTest {
         val address = System.getenv("GATEWAY").orEmpty(); assumeTrue(address.isNotEmpty())
         val gateway = Gateway(address, OkHttpClient()); val queue = ReportQueue(File(tmp.root, "r")); val sending = ReportSending(queue, gateway)
         runBlocking {
-            for (type in ProblemType.entries) assertSent(sending.send(queue.keep("g", "t").id, facts.report(UUID.randomUUID().toString(), "words", type).json()))
+            for (type in ProblemType.entries) assertSent(sending.send(queue.keep("g", "t").id, facts.report(UUID.randomUUID().toString(), "words", type, parts).json()))
+            val largest = SentReport.PARTS.keys.map { ReportPart(it, it, "\u6f22 a line of it\n".repeat(5_000)) }
+            assertSent(sending.send(queue.keep("g", "t").id, facts.report(UUID.randomUUID().toString(), "words", ProblemType.SOUND, largest).json()))
+            // PortHub up to 0.6.0.
+            assertSent(sending.send(queue.keep("g", "t").id, facts.report(UUID.randomUUID().toString(), "words", ProblemType.SOUND).copy(v = 1, consent = 1).json()))
             val again = facts.copy(play = play).report(UUID.randomUUID().toString(), "note", null).json()
             val first = queue.keep("g", "t", true); assertSent(sending.send(first.id, again)); assertSent(sending.send(queue.keep("g", "t", true).id, again))
             sending.takeBack(first.id); queue[first.id]!!.let { assertFalse(it.sent || it.maybeThere || it.waits) }

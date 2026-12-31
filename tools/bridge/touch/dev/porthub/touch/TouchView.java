@@ -7,6 +7,7 @@ import android.graphics.Paint;
 import android.graphics.RectF;
 import java.util.Arrays;
 import android.view.HapticFeedbackConstants;
+import android.view.InputDevice;
 import android.view.MotionEvent;
 import android.view.View;
 
@@ -33,7 +34,7 @@ public class TouchView extends View {
     private final TouchEngine engine;
     private final Listener listener;
     private TouchEdit edit;
-    private boolean onlyMenu;
+    private boolean onlyMenu, hidden;
     private int insetLeft, insetTop, insetRight, insetBottom;
     /** The finger whose touches go to the game, and the one that drags a control, or -1. */
     private int gameFinger = -1, dragFinger = -1;
@@ -45,8 +46,23 @@ public class TouchView extends View {
     /** Null goes back to playing. */
     public void edit(TouchEdit e) { release(); edit = e; if (e != null) engine.use(e.profile()); invalidate(); }
     public void use(TouchProfile p) { release(); engine.use(p); invalidate(); }
-    /** Leaves only the PortHub button, for a player who turned the controls off. */
-    public void onlyMenu(boolean only) { release(); onlyMenu = only; invalidate(); }
+    /** Hidden controls, including the menu, must have no hit targets. */
+    void controls(boolean onlyMenu, boolean hidden) {
+        release();
+        this.onlyMenu = onlyMenu;
+        this.hidden = hidden;
+        invalidate();
+    }
+
+    void forwardMouseHover() {
+        setOnHoverListener((view, event) -> {
+            if (edit != null || gameFinger >= 0 || !event.isFromSource(InputDevice.SOURCE_MOUSE)) return false;
+            int action = event.getActionMasked();
+            if (action != MotionEvent.ACTION_HOVER_ENTER && action != MotionEvent.ACTION_HOVER_MOVE) return false;
+            game(event, 0, false);
+            return true;
+        });
+    }
     /** The edges that cutouts cover. */
     public void insets(int l, int t, int r, int b) { insetLeft = l; insetTop = t; insetRight = r; insetBottom = b; place(); }
 
@@ -75,7 +91,7 @@ public class TouchView extends View {
                 release();
                 // and on
             case MotionEvent.ACTION_POINTER_DOWN: {
-                TouchControl at = engine.at(e.getX(i), e.getY(i));
+                TouchControl at = hidden ? null : engine.at(e.getX(i), e.getY(i));
                 if (at != null && (!onlyMenu || TouchControl.MENU.equals(at.kind))) {
                     engine.down(id, e.getX(i), e.getY(i));
                     if (engine.profile().haptics) performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
@@ -171,6 +187,7 @@ public class TouchView extends View {
     }
 
     @Override protected void onDraw(Canvas canvas) {
+        if (hidden) return;
         if (edit != null && engine.profile() != edit.profile()) engine.use(edit.profile());
         look = look();
         TouchProfile p = engine.profile();

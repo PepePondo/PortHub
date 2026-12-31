@@ -310,7 +310,8 @@ class UnityBuilder(
     private fun findDataDir(root: File, name: String): File? = dev.porthub.builds.BuildInspector.findDir(root, name)
 
     private suspend fun run(vararg args: String, env: Map<String, String> = emptyMap(), onLine: (String) -> Unit = {}) {
-        val r = ProcessRunner.run(listOf(tool.path) + args, env = env, idleLimitMs = 180_000, pollMs = 5_000, onLine = onLine)
+        // Rewriting a large bundle prints nothing, which takes minutes on a slower phone.
+        val r = ProcessRunner.run(listOf(tool.path) + args, env = env, idleLimitMs = 180_000, pollMs = 5_000, quietLimitMs = 1_800_000, onLine = onLine)
         check(r.exit == 0) { "Unity tools failed (${args[0]}): " + r.output.lines().filter { it.isNotBlank() }.takeLast(4).joinToString(" / ") }
     }
 

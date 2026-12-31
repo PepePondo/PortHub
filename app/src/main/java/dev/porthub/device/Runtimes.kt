@@ -35,6 +35,13 @@ object RuntimeResolver {
     /** "Unity 2022.3.4f1, 32-bit": the engine PortHub builds [recipe]'s game with. Null for the others. */
     fun engine(recipe: Recipe): String? = recipe.unity?.let { "Unity ${it.player.version}, ${bits(it.player.abi)}" }
 
+    /** The same for an installed game that runs as [bits] ("64-bit"): it may have been built with one of the recipe's other players. */
+    fun engine(recipe: Recipe, bits: String?): String? {
+        val unity = recipe.unity ?: return null
+        val player = (listOf(unity.player) + unity.others.map { it.player }).firstOrNull { bits(it.abi) == bits } ?: unity.player
+        return "Unity ${player.version}, ${bits(player.abi)}"
+    }
+
     /** "32-bit" for the CPU types Android has. */
     fun bits(abi: String): String = if ("64" in abi) "64-bit" else "32-bit"
 }

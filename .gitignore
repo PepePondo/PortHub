@@ -11,3 +11,4 @@ local.properties
 prod.keys
 title.keys
 .DS_Store
+/.wrangler/
