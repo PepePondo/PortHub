@@ -169,12 +169,19 @@ existing runner. Rebuild both the native runner and Windows template before test
 
 ### Memory order
 
-x86 threads see each other's writes in order. ARM threads don't have to. The runner sets Box64's
-`BOX64_DYNAREC_STRONGMEM` to 1. The Android startup test sends 1.6 million messages between two threads
-and counts those whose flag arrived before their data. On a Retroid Pocket 5: 176 to 1326 at level 0
-(Box64's default), 0 to 4 at level 1, 2 or 3 at level 2, 0 or 1 at level 3, none at level 4. An AYN Thor's
-newer cores reorder more: up to 886 at level 1, so the test can fail there (its limit is 50). If a
-game with many threads still crashes at random, try level 3 or 4 before looking for a missing call.
+x86 threads see each other's writes, and their own reads, in order. ARM threads don't have to. The runner
+sets Box64's `BOX64_DYNAREC_STRONGMEM` to 1. The Android startup test sends 1.6 million messages between two
+threads and counts those whose flag arrived before their data. It does so twice: with plain reads, and with a
+fence between the two reads, so that only the writer can cause a miss.
+
+- **Writes** arrive in order. With fenced reads an AYN Thor counted 0 in 31 runs, at every level from 1 to 4.
+  The test fails if this reaches 50.
+- **Plain reads** can still swap, and no level stops that fully. The Thor's newer cores counted 0 to 886 at
+  level 1, 3 to 676 at level 2, 6 to 236 at level 3 and 3 to 46 at level 4. A Retroid Pocket 5 counted 0 to 4
+  at level 1 (176 to 1326 at level 0, Box64's default). The test only reports this number.
+
+If a game with many threads still crashes at random, try level 4 before looking for a missing call. It makes
+swapped reads rarer, but doesn't rule them out.
 
 Level 1 puts barriers around nearly all code that writes. Programs built with Visual Studio 2019 or later
 usually carry a list of the accesses that need order (volatile metadata, also used by Windows on ARM).

@@ -23,6 +23,8 @@ int seh_add_image(const pe_image_t *img)
 }
 
 void RecordEnvMappings(uintptr_t p, size_t n, int fd) { (void)p; (void)n; (void)fd; }
+void ParseVolatileMetadata(char *path, void *image) { assert(path && *(uint16_t *)image == 0x5a4d); }
+int VolatileRangesContains(uintptr_t p) { (void)p; return 0; }
 void bx_register_code(void *p, size_t n, int prot) { (void)p; (void)n; (void)prot; }
 void *kd_import_override(const char *dll, const char *name)
 { (void)dll; (void)name; return NULL; }

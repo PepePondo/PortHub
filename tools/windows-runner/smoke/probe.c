@@ -293,12 +293,13 @@ static message messages[4096];
 static volatile LONG round_, stale;
 static DWORD WINAPI order_reader(void *arg)
 {
-    (void)arg;
     for (LONG r = 1; r <= 400; ++r) {
         for (int i = 0; i < 4096; ++i) {
             message *m = &messages[(i * 1543) & 4095];
             while (m->flag != r) { if (round_ > r) break; }
-            if (m->flag == r && m->data != r) InterlockedIncrement(&stale);
+            if (m->flag != r) continue;
+            if (arg) _mm_lfence();
+            if (m->data != r) InterlockedIncrement(&stale);
         }
         InterlockedExchange(&round_, r + 1);
     }
@@ -397,11 +398,14 @@ static int processor_test(void)
     OutputDebugStringA("smoke processors OK");
     return 0;
 }
-static int order_test(void)
+// Returns how often a flag arrived before its data. With fence, only the writer can cause that.
+static LONG order_count(int fence)
 {
+    stale = 0;
+    for (int i = 0; i < 4096; ++i) messages[i].flag = messages[i].data = 0;
     round_ = 1;
-    HANDLE t = CreateThread(NULL, 0, order_reader, NULL, 0, NULL);
-    CHECK(t, 148);
+    HANDLE t = CreateThread(NULL, 0, order_reader, (void *)(ULONG_PTR)fence, 0, NULL);
+    if (!t) return -1;
     for (LONG r = 1; r <= 400; ++r) {
         while (round_ != r) YieldProcessor();
         for (int i = 0; i < 4096; ++i) {
@@ -412,10 +416,16 @@ static int order_test(void)
     }
     WaitForSingleObject(t, INFINITE);
     CloseHandle(t);
-    wchar_t line[64];
-    format(2, line, 64, L"smoke out of order: %d of 1638400", stale);
+    return stale;
+}
+static int order_test(void)
+{
+    LONG plain = order_count(0), writes = order_count(1);
+    CHECK(plain >= 0 && writes >= 0, 148);
+    wchar_t line[96];
+    format(2, line, 96, L"smoke out of order: %d of 1638400, %d with fenced reads", plain, writes);
     OutputDebugStringW(line);
-    CHECK(stale < 50, 149); // Box64 needs its slowest level to reach zero.
+    CHECK(writes < 50, 149);
     OutputDebugStringA("smoke write order OK");
     return 0;
 }

@@ -15,6 +15,7 @@ static pthread_mutex_t frame_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t frame_ready = PTHREAD_COND_INITIALIZER;
 static int paused;
 static void save_cache(void);
+static void finish_cache(void);
 static VkDevice warm_device;
 void render_pause(int pause)
 {
@@ -28,7 +29,9 @@ void render_pause(int pause)
         void SerializeAllMapping(void);
         save_cache();
         SerializeAllMapping();
-        fprintf(stderr, "[kd] serialized translations and requested pipeline save on pause\n");
+        // Android can stop the app at any time once pause returns.
+        finish_cache();
+        fprintf(stderr, "[kd] serialized translations and pipelines on pause\n");
     }
 }
 
@@ -125,9 +128,9 @@ static void *native_bridge(const char *name, void *fn)
 static VkPipelineCache warm_cache;
 static char cache_path[PATH_MAX], cache_tmp[PATH_MAX];
 static pthread_mutex_t cache_lock = PTHREAD_MUTEX_INITIALIZER;
-static pthread_cond_t cache_ready = PTHREAD_COND_INITIALIZER;
+static pthread_cond_t cache_ready = PTHREAD_COND_INITIALIZER, cache_done = PTHREAD_COND_INITIALIZER;
 static pthread_t writer;
-static int writer_started, stopping, requested, dirty;
+static int writer_started, stopping, requested, writing, dirty;
 static double startup_compile_ms;
 enum { CACHE_LIMIT = 64 << 20 };
 static void open_cache(VkDevice device, const VkPhysicalDeviceProperties *gpu)
@@ -218,11 +221,14 @@ static void *cache_writer(void *unused)
         while (!requested && !stopping) pthread_cond_wait(&cache_ready, &cache_lock);
         if (!requested) break;
         requested = 0;
+        writing = 1;
         dirty = 0;
         pthread_mutex_unlock(&cache_lock);
         int saved = write_cache();
         pthread_mutex_lock(&cache_lock);
+        writing = 0;
         if (!saved) dirty = 1;
+        pthread_cond_broadcast(&cache_done);
     }
     pthread_mutex_unlock(&cache_lock);
     return NULL;
@@ -244,6 +250,18 @@ static void save_cache(void)
     pthread_mutex_lock(&cache_lock);
     request_cache_locked();
     pthread_mutex_unlock(&cache_lock);
+}
+// Waits for the write in progress. Pause runs on Android's main thread, so no longer than a second.
+static void finish_cache(void)
+{
+    struct timespec until;
+    clock_gettime(CLOCK_REALTIME, &until);
+    ++until.tv_sec;
+    int late = 0;
+    pthread_mutex_lock(&cache_lock);
+    while ((requested || writing) && !late) late = pthread_cond_timedwait(&cache_done, &cache_lock, &until);
+    pthread_mutex_unlock(&cache_lock);
+    if (late) fprintf(stderr, "[kd] pipeline save still running after pause\n");
 }
 static void drop_device(VkDevice d, const void *guest)
 {
