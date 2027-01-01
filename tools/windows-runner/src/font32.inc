@@ -80,6 +80,83 @@ static int32_t *raster32(logical_font32 *f,const void *str,int count,int wide,in
     return r;
 }
 
+// Simple left-to-right runs use BMP code units as private glyph handles.
+// GetGlyphOutline and ETO_GLYPH_INDEX consume the same handles. No Android
+// font file or platform-specific glyph index crosses the guest boundary.
+static word placement32(logical_font32 *f,const word *a,int wide)
+{
+    word *g=(void *)(uintptr_t)a[4]; // GCP_RESULTS32
+    int n=a[2];
+    if (!a[1] || n<=0 || n>4096 || (a[5]&~0x18u) || (g && g[0]!=36)) return 0;
+    if (g && g[7]<(word)n) n=g[7];
+    if (!n) return 0;
+    uint16_t *s=calloc(n,sizeof *s);
+    if (!s) return 0;
+    for (int i=0;i<n;i++) {
+        s[i]=wide ? ((const uint16_t *)(uintptr_t)a[1])[i] : ((const uint8_t *)(uintptr_t)a[1])[i];
+        if (s[i]>=0xd800 && s[i]<=0xdfff) { free(s); return 0; }
+    }
+    int32_t *r=raster32(f,s,n,1,2);
+    if (!r) { free(s); return 0; }
+    if (g) {
+        if (g[1]) memmove((void *)(uintptr_t)g[1],(void *)(uintptr_t)a[1],n*(wide ? 2 : 1));
+        if (g[6]) memcpy((void *)(uintptr_t)g[6],s,n*2);
+        int pos=0;
+        for (int i=0;i<n;i++) {
+            if (g[2]) ((word *)(uintptr_t)g[2])[i]=i;
+            if (g[3]) ((int32_t *)(uintptr_t)g[3])[i]=r[5+i];
+            if (g[4]) ((int32_t *)(uintptr_t)g[4])[i]=pos;
+            if (g[5]) ((uint8_t *)(uintptr_t)g[5])[i]=1; // GCPCLASS_LATIN
+            pos+=r[5+i];
+        }
+        g[7]=n;
+        g[8]=n;
+    }
+    word result=(r[0]&65535)|((word)r[1]<<16);
+    free(r);
+    free(s);
+    return result;
+}
+
+static word outline32(logical_font32 *f,const word *a,int wide)
+{
+    word fmt=a[2]&~0x180u;
+    const word *matrix=(void *)(uintptr_t)a[6];
+    if (!a[3] || !matrix || matrix[0]!=65536 || matrix[1] || matrix[2] || matrix[3]!=65536 ||
+        (fmt!=0 && fmt!=1 && (fmt<4 || fmt>6)) || a[1]>65535 ||
+        (!wide && !(a[2]&128) && a[1]>255)) return UINT32_MAX;
+    uint16_t c=a[1];
+    int32_t *r=raster32(f,&c,1,1,1);
+    if (!r) return UINT32_MAX;
+    int left=r[0],top=r[1],right=0,bottom=0;
+    for (int y=0;y<r[1];y++) for (int x=0;x<r[0];x++) {
+        if (!((word)r[5+y*r[0]+x]>>24)) continue;
+        if (x<left) left=x;
+        if (y<top) top=y;
+        if (x>=right) right=x+1;
+        if (y>=bottom) bottom=y+1;
+    }
+    if (!right) left=top=0;
+    word w=right-left,h=bottom-top;
+    word metrics[]={w,h,left,r[2]-top,r[0]&65535};
+    memcpy((void *)(uintptr_t)a[3],metrics,sizeof metrics);
+    word stride=fmt==1 ? ((w+31)/32)*4 : (w+3)&~3u;
+    word bytes=fmt ? h*stride : 0;
+    if (bytes && a[5] && a[4]) {
+        if (a[4]<bytes) { free(r); return UINT32_MAX; }
+        uint8_t *dst=(void *)(uintptr_t)a[5];
+        memset(dst,0,bytes);
+        for (word y=0;y<h;y++,dst+=stride) for (word x=0;x<w;x++) {
+            word alpha=(word)r[5+(y+top)*r[0]+x+left]>>24;
+            if (fmt==1) {
+                if (alpha>=128) dst[x/8]|=128u>>(x%8);
+            } else dst[x]=(alpha*(1u<<(2*(fmt-3)))+127)/255;
+        }
+    }
+    free(r);
+    return bytes;
+}
+
 static word metrics32(logical_font32 *f,void *out,int wide)
 {
     if (!out) return 0;
@@ -146,6 +223,7 @@ static word draw_run32(const char *name,const word *a,text_dc32 *t,logical_font3
     int measure=format && (flags&0x400);
     // Single-line DrawText with literal text. Reject custom advances,
     // glyph indices and multiline formatting instead of guessing widths.
+    if (ext && (flags&16)) { wide=1; flags&=~16u; }
     if (ext && ((flags&~6u) || (flags && !rect) || a[7])) return 0;
     if (format) {
         if (!rect || !s || (flags&~0xd2fu)) return 0;
@@ -194,6 +272,8 @@ static word text_request32(const char *name,const word *a,text_dc32 *t)
     logical_font32 *f=font32(t->font);
     if (!f) return 0;
     int wide=name[strlen(name)-1]=='W';
+    if (!strncmp(name,"GetGlyphOutline",15)) return outline32(f,a,wide);
+    if (!strncmp(name,"GetCharacterPlacement",21)) return placement32(f,a,wide);
     if (strstr(name,"TextOut") || !strncmp(name,"DrawText",8)) return draw_run32(name,a,t,f,wide);
     if (!strncmp(name,"GetTextMetrics",14)) return metrics32(f,(void *)(uintptr_t)a[1],wide);
     if (!strncmp(name,"GetTextExtentPoint32",20)) {

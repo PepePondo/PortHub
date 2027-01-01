@@ -43,7 +43,8 @@ int32_t *guest32_raster(const uint16_t *text,int n,int height,int flags,int draw
     int32_t *r=calloc(5+(draw ? rows*width : 0),sizeof *r);
     assert(r);
     r[0]=width; r[1]=rows; r[2]=rows*3/4; r[3]=rows/2; r[4]=rows;
-    if (draw) for (int i=0;i<rows*width;i++) if (i%3) r[i+5]=-1;
+    if (draw==2) for (int i=0;i<n;i++) r[5+i]=rows/2;
+    if (draw==1) for (int i=0;i<rows*width;i++) if (i%3) r[i+5]=-1;
     return r;
 }
 #define CreateFontIndirectA(f) ((HFONT)G(CreateFontIndirectA,P(f)))
@@ -56,6 +57,8 @@ int32_t *guest32_raster(const uint16_t *text,int n,int height,int flags,int draw
 #define SetBkMode(d,m) G(SetBkMode,P(d),m)
 #define ExtTextOutW(d,x,y,f,r,s,n,a) G(ExtTextOutW,P(d),x,y,f,P(r),P(s),n,P(a))
 #define TextOutA(d,x,y,s,n) G(TextOutA,P(d),x,y,P(s),n)
+#define GetCharacterPlacementW(d,s,n,w,g,f) G(GetCharacterPlacementW,P(d),P(s),n,w,P(g),f)
+#define GetGlyphOutlineW(d,i,f,m,n,b,t) G(GetGlyphOutlineW,P(d),i,f,P(m),n,P(b),P(t))
 #define DeleteDC(d) G(DeleteDC,P(d))
 int main(void)
 {
@@ -82,6 +85,29 @@ void start(void)
     if (!GetTextExtentPoint32A(dc,"Menu",4,&narrow) ||
         !GetTextExtentPoint32W(dc,L"Menu",4,&wide) || narrow.cx<=0 ||
         narrow.cx!=wide.cx || wide.cy!=metrics.tm.tmHeight) ExitProcess(18);
+    static GCP_RESULTSW place;
+    WCHAR ids[5]={0};
+    int advances[4];
+    place.lStructSize=sizeof place;
+    place.nGlyphs=4;
+    place.lpGlyphs=ids;
+    place.lpDx=advances;
+    if (!GetCharacterPlacementW(dc,L"Menu",4,0,&place,0) || place.nGlyphs!=4 ||
+        !ids[0] || ids[4] || advances[0]<=0) ExitProcess(23);
+    static MAT2 identity;
+    identity.eM11.value=identity.eM22.value=1;
+    GLYPHMETRICS gm;
+    static BYTE mask[8192];
+    DWORD format=GGO_GLYPH_INDEX|GGO_GRAY8_BITMAP;
+    DWORD amount=GetGlyphOutlineW(dc,ids[0],format,&gm,0,NULL,&identity);
+    if (!amount || amount>=sizeof mask || amount!=((gm.gmBlackBoxX+3)&~3u)*gm.gmBlackBoxY)
+        ExitProcess(24);
+    mask[amount]=91;
+    if (GetGlyphOutlineW(dc,ids[0],format,&gm,amount,mask,&identity)!=amount ||
+        mask[amount]!=91) ExitProcess(25);
+    unsigned peak=0;
+    for (DWORD i=0;i<amount;i++) if (mask[i]>peak) peak=mask[i];
+    if (!peak || peak>64) ExitProcess(26);
     HBITMAP canvas=CreateCompatibleBitmap(screen,160,64);
     HGDIOBJ prev=SelectObject(dc,canvas);
     RECT area={0,0,0,0},box={0,0,96,40};

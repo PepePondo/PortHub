@@ -305,7 +305,8 @@ static word graphics_request(const char *name,const word *a)
             return old;
         }
         if (!strcmp(name,"GetCurrentObject") && a[1]==6) return t->font;
-        if (strstr(name,"Text") || !strncmp(name,"SetBk",5) ||
+        if (!strncmp(name,"GetGlyphOutline",15) || !strncmp(name,"GetCharacterPlacement",21) ||
+            strstr(name,"Text") || !strncmp(name,"SetBk",5) ||
             !strcmp(name,"MoveToEx") || !strcmp(name,"SetMapMode")) return text_request32(name,a,t);
     }
     if (!strcmp(name,"GetCurrentObject")) return dc && a[1]==7 ? dc->selected : 0;

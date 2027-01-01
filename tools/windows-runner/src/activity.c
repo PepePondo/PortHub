@@ -37,9 +37,9 @@ int32_t *guest32_raster(const uint16_t *text,int count,int height,int flags,int 
     int32_t *out=NULL;
     if ((*env)->PushLocalFrame(env,4)==JNI_OK) {
         jclass cls=(*env)->GetObjectClass(env,dialog_activity);
-        jmethodID method=cls ? (*env)->GetMethodID(env,cls,"guestText","(Ljava/lang/String;IIZ)[I") : NULL;
+        jmethodID method=cls ? (*env)->GetMethodID(env,cls,"guestText","(Ljava/lang/String;III)[I") : NULL;
         jstring str=method ? (*env)->NewString(env,text,count) : NULL;
-        jintArray arr=str ? (*env)->CallObjectMethod(env,dialog_activity,method,str,height,flags,(jboolean)draw) : NULL;
+        jintArray arr=str ? (*env)->CallObjectMethod(env,dialog_activity,method,str,height,flags,draw) : NULL;
         if (!(*env)->ExceptionCheck(env) && arr) {
             jsize n=(*env)->GetArrayLength(env,arr);
             if (n>=5 && n<=4194309) {
@@ -47,7 +47,7 @@ int32_t *guest32_raster(const uint16_t *text,int count,int height,int flags,int 
                 if (out) {
                     (*env)->GetIntArrayRegion(env,arr,0,n,out);
                     if ((*env)->ExceptionCheck(env) || out[0]<0 || out[1]<1 ||
-                        (draw && (int64_t)out[0]*out[1]!=n-5)) {
+                        (draw==1 && (int64_t)out[0]*out[1]!=n-5) || (draw==2 && count!=n-5)) {
                         free(out);
                         out=NULL;
                     }

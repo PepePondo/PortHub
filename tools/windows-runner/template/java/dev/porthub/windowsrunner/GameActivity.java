@@ -50,7 +50,8 @@ public class GameActivity extends NativeActivity {
 
     // PE32 GDI measures and rasterizes with the same Paint. The first five
     // integers describe the run. Optional ARGB pixels follow in row order.
-    public int[] guestText(String text, int height, int flags, boolean draw) {
+    public int[] guestText(String text, int height, int flags, int mode) {
+        boolean draw = mode == 1;
         android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
         String family = (flags & 16) != 0 ? "monospace" : (flags & 32) != 0 ? "serif" : "sans-serif";
         paint.setTypeface(android.graphics.Typeface.create(family, flags & 3));
@@ -68,12 +69,24 @@ public class GameActivity extends NativeActivity {
         int width = (int)Math.ceil(paint.measureText(text));
         if (width < 0 || rows > 2048 || (draw && (width > 16384 || width * rows > 4194304)))
             return null;
-        int[] result = new int[5 + (draw ? width * rows : 0)];
+        int[] result = new int[5 + (draw ? width * rows : mode == 2 ? text.length() : 0)];
         result[0] = width;
         result[1] = rows;
         result[2] = ascent;
         result[3] = Math.max(1, Math.round(paint.measureText("abcdefghijklmnopqrstuvwxyz") / 26));
         result[4] = Math.max(result[3], (int)Math.ceil(paint.measureText("W")));
+        if (mode == 2 && !text.isEmpty()) {
+            float[] advances = new float[text.length()];
+            paint.getTextWidths(text, advances);
+            float pos = 0;
+            int previous = 0;
+            for (int i = 0; i < advances.length; ++i) {
+                pos += advances[i];
+                int next = i + 1 == advances.length ? width : Math.round(pos);
+                result[5+i] = next - previous;
+                previous = next;
+            }
+        }
         if (draw && width > 0) {
             android.graphics.Bitmap bitmap = android.graphics.Bitmap.createBitmap(
                     width, rows, android.graphics.Bitmap.Config.ARGB_8888);
