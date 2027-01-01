@@ -17,6 +17,7 @@ try {
     $flags = @("-Wall", "-Werror", "-Os")
     Invoke-FixtureCommand $cc ($flags + @("$PSScriptRoot/wave_flags.c", "-o", "wave_flags.exe"))
     Invoke-FixtureCommand "./wave_flags.exe"
+    Invoke-FixtureCommand $hostcc ($flags + @("$PSScriptRoot/inspect32.c", "$PSScriptRoot/../src/pe32.c", "-o", "inspect32.exe"))
     foreach ($compiler in $cc, $hostcc) {
         Invoke-FixtureCommand $compiler ($flags + @("$PSScriptRoot/dx_layout.c", "-o", "dx_layout.exe"))
         Invoke-FixtureCommand "./dx_layout.exe"
@@ -31,6 +32,7 @@ try {
     Invoke-FixtureCommand $cc ($flags + @("$PSScriptRoot/map32.c", "$PSScriptRoot/../src/pe32.c", "-o", "map32.exe"))
     foreach ($name in "hello", "io_thread", "exception", "dynamic") {
         Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/$name.c", "-lkernel32", "-o", "$name.exe"))
+        Invoke-FixtureCommand "./inspect32.exe" @("$name.exe")
         Invoke-FixtureCommand "./$name.exe"
         Invoke-FixtureCommand "./map32.exe" @("$name.exe")
         Write-Output "$name passed both ways"
