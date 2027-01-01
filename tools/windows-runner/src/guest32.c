@@ -20,7 +20,12 @@
 #include "pe32.h"
 
 #define STACK_SIZE (2u << 20)
-static uint8_t *stack;
+static _Thread_local uint8_t *stack;
+static uint8_t *main_image;
+static uintptr_t main_peb;
+static size_t page;
+extern void set_last_error(uint32_t);
+
 static onebridge_t *gates;
 
 // Each listed function accepts only DWORDs, guest buffers or small handle
@@ -29,6 +34,14 @@ static onebridge_t *gates;
     X(GetStdHandle, 1) \
     X(WriteFile, 5) \
     X(ReadFile, 5) \
+    X(CreateFileW, 7) \
+    X(DeleteFileW, 1) \
+    X(SetFilePointer, 4) \
+    X(VirtualAlloc, 4) \
+    X(VirtualFree, 3) \
+    X(CreateThread, 6) \
+    X(WaitForSingleObject, 2) \
+    X(GetExitCodeThread, 2) \
     X(CloseHandle, 1) \
     X(GetCurrentThreadId, 0) \
     X(GetCurrentProcessId, 0) \
@@ -45,6 +58,26 @@ typedef struct {
 static entry32 api[] = { IMPORTS(DESCRIBE) };
 #define COUNT (sizeof api / sizeof api[0])
 
+// VirtualAlloc in shim_misc tracks blocks for VirtualFree and rejects any
+// mapping returned at an address other than the requested hint.
+typedef uint64_t u;
+typedef u (*four_args)(u,u,u,u);
+static u allocate32(four_args fn, const uint32_t *a)
+{
+    uint32_t n = a[1], flags = a[2];
+    if (!n || n > 0x20000000 || !(flags & 0x3000)) { set_last_error(87); return 0; }
+    if (a[0]) {
+        if (a[0] > 0x80000000u - n) { set_last_error(487); return 0; }
+        return fn(a[0], n, flags, a[3]);
+    }
+    for (uintptr_t hint = 0x10000000; hint <= 0x80000000u - n; hint += 0x100000) {
+        u address = fn(hint, n, flags, a[3]);
+        if (address) return address;
+    }
+    set_last_error(8);
+    return 0;
+}
+
 static void invoke(void *context, void *data)
 {
     x64emu_t *emu = context;
@@ -57,13 +90,22 @@ static void invoke(void *context, void *data)
         emu->quit = 1;
         return;
     }
-    uint32_t a[5] = {0};
+    uint32_t a[7] = {0};
     memcpy(a, (void *)(sp + 4), bytes - 4);
-    typedef uint64_t u;
+
     u result;
     switch (call->words) {
     case 0: result = ((u (*)(void))call->fn)(); break;
     case 1: result = ((u (*)(u))call->fn)(a[0]); break;
+    case 2: result = ((u (*)(u,u))call->fn)(a[0],a[1]); break;
+    case 3: result = ((u (*)(u,u,u))call->fn)(a[0],a[1],a[2]); break;
+    case 4:
+        result = !strcmp(call->name, "VirtualAlloc")
+            ? allocate32((four_args)call->fn, a)
+            : ((four_args)call->fn)(a[0],a[1],a[2],a[3]);
+        break;
+    case 6: result = ((u (*)(u,u,u,u,u,u))call->fn)(a[0],a[1],a[2],a[3],a[4],a[5]); break;
+    case 7: result = ((u (*)(u,u,u,u,u,u,u))call->fn)(a[0],a[1],a[2],a[3],a[4],a[5],a[6]); break;
     case 5: result = ((u (*)(u,u,u,u,u))call->fn)(a[0],a[1],a[2],a[3],a[4]); break;
     default: abort();
     }
@@ -111,17 +153,11 @@ static void *low(uint32_t hint, size_t size)
     return NULL;
 }
 
-// One launch per Android process, as for the x64 runner.
-static int enter32(uint8_t *image, const pe32_info *p, size_t page)
+// The native shim creates the emulator and its own TEB before this call.
+static uint32_t run32(uintptr_t entry, uint32_t argument, int child)
 {
-    uint8_t *teb = low(0x60000000, page * 2);
-    if (!teb || (COUNT + 1) * sizeof *gates > page) return 3;
-    memcpy(&gates[COUNT], (void *)bx_exit_bridge(), sizeof *gates);
-    if (mprotect(gates, page, PROT_READ)) return 3;
-    // Interpreter reads guest instructions as data. Never grant native execute.
-    bx_register_code(gates, page, PROT_READ | PROT_EXEC);
-    bx_register_code(image, p->size, PROT_READ | PROT_WRITE | PROT_EXEC);
-    shim_thread_attach(1);
+    uint8_t *teb = low(0x60000000, page);
+    if (!teb) return 8;
     x64emu_t *emu = bx_current_emu();
     uint32_t *t = (uint32_t *)teb;
     uintptr_t top = (uintptr_t)stack + STACK_SIZE;
@@ -131,19 +167,45 @@ static int enter32(uint8_t *image, const pe32_info *p, size_t page)
     t[6] = (uintptr_t)teb;
     t[8] = getpid();
     t[9] = gettid();
-    t[12] = (uintptr_t)(teb + page);
-    ((uint32_t *)(teb + page))[2] = (uintptr_t)image;
+    t[12] = main_peb;
     emu->segs[_FS] = 0;
     emu->segs_offs[_FS] = (uintptr_t)teb;
     R_CS = 0x23;
-    R_RSP = top - 4;
+    R_RSP = top - (child ? 8 : 4);
+    if (child) *(uint32_t *)(R_RSP + 4) = argument;
     *(uint32_t *)R_RSP = (uintptr_t)&gates[COUNT];
-    R_RIP = (uintptr_t)image + p->entry;
+    R_RIP = entry;
     emu->quit = 0;
     emu->df = d_none;
     fprintf(stderr, "[i386] entering PE32 interpreter\n");
     EmuRun(emu, 0, 0);
-    return (int)R_EAX;
+    munmap(teb, page);
+    return R_EAX;
+}
+
+int guest32_thread(uintptr_t entry, uintptr_t arg, uint32_t *code)
+{
+    if (!main_image) return 0;
+    stack = low(0x50000000, STACK_SIZE);
+    *code = stack ? run32(entry, arg, 1) : 8;
+    if (stack) munmap(stack, STACK_SIZE);
+    return 1;
+}
+
+static int enter32(uint8_t *image, const pe32_info *p)
+{
+    if ((COUNT + 1) * sizeof *gates > page) return 3;
+    main_peb = (uintptr_t)low(0x60000000, page);
+    if (!main_peb) return 3;
+    ((uint32_t *)main_peb)[2] = (uintptr_t)image;
+    memcpy(&gates[COUNT], (void *)bx_exit_bridge(), sizeof *gates);
+    if (mprotect(gates, page, PROT_READ)) return 3;
+    // Interpreter reads guest instructions as data. Never grant native execute.
+    bx_register_code(gates, page, PROT_READ | PROT_EXEC);
+    bx_register_code(image, p->size, PROT_READ | PROT_WRITE | PROT_EXEC);
+    shim_thread_attach(1);
+    main_image = image;
+    return (int)run32((uintptr_t)image + p->entry, 0, 0);
 }
 
 // -1 delegates an AMD64 image to the unmodified PE32+ loader.
@@ -162,13 +224,13 @@ int try_pe32(const char *path)
         munmap(file, st.st_size);
         return kind == 0 ? -1 : 3;
     }
-    size_t page = getpagesize();
+    page = getpagesize();
     uint8_t *image = low(p.preferred, p.size);
     stack = low(0x50000000, STACK_SIZE);
     gates = low(0x40000000, page);
     int ok = image && stack && gates && pe32_map(file, st.st_size, image, p.size, bind32);
     munmap(file, st.st_size);
     if (!ok) { fprintf(stderr, "[i386] image rejected\n"); return 3; }
-    int status = enter32(image, &p, page);
+    int status = enter32(image, &p);
     return status == -1 ? 255 : status;
 }

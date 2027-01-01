@@ -18,12 +18,13 @@ void start(void)
     CHECK(GetExitCodeThread(thread, &rc) && rc == 42 && *p == 0x12345678, 3);
     CHECK(CloseHandle(thread), 4);
     HANDLE file = CreateFileW(L"ph-i386-test.tmp", GENERIC_READ | GENERIC_WRITE, 0, NULL,
-        CREATE_NEW, FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, NULL);
+        CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
     CHECK(file != INVALID_HANDLE_VALUE, 5);
     CHECK(WriteFile(file, p, 4, &n, NULL) && n == 4, 6);
     CHECK(SetFilePointer(file, 0, NULL, FILE_BEGIN) == 0, 7);
     *p = 0;
     CHECK(ReadFile(file, p, 4, &n, NULL) && n == 4 && *p == 0x12345678, 8);
-    CHECK(CloseHandle(file) && VirtualFree(p, 0, MEM_RELEASE), 9);
+    CHECK(CloseHandle(file) && DeleteFileW(L"ph-i386-test.tmp"), 9);
+    CHECK(VirtualFree(p, 0, MEM_RELEASE), 10);
     ExitProcess(0);
 }

@@ -249,7 +249,12 @@ static void* thread_tramp(void* arg)
     while (th->suspended) pthread_cond_wait(&hcond, &hlock);
     pthread_mutex_unlock(&hlock);
     call_tls_callbacks(2 /*DLL_THREAD_ATTACH*/);
-    u32 rc = (u32)bx_call((void*)th->start, 1, th->param);
+    u32 rc;
+#ifdef PORT_HUB_I386
+    extern int guest32_thread(uintptr_t entry, uintptr_t arg, uint32_t *code);
+    if (!guest32_thread(th->start, th->param, &rc))
+#endif
+        rc = (u32)bx_call((void*)th->start, 1, th->param);
     call_tls_callbacks(3 /*DLL_THREAD_DETACH*/);
     pthread_mutex_lock(&hlock);
     th->exit_code = rc; th->done = 1;
