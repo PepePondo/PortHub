@@ -21,6 +21,21 @@ void guest32_unmap(void *p,size_t n)
 uint32_t user32_guest(const char *n,const uint32_t *a) { return a[0]==0x4100 ? 32 : 0; }
 #define G(n,...) guest32_gdi(#n,(uint32_t[]){__VA_ARGS__})
 #define P(x) ((uintptr_t)(x))
+#include <string.h>
+#include "../src/resource32.inc"
+const uint8_t *guest32_resource(uint32_t h,uint32_t type,uint32_t id,uint32_t *length)
+{
+    const uint8_t *image=(void *)GetModuleHandleW(NULL);
+    if (h && h!=(uintptr_t)image) return NULL;
+    const IMAGE_NT_HEADERS32 *nt=(void *)(image+((const IMAGE_DOS_HEADER *)image)->e_lfanew);
+    IMAGE_DATA_DIRECTORY dir=nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_RESOURCE];
+    uint32_t size=nt->OptionalHeader.SizeOfImage;
+    assert(!resource32(image,size,dir.VirtualAddress,15,type,id,length));
+    assert(!resource32(image,size,size-1,dir.Size,type,id,length));
+    return resource32(image,size,dir.VirtualAddress,dir.Size,type,id,length);
+}
+#define LoadStringA(h,i,b,n) G(LoadStringA,P(h),i,P(b),n)
+#define LoadStringW(h,i,b,n) G(LoadStringW,P(h),i,P(b),n)
 #define CreateCompatibleDC(d) ((HDC)G(CreateCompatibleDC,P(d)))
 #define CreateCompatibleBitmap(d,w,h) ((HBITMAP)G(CreateCompatibleBitmap,P(d),w,h))
 #define CreateDIBSection(d,i,u,b,s,o) ((HBITMAP)G(CreateDIBSection,P(d),P(i),u,P(b),P(s),o))
@@ -80,6 +95,15 @@ void start(void)
 {
     HDC screen=GetDC(NULL);
 #endif
+    char narrowText[6];
+    WCHAR wideText[8];
+    narrowText[5]='!';
+    HMODULE self=GetModuleHandleW(NULL);
+    if (LoadStringA(self,37,narrowText,5)!=4 || narrowText[3]!='d' ||
+        narrowText[4] || narrowText[5]!='!' || LoadStringW(self,39,wideText,8)!=5 ||
+        wideText[4]!='r' || wideText[5] || LoadStringA(self,40,narrowText,5)) ExitProcess(33);
+    const WCHAR *direct=NULL;
+    if (LoadStringW(self,37,(WCHAR *)&direct,0)!=11 || !direct || direct[10]!='t') ExitProcess(33);
     HDC dc=CreateCompatibleDC(screen);
     HBITMAP other=CreateCompatibleBitmap(screen,6,4);
     if (!screen || !dc || !other) ExitProcess(1);

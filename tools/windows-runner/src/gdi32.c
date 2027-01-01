@@ -377,8 +377,50 @@ static word graphics_request(const char *name,const word *a)
     return read_color(p);
 }
 
+extern const uint8_t *guest32_resource(word,word,word,word *);
+
+static word load_string32(const word *a,int wide)
+{
+    if (!a[2] || (int32_t)a[3]<0 || (!wide && !a[3])) return 0;
+    word length;
+    const uint8_t *p=guest32_resource(a[0],6,1+((a[1]&65535)>>4),&length);
+    if (!p) return 0;
+    for (unsigned i=0;i<16;i++) {
+        if (length<2) return 0;
+        word n=p[0]|(p[1]<<8);
+        p+=2; length-=2;
+        if (n>length/2) return 0;
+        if (i==(a[1]&15)) {
+            if (!a[3]) {
+                *(word *)(uintptr_t)a[2]=(word)(uintptr_t)p;
+                return n;
+            }
+            if (n>=a[3]) n=a[3]-1;
+            uint8_t *dst=(void *)(uintptr_t)a[2];
+            if (wide) {
+                memcpy(dst,p,2*n);
+                memset(dst+2*n,0,2);
+            } else {
+                for (word j=0;j<n;j++) {
+                    word c=p[2*j]|(p[2*j+1]<<8);
+                    if (c<128 || (c>=160 && c<=255)) dst[j]=c;
+                    else {
+                        dst[j]='?';
+                        for (unsigned k=128;k<160;k++) if (ansi32(k)==c) { dst[j]=k; break; }
+                    }
+                }
+                dst[n]=0;
+            }
+            return n;
+        }
+        p+=2*n; length-=2*n;
+    }
+    return 0;
+}
+
 word guest32_gdi(const char *name,const word *a)
 {
+    if (!strncmp(name,"LoadString",10)) return load_string32(a,name[10]=='W');
     pthread_mutex_lock(&graphics_lock);
     word result=graphics_request(name,a);
     pthread_mutex_unlock(&graphics_lock);

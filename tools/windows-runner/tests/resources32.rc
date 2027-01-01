@@ -1,0 +1,12 @@
+STRINGTABLE
+BEGIN
+    37 "Window text"
+    39 "Other"
+END
+
+// RT_BITMAP, 3 x 2, 4-bit BI_RGB with two palette entries, padded rows.
+101 2
+BEGIN
+    40L, 3L, 2L, 1, 4, 0L, 8L, 0L, 0L, 2L, 0L,
+    0L, 0x00ff0000L, 0x00000001L, 0x00001010L
+END

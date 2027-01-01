@@ -99,6 +99,19 @@ static void missing_export(const char *dll,uint32_t symbol)
 }
 
 #include "libraries32.inc"
+#include "resource32.inc"
+
+// Module mappings remain resident after detach. Acquire the loader lock
+// before entering GDI so DllMain may also request strings and bitmaps.
+const uint8_t *guest32_resource(uint32_t h,uint32_t type,uint32_t id,uint32_t *length)
+{
+    enter_loader();
+    image32 *m=by_handle(h ? h : guest32_image());
+    const uint8_t *p=m ? resource32(m->base,m->pe.size,m->pe.resources,m->pe.resource_size,
+                                  type,id,length) : NULL;
+    pthread_mutex_unlock(&module_lock);
+    return p;
+}
 
 #define BASE 0x71000000u
 #define STEP 0x10000u
