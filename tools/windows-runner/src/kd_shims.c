@@ -2238,6 +2238,8 @@ bx_import_t kd_imports[] = {
 #ifdef PORT_HUB_I386
 #include "menu32.inc"
 #include "controls32.inc"
+extern u32 guest32_notify(u32,u32,u32,u32);
+#include "msgfilter32.inc"
 // Single window thread consumes the queue. Producers only write at head.
 // On a filtered removal, shift older entries toward the hole before
 // publishing the new tail so a producer cannot overwrite them mid-copy.
@@ -2364,6 +2366,8 @@ u32 user32_guest(const char *name, const u32 *a)
         memcpy(b->args,a+1,sizeof b->args);
         return b->token;
     }
+    if (!strncmp(name,"SetWindowsHookEx",16) || !strcmp(name,"CallNextHookEx") ||
+        !strcmp(name,"UnhookWindowsHookEx")) return filter_request32(name,a,cur_teb()->tid);
     if (!strcmp(name,"GetMessageTime")) return last_time;
     if (!strcmp(name,"GetMessagePos")) return last_pos;
     if (!strcmp(name,"GetKeyState")) return kd_GetKeyState(a[0]);
@@ -2829,7 +2833,8 @@ u32 user32_guest(const char *name, const u32 *a)
         msg[4]=last_time=kd_now_ns()/1000000;
         msg[5]=kd_mouse_x+x; msg[6]=kd_mouse_y+y;
         last_pos=(msg[5]&65535)|(msg[6]<<16);
-        return !wait || m.msg!=0x12;
+        filter_message32(wait || (a[4]&1),a[0]);
+        return !wait || msg[1]!=0x12;
     }
     if (!strcmp(name, "TranslateMessage")) {
         for (int i = 0; i < 4; i++) wide[i] = msg[i];
