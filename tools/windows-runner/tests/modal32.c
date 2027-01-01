@@ -22,6 +22,7 @@ static char *w2u(const u16 *text,int n)
     assert(p && WideCharToMultiByte(CP_UTF8,0,text,n,p,1024,NULL,NULL)>0);
     return p;
 }
+static void set_last_error(u32 value) { SetLastError(value); }
 #include "../src/dialog32.inc"
 static u32 invoke(const char *name,const u32 *args)
 {
@@ -101,6 +102,8 @@ void start(void)
 #endif
 #ifdef HOST_MODAL
     assert(shows==1 && !current_dialog32);
+    SetLastError(0);
+    assert(!A(WinHelpA,0,0,HELP_CONTEXT,1) && GetLastError()==ERROR_NOT_SUPPORTED);
 #endif
     ExitProcess(0);
 }

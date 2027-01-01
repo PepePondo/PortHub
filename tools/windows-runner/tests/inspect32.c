@@ -33,6 +33,8 @@ static uint32_t count_import(const char *dll, const char *name)
         unsigned i;
         for (i=0;i<COUNT;i++) {
             if (api[i].dll && !_stricmp(api[i].dll,dll) && !strcmp(api[i].name,name)) {
+                if (!strcmp(name,"WinHelpA") && !_stricmp(dll,"user32.dll"))
+                    puts("declared, returns ERROR_NOT_SUPPORTED: USER32.dll!WinHelpA");
                 known++;
                 break;
             }

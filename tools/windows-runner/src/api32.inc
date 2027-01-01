@@ -183,6 +183,7 @@ static entry32 api[] = {
     USER(ShowWindow,2), USER(DestroyWindow,1), USER(IsWindow,1), USER(IsWindowVisible,1),
     USER(AdjustWindowRectEx,4), USER(AdjustWindowRect,3), USER(GetMenuCheckMarkDimensions,0),
     USER(SystemParametersInfoA,4), USER(SystemParametersInfoW,4),
+    USER(WinHelpA,4),
     USER(DialogBoxParamA,5), USER(DialogBoxParamW,5), USER(GetDlgItem,2), USER(GetDlgCtrlID,1),
     USER(GetNextDlgTabItem,3), USER(EndDialog,2), USER(ShowOwnedPopups,2),
     USER(GetDesktopWindow,0), USER(GetLastActivePopup,1), USER(GetParent,1), USER(IsChild,2),

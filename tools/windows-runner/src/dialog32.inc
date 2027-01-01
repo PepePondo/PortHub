@@ -98,6 +98,13 @@ static int dialog_request32(const char *name,const u32 *a,u32 *result)
 {
     dialog32 *d=current_dialog32;
     *result=0;
+    if (!strcmp(name,"WinHelpA")) {
+        // There is no Windows Help service on Android. Report the failure
+        // to the caller without opening a file or following a help command.
+        fprintf(stderr,"[i386] WinHelpA unavailable on Android (command %u)\n",a[2]);
+        set_last_error(50); // ERROR_NOT_SUPPORTED
+        return 1;
+    }
     if (!strncmp(name,"DialogBoxParam",14)) {
         *result=run_dialog32(a);
         return 1;

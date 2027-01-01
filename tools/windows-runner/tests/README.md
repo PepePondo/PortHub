@@ -43,7 +43,7 @@ Run in order and capture the revision, Android version, GPU, exit status and san
 | heap32.exe | Check process and private heap handles, zero initialization, reallocation and 512 live blocks. Expect exit 0. Codes 1-3 indicate setup, 4-6 resizing/freeing, 7-9 reuse or teardown, and 10-12 validation or enumeration. |
 | access32.exe | Retry a protected read then write via a vectored handler. Expect 0 in both modes. Codes 1-3 indicate setup/protection errors, 4-5 incorrect resumption and 6 cleanup failure. |
 | services32.exe | Expect exit 0. Codes 1-4 cover recursive locking, event wakeup, contention and the guard word. Codes 5-6 cover clock periods and COM apartment state. |
-| modal32.exe | End a resource dialog during initialization, with no prompt. Check child IDs, parent, tab stops and list selection. Expect 0. |
+| modal32.exe | End a resource dialog during initialization, with no prompt. Check child IDs, parent, tab stops and list selection. The host adapter also verifies WinHelpA reports ERROR_NOT_SUPPORTED without opening a file. Expect 0. |
 | modalui32.exe | Rebuild the APK and library. Select Blue and press Use. Expect exit 0 after a selection change and button command. Cancel or another selection returns 7. |
 | dialog32.exe | With the rebuilt Android template, choose No in the harmless Yes/No/Cancel prompt. Expect exit 0. Exit 1 means no dialog result and 2 means another choice. |
 | fontscreen32.exe | With the updated Android template, expect white bold “PortHub 32” centered on a dark background for three seconds. Exit 0. Codes 3-6 indicate setup, text drawing, cleanup or window closure. |
