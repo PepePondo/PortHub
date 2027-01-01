@@ -49,7 +49,7 @@ Run in order and capture the revision, Android version, GPU, exit status and san
 | optional32.exe | Without absent32.dll, expect two missing imports (OptionalOne and OptionalTwo), then normal entry and exit 0. |
 | missing32.exe | Same two startup diagnostics, then a call to absent32.dll!OptionalTwo, guest return address and intentional exit 13. |
 | controller.exe | Press and release A, then move the left stick horizontally above half travel. After 30 seconds codes 10, 11, 12 identify the pending step. |
-| tone.exe | Press A within 30 seconds. Listen for one continuous quarter-second 480 Hz tone across twelve queued buffers. Report clicks or gaps. Codes 4 to 7 indicate open, submit, drain or close failure. |
+| tone.exe | Press A within 30 seconds. Listen for one continuous quarter-second 480 Hz tone across twelve queued buffers. Report clicks or gaps. Codes 4 to 7 indicate open, submit, drain or close failure. Codes 9 to 12 cover per-stream volume, pause, reset and restart. |
 | directinput.exe | Press D-pad Down, A, B in order within 30 seconds. Codes 10 through 15 cover setup and polling, 16 checks keyboard and mouse enumeration, 17 checks the background policy, 20 through 22 identify the pending press. |
 | directsound.exe | Listen for a quiet 400 Hz tone on the left then 600 Hz on the right. Codes 10 through 14 cover setup and buffer writes, 15 playback, 16 status or timeout, 17 device caps, 18 the 44.1 kHz primary format round trip. |
 | triangle9.exe | Red, green and blue triangle on a dark background for 300 presents. Log CreateDevice and the first Present result. |
