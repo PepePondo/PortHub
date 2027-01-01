@@ -18,6 +18,7 @@
 #include <errno.h>
 #include <stdlib.h>
 #include <stdio.h>
+#include <string.h>
 #include <wchar.h>
 #include <wctype.h>
 #include <math.h>
@@ -103,6 +104,34 @@ static int catch_probe(void)
 }
 
 #define CHECK(test, code) do { if (!(test)) { OutputDebugStringA("smoke FAIL " #code); return code; } } while (0)
+
+// Force real imports even for small constant copies. The last byte borders
+// an uncommitted page so a wide load or store beyond the range will fault.
+static int copy_test(void)
+{
+    void *(*volatile copy)(void *, const void *, size_t) = memcpy;
+    void *(*volatile move)(void *, const void *, size_t) = memmove;
+    SYSTEM_INFO info;
+    GetSystemInfo(&info);
+    SIZE_T page = info.dwPageSize;
+    BYTE *p = VirtualAlloc(NULL, 4 * page, MEM_RESERVE, PAGE_NOACCESS);
+    CHECK(p && VirtualAlloc(p, page, MEM_COMMIT, PAGE_READWRITE) == p &&
+          VirtualAlloc(p + 2 * page, page, MEM_COMMIT, PAGE_READWRITE) == p + 2 * page, 204);
+    for (SIZE_T n = 0; n <= 129; ++n) {
+        BYTE *src = p + page - n, *dst = p + 3 * page - n;
+        dst[-1] = 211;
+        for (SIZE_T i = 0; i < n; ++i) src[i] = (BYTE)(i + 1);
+        CHECK(copy(dst, src, n) == dst && dst[-1] == 211, 205);
+        for (SIZE_T i = 0; i < n; ++i) CHECK(dst[i] == i + 1, 206);
+        CHECK(move(dst - 1, dst, n) == dst - 1, 207);
+        for (SIZE_T i = 0; i < n; ++i) CHECK((dst - 1)[i] == i + 1, 208);
+        CHECK(move(dst, dst - 1, n) == dst && move(dst, dst, n) == dst, 209);
+        for (SIZE_T i = 0; i < n; ++i) CHECK(dst[i] == i + 1, 210);
+    }
+    CHECK(VirtualFree(p, 0, MEM_RELEASE), 211);
+    OutputDebugStringA("smoke copy bounds and overlap OK");
+    return 0;
+}
 
 static int memory_test(void)
 {
@@ -438,6 +467,13 @@ static int tls_test(void)
     tls_again = CreateEventW(NULL, FALSE, FALSE, NULL);
     tls_index = TlsAlloc();
     CHECK(tls_set && tls_again && tls_index != TLS_OUT_OF_INDEXES && !TlsGetValue(tls_index), 137);
+    typedef LPVOID (WINAPI *tls_read)(DWORD);
+    tls_read read_slot = (tls_read)(void *)GetProcAddress(GetModuleHandleA("kernel32.dll"), "TlsGetValue");
+    CHECK(read_slot && !read_slot(tls_index), 212);
+    SetLastError(123);
+    CHECK(TlsSetValue(tls_index, &left) && GetLastError() == 123, 213);
+    CHECK(read_slot(tls_index) == &left && GetLastError() == ERROR_SUCCESS && TlsGetValue(tls_index) == &left, 214);
+    CHECK(!TlsSetValue(TLS_OUT_OF_INDEXES, &left) && !TlsGetValue(TLS_OUT_OF_INDEXES), 215);
     HANDLE t = CreateThread(NULL, 0, tls_worker, &left, 0, NULL);
     CHECK(t && WaitForSingleObject(tls_set, 5000) == WAIT_OBJECT_0 && TlsSetValue(tls_index, &left), 138);
     DWORD old = tls_index;
@@ -672,6 +708,7 @@ int mainCRTStartup(void)
 {
     OutputDebugStringA("smoke entered");
     int result = memory_test();
+    if (!result) result = copy_test();
     if (!result) result = controller_test();
     if (!result) result = wide_test();
     if (!result) result = locale_test();

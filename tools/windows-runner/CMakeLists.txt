@@ -29,7 +29,19 @@ set_source_files_properties(${HADES}/bridge.c ${HADES}/wsi.c PROPERTIES
 
 set_source_files_properties(${HADES}/bridge.c PROPERTIES COMPILE_DEFINITIONS WINDOWS_VK_BRIDGE)
 
+# Assemble Win64 leaf imports with the NDK and embed their bytes as read-only
+# data in the ARM64 library. No extra player files or build tools are needed.
+add_custom_command(OUTPUT leaves.o
+    COMMAND "${CMAKE_C_COMPILER}" --target=x86_64-linux-android31 -c
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/leaf_imports.S" -o leaves-x64.o
+    COMMAND "${CMAKE_OBJCOPY}" -O binary -j .text leaves-x64.o leaves.bin
+    COMMAND "${CMAKE_OBJCOPY}" -I binary -O elf64-littleaarch64 -B aarch64
+            --rename-section .data=.rodata,alloc,load,readonly,data,contents leaves.bin leaves.o
+    DEPENDS src/leaf_imports.S src/leaf_imports.inc
+    BYPRODUCTS leaves-x64.o leaves.bin VERBATIM)
+
 add_library(porthub_windows SHARED
+    src/leaf_imports.c leaves.o
     src/windows_vk.c src/vk_gaps.c
     src/activity.c src/probe.c src/input.c src/kd_shims.c src/kd_audio.c src/kd_crt.c src/kd_dxvk.c src/more_shims.c
     src/devblocks.c src/shim_core.c src/peload.c src/dispatch.c src/display.c src/stdio_win.c

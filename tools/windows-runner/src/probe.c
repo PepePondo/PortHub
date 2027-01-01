@@ -32,11 +32,7 @@ void shim_note_image(uint8_t *, size_t);
 void kd_set_image(uint8_t *, size_t);
 int kd_probe(int argc, char **argv);
 
-void *__real_bx_import_bridge(bx_import_t *);
-void *__wrap_bx_import_bridge(bx_import_t *im)
-{
-    return __real_bx_import_bridge(im);
-}
+void win_init_leaf_imports(void);
 
 static bx_import_t *const tables[] = {
     more_shims, kd_imports, kd_crt_table, win_mf_imports, win_dxgi_imports, win_xaudio_imports,
@@ -170,6 +166,7 @@ int kd_probe(int argc, char **argv)
         return 2;
     }
 
+    win_init_leaf_imports();
     pe_image_t img = {0};
     if (kd_libraries_prepare(root, getenv("KD_LIBRARIES"))) {
         fprintf(stderr, "[kd] cannot load game libraries\n");

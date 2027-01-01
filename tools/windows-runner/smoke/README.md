@@ -14,6 +14,8 @@ The math checks (128, 130–136) call functions that take or return a value in X
 
 The processor check (127) counts cores with `GetLogicalProcessorInformationEx` and compares them with `GetSystemInfo`. Look for `smoke processors OK`.
 
+The import checks (204–215) exercise `memcpy` and overlapping `memmove` for lengths 0–129 at an uncommitted page boundary. They also check direct and dynamic TLS access, out-of-range slots and last error. Look for `smoke copy bounds and overlap OK` and `smoke TLS reuse OK`. The log line `Windows leaf imports active` identifies a run using the translated routines.
+
 The slot check (137–139) frees a TLS slot that another running thread still has a value in, and takes it again. It has to read zero in both threads. Look for `smoke TLS reuse OK`.
 
 The event checks (180–189) put two single-object waits, a multi-object wait and an alertable wait on one manual-reset event. All four workers must wake. They also check zero-timeout polling and that two signals on an already set auto-reset event cannot accumulate. Look for `smoke event waits OK`.

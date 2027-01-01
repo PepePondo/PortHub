@@ -126,6 +126,22 @@ anything from 16 to 38 for the same settings.
 A Mali-G68 (Android 13, with the BC6H textures of `../hades-runner/textures.c`) draws everything right
 but reaches only 7 to 9 FPS, limited by its GPU.
 
+### Windows import calls
+
+The NDK assembles a few small Windows x64 functions from `src/leaf_imports.S`
+into the runner as data. Box64 can translate them alongside the game without
+switching to native code for each call. They use the same GS thread data as
+the C implementations for TLS, the thread ID and last error. Short copies
+load both ends before writing, including for overlapping moves.
+
+At startup the runner resolves the entries in `src/leaf_imports.inc` and
+registers one read-only guest code page. Direct imports and `GetProcAddress`
+select by resolved table entry. Larger copies still use the original native
+bridge, as does every call if the page cannot be set up. This follows
+[Droid Deck's approach](https://github.com/The412Banner/DroidDeck/blob/3f3b4618436bddd0bf3ef33cf50d589afea2c500/docs/development/proot-performance.md#the-fast-path-prototype)
+of handling common calls locally with a fallback. The Windows runner uses
+the existing Box64 instance and needs no extra runtime files.
+
 ### Worker waits
 
 The Windows runner uses Android threads. A creator waits on a private condition
