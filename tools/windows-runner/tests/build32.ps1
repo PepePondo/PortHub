@@ -28,6 +28,8 @@ try {
             "$PSScriptRoot/../src/dx32.c", "-ld3d9", "-luser32", "-o", "adapter9.exe"))
         Invoke-FixtureCommand "./adapter9.exe"
     }
+    Invoke-FixtureCommand $cc ($flags + @("$PSScriptRoot/input_state.c", "$PSScriptRoot/../src/di32.c", "-pthread", "-ldinput8", "-ldxguid", "-o", "input_state.exe"))
+    Invoke-FixtureCommand "./input_state.exe"
     $guest = $flags + @("-nostdlib", "-Wl,--entry,_start")
     Invoke-FixtureCommand $cc ($flags + @("$PSScriptRoot/map32.c", "$PSScriptRoot/../src/pe32.c", "-o", "map32.exe"))
     foreach ($name in "hello", "io_thread", "exception", "dynamic") {
@@ -43,6 +45,7 @@ try {
     $ui = $guest + @("-I.", "-luser32", "-lkernel32")
     Invoke-FixtureCommand $cc ($ui + @("$PSScriptRoot/window32.c", "-o", "window32.exe"))
     Invoke-FixtureCommand "./window32.exe"
+    Invoke-FixtureCommand $cc ($ui + @("$PSScriptRoot/directinput.c", "-ldinput8", "-ldxguid", "-o", "directinput.exe"))
     Invoke-FixtureCommand $cc ($ui + @("$PSScriptRoot/tone.c", "-lxinput1_4", "-lwinmm", "-o", "tone.exe"))
     Invoke-FixtureCommand $cc ($ui + @("$PSScriptRoot/triangle11.c", "-ld3d11", "-ldxguid", "-o", "triangle11.exe"))
     Invoke-FixtureCommand $cc ($ui + @("$PSScriptRoot/triangle9.c", "-ld3d9", "-o", "triangle9.exe"))

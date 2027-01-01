@@ -1266,7 +1266,11 @@ static int kd_injected;
 typedef struct { u32 msg, pad; u64 wp, lp; } kd_msg_t;
 static kd_msg_t kd_queue[KD_QN];
 static u32 kd_q_head, kd_q_tail;
+#ifdef PORT_HUB_I386
+static _Atomic u32 kd_keystate[256];
+#else
 static u32 kd_keystate[256];
+#endif
 static u32 kd_hold[256];
 static _Atomic int kd_mouse_x, kd_mouse_y;
 static pthread_mutex_t mouse_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -2247,5 +2251,17 @@ u32 user32_guest(const char *name, const u32 *a)
     if (!strcmp(name, "DispatchMessageW") && msg[0] == hwnd && proc)
         return guest32_window_call(proc, hwnd, msg[1], msg[2], msg[3], NULL);
     return 0;
+}
+#endif
+
+#ifdef PORT_HUB_I386
+void di_snapshot(uint8_t *keys, int *x, int *y, uint16_t *buttons)
+{
+    for (unsigned i = 0; i < 256; ++i) keys[i] = kd_keystate[i] != 0;
+    *x = kd_mouse_x;
+    *y = kd_mouse_y;
+    kd_pad_state_t pad;
+    u32 packet;
+    *buttons = kd_pad_snapshot(&pad, &packet) ? pad.buttons : 0;
 }
 #endif

@@ -71,7 +71,12 @@ extern uint32_t guest32_dx(const char *, const uint32_t *);
 extern uint32_t guest32_module(const char *, const uint32_t *);
 extern void guest32_imported(const char *);
 #define MODULE(fn,n) {#fn, n, NULL, "kernel32.dll", NULL, guest32_module}
+extern uint32_t guest32_di(const char *, const uint32_t *);
+#define DI(type,fn,slot,n) {#type "." #fn, n, NULL, NULL, NULL, guest32_di},
 static entry32 api[] = {
+    {"DirectInput8Create", 5, NULL, "dinput8.dll", NULL, guest32_di},
+#include "di32_methods.def"
+#undef DI
     MODULE(LoadLibraryA, 1), MODULE(LoadLibraryW, 1), MODULE(FreeLibrary, 1),
     MODULE(GetProcAddress, 2), MODULE(GetModuleHandleA, 1), MODULE(GetModuleHandleW, 1),
     {"Direct3DCreate9", 1, NULL, "d3d9.dll", NULL, guest32_dx},
@@ -88,6 +93,7 @@ static entry32 api[] = {
     {"XInputGetState", 2, NULL, "xinput1_4.dll", "XInputGetState", NULL},
 };
 #define COUNT (sizeof api / sizeof api[0])
+#define GATE_BYTES ((COUNT + 1) * sizeof *gates)
 
 // A callback can re-enter a shim. Preserve the interrupted interpreter's
 // register state and put CREATESTRUCTW on the low guest stack when needed.
@@ -300,16 +306,15 @@ int guest32_thread(uintptr_t entry, uintptr_t arg, uint32_t *code)
 
 static int enter32(uint8_t *image, const pe32_info *p)
 {
-    if ((COUNT + 1) * sizeof *gates > page) return 3;
     main_peb = (uintptr_t)guest32_low(0x60000000, page);
     if (!main_peb) return 3;
     ((uint32_t *)main_peb)[2] = (uintptr_t)image;
     memcpy(&gates[COUNT], (void *)bx_exit_bridge(), sizeof *gates);
     for (size_t i = 0; i < COUNT; ++i)
         if (!guest32_lookup(api[i].dll, api[i].name)) return 3;
-    if (mprotect(gates, page, PROT_READ)) return 3;
+    if (mprotect(gates, GATE_BYTES, PROT_READ)) return 3;
     // Interpreter reads guest instructions as data. Never grant native execute.
-    bx_register_code(gates, page, PROT_READ | PROT_EXEC);
+    bx_register_code(gates, GATE_BYTES, PROT_READ | PROT_EXEC);
     bx_register_code(image, p->size, PROT_READ | PROT_WRITE | PROT_EXEC);
     extern void kd_set_image(uint8_t *, size_t);
     kd_set_image(image, p->size);
@@ -341,10 +346,9 @@ int try_pe32(const char *path)
         return kind == 0 ? -1 : 3;
     }
     page = getpagesize();
-    if ((COUNT + 1) * sizeof *gates > page) return 3;
     uint8_t *image = guest32_low(p.preferred, p.size);
     stack = guest32_low(0x50000000, STACK_SIZE);
-    gates = guest32_low(0x40000000, page);
+    gates = guest32_low(0x40000000, GATE_BYTES);
     if (image && (uintptr_t)image != p.preferred && !p.reloc_size)
         fprintf(stderr, "[i386] fixed image base unavailable\n");
     int ok = image && stack && gates && pe32_map(file, st.st_size, image, p.size, bind32);
