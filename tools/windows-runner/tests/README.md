@@ -8,12 +8,12 @@ Use 64-bit Windows with x86 support, LLVM-MinGW (both targets) and the system sh
 
 The script runs hello, io_thread, dynamic and exception twice, first natively, then through the PE32 mapper at a different address using Windows imports. The second pass executes the input inside map32. Use only the self-built fixtures. It also checks truncated and malformed images, module lookup, a hidden Win32 window, audio header transitions and SDK layouts on both architectures. inspect32 maps an executable as non-executable data at its preferred base without running it. Missing relocations make that base mandatory.
 
-Add `-Graphics` to test the COM converters against native Windows D3D9 in a hidden window. This requires a hardware D3D9 device. The host test calls the converters directly and replaces the Box64 execution boundary with Windows calls. It reads back a colored triangle and a texture sample before Present. Occlusion is expected. Only the device tests below exercise Box64, DXVK and Android presentation.
+Add `-Graphics` to test the COM converters against native Windows D3D9 in a hidden window. This requires a hardware D3D9 device. The host test calls the converters directly and replaces the Box64 execution boundary with Windows calls. It reads back colored and textured triangles, including an indexed draw. input_state checks device callbacks and polled state against synthetic snapshots. sound_mix exercises the PCM mixer without opening a sound device. Occlusion is expected. Only the device tests below exercise Box64, DXVK and Android presentation.
 
 ## Android build for maintainers
 
 1. Use the dependencies and build in the [runner README](../README.md). Set `PORT_HUB_I386=ON` when running build.sh, or pass `-DPORT_HUB_I386=ON` to CMake. The default is OFF. Rebuild libporthub_windows.so. Gradle alone uses the packaged library.
-2. For triangle9 and texture9, supply the **x64** d3d9.dll from the [DXVK 1.10.3 release](https://github.com/doitsujin/dxvk/releases/tag/v1.10.3) as `-PwindowsDxvk9=/absolute/path/to/x64/d3d9.dll` on the same Gradle invocation that builds PortHub. The template stage checks its SHA-256. The game app extracts the asset to private storage at startup. Keep generated libraries and APKs out of Git. The normal build omits the extra DLL. No DLL is needed from the player.
+2. For all four D3D9 fixtures, supply the **x64** d3d9.dll from the [DXVK 1.10.3 release](https://github.com/doitsujin/dxvk/releases/tag/v1.10.3) as `-PwindowsDxvk9=/absolute/path/to/x64/d3d9.dll` on the same Gradle invocation that builds PortHub. The template stage checks its SHA-256. The game app extracts the asset to private storage at startup. Keep generated libraries and APKs out of Git. The normal build omits the extra DLL. No DLL is needed from the player.
 3. Use the existing Windows runner template with a separate empty test root, log and home for each fixture. Select just that executable as the desktop executable. Rebuild the test game after changing either the library or the template. Keep cloud uploads disabled.
 
 ## Device sequence
@@ -28,9 +28,15 @@ Run in order and capture the revision, Android version, GPU, exit status and san
 | window32.exe | Hidden window receives create and size messages. Guard words survive. Quit code 17 is consumed and the program exits 0. |
 | controller.exe | Press and release A, then move the left stick horizontally above half travel. After 30 seconds codes 10, 11, 12 identify the pending step. |
 | tone.exe | Press A within 30 seconds. Listen for a quiet quarter-second 480 Hz tone. Codes 4 to 7 indicate open, submit, drain or close failure. |
+| directinput.exe | Press D-pad Down, A, B in order within 30 seconds. Codes 10 through 15 cover setup and polling, 16 checks keyboard and mouse enumeration, 20 through 22 identify the pending press. |
+| directsound.exe | Listen for a quiet 400 Hz tone on the left then 600 Hz on the right. Codes 10 through 14 cover setup and buffer writes, 15 playback, 16 status or timeout, 17 device caps. |
 | triangle9.exe | Red, green and blue triangle on a dark background for 300 presents. Log CreateDevice and the first Present result. |
 | texture9.exe | Teal and purple checkerboard triangle. Codes 8 to 10 indicate creation, lock or upload failure. |
+| caps9.exe | Colored triangle after device reset. Capture adapter and capability failures (11 through 15). |
+| indexed9.exe | Teal and purple checkerboard triangle using vertex and index buffers. Capture buffer and draw failures (16 through 19). |
 
-A D3D9 adapter failure can terminate the runner with code 12. The first path supports one rendering thread, transformed vertices and full locks of single-level managed BGRA or BGRX textures. Audio supports one callback-free mono or stereo PCM16 stream. XInput covers polling in slot zero. The window adapter supports a single top-level Unicode class. Exception handling, arbitrary DLLs, DirectInput, DirectSound and the D3D11 adapter remain open. exception.exe and triangle11.exe are Windows reference tests only.
+For exit 12 include the first failing log line. An unsupported COM method stops the runner and logs the interface and guest return address. A fixture can also return 12 independently.
+
+D3D9 supports a single rendering thread and full locks of single-level managed BGRA or BGRX textures. DirectInput 8 supports immediate keyboard and relative mouse state. Test physical input and touch separately. DirectSound mixes mono or stereo PCM8/16 to stereo 48 kHz without hardware acceleration, notifications, effects or 3D sound. WinMM supports one callback-free PCM16 stream. XInput polls slot zero. The window adapter supports a single top-level Unicode class. Guest exceptions, arbitrary DLLs and D3D11 remain open. exception.exe and triangle11.exe are Windows reference tests only.
 
 Retest x64 HoloCure and OTXO separately on Retroid, Thor and Mali. Check touch and controller separately and verify save reload after exit, Home and rebuild. No retail game recipe is enabled by these fixtures. A fixture pass does not establish a fresh PortHub Set up or gameplay.
