@@ -32,7 +32,8 @@ Run in order and capture the revision, Android version, GPU, exit status and san
 | io_thread.exe | Guest thread and four-byte file round trip. Uses CREATE_NEW and deletes its own file on success. Codes 11-15 cover ANSI reopen, size, negative seek and partial read. Codes 16-17 check thread-local storage. |
 | dynamic.exe | Resolve a process ID function and reject an absent export. Codes 5-7 check clocks, 8-9 startup data and paths, 10 LoadLibraryExA. Exit 0. |
 | exception.exe | On the follow-up exception branch, expect one vectored callback and exit 0. Exit 1 means registration failed, 2 means removal or delivery failed, 14 means an unhandled software exception. |
-| window32.exe | Unicode window receives create, size, sent and posted messages. Guards survive. Quit code 17 is consumed and the program exits 0. Codes 6-8 cover geometry and messaging. |
+| services32.exe | Expect exit 0. Codes 1-4 cover recursive locking, event wakeup, contention and the guard word. Codes 5-6 cover clock periods and COM apartment state. |
+| window32.exe | Unicode window receives create, size, sent and posted messages. Guards survive. Quit code 17 is consumed and the program exits 0. Codes 6-8 cover geometry and messaging, 9-12 cover coordinate transforms, device caps, visibility and destruction. |
 | ansi32.exe | Same checks with RegisterClassExA and ANSI messages. Expect exit 0. |
 | dll32.exe | Put leaf32.dll and branch32.dll next to this fixture only. Expect leaf then branch mapping, TLS callbacks, a forwarded export, ordinal 7, a separate thread value and exit 0. Codes 1-4 are module and export checks, 5-6 TLS data and thread checks, 7 release, 9-13 initialization. |
 | optional32.exe | Without absent32.dll, expect two missing imports (OptionalOne and OptionalTwo), then normal entry and exit 0. |

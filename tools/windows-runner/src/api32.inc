@@ -100,6 +100,10 @@ static entry32 api[] = {
 #undef METHOD
     WAVE(waveOutOpen, 6), WAVE(waveOutClose, 1), WAVE(waveOutWrite, 3),
     WAVE(waveOutPrepareHeader, 3), WAVE(waveOutUnprepareHeader, 3),
+    USER(ShowWindow,2), USER(DestroyWindow,1), USER(IsWindow,1), USER(IsWindowVisible,1),
+    USER(GetSystemMetrics,1), USER(ClientToScreen,2), USER(ScreenToClient,2),
+    USER(GetDC,1), USER(ReleaseDC,2),
+    {"GetDeviceCaps",2,NULL,"gdi32.dll",NULL,user32_guest},
     USER(RegisterClassA, 1), USER(RegisterClassExA, 1), USER(RegisterClassExW, 1),
     USER(CreateWindowExA, 12), USER(DefWindowProcA, 4), USER(PeekMessageA, 5),
     USER(DispatchMessageA, 1), USER(GetClientRect, 2), USER(GetWindowRect, 2),

@@ -13,7 +13,7 @@ extern uint32_t guest32_lookup(const char *dll, const char *name);
 extern uint32_t guest32_image(void);
 static const char *const libraries[] = {
     "kernel32.dll", "user32.dll", "xinput1_4.dll", "xinput1_3.dll",
-    "xinput9_1_0.dll", "winmm.dll", "d3d9.dll", "dinput8.dll", "dsound.dll", "ole32.dll"
+    "xinput9_1_0.dll", "winmm.dll", "d3d9.dll", "dinput8.dll", "dsound.dll", "ole32.dll", "gdi32.dll"
 };
 #define LIBS (sizeof libraries / sizeof libraries[0])
 static unsigned references[LIBS];
