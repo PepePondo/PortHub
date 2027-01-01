@@ -15,7 +15,7 @@ static const method methods[] = {
 };
 #undef METHOD
 
-enum { SLOTS = 128, OBJECTS = 2048 };
+enum { SLOTS = DX32_SLOTS, OBJECTS = 2048 };
 typedef struct {
     uint32_t tables[TYPES][SLOTS];
     uint32_t objects[OBJECTS];
@@ -53,9 +53,8 @@ static int setup(void)
     guest = guest32_low(0x44000000, sizeof *guest);
     if (!guest) return 0;
     owner = gettid();
-    uint32_t missing = guest32_gate("Unsupported");
     for (int t = 0; t < TYPES; ++t) {
-        for (int i = 0; i < SLOTS; ++i) guest->tables[t][i] = missing;
+        for (int i = 0; i < SLOTS; ++i) guest->tables[t][i] = guest32_dx_stop(i);
         guest->tables[t][1] = guest32_gate("AddRef");
         guest->tables[t][2] = guest32_gate("Release");
     }
@@ -84,6 +83,23 @@ static uint32_t wrap(enum iface type, uint64_t ptr)
     objects[i].refs = 1;
     guest->objects[i] = (uintptr_t)guest->tables[type];
     return (uintptr_t)&guest->objects[i];
+}
+
+// Diagnose the original proxy using our own table, without dereferencing
+// the caller's COM pointer or assuming a signature for the missing slot.
+const char *guest32_dx_interface(uint32_t address)
+{
+    static const char *const names[] = {
+        "IDirect3D9", "IDirect3DDevice9", "IDirect3DTexture9",
+        "IDirect3DVertexBuffer9", "IDirect3DIndexBuffer9",
+        "IDirect3DVertexDeclaration9", "IDirect3DVertexShader9",
+        "IDirect3DPixelShader9", "IDirect3DSurface9"
+    };
+    _Static_assert(sizeof names/sizeof *names==TYPES,"D3D9 interface names");
+    if (!guest || owner!=gettid()) return "D3D9";
+    uint32_t offset=address-(uint32_t)(uintptr_t)guest->objects;
+    if (offset>=sizeof guest->objects || offset%4 || !objects[offset/4].ptr) return "D3D9";
+    return names[objects[offset/4].type];
 }
 
 static unsigned index_of(uint32_t address)

@@ -20,6 +20,7 @@
 #include "box64cpu.h"
 #include "bx.h"
 #include "pe32.h"
+#include "dx32_layout.h"
 
 #define STACK_SIZE (2u << 20)
 static _Thread_local uint8_t *stack;
@@ -52,7 +53,7 @@ extern void set_last_error(uint32_t);
 static onebridge_t *gates;
 
 #include "api32.inc"
-#define GATE_BYTES ((COUNT + 1) * sizeof *gates)
+#define GATE_BYTES ((COUNT + 1 + DX32_SLOTS) * sizeof *gates)
 
 // A callback can re-enter a shim. Preserve the interrupted interpreter's
 // register state and put CREATESTRUCTW on the low guest stack when needed.
@@ -218,6 +219,26 @@ uint32_t guest32_lookup(const char *dll, const char *name)
 }
 
 void *guest32_low(uint32_t,size_t);
+// Share one diagnostic bridge per slot across all D3D9 interfaces.
+uint32_t guest32_dx_stop(unsigned slot)
+{
+    return slot<DX32_SLOTS ? (uintptr_t)&gates[COUNT+1+slot] : 0;
+}
+
+static void stop_dx32(void *context,void *data)
+{
+    x64emu_t *emu=context;
+    uintptr_t sp=R_ESP,lo=(uintptr_t)stack;
+    uint32_t frame[2]={0};
+    if (stack && sp>=lo && sp<=lo+STACK_SIZE-sizeof frame)
+        memcpy(frame,(void *)sp,sizeof frame);
+    fprintf(stderr,"[i386] unsupported COM method on %s slot %u, guest return %08x\n",
+            guest32_dx_interface(frame[1]),(unsigned)(uintptr_t)data,frame[0]);
+    log_elapsed(12);
+    fflush(stderr);
+    _exit(12);
+}
+
 #include "stops32.inc"
 uint32_t guest32_gate(const char *name)
 {
@@ -306,6 +327,11 @@ static int enter32(uint8_t *image, const pe32_info *p, const char *path)
     for (size_t i = 0; i < COUNT; ++i)
         // A missing native implementation cannot prevent unrelated starts.
         if (!guest32_lookup(api[i].dll, api[i].name) && !api[i].dll) return 3;
+    for (unsigned slot=0;slot<DX32_SLOTS;slot++) {
+        void *gate=bx_bridge_cb(stop_dx32,(void *)(uintptr_t)slot,"Unsupported.D3D9");
+        if (!gate) return 3;
+        memcpy(&gates[COUNT+1+slot],gate,sizeof *gates);
+    }
     sealed=1;
     fprintf(stderr,"[i386] %u unresolved startup imports\n",missing_count);
     if (mprotect(gates, GATE_BYTES, PROT_READ)) return 3;

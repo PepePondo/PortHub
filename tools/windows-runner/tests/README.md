@@ -54,7 +54,7 @@ Run in order and capture the revision, Android version, GPU, exit status and san
 
 Run hello first even on a headless device. A failure before the entry marker can mean that an unrelated prebound gate is unavailable. Record the first unsupported DLL and function. DirectInput exit 20 without button presses means setup reached the polling loop.
 
-For retail startup, capture the first unavailable module, unsupported export or dynamic ordinal and the following exit or next milestone. Optional probes can fail during healthy startup. Redact personal paths. For exit 12 include the first failing log line. An unsupported COM method stops the runner and logs the interface and guest return address. A fixture can also return 12 independently.
+For retail startup, capture the first unavailable module, unsupported export or dynamic ordinal and the following exit or next milestone. Optional probes can fail during healthy startup. Redact personal paths. For exit 12 include the first failing log line. An unsupported COM method stops the runner and logs the interface and guest return address. For D3D9, include the zero-based method slot so the missing call can be matched to the SDK vtable. A fixture can also return 12 independently.
 
 For the caught-exception regression, run catchthread, catch1, catch2000 and catch20000 first. Then run exception, unwind32, access32 and services32. Repeat the sequence with the interpreter flag unset. Record the first failing executable, mode, exit code and guest instruction address. Exit 14 indicates an unhandled exception or invalid recovery state. A native crash or timeout is also a failure.
 

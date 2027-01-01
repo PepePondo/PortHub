@@ -21,6 +21,8 @@ void guest32_unmap(void *address, size_t size)
 }
 static uint8_t *arena;
 static HWND window;
+#include "../src/dx32_layout.h"
+uint32_t guest32_dx_stop(unsigned slot) { return 0x10000+slot; }
 uint32_t guest32_gate(const char *name) { (void)name; return 1; }
 void *guest32_low(uint32_t hint, size_t size)
 {
@@ -172,6 +174,11 @@ int main(void)
     assert(arena);
     uint32_t api = CALL("Direct3DCreate9", D3D_SDK_VERSION);
     assert(api);
+    assert(!strcmp(guest32_dx_interface(api),"IDirect3D9"));
+    assert(!strcmp(guest32_dx_interface(api+1),"D3D9"));
+    uint32_t *slots=(void *)(uintptr_t)*(uint32_t *)(uintptr_t)api;
+    assert(slots[3]==guest32_dx_stop(3) && slots[4]==1);
+    assert(slots[0]!=slots[3] && slots[127]==guest32_dx_stop(127));
     uint32_t *pp = (void *)arena;
     pp[0] = 320; pp[1] = 240; pp[2] = D3DFMT_X8R8G8B8; pp[3] = 1;
     pp[6] = D3DSWAPEFFECT_DISCARD; pp[7] = (uintptr_t)window; pp[8] = 1;
@@ -337,7 +344,9 @@ int main(void)
     assert(!CALL("IDirect3DSurface9.UnlockRect",image));
     region->right=321;
     assert(CALL("IDirect3DSurface9.LockRect",image,base+432,base+900,0)==(uint32_t)D3DERR_INVALIDCALL);
+    assert(!strcmp(guest32_dx_interface(image),"IDirect3DSurface9"));
     CALL("Release",image);
+    assert(!strcmp(guest32_dx_interface(image),"D3D9"));
     puts("D3D9 surface readback and partial write passed");
     assert(!DRAW(CreateTexture,d,320,240,1,D3DUSAGE_RENDERTARGET,desc->Format,D3DPOOL_DEFAULT,base+424,0));
     tex=pp[106];
