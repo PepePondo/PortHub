@@ -205,6 +205,7 @@ static u64 kd_GetModuleFileNameA(u64 mod, char *buf, u64 n)
     if (!buf || !n) return 0;
     size_t c = len < n - 1 ? len : n - 1;
     memcpy(buf, src, c); buf[c] = 0;
+    if (c < len) { set_last_error(122); return n; }
     return (u64)c;
 }
 static u64 kd_GetModuleFileNameW(u64 mod, WCHAR16 *buf, u64 n)
@@ -212,6 +213,8 @@ static u64 kd_GetModuleFileNameW(u64 mod, WCHAR16 *buf, u64 n)
     (void)mod;
     if (!buf || !n) return 0;
     size_t len = u2w(exe_path(), buf, n - 1);
+    // u2w returns the required length even when the destination is short.
+    if (len >= n) { buf[n - 1] = 0; set_last_error(122); return n; }
     buf[len] = 0;
     return len;
 }
@@ -1735,7 +1738,7 @@ static u64 kd_GetFullPathNameW_real(const WCHAR16 *name, u64 cap, u64 bufaddr, u
 static u64 kd_GetCurrentDirectoryW_real(u64 cap, u64 bufaddr)
 {
     char win[1024]; kd_win_cwd(win, sizeof win);
-    size_t len = strlen(win);
+    size_t len = u2w(win, NULL, 0);
     if (!bufaddr || cap <= len) return len + 1;
     u64 w = u2w(win, (WCHAR16 *)bufaddr, cap);
     ((WCHAR16 *)bufaddr)[w] = 0;
@@ -1776,7 +1779,8 @@ static u64 kd_GetCurrentDirectoryA(u64 cap, char *buf)
 {
     char win[1024]; kd_win_cwd(win, sizeof win);
     size_t len = strlen(win);
-    if (buf && cap) { size_t c = len < cap - 1 ? len : cap - 1; memcpy(buf, win, c); buf[c] = 0; }
+    if (!buf || cap <= len) return len + 1;
+    memcpy(buf, win, len + 1);
     return len;
 }
 // GameMaker finds a save's path by stepping into AppData\\Local\\<game> first. Before the first save that folder isn't there,
