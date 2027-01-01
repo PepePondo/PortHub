@@ -24,6 +24,16 @@ void start(void)
     CHECK(SetFilePointer(file, 0, NULL, FILE_BEGIN) == 0, 7);
     *p = 0;
     CHECK(ReadFile(file, p, 4, &n, NULL) && n == 4 && *p == 0x12345678, 8);
+    CHECK(CloseHandle(file), 11);
+    file = CreateFileA("ph-i386-test.tmp", GENERIC_READ, 0, NULL, OPEN_EXISTING, 0, NULL);
+    CHECK(file != INVALID_HANDLE_VALUE && GetFileType(file) == FILE_TYPE_DISK, 12);
+    DWORD high = 42;
+    LARGE_INTEGER size, offset;
+    CHECK(GetFileSize(file,&high) == 4 && !high && GetFileSizeEx(file,&size) && size.QuadPart == 4, 13);
+    offset.QuadPart = -2;
+    CHECK(SetFilePointerEx(file,offset,&size,FILE_END) && size.QuadPart == 2, 14);
+    *p = 0;
+    CHECK(ReadFile(file,p,2,&n,NULL) && n == 2 && *p == 0x1234, 15);
     CHECK(CloseHandle(file) && DeleteFileW(L"ph-i386-test.tmp"), 9);
     CHECK(VirtualFree(p, 0, MEM_RELEASE), 10);
     ExitProcess(0);

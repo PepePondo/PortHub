@@ -37,6 +37,11 @@ static onebridge_t *gates;
     X(GetStdHandle, 1) \
     X(WriteFile, 5) \
     X(ReadFile, 5) \
+    X(CreateFileA, 7) \
+    X(GetFileSize, 2) \
+    X(GetFileSizeEx, 2) \
+    X(GetFileType, 1) \
+    X(SetFilePointerEx, 5) \
     X(CreateFileW, 7) \
     X(DeleteFileW, 1) \
     X(SetFilePointer, 4) \
@@ -219,7 +224,13 @@ static void invoke(void *context, void *data)
         break;
     case 6: result = ((u (*)(u,u,u,u,u,u))call->fn)(a[0],a[1],a[2],a[3],a[4],a[5]); break;
     case 7: result = ((u (*)(u,u,u,u,u,u,u))call->fn)(a[0],a[1],a[2],a[3],a[4],a[5],a[6]); break;
-    case 5: result = ((u (*)(u,u,u,u,u))call->fn)(a[0],a[1],a[2],a[3],a[4]); break;
+    case 5:
+        // LARGE_INTEGER is passed by value in two consecutive x86 stack slots.
+        if (!strcmp(call->name, "SetFilePointerEx"))
+            result = ((four_args)call->fn)(a[0], a[1] | ((uint64_t)a[2] << 32), a[3], a[4]);
+        else
+            result = ((u (*)(u,u,u,u,u))call->fn)(a[0],a[1],a[2],a[3],a[4]);
+        break;
     default: abort();
     }
     R_RAX = (uint32_t)result;
