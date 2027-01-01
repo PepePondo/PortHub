@@ -62,14 +62,18 @@ void start(void)
     for (unsigned i=0;i<131072;i++)
         if (b[i]!=(i<73 ? i+1 : 0)) ExitProcess(5);
     if (!VALID(h,0) || !VALID(h,q)) ExitProcess(10);
+    DWORD zero=ALLOC(h,0,0);
+    if (!zero || SIZE(h,zero)!=0 || !VALID(h,zero)) ExitProcess(13);
     PROCESS_HEAP_ENTRY entry={0};
     unsigned seen=0;
     while (WALK(h,&entry)) {
         if (!(entry.wFlags&PROCESS_HEAP_ENTRY_BUSY)) continue;
+        if ((DWORD)entry.lpData==zero && !entry.cbData) seen|=4;
         if ((DWORD)entry.lpData==q && entry.cbData>=131072) seen|=1;
         if ((DWORD)entry.lpData==guard && entry.cbData>=80) seen|=2;
     }
-    if (GetLastError()!=ERROR_NO_MORE_ITEMS || seen!=3) ExitProcess(11);
+    if (GetLastError()!=ERROR_NO_MORE_ITEMS || seen!=7) ExitProcess(11);
+    if (!FREE(h,zero)) ExitProcess(14);
     if (!FREE(h,q) || !FREE(h,guard)) ExitProcess(6);
     DWORD slots[512];
     for (unsigned i=0;i<512;i++) {

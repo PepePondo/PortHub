@@ -12,7 +12,7 @@ extern void set_last_error(uint32_t);
 typedef struct span span;
 struct span {
     uint8_t *data;
-    uint32_t capacity,requested;
+    uint32_t capacity,requested,busy;
     span *prev,*next;             // Adjacent spans in one mapping.
     span *link,*back;             // Free list or live allocation bucket.
 };
@@ -109,7 +109,7 @@ static void split_tail(heap32 *h,span *s,uint32_t bytes)
     s->next=tail;
     if (tail->next) {
         tail->next->prev=tail;
-        if (!tail->next->requested) absorb_next(h,tail);
+        if (!tail->next->busy) absorb_next(h,tail);
     }
     insert_span(&h->available,tail);
 }
@@ -117,11 +117,11 @@ static void split_tail(heap32 *h,span *s,uint32_t bytes)
 static void release_span(heap32 *h,span *s)
 {
     remove_span(bucket(h,(uintptr_t)s->data),s);
-    s->requested=0;
-    if (s->next && !s->next->requested) absorb_next(h,s);
+    s->busy=s->requested=0;
+    if (s->next && !s->next->busy) absorb_next(h,s);
     span *prev=s->prev;
     insert_span(&h->available,s);
-    if (prev && !prev->requested) { absorb_next(h,prev); s=prev; }
+    if (prev && !prev->busy) { absorb_next(h,prev); s=prev; }
     // Keep small arenas warm. Large one-off allocations should return
     // address space to the guest immediately.
     if (!s->prev && !s->next && !h->limit && s->capacity>65536) {
@@ -139,7 +139,7 @@ static uint32_t allocate_span(heap32 *h,span *old,uint32_t flags,uint32_t size)
     if (size>0x7fff0000u) return 0;
     uint32_t bytes=size ? (size+7)&~7u : 8;
     span *s=old;
-    if (s && s->capacity<bytes && s->next && !s->next->requested &&
+    if (s && s->capacity<bytes && s->next && !s->next->busy &&
         s->capacity+s->next->capacity>=bytes) absorb_next(h,s);
     if (!s || s->capacity<bytes) {
         if (old && (flags&16)) return 0;
@@ -156,11 +156,13 @@ static uint32_t allocate_span(heap32 *h,span *old,uint32_t flags,uint32_t size)
     if (old && old!=s) {
         memcpy(s->data,old->data,prior);
         // Mark the destination live before coalescing its neighbors.
-        s->requested=size ? size : 1;
+        s->busy=1;
+        s->requested=size;
         release_span(h,old);
     }
     if ((flags&8) && size>prior) memset(s->data+prior,0,size-prior);
-    s->requested=size ? size : 1;
+    s->busy=1;
+    s->requested=size;
     return (uintptr_t)s->data;
 }
 
@@ -173,8 +175,8 @@ static int validate_heap(heap32 *h)
             if (s->prev!=prev || s->data!=a->first->data+offset ||
                 !s->capacity || s->capacity>a->bytes-offset || s->requested>s->capacity)
                 return 0;
-            if (s->requested && find_span(h,(uintptr_t)s->data)!=s) return 0;
-            if (prev && !s->requested && !prev->requested) return 0;
+            if (s->busy && find_span(h,(uintptr_t)s->data)!=s) return 0;
+            if (prev && !s->busy && !prev->busy) return 0;
             offset+=s->capacity;
             prev=s;
         }
@@ -203,8 +205,8 @@ static int walk_heap(heap32 *h,entry32_heap *entry)
                 continue;
             }
             *entry=(entry32_heap){.address=(uintptr_t)s->data,
-                .bytes=s->requested ? s->requested : s->capacity,
-                .region=(uint8_t)index,.flags=s->requested ? 4 : 0};
+                .bytes=s->busy ? s->requested : s->capacity,
+                .region=(uint8_t)index,.flags=s->busy ? 4 : 0};
             return 1;
         }
     }
