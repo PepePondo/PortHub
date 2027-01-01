@@ -18,11 +18,34 @@ void kd_detach_input(ANativeActivity *app, AInputQueue *queue);
 void kd_input_focus(ANativeActivity *app, int focused);
 void render_pause(int pause);
 #ifdef PORT_HUB_I386
-extern void guest32_gdi_window(ANativeWindow *);
 // GameActivity terminates the game process on destruction. Retain the VM
 // and an activity reference, never the UI thread's JNIEnv, on guest workers.
 static JavaVM *dialog_vm;
 static jobject dialog_activity;
+
+// The activity owns a persistent Java SurfaceControl for GDI. Convert its
+// Surface to a CPU producer independently of the Vulkan presentation path.
+ANativeWindow *guest32_gdi_surface(int width,int height)
+{
+    if (!dialog_vm || !dialog_activity) return NULL;
+    JNIEnv *env=NULL;
+    jint state=(*dialog_vm)->GetEnv(dialog_vm,(void **)&env,JNI_VERSION_1_6);
+    if (state==JNI_EDETACHED) {
+        if ((*dialog_vm)->AttachCurrentThread(dialog_vm,&env,NULL)!=JNI_OK) return NULL;
+    } else if (state!=JNI_OK) return NULL;
+    jclass cls=(*env)->GetObjectClass(env,dialog_activity);
+    jmethodID method=cls ? (*env)->GetMethodID(env,cls,"guestGdiSurface","(II)Landroid/view/Surface;") : NULL;
+    jobject surface=method ? (*env)->CallObjectMethod(env,dialog_activity,method,width,height) : NULL;
+    ANativeWindow *window=surface ? ANativeWindow_fromSurface(env,surface) : NULL;
+    if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionClear(env);
+        fprintf(stderr,"[i386] GDI surface callback failed\n");
+    }
+    if (surface) (*env)->DeleteLocalRef(env,surface);
+    if (cls) (*env)->DeleteLocalRef(env,cls);
+    if (state==JNI_EDETACHED) (*dialog_vm)->DetachCurrentThread(dialog_vm);
+    return window;
+}
 
 // The worker may originate outside ART. Keep local references bounded
 // even on already attached threads. The caller owns the returned array.
@@ -118,9 +141,6 @@ static void created(ANativeActivity *app, ANativeWindow *window)
         (*env)->DeleteLocalRef(env, surface);
     }
     hades_set_window(persistent ? persistent : window);
-#ifdef PORT_HUB_I386
-    guest32_gdi_window(window);
-#endif
     if (resumed) render_pause(0);
     fprintf(stderr, "[kd] window %dx%d\n", ANativeWindow_getWidth(window), ANativeWindow_getHeight(window));
     fflush(NULL);
@@ -142,9 +162,6 @@ static void destroyed(ANativeActivity *app, ANativeWindow *window)
 {
     (void)app; (void)window;
     render_pause(1);
-#ifdef PORT_HUB_I386
-    guest32_gdi_window(NULL);
-#endif
     if (!persistent) hades_set_window(NULL);
 }
 
