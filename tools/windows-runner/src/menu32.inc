@@ -1,0 +1,117 @@
+// Owned by the PE32 UI thread. Each popup has a single parent. Never
+// retain guest string pointers after AppendMenu or ModifyMenu returns.
+enum { MENU_BASE32=0xa100, MENU_LIMIT32=32, ITEM_LIMIT32=64 };
+typedef struct {
+    u32 id,flags;
+    uint16_t label[128];
+} item32;
+typedef struct {
+    u32 live,parent,count;
+    item32 items[ITEM_LIMIT32];
+} menu32;
+static menu32 menus32[MENU_LIMIT32];
+
+static menu32 *lookup_menu32(u32 h)
+{
+    u32 i=h-MENU_BASE32;
+    return i<MENU_LIMIT32 && menus32[i].live ? menus32+i : NULL;
+}
+
+static void destroy_menu32(menu32 *m)
+{
+    m->live=0;
+    for (unsigned i=0;i<m->count;i++) if (m->items[i].flags&16) {
+        menu32 *child=lookup_menu32(m->items[i].id);
+        if (child) destroy_menu32(child);
+    }
+}
+
+static item32 *find_item32(menu32 *m,u32 key,u32 flags)
+{
+    if (flags&0x400) return key<m->count ? m->items+key : NULL;
+    for (unsigned i=0;i<m->count;i++) {
+        item32 *it=m->items+i;
+        if (it->flags&16) {
+            menu32 *child=lookup_menu32(it->id);
+            item32 *sub=child ? find_item32(child,key,flags) : NULL;
+            if (sub) return sub;
+        } else if (it->id==key) return it;
+    }
+    return NULL;
+}
+
+static u32 menu_request32(const char *name,const u32 *a)
+{
+    if (!strcmp(name,"CreateMenu") || !strcmp(name,"CreatePopupMenu")) {
+        for (unsigned i=0;i<MENU_LIMIT32;i++) if (!menus32[i].live) {
+            memset(menus32+i,0,sizeof(menu32));
+            menus32[i].live=1;
+            return MENU_BASE32+i;
+        }
+        return 0;
+    }
+    menu32 *m=lookup_menu32(a[0]);
+    if (!strcmp(name,"IsMenu")) return m!=NULL;
+    if (!strcmp(name,"DestroyMenu")) {
+        if (!m || m->parent) return 0;
+        destroy_menu32(m);
+        return 1;
+    }
+    if (!strcmp(name,"GetMenuItemCount")) return m ? m->count : UINT32_MAX;
+    if (!strcmp(name,"GetMenuItemID") || !strcmp(name,"GetSubMenu")) {
+        item32 *it=m && a[1]<m->count ? m->items+a[1] : NULL;
+        if (name[3]=='S') return it && (it->flags&16) ? it->id : 0;
+        return it && !(it->flags&16) ? it->id : UINT32_MAX;
+    }
+    int append=!strncmp(name,"AppendMenu",10);
+    if (append || !strncmp(name,"ModifyMenu",10)) {
+        if (!m || (append && m->count==ITEM_LIMIT32)) return 0;
+        const u32 *v=a+(append ? 1 : 2);
+        item32 *it=append ? m->items+m->count : find_item32(m,a[1],v[0]);
+        // Bitmap, owner draw and replacing popup links are unsupported.
+        if (!it || (v[0]&0x104) || (!append && ((it->flags|v[0])&16))) return 0;
+        item32 next={.flags=v[0]&~0x400u,.id=v[1]};
+        if (v[2] && !(v[0]&0x800)) {
+            for (unsigned i=0;i<128;i++) {
+                uint16_t c=name[10]=='W' ? ((const uint16_t *)(uintptr_t)v[2])[i]
+                                         : ((const uint8_t *)(uintptr_t)v[2])[i];
+                if (!c) break;
+                if (i==127) return 0;
+                next.label[i]=c;
+            }
+        }
+        if (v[0]&16) {
+            menu32 *sub=lookup_menu32(v[1]);
+            if (!sub || sub->parent) return 0;
+            for (menu32 *p=m;p;p=lookup_menu32(p->parent)) if (p==sub) return 0;
+            sub->parent=a[0];
+        }
+        *it=next;
+        if (append) m->count++;
+        return 1;
+    }
+    if (!strncmp(name,"GetMenuString",13)) {
+        item32 *it=m ? find_item32(m,a[1],a[4]) : NULL;
+        if (!it) return 0;
+        unsigned n=0;
+        while (it->label[n]) n++;
+        if (!a[2] || !a[3]) return n;
+        if (n>=a[3]) n=a[3]-1;
+        for (unsigned i=0;i<=n;i++) {
+            uint16_t c=i<n ? it->label[i] : 0;
+            if (name[13]=='W') ((uint16_t *)(uintptr_t)a[2])[i]=c;
+            else ((uint8_t *)(uintptr_t)a[2])[i]=c>255 ? '?' : c;
+        }
+        return n;
+    }
+    item32 *it=m ? find_item32(m,a[1],a[2]) : NULL;
+    if (!it) return UINT32_MAX;
+    if (!strcmp(name,"GetMenuState")) {
+        menu32 *child=(it->flags&16) ? lookup_menu32(it->id) : NULL;
+        return child ? (it->flags&255)|(child->count<<8) : it->flags;
+    }
+    u32 mask=!strcmp(name,"CheckMenuItem") ? 8 : 3;
+    u32 old=it->flags&mask;
+    it->flags=(it->flags&~mask)|(a[2]&mask);
+    return old;
+}

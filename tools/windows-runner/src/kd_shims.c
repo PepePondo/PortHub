@@ -2236,6 +2236,7 @@ bx_import_t kd_imports[] = {
 };
 
 #ifdef PORT_HUB_I386
+#include "menu32.inc"
 // Keep x86 procedures separate from the x64 window callback. Messages in
 // the Android queue use the existing 48-byte layout. MSG32 is 28 bytes.
 extern u32 guest32_window_call(u32, u32, u32, u32, u32, const u32 *);
@@ -2253,6 +2254,14 @@ u32 user32_guest(const char *name, const u32 *a)
     static _Thread_local int cursor_count;
     static _Thread_local u32 cursor;
     static u32 mode_w,mode_h;
+    if (!strcmp(name,"GetMenu")) return live && a[0]==hwnd ? menu : 0;
+    if (!strcmp(name,"SetMenu")) {
+        menu32 *m=lookup_menu32(a[1]);
+        if (!live || a[0]!=hwnd || (a[1] && (!m || m->parent))) return 0;
+        menu=a[1];
+        return 1;
+    }
+    if (strstr(name,"Menu")) return menu_request32(name,a);
     if (!strncmp(name,"UnregisterClass",15)) {
         if (!proc || live || (a[1] && a[1]!=cls[4])) return 0;
         if (a[0]<65536) { if (a[0]!=1) return 0; }
@@ -2484,6 +2493,9 @@ u32 user32_guest(const char *name, const u32 *a)
         guest32_window_call(proc,hwnd,2,0,0,NULL);
         guest32_window_call(proc,hwnd,0x82,0,0,NULL);
         guest32_gdi_hide();
+        menu32 *attached=lookup_menu32(menu);
+        if (attached && !attached->parent) destroy_menu32(attached);
+        menu=0;
         proc=cls[1];
         live=destroying=0;
         return 1;
