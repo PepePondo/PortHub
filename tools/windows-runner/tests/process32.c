@@ -47,6 +47,7 @@ int main(void)
     uint32_t mod = CALL(LoadLibraryExW,(uintptr_t)L"USER32.dll",0,0);
     assert(mod && CALL(GetModuleHandleA,(uintptr_t)"user32") == mod);
     assert(!CALL(GetProcAddress,mod,123) && GetLastError() == ERROR_PROC_NOT_FOUND);
+    for (int i=0;i<32;i++) assert(!CALL(GetProcAddress,mod,(uintptr_t)"OptionalProbe"));
     assert(CALL(FreeLibrary,mod));
     assert(!CALL(GetModuleHandleA,(uintptr_t)"user32"));
     assert(!CALL(LoadLibraryExA,(uintptr_t)"user32",0,LOAD_LIBRARY_AS_DATAFILE));
