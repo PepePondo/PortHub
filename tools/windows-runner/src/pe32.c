@@ -30,7 +30,7 @@ int pe32_read(const uint8_t *file, size_t length, pe32_info *out)
     *out = (pe32_info){dword(opt + 28), size, entry, headers, table, count,
         dword(opt + 104), dword(opt + 108), dword(opt + 136), dword(opt + 140),
         dword(opt+96), dword(opt+100), dword(opt+168), dword(opt+172), !!(word(coff+18)&0x2000),
-        dword(opt+112),dword(opt+116)};
+        dword(opt+112),dword(opt+116),((uint32_t)word(opt+48)<<16)|word(opt+50)};
     return 1;
 }
 

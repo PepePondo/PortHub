@@ -90,6 +90,8 @@ static uint32_t request(const char *name, const uint32_t *a)
         if (p) system_info32((void *)p,page,sysconf(_SC_NPROCESSORS_ONLN));
         return 0;
     }
+    if (!strncmp(name,"IsBad",5))
+        return bad_range32(regions,a[0],name[5]=='C' ? 1 : a[1],page,name[5]=='W');
     if (!strcmp(name,"VirtualQuery")) {
         uint32_t n=query32(regions,a[0],page,(void *)(uintptr_t)a[1],a[2]);
         return n ? n : fail(87);
