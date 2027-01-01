@@ -94,6 +94,9 @@ static entry32 api[] = {
     {"DirectInput8Create", 5, NULL, "dinput8.dll", NULL, guest32_di},
 #include "di32_methods.def"
 #undef DI
+    MODULE(GetCommandLineA, 0), MODULE(GetCommandLineW, 0),
+    MODULE(GetModuleFileNameA, 3), MODULE(GetModuleFileNameW, 3),
+    MODULE(GetStartupInfoA, 1), MODULE(GetStartupInfoW, 1),
     MODULE(LoadLibraryA, 1), MODULE(LoadLibraryW, 1), MODULE(FreeLibrary, 1),
     MODULE(GetProcAddress, 2), MODULE(GetModuleHandleA, 1), MODULE(GetModuleHandleW, 1),
     {"Direct3DCreate9", 1, NULL, "d3d9.dll", NULL, guest32_dx},
@@ -356,6 +359,9 @@ static int enter32(uint8_t *image, const pe32_info *p)
 {
     main_peb = (uintptr_t)guest32_low(0x60000000, page);
     if (!main_peb) return 3;
+    extern int guest32_init_process(const char *);
+    extern const char *kd_exe(void);
+    if (!guest32_init_process(kd_exe())) return 3;
     ((uint32_t *)main_peb)[2] = (uintptr_t)image;
     memcpy(&gates[COUNT], (void *)bx_exit_bridge(), sizeof *gates);
     for (size_t i = 0; i < COUNT; ++i)

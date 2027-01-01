@@ -3,6 +3,11 @@
 typedef DWORD (WINAPI *get_pid)(void);
 void start(void)
 {
+    static STARTUPINFOA info;
+    static WCHAR path[MAX_PATH];
+    GetStartupInfoA(&info);
+    if (info.cb != sizeof info || !*GetCommandLineA() || !*GetCommandLineW()) ExitProcess(8);
+    if (!GetModuleFileNameW(NULL,path,MAX_PATH) || !path[0]) ExitProcess(9);
     HMODULE mod = LoadLibraryA("KeRnEl32.dll");
     if (!mod || mod != GetModuleHandleW(L"kernel32.dll")) ExitProcess(1);
     get_pid pid = (get_pid)GetProcAddress(mod, "GetCurrentProcessId");
