@@ -79,12 +79,12 @@ try {
     Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/startup32.c", "-lkernel32", "-o", "startup32.exe"))
     Invoke-FixtureCommand "./startup32.exe"
     Invoke-FixtureCommand $cc ($flags + @("-DHOST_STARTUP", "$PSScriptRoot/startup32.c",
-        "$PSScriptRoot/../src/startup32.c", "-pthread", "-o", "startup_adapter.exe"))
+        "$PSScriptRoot/../src/startup32.c", "-pthread", "-licu", "-o", "startup_adapter.exe"))
     Invoke-FixtureCommand "./startup_adapter.exe"
     Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/env32.c", "-lkernel32", "-o", "env32.exe"))
     Invoke-FixtureCommand "./env32.exe"
     Invoke-FixtureCommand $cc ($flags + @("-DHOST_ENV", "$PSScriptRoot/env32.c",
-        "$PSScriptRoot/../src/startup32.c", "-pthread", "-o", "env_adapter.exe"))
+        "$PSScriptRoot/../src/startup32.c", "-pthread", "-licu", "-o", "env_adapter.exe"))
     Invoke-FixtureCommand "./env_adapter.exe"
     foreach ($case in @("1","2000","20000","thread")) {
         $define = if ($case -eq "thread") { "-DTHREAD_ONLY" } else { "-DROUNDS=$case" }

@@ -78,5 +78,29 @@ void start(void)
     if (DECODE(1252,0,"\x80",-1,wide,6)!=2 || wide[0]!=0x20ac || wide[1] ||
         ENCODE(1252,WC_NO_BEST_FIT_CHARS,L"\x20ac\x4e2d",-1,buf,12, "!",&used)!=3 ||
         (BYTE)buf[0]!=0x80 || buf[1]!='!' || buf[2] || !used) ExitProcess(12);
+#ifdef HOST_STARTUP
+#define TYPEW(f,s,n,d) CALL("GetStringTypeW",f,(uintptr_t)s,n,(uintptr_t)d)
+#define TYPEA(l,f,s,n,d) CALL("GetStringTypeA",l,f,(uintptr_t)s,n,(uintptr_t)d)
+#define MAPW(l,f,s,n,d,k) CALL("LCMapStringW",l,f,(uintptr_t)s,n,(uintptr_t)d,k)
+#define MAPA(l,f,s,n,d,k) CALL("LCMapStringA",l,f,(uintptr_t)s,n,(uintptr_t)d,k)
+#else
+#define TYPEW GetStringTypeW
+#define TYPEA GetStringTypeA
+#define MAPW LCMapStringW
+#define MAPA LCMapStringA
+#endif
+    WORD types[7];
+    types[6]=0xa55a;
+    if (!TYPEW(CT_CTYPE1,L"Az3 \x00e9",-1,types) ||
+        !(types[0]&C1_UPPER) || !(types[1]&C1_LOWER) || !(types[2]&C1_DIGIT) ||
+        !(types[3]&C1_SPACE) || !(types[4]&C1_ALPHA) || !(types[5]&C1_CNTRL) ||
+        types[6]!=0xa55a) ExitProcess(13);
+    if (!TYPEA(0x409,CT_CTYPE1,"A9!",3,types) ||
+        !(types[0]&C1_ALPHA) || !(types[1]&C1_XDIGIT) || !(types[2]&C1_PUNCT)) ExitProcess(14);
+    if (MAPW(0x409,LCMAP_UPPERCASE,L"\x00e9z",-1,NULL,0)!=3 ||
+        MAPW(0x409,LCMAP_UPPERCASE,L"\x00e9z",-1,wide,6)!=3 ||
+        wide[0]!=0xc9 || wide[1]!='Z' || wide[2]) ExitProcess(15);
+    if (MAPA(0x409,LCMAP_LOWERCASE,"ABC",-1,buf,12)!=4 ||
+        buf[0]!='a' || buf[2]!='c' || buf[3]) ExitProcess(16);
     ExitProcess(0);
 }

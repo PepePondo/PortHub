@@ -22,9 +22,12 @@ static uint32_t version_info(uint32_t address,int wide)
 
 #include "text32.inc"
 #include "environment32.inc"
+#include "ctype32.inc"
 
 uint32_t guest32_startup(const char *name,const uint32_t *a)
 {
+    if (!strncmp(name,"GetStringType",13) || !strncmp(name,"LCMapString",11))
+        return map_text32(name,a);
     if (!strcmp(name,"GetACP") || !strcmp(name,"GetOEMCP")) return 65001;
     if (!strcmp(name,"IsValidCodePage")) return a[0]==65001 || a[0]==1252;
     if (!strcmp(name,"GetCPInfo")) {
