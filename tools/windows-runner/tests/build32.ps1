@@ -74,6 +74,10 @@ try {
     Invoke-FixtureCommand $cc ($flags + @("-DHOST_HEAP", "$PSScriptRoot/heap32.c",
         "$PSScriptRoot/../src/heap32.c", "-pthread", "-o", "heap_adapter.exe"))
     Invoke-FixtureCommand "./heap_adapter.exe"
+    Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/profile32.c", "-lkernel32", "-o", "profile32.exe"))
+    Invoke-FixtureCommand "./profile32.exe"
+    Invoke-FixtureCommand $cc ($flags + @("-DHOST_PROFILE", "$PSScriptRoot/profile32.c", "-pthread", "-o", "profile_adapter.exe"))
+    Invoke-FixtureCommand "./profile_adapter.exe"
     Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/common32.c", "-lcomctl32", "-lkernel32", "-o", "common32.exe"))
     Invoke-FixtureCommand "./common32.exe"
     Invoke-FixtureCommand $cc ($flags + @("-DHOST_COMMON", "$PSScriptRoot/common32.c", "-pthread", "-o", "common_adapter.exe"))

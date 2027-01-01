@@ -77,7 +77,9 @@ extern uint32_t guest32_basic(const char *,const uint32_t *);
 extern uint32_t guest32_registry(const char *,const uint32_t *);
 extern uint32_t guest32_common(const char *,const uint32_t *);
 extern uint32_t guest32_files(const char *,const uint32_t *);
+extern uint32_t guest32_profile(const char *,const uint32_t *);
 static entry32 api[] = {
+    {"WritePrivateProfileStringA",4,NULL,"kernel32.dll",NULL,guest32_profile},
     {"GetStdHandle",1,NULL,"kernel32.dll",NULL,guest32_files},
     {"SetStdHandle",2,NULL,"kernel32.dll",NULL,guest32_files},
     {"FlushFileBuffers",1,NULL,"kernel32.dll",NULL,guest32_files},
