@@ -31,6 +31,7 @@ static onebridge_t *gates;
 // Each listed function accepts only DWORDs, guest buffers or small handle
 // table indices. A native pointer or a 64-bit result needs its own adapter.
 #define IMPORTS(X) \
+    X(Sleep, 1) \
     X(GetStdHandle, 1) \
     X(WriteFile, 5) \
     X(ReadFile, 5) \
@@ -53,9 +54,16 @@ typedef struct {
     const char *name;
     unsigned words;
     void *fn;
+    const char *dll;
+    const char *target;
+    uint32_t (*adapter)(const uint32_t *);
 } entry32;
-#define DESCRIBE(name, n) {#name, n, NULL},
-static entry32 api[] = { IMPORTS(DESCRIBE) };
+#define DESCRIBE(name, n) {#name, n, NULL, "kernel32.dll", #name, NULL},
+static entry32 api[] = {
+    IMPORTS(DESCRIBE)
+    {"GetTickCount", 0, NULL, "kernel32.dll", "GetTickCount64", NULL},
+    {"XInputGetState", 2, NULL, "xinput1_4.dll", "XInputGetState", NULL},
+};
 #define COUNT (sizeof api / sizeof api[0])
 
 // VirtualAlloc in shim_misc tracks blocks for VirtualFree and rejects any
@@ -90,9 +98,10 @@ static void invoke(void *context, void *data)
         emu->quit = 1;
         return;
     }
-    uint32_t a[7] = {0};
+    uint32_t a[12] = {0};
     memcpy(a, (void *)(sp + 4), bytes - 4);
 
+    if (call->adapter) { R_RAX = call->adapter(a); return; }
     u result;
     switch (call->words) {
     case 0: result = ((u (*)(void))call->fn)(); break;
@@ -114,26 +123,29 @@ static void invoke(void *context, void *data)
 
 static uint32_t bind32(const char *dll, const char *name)
 {
-    if (!strcasecmp(dll, "kernel32.dll")) {
-        for (size_t i = 0; i < COUNT; i++) {
-            entry32 *call = &api[i];
-            if (strcmp(call->name, name)) continue;
-            if (!call->fn) {
-                bx_import_t *im = shim_lookup(dll, name);
+    if (!strcasecmp(dll, "xinput1_3.dll") || !strcasecmp(dll, "xinput9_1_0.dll"))
+        dll = "xinput1_4.dll";
+    for (size_t i = 0; i < COUNT; i++) {
+        entry32 *call = &api[i];
+        if (strcasecmp(call->dll, dll) || strcmp(call->name, name)) continue;
+        if (!gates[i].CC) {
+            if (call->words > 12) break;
+            if (!call->adapter) {
+                bx_import_t *im = shim_lookup(call->dll, call->target);
                 if (!im || !im->fn) break;
                 call->fn = im->fn;
-                // Keep Box64's native wrapper and opaque data full-width in
-                // the gate. Only its low address goes into the guest IAT.
-                void *gate = bx_bridge_cb(invoke, call, call->name);
-                if (!gate) return 0;
-                memcpy(&gates[i], gate, sizeof *gates);
-                if (call->words) {
-                    gates[i].C3 = 0xc2;
-                    gates[i].N = 4 * call->words;
-                }
             }
-            return (uint32_t)(uintptr_t)&gates[i];
+            // Keep Box64's native wrapper and data full-width. Only the
+            // low address of the callable gate goes into the guest IAT.
+            void *gate = bx_bridge_cb(invoke, call, call->name);
+            if (!gate) return 0;
+            memcpy(&gates[i], gate, sizeof *gates);
+            if (call->words) {
+                gates[i].C3 = 0xc2;
+                gates[i].N = 4 * call->words;
+            }
         }
+        return (uint32_t)(uintptr_t)&gates[i];
     }
     fprintf(stderr, "[i386] unsupported %.64s!%.96s\n", dll, name);
     return 0;
@@ -203,7 +215,14 @@ static int enter32(uint8_t *image, const pe32_info *p)
     // Interpreter reads guest instructions as data. Never grant native execute.
     bx_register_code(gates, page, PROT_READ | PROT_EXEC);
     bx_register_code(image, p->size, PROT_READ | PROT_WRITE | PROT_EXEC);
+    extern void kd_set_image(uint8_t *, size_t);
+    kd_set_image(image, p->size);
+    shim_set_image(image, p->size, 0);
     shim_thread_attach(1);
+    if (getenv("KD_GAMEPAD_PRESENT")) {
+        extern void kd_pad_mark_connected(void);
+        kd_pad_mark_connected();
+    }
     main_image = image;
     return (int)run32((uintptr_t)image + p->entry, 0, 0);
 }
