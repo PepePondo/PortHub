@@ -21,8 +21,8 @@ static inline int iid_unknown(const void *id)
     return id && !memcmp(id, unknown, 16);
 }
 
-static inline void fill_slots(uint32_t *table, size_t slots)
+static inline void fill_slots(uint32_t *table, size_t slots, const char *fallback)
 {
-    uint32_t missing = guest32_gate("Unsupported");
+    uint32_t missing = guest32_gate(fallback);
     for (size_t i = 0; i < slots; ++i) table[i] = missing;
 }

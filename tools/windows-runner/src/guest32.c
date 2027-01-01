@@ -86,6 +86,8 @@ static entry32 api[] = {
     MODULE(LoadLibraryA, 1), MODULE(LoadLibraryW, 1), MODULE(FreeLibrary, 1),
     MODULE(GetProcAddress, 2), MODULE(GetModuleHandleA, 1), MODULE(GetModuleHandleW, 1),
     {"Direct3DCreate9", 1, NULL, "d3d9.dll", NULL, guest32_dx},
+    COM32("Unsupported.DirectInput8", 1), COM32("Unsupported.DirectInputDevice8", 1),
+    COM32("Unsupported.DirectSound8", 1), COM32("Unsupported.DirectSoundBuffer8", 1),
     COM32("Unsupported", 1), COM32("AddRef", 1), COM32("Release", 1),
 #include "dx32_methods.def"
 #undef METHOD
@@ -179,6 +181,15 @@ static void invoke(void *context, void *data)
     memcpy(a, (void *)(sp + 4), bytes - 4);
 
     if (call->adapter == guest32_dx) {
+        if (!strncmp(call->name, "Unsupported", 11)) {
+            // An unknown stdcall signature cannot safely pop the caller's arguments.
+            uint32_t caller;
+            memcpy(&caller, (void *)sp, sizeof caller);
+            fprintf(stderr, "[i386] unsupported COM method on %s, guest return %08x\n",
+                    call->name[11] ? call->name + 12 : "D3D9", caller);
+            fflush(stderr);
+            _exit(12);
+        }
         // Re-enter Box64 using this thread's original x64 stack and GS.
         // Restore all integer, SIMD, flag and segment state on return.
         unsigned char saved[offsetof(x64emu_t, context)];

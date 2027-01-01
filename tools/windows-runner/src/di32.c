@@ -32,7 +32,8 @@ static uint32_t create(unsigned kind, unsigned wide, uint32_t *out)
     if (!guest) {
         guest = guest32_low(0x55000000, sizeof *guest);
         if (!guest) return NO_MEMORY;
-        for (unsigned i = 0; i < 2; ++i) fill_slots(guest->table[i], 32);
+        for (unsigned i = 0; i < 2; ++i)
+            fill_slots(guest->table[i], 32, i ? "Unsupported.DirectInputDevice8" : "Unsupported.DirectInput8");
 #define DI(type,fn,slot,n) guest->table[type][slot] = guest32_gate(#type "." #fn);
 #include "di32_methods.def"
 #undef DI

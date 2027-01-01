@@ -87,7 +87,8 @@ static uint32_t create(const uint32_t *desc, uint32_t *out)
     if (!guest) {
         guest = guest32_low(0x56000000,sizeof *guest);
         if (!guest) return NO_MEMORY;
-        for (int t=0; t<2; ++t) fill_slots(guest->tables[t],32);
+        for (int t=0; t<2; ++t)
+            fill_slots(guest->tables[t],32, t ? "Unsupported.DirectSoundBuffer8" : "Unsupported.DirectSound8");
 #define DS(type,fn,slot,n) guest->tables[type][slot] = guest32_gate(#type "." #fn);
 #include "ds32_methods.def"
 #undef DS
