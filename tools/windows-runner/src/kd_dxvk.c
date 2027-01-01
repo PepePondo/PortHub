@@ -102,7 +102,7 @@ void *dxvk32_export(const char *name)
     if (!ready) {
         char path[PATH_MAX];
         const char *dir = getenv("KD_DXVK_DIR");
-        if (!dir || snprintf(path, sizeof path, "%s/d3d9.dll", dir) >= (int)sizeof path ||
+        if (!getenv("KD_DXVK9_BUNDLED") || !dir || snprintf(path, sizeof path, "%s/d3d9.dll", dir) >= (int)sizeof path ||
             pe_load(path, &d3d9) || attach_image(&d3d9, "d3d9.dll")) {
             fprintf(stderr, "[i386] DXVK x64 d3d9.dll unavailable\n");
             return NULL;

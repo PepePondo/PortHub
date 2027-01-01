@@ -82,6 +82,14 @@ public class GameActivity extends NativeActivity {
     private void prepare() throws java.io.IOException, android.system.ErrnoException {
         File dir = new File(getFilesDir(), "windows");
         for (String name : new String[] { "dxgi.dll", "d3d11.dll", "stub-x64" }) extract(name, new File(dir, name));
+        // Only the pinned diagnostic template has the D3D9 asset.
+        String[] bundled = getAssets().list("windows");
+        if (bundled != null && java.util.Arrays.asList(bundled).contains("d3d9.dll")) {
+            extract("d3d9.dll", new File(dir, "d3d9.dll"));
+            Os.setenv("KD_DXVK9_BUNDLED", "1", true);
+        } else {
+            Os.unsetenv("KD_DXVK9_BUNDLED");
+        }
         File stub = new File(dir, "stub-x64");
         if (!stub.setExecutable(true, true)) throw new java.io.IOException("stub-x64");
         File log = new File(BridgeProvider.property(this, "log"));
