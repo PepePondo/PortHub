@@ -64,7 +64,12 @@ extern uint32_t guest32_exception(const char *,const uint32_t *);
 #define SEH32(fn,n) {#fn,n,NULL,"kernel32.dll",NULL,guest32_exception}
 extern uint32_t guest32_services(const char *,const uint32_t *);
 #define SERVICE(lib,fn,n) {#fn,n,NULL,#lib ".dll",NULL,guest32_services}
+extern uint32_t guest32_heap(const char *,const uint32_t *);
+#define HEAP32(fn,n) {#fn,n,NULL,"kernel32.dll",NULL,guest32_heap}
 static entry32 api[] = {
+    HEAP32(GetProcessHeap,0), HEAP32(HeapCreate,3), HEAP32(HeapDestroy,1),
+    HEAP32(HeapAlloc,3), HEAP32(HeapReAlloc,4), HEAP32(HeapSize,3), HEAP32(HeapFree,3),
+#undef HEAP32
     SERVICE(kernel32,InitializeCriticalSection,1),
     SERVICE(kernel32,InitializeCriticalSectionAndSpinCount,2),
     SERVICE(kernel32,EnterCriticalSection,1), SERVICE(kernel32,TryEnterCriticalSection,1),

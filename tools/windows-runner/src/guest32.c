@@ -323,6 +323,7 @@ static int enter32(uint8_t *image, const pe32_info *p, const char *path)
     extern int guest32_init_process(const char *);
     if (!guest32_init_process(path)) return 3;
     ((uint32_t *)main_peb)[2] = (uintptr_t)image;
+    ((uint32_t *)main_peb)[6] = guest32_heap("GetProcessHeap",NULL);
     memcpy(&gates[COUNT], (void *)bx_exit_bridge(), sizeof *gates);
     for (size_t i = 0; i < COUNT; ++i)
         // A missing native implementation cannot prevent unrelated starts.

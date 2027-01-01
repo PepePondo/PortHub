@@ -65,6 +65,11 @@ try {
     Invoke-FixtureCommand "./unwind32.exe"
     Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/access32.c", "-lkernel32", "-o", "access32.exe"))
     Invoke-FixtureCommand "./access32.exe"
+    Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/heap32.c", "-lkernel32", "-o", "heap32.exe"))
+    Invoke-FixtureCommand "./heap32.exe"
+    Invoke-FixtureCommand $cc ($flags + @("-DHOST_HEAP", "$PSScriptRoot/heap32.c",
+        "$PSScriptRoot/../src/heap32.c", "-pthread", "-o", "heap_adapter.exe"))
+    Invoke-FixtureCommand "./heap_adapter.exe"
     foreach ($case in @("1","2000","20000","thread")) {
         $define = if ($case -eq "thread") { "-DTHREAD_ONLY" } else { "-DROUNDS=$case" }
         Invoke-FixtureCommand $cc ($guest + @($define, "$PSScriptRoot/catch32.c", "-lkernel32", "-lntdll", "-o", "catch$case.exe"))

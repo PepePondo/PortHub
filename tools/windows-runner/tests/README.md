@@ -35,6 +35,7 @@ Run in order and capture the revision, Android version, GPU, exit status and san
 | unwind32.exe | Raise through FS registration records and unwind to the second frame. Expect exit 0. Codes 1 and 2 indicate dispatch and unwind failures respectively. |
 | catchthread.exe, catch1.exe, catch2000.exe, catch20000.exe | Catch via RtlUnwind and transfer control without returning from the handler. Expect 0, including worker result 42. Exit 2 means bad catch, 3 means thread failure or timeout, 4 means bad worker result. |
 | catchwnd.exe | Catch 2,000 exceptions across four nested window calls. Expect 0. Exit 2 means bad catch, 3 means subsequent dispatch failed, 4 means wrong count and 5 means window setup failed. |
+| heap32.exe | Check process and private heap handles, zero initialization, reallocation and 512 live blocks. Expect exit 0. Codes 1-3 indicate setup, 4-6 resizing/freeing, 7-9 reuse or teardown. |
 | access32.exe | Retry a protected read then write via a vectored handler. Expect 0 in both modes. Codes 1-3 indicate setup/protection errors, 4-5 incorrect resumption and 6 cleanup failure. |
 | services32.exe | Expect exit 0. Codes 1-4 cover recursive locking, event wakeup, contention and the guard word. Codes 5-6 cover clock periods and COM apartment state. |
 | window32.exe | Unicode window receives create, size, sent and posted messages. Guards survive. Quit code 17 is consumed and the program exits 0. Codes 6-8 cover geometry and messaging, 9-12 cover coordinate transforms, device caps, visibility and destruction. |
