@@ -50,6 +50,12 @@ int32_t *guest32_raster(const uint16_t *text,int n,int height,int flags,int draw
 #define GetTextMetricsW(d,p) G(GetTextMetricsW,P(d),P(p))
 #define GetTextExtentPoint32A(d,s,n,p) G(GetTextExtentPoint32A,P(d),P(s),n,P(p))
 #define GetTextExtentPoint32W(d,s,n,p) G(GetTextExtentPoint32W,P(d),P(s),n,P(p))
+#define DrawTextA(d,s,n,r,f) G(DrawTextA,P(d),P(s),n,P(r),f)
+#define SetBkColor(d,c) G(SetBkColor,P(d),c)
+#define SetTextColor(d,c) G(SetTextColor,P(d),c)
+#define SetBkMode(d,m) G(SetBkMode,P(d),m)
+#define ExtTextOutW(d,x,y,f,r,s,n,a) G(ExtTextOutW,P(d),x,y,f,P(r),P(s),n,P(a))
+#define TextOutA(d,x,y,s,n) G(TextOutA,P(d),x,y,P(s),n)
 #define DeleteDC(d) G(DeleteDC,P(d))
 int main(void)
 {
@@ -76,6 +82,24 @@ void start(void)
     if (!GetTextExtentPoint32A(dc,"Menu",4,&narrow) ||
         !GetTextExtentPoint32W(dc,L"Menu",4,&wide) || narrow.cx<=0 ||
         narrow.cx!=wide.cx || wide.cy!=metrics.tm.tmHeight) ExitProcess(18);
+    HBITMAP canvas=CreateCompatibleBitmap(screen,160,64);
+    HGDIOBJ prev=SelectObject(dc,canvas);
+    RECT area={0,0,0,0},box={0,0,96,40};
+    if (!canvas || !prev || DrawTextA(dc,"Menu",-1,&area,DT_SINGLELINE|DT_CALCRECT)!=wide.cy ||
+        area.right!=wide.cx || area.bottom!=wide.cy) ExitProcess(20);
+    SetBkColor(dc,RGB(0,0,0));
+    SetTextColor(dc,RGB(255,0,0));
+    SetBkMode(dc,TRANSPARENT);
+    if (SetPixel(dc,96,4,RGB(0,255,0))!=RGB(0,255,0) ||
+        !ExtTextOutW(dc,0,0,ETO_OPAQUE|ETO_CLIPPED,&box,L"Menu",4,NULL) ||
+        GetPixel(dc,96,4)!=RGB(0,255,0) || GetPixel(dc,95,39)!=0) ExitProcess(21);
+    unsigned ink=0;
+    for (int y=0;y<40 && !ink;y++) for (int x=0;x<96;x++) {
+        COLORREF c=GetPixel(dc,x,y);
+        if (GetRValue(c)>128 && GetGValue(c)<64) { ink=1; break; }
+    }
+    if (!ink || !TextOutA(dc,-4,32,"Text",4) ||
+        SelectObject(dc,prev)!=canvas || !DeleteObject(canvas)) ExitProcess(22);
     if (SelectObject(dc,saved)!=font || !DeleteObject(font)) ExitProcess(19);
     static BITMAPINFO info;
     info.bmiHeader.biSize=40;

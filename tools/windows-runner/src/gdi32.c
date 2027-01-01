@@ -150,9 +150,7 @@ static word get_dib(const word *a)
 
 #include "font32.inc"
 
-static bitmap screen;
 static struct { word width,height,mode; } output[32];
-static int dirty;
 static _Atomic int showing;
 #ifdef _WIN32
 int guest32_gdi_visible(void) { return showing; }

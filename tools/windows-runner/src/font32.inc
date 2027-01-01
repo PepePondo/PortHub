@@ -97,11 +97,104 @@ static word metrics32(logical_font32 *f,void *out,int wide)
     return 1;
 }
 
+static bitmap *drawing_target(word);
+static bitmap screen;
+static int dirty;
+
+// Compose Android coverage into guest BGR/BGRX pixels. Clip before
+// converting to row offsets, including when the origin is negative.
+static void paint_run32(bitmap *b,const int32_t *r,int64_t x,int64_t y,
+                        const int32_t *clip,const text_dc32 *t,int fill)
+{
+    int64_t left=0,top=0,right=b->width,bottom=b->height;
+    if (clip) {
+        if (clip[0]>left) left=clip[0];
+        if (clip[1]>top) top=clip[1];
+        if (clip[2]<right) right=clip[2];
+        if (clip[3]<bottom) bottom=clip[3];
+    }
+    if (!fill) {
+        if (x>left) left=x;
+        if (y>top) top=y;
+        if (x+r[0]<right) right=x+r[0];
+        if (y+r[1]<bottom) bottom=y+r[1];
+    }
+    if (right<=left || bottom<=top) return;
+    for (int64_t j=top;j<bottom;j++) {
+        uint8_t *dst=pixel(b,left,j);
+        for (int64_t i=left;i<right;i++,dst+=b->bytes) {
+            if (fill) { write_color(dst,b->bytes,t->bg); continue; }
+            unsigned alpha=(word)r[5+(j-y)*r[0]+i-x]>>24;
+            if (!alpha && t->mode==1) continue;
+            word bg=t->mode==1 ? read_color(dst) : t->bg;
+            for (int k=0;k<3;k++) {
+                unsigned shift=16-8*k;
+                dst[k]=(((t->fg>>shift)&255)*alpha+((bg>>shift)&255)*(255-alpha)+127)/255;
+            }
+        }
+    }
+}
+
+static word draw_run32(const char *name,const word *a,text_dc32 *t,logical_font32 *f,int wide)
+{
+    int format=name[0]=='D',ext=name[0]=='E';
+    int64_t x=(int32_t)a[1],y=(int32_t)a[2];
+    word flags=format ? a[4] : ext ? a[3] : 0;
+    int32_t *rect=format ? (void *)(uintptr_t)a[3] : ext ? (void *)(uintptr_t)a[4] : NULL;
+    const void *s=(void *)(uintptr_t)a[format ? 1 : ext ? 5 : 3];
+    int count=a[format ? 2 : ext ? 6 : 4];
+    int measure=format && (flags&0x400);
+    // Single-line DrawText with literal text. Reject custom advances,
+    // glyph indices and multiline formatting instead of guessing widths.
+    if (ext && ((flags&~6u) || (flags && !rect) || a[7])) return 0;
+    if (format) {
+        if (!rect || !s || (flags&~0xd2fu)) return 0;
+        if (count==-1) {
+            count=0;
+            while (count<16384 && (wide ? ((const uint16_t *)s)[count] : ((const uint8_t *)s)[count])) ++count;
+        }
+    }
+    int32_t *r=raster32(f,s,count,wide,!measure);
+    if (!r) return 0;
+    word result=format ? r[1] : 1;
+    if (measure) {
+        rect[2]=(word)rect[0]+r[0];
+        rect[3]=(word)rect[1]+r[1];
+        free(r);
+        return result;
+    }
+    bitmap *b=drawing_target(a[0]);
+    if (!b) { free(r); return 0; }
+    const int32_t *clip=NULL;
+    if (format) {
+        x=rect[0]; y=rect[1];
+        int64_t dx=(int64_t)rect[2]-x-r[0],dy=(int64_t)rect[3]-y-r[1];
+        if (flags&1) x+=dx/2;
+        else if (flags&2) x+=dx;
+        if (flags&4) y+=dy/2;
+        else if (flags&8) y+=dy;
+        if (!(flags&0x100)) clip=rect;
+    } else {
+        if (t->align&1) { x=t->x; y=t->y; t->x=(word)t->x+r[0]; }
+        if ((t->align&6)==6) x-=r[0]/2;
+        else if (t->align&2) x-=r[0];
+        if ((t->align&24)==24) y-=r[2];
+        else if (t->align&8) y-=r[1];
+        if (flags&2) paint_run32(b,r,0,0,rect,t,1);
+        if (flags&4) clip=rect;
+    }
+    paint_run32(b,r,x,y,clip,t,0);
+    if (b==&screen) dirty=1;
+    free(r);
+    return result;
+}
+
 static word text_request32(const char *name,const word *a,text_dc32 *t)
 {
     logical_font32 *f=font32(t->font);
     if (!f) return 0;
     int wide=name[strlen(name)-1]=='W';
+    if (strstr(name,"TextOut") || !strncmp(name,"DrawText",8)) return draw_run32(name,a,t,f,wide);
     if (!strncmp(name,"GetTextMetrics",14)) return metrics32(f,(void *)(uintptr_t)a[1],wide);
     if (!strncmp(name,"GetTextExtentPoint32",20)) {
         if (!a[3]) return 0;
