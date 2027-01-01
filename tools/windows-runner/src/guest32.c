@@ -73,7 +73,13 @@ extern void guest32_imported(const char *);
 #define MODULE(fn,n) {#fn, n, NULL, "kernel32.dll", NULL, guest32_module}
 extern uint32_t guest32_di(const char *, const uint32_t *);
 #define DI(type,fn,slot,n) {#type "." #fn, n, NULL, NULL, NULL, guest32_di},
+extern uint32_t guest32_ds(const char *, const uint32_t *);
+#define DS(type,fn,slot,n) {#type "." #fn, n, NULL, NULL, NULL, guest32_ds},
 static entry32 api[] = {
+    {"DirectSoundCreate", 3, NULL, "dsound.dll", NULL, guest32_ds},
+    {"DirectSoundCreate8", 3, NULL, "dsound.dll", NULL, guest32_ds},
+#include "ds32_methods.def"
+#undef DS
     {"DirectInput8Create", 5, NULL, "dinput8.dll", NULL, guest32_di},
 #include "di32_methods.def"
 #undef DI
