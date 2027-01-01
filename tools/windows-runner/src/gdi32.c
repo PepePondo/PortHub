@@ -148,6 +148,8 @@ static word get_dib(const word *a)
     return count;
 }
 
+#include "font32.inc"
+
 static bitmap screen;
 static struct { word width,height,mode; } output[32];
 static int dirty;
@@ -183,6 +185,7 @@ void guest32_gdi_context(word id,word width,word height,int release)
     if (i>=32) return;
     pthread_mutex_lock(&graphics_lock);
     if (release && dirty && screen.bits) dirty=!present_screen();
+    reset_text32(id);
     output[i].width=width;
     output[i].height=height;
     output[i].mode=release ? 0 : 1;
@@ -267,11 +270,23 @@ static word graphics_request(const char *name,const word *a)
             memory_dc *dc=dcs+i;
             *dc=(memory_dc){.selected=STOCK,.mode=1};
             dc->single=(bitmap){1,1,4,4,1,0,1,dc->pixel};
+            reset_text32(DC_BASE+i);
             return DC_BASE+i;
         }
         return 0;
     }
+    if (!strncmp(name,"CreateFontIndirect",18))
+        return make_font32((void *)(uintptr_t)a[0],name[18]=='W');
+    if (!strcmp(name,"GetStockObject"))
+        return (a[0]>=10 && a[0]<=14) || a[0]==16 || a[0]==17 ? DEFAULT_FONT32 : 0;
     if (!strcmp(name,"DeleteObject")) {
+        logical_font32 *f=font32(a[0]);
+        if (f) {
+            if (f==&default32) return 1;
+            for (unsigned i=0;i<MAX_DC+32;i++) if (text_states[i].font==a[0]) return 0;
+            *f=(logical_font32){0};
+            return 1;
+        }
         bitmap *b=find_image(a[0]);
         if (!b || b->selected) return 0;
         if (b->dib) guest32_unmap(b->bits,b->height*b->stride);
@@ -280,12 +295,27 @@ static word graphics_request(const char *name,const word *a)
         return 1;
     }
     memory_dc *dc=find_dc(a[0]);
-    if (!strcmp(name,"GetObjectA") || !strcmp(name,"GetObjectW")) return bitmap_object(a);
+    if (!strcmp(name,"GetObjectA") || !strcmp(name,"GetObjectW")) {
+        logical_font32 *f=font32(a[0]);
+        return f ? font_object32(f,a,name[9]=='W') : bitmap_object(a);
+    }
+    text_dc32 *t=text_state(a[0]);
+    if (t && (dc || display_dc(a[0]))) {
+        if (!strcmp(name,"SelectObject") && font32(a[1])) {
+            word old=t->font;
+            t->font=a[1];
+            return old;
+        }
+        if (!strcmp(name,"GetCurrentObject") && a[1]==6) return t->font;
+        if (strstr(name,"Text") || !strncmp(name,"SetBk",5) ||
+            !strcmp(name,"MoveToEx") || !strcmp(name,"SetMapMode")) return text_request32(name,a,t);
+    }
     if (!strcmp(name,"GetCurrentObject")) return dc && a[1]==7 ? dc->selected : 0;
     if (!strcmp(name,"DeleteDC")) {
         if (!dc) return 0;
         bitmap *b=find_image(dc->selected);
         if (b) b->selected=0;
+        reset_text32(a[0]);
         dc->selected=0;
         return 1;
     }

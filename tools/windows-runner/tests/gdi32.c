@@ -35,6 +35,21 @@ extern int guest32_gdi_memory_dc(uint32_t);
 #define GetCurrentObject(d,k) ((HGDIOBJ)G(GetCurrentObject,P(d),k))
 #define GetObjectA(b,n,p) G(GetObjectA,P(b),n,P(p))
 #define GetObjectW(b,n,p) G(GetObjectW,P(b),n,P(p))
+// The host adapter uses a deterministic mask to test DC state and layout.
+// Android uses real Paint metrics and rasterization in the activity.
+int32_t *guest32_raster(const uint16_t *text,int n,int height,int flags,int draw)
+{
+    int rows=abs(height),width=n*(rows/2);
+    int32_t *r=calloc(5+(draw ? rows*width : 0),sizeof *r);
+    assert(r);
+    r[0]=width; r[1]=rows; r[2]=rows*3/4; r[3]=rows/2; r[4]=rows;
+    if (draw) for (int i=0;i<rows*width;i++) if (i%3) r[i+5]=-1;
+    return r;
+}
+#define CreateFontIndirectA(f) ((HFONT)G(CreateFontIndirectA,P(f)))
+#define GetTextMetricsW(d,p) G(GetTextMetricsW,P(d),P(p))
+#define GetTextExtentPoint32A(d,s,n,p) G(GetTextExtentPoint32A,P(d),P(s),n,P(p))
+#define GetTextExtentPoint32W(d,s,n,p) G(GetTextExtentPoint32W,P(d),P(s),n,P(p))
 #define DeleteDC(d) G(DeleteDC,P(d))
 int main(void)
 {
@@ -47,6 +62,21 @@ void start(void)
     HDC dc=CreateCompatibleDC(screen);
     HBITMAP other=CreateCompatibleBitmap(screen,6,4);
     if (!screen || !dc || !other) ExitProcess(1);
+    static LOGFONTA spec;
+    spec.lfHeight=-24;
+    spec.lfWeight=FW_BOLD;
+    HFONT font=CreateFontIndirectA(&spec);
+    HGDIOBJ saved=SelectObject(dc,font);
+    static struct { TEXTMETRICW tm; DWORD guard; } metrics;
+    metrics.guard=0x1234abcd;
+    SIZE narrow,wide;
+    if (!font || !saved || GetCurrentObject(dc,OBJ_FONT)!=font ||
+        !GetTextMetricsW(dc,&metrics.tm) || metrics.guard!=0x1234abcd ||
+        metrics.tm.tmHeight!=metrics.tm.tmAscent+metrics.tm.tmDescent) ExitProcess(17);
+    if (!GetTextExtentPoint32A(dc,"Menu",4,&narrow) ||
+        !GetTextExtentPoint32W(dc,L"Menu",4,&wide) || narrow.cx<=0 ||
+        narrow.cx!=wide.cx || wide.cy!=metrics.tm.tmHeight) ExitProcess(18);
+    if (SelectObject(dc,saved)!=font || !DeleteObject(font)) ExitProcess(19);
     static BITMAPINFO info;
     info.bmiHeader.biSize=40;
     info.bmiHeader.biWidth=3;
