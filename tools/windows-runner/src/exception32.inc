@@ -1,4 +1,4 @@
-// Software exceptions for PE32. The caller reserves storage on the low
+// Exceptions for PE32. The caller reserves storage on the low
 // guest stack, never expose a native pointer in EXCEPTION_POINTERS.
 #include <stdint.h>
 #include <string.h>
@@ -153,23 +153,52 @@ word guest32_handler(word fn,const word *args,unsigned count)
     return callback32(fn,args,count,NULL,0,0);
 }
 
+extern void fpu_fxsave32(x64emu_t *,void *);
+extern void fpu_fxrstor32(x64emu_t *,void *);
+
+static exception32 *capture32(x64emu_t *emu,word ip,word resume_sp)
+{
+    uintptr_t sp=R_ESP, low=(uintptr_t)stack;
+    if (!stack || sp<low+sizeof(exception32)+256 || sp>low+STACK_SIZE) _exit(14);
+    exception32 *e=(void *)((sp-sizeof *e)&~(uintptr_t)15);
+    memset(e,0,sizeof *e);
+    word *c=e->context;
+    if (emu->df!=d_none) UpdateFlags(emu);
+    c[0]=0x10027; // control, integer, segment selectors and FXSAVE
+    c[35]=R_GS; c[36]=R_FS; c[37]=R_ES; c[38]=R_DS;
+    c[39]=R_EDI; c[40]=R_ESI; c[41]=R_EBX; c[42]=R_EDX; c[43]=R_ECX;
+    c[44]=R_EAX; c[45]=R_EBP; c[46]=ip; c[47]=R_CS;
+    c[48]=emu->eflags.x64; c[49]=resume_sp; c[50]=emu->segs[_SS];
+    _Alignas(16) unsigned char fx[512]={0};
+    fpu_fxsave32(emu,fx);
+    memcpy(c+51,fx,sizeof fx);
+    e->record[3]=ip;
+    R_RSP=(uintptr_t)e;
+    return e;
+}
+
+static void restore32(x64emu_t *emu,word *c)
+{
+    if (c[0]&32) {
+        _Alignas(16) unsigned char fx[512];
+        memcpy(fx,c+51,sizeof fx);
+        fpu_fxrstor32(emu,fx);
+    }
+    R_EDI=c[39]; R_ESI=c[40]; R_EBX=c[41]; R_EDX=c[42]; R_ECX=c[43];
+    R_EAX=c[44]; R_EBP=c[45];
+    emu->eflags.x64=c[48]|2;
+    emu->df=d_none;
+}
+
 uint32_t guest32_exception(const char *name,const uint32_t *a)
 {
     int unwind=!strcmp(name,"RtlUnwind");
     if (!unwind && strcmp(name,"RaiseException")) return registration(name,a);
     x64emu_t *emu=bx_current_emu();
     uintptr_t sp=R_ESP, low=(uintptr_t)stack;
-    if (sp<low+sizeof(exception32)+256) _exit(14);
-    exception32 *e=(void *)((sp-sizeof *e)&~(uintptr_t)15);
-    memset(e,0,sizeof *e);
+    exception32 *e=capture32(emu,*(word *)sp,sp+20);
     word *c=e->context, *r=e->record;
-    c[0]=0x10003; // CONTEXT_i386 | CONTROL | INTEGER
-    c[39]=R_EDI; c[40]=R_ESI; c[41]=R_EBX; c[42]=R_EDX; c[43]=R_ECX;
-    c[44]=R_EAX; c[45]=R_EBP; c[46]=*(word *)sp; c[47]=R_CS;
-    c[48]=emu->eflags.x64; c[49]=sp+20; c[50]=emu->segs[_SS];
     word *head=(word *)emu->segs_offs[_FS];
-    r[3]=c[46];
-    R_RSP=(uintptr_t)e;
     int ok;
     if (unwind) {
         if (a[2]) memcpy(r,(void *)(uintptr_t)a[2],sizeof e->record);
@@ -188,11 +217,9 @@ uint32_t guest32_exception(const char *name,const uint32_t *a)
         _exit(14);
     }
     // The stdcall gate will execute ret 16 after the callback.
+    restore32(emu,c);
     R_RSP=c[49]-20;
     *(word *)R_RSP=c[46];
-    R_EDI=c[39]; R_ESI=c[40]; R_EBX=c[41]; R_EDX=c[42]; R_ECX=c[43]; R_EBP=c[45];
-    emu->eflags.x64=c[48]|2;
-    emu->df=d_none;
-    return c[44];
+    return R_EAX;
 }
 #endif
