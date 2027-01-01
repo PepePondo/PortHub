@@ -86,6 +86,15 @@ void start(void)
         GetMessage(&slot.msg,w,WM_APP+2,WM_APP+2)!=1 ||
         slot.msg.message!=WM_APP+2 || slot.msg.wParam!=73 || slot.msg.lParam!=42 ||
         slot.msg.time!=(DWORD)GetMessageTime()) ExitProcess(23);
+    SCROLLINFO si={sizeof si,SIF_RANGE|SIF_PAGE|SIF_POS,-10,90,11,100};
+    if (SetScrollInfo(w,SB_VERT,&si,FALSE)!=80 || SetScrollPos(w,SB_VERT,-40,FALSE)!=80 ||
+        GetScrollPos(w,SB_VERT)!=-10 || !SetScrollRange(w,SB_HORZ,3,44,FALSE)) ExitProcess(24);
+    int low,high;
+    si.fMask=SIF_POS;
+    si.nMax=777;
+    if (!GetScrollInfo(w,SB_VERT,&si) || si.nMax!=777 || si.nPos!=-10 ||
+        !GetScrollRange(w,SB_HORZ,&low,&high) || low!=3 || high!=44 ||
+        !ShowScrollBar(w,SB_BOTH,FALSE)) ExitProcess(25);
     PostQuitMessage(17);
     for (int i = 0; i < 100; ++i) {
         if (!PeekMessage(&slot.msg,NULL,0,0,PM_REMOVE)) continue;

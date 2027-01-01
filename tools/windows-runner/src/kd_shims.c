@@ -2237,6 +2237,7 @@ bx_import_t kd_imports[] = {
 
 #ifdef PORT_HUB_I386
 #include "menu32.inc"
+#include "controls32.inc"
 // Single window thread consumes the queue. Producers only write at head.
 // On a filtered removal, shift older entries toward the hole before
 // publishing the new tail so a producer cannot overwrite them mid-copy.
@@ -2295,6 +2296,8 @@ u32 user32_guest(const char *name, const u32 *a)
         if (invalid) guest32_window_call(proc,hwnd,15,0,0,NULL);
         return 1;
     }
+    if (!strncmp(name,"GetScroll",9) || !strncmp(name,"SetScroll",9) || !strcmp(name,"ShowScrollBar"))
+        return live && a[0]==hwnd ? scroll_request32(name,a,&style) : 0;
     if (!strcmp(name,"GetMenu")) return live && a[0]==hwnd ? menu : 0;
     if (!strcmp(name,"SetMenu")) {
         menu32 *m=lookup_menu32(a[1]);
@@ -2632,6 +2635,7 @@ u32 user32_guest(const char *name, const u32 *a)
         live=1;
         style=a[3]; extended=a[0]; instance=a[10]; menu=a[9];
         owner=cur_teb()->tid;
+        bars32[0]=bars32[1]=(scroll32){.hi=100};
         user_data=0;
         user32_guest(name[14]=='A' ? "SetWindowTextA" : "SetWindowTextW",(u32[]){hwnd,a[2]});
         visible=!!(style&0x10000000);

@@ -167,6 +167,8 @@ static entry32 api[] = {
     USER(ChangeDisplaySettingsA,2), USER(ChangeDisplaySettingsW,2),
     USER(BeginPaint,2), USER(EndPaint,2),
     USER(ShowWindow,2), USER(DestroyWindow,1), USER(IsWindow,1), USER(IsWindowVisible,1),
+    USER(SetScrollInfo,4), USER(GetScrollInfo,3), USER(SetScrollRange,5), USER(GetScrollRange,4),
+    USER(SetScrollPos,4), USER(GetScrollPos,2), USER(ShowScrollBar,3),
     USER(GetMessageA,4), USER(GetMessageW,4), USER(GetMessageTime,0), USER(GetMessagePos,0),
     USER(GetKeyState,1), USER(InvalidateRect,3), USER(ValidateRect,2), USER(UpdateWindow,1),
     USER(CreateMenu,0), USER(CreatePopupMenu,0), USER(AppendMenuA,4), USER(AppendMenuW,4),
