@@ -47,7 +47,7 @@ whether DXVK can draw the game.
 
 Mali's drivers, for one, can't read PC textures and lack features that DXVK insists on. The runner fills in for them:
 
-- **PC textures** (BC1 to BC5 and BC7; not BC6H): `../hades-runner/bc_layer.c` stands between DXVK and the driver and converts each texture when it's uploaded, to plain pixels while a sixteenth of the device's memory lasts and then to ETC2, which every phone reads.
+- **PC textures** (BC1 to BC7): `../hades-runner/bc_layer.c` stands between DXVK and the driver and converts each texture when it's uploaded, to plain pixels while a sixteenth of the device's memory lasts and then to ETC2, which every phone reads. BC4, BC5 and BC6H always become plain pixels.
 - **Features** (`src/vk_gaps.c`): wireframe is drawn solid, only the first viewport is used, dual-source blending becomes single-source, and a multi-draw becomes several draws. A shader that names clip or cull distances without using them loses the name.
 - **Shaders:** Mali gives wrong results for a composite constant made of specialization constants, so it becomes a specialization constant itself. Found by [leegao](https://leegao.github.io/winlator-internals/2025/08/10/OpCompositeConstant.html) for Winlator.
 

@@ -4,7 +4,7 @@
 extern "C" {
 #endif
 
-// Stands in for PC texture formats (BC1 to BC5 and BC7) the graphics driver can't read: the images are made in a
+// Stands in for PC texture formats (BC1 to BC7) the graphics driver can't read: the images are made in a
 // format it can, and what the game uploads is unpacked on the way. Every call does the driver's own work when
 // nothing is missing.
 

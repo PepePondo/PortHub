@@ -1,4 +1,4 @@
-// PC textures (BC1 to BC5 and BC7) for graphics drivers that can't read them: to plain pixels, or to ETC2, which
+// PC textures (BC1 to BC7) for graphics drivers that can't read them: to plain pixels, or to ETC2, which
 // every OpenGL ES 3 chip reads. The BC7 tables and decoder are those of ../unity-runner/patcher/Textures.cs.
 #include "textures.h"
 #include <pthread.h>
@@ -140,7 +140,73 @@ static void bc7(const u8 *b, u8 px[64])
     }
 }
 
-static void decode(int kind, const u8 *b, u8 px[64])
+// How each BC6H mode spreads its colours over the block: colour, end, first bit (hex) and bits (hex). They come in
+// this order after the mode. Bits of a "-" one come highest first. From the Khronos Data Format Specification.
+typedef struct { u8 mode, bits, delta[3], ends; const char *fields; } HdrMode;
+static const HdrMode hdr[] = {
+    {0x00, 10, {5, 5, 5}, 4, "g241 b241 b341 r00a g00a b00a r105 g341 g204 g105 b301 g304 b105 b311 b204 r205 b321 r305 b331"},
+    {0x01, 7, {6, 6, 6}, 4, "g251 g341 g351 r007 b301 b311 b241 g007 b251 b321 g241 b007 b331 b351 b341 r106 g204 g106 g304 b106 b204 r206 r306"},
+    {0x02, 11, {5, 4, 4}, 4, "r00a g00a b00a r105 r0a1 g204 g104 g0a1 b301 g304 b104 b0a1 b311 b204 r205 b321 r305 b331"},
+    {0x06, 11, {4, 5, 4}, 4, "r00a g00a b00a r104 r0a1 g341 g204 g105 g0a1 g304 b104 b0a1 b311 b204 r204 b301 b321 r304 g241 b331"},
+    {0x0a, 11, {4, 4, 5}, 4, "r00a g00a b00a r104 r0a1 b241 g204 g104 g0a1 b301 g304 b105 b0a1 b204 r204 b311 b321 r304 b341 b331"},
+    {0x0e, 9, {5, 5, 5}, 4, "r009 b241 g009 g241 b009 b341 r105 g341 g204 g105 b301 g304 b105 b311 b204 r205 b321 r305 b331"},
+    {0x12, 8, {6, 5, 5}, 4, "r008 g341 b241 g008 b321 g241 b008 b331 b341 r106 g204 g105 b301 g304 b105 b311 b204 r206 r306"},
+    {0x16, 8, {5, 6, 5}, 4, "r008 b301 b241 g008 g251 g241 b008 g351 b341 r105 g341 g204 g106 g304 b105 b311 b204 r205 b321 r305 b331"},
+    {0x1a, 8, {5, 5, 6}, 4, "r008 b311 b241 g008 b251 g241 b008 b351 b341 r105 g341 g204 g105 b301 g304 b106 b204 r205 b321 r305 b331"},
+    {0x1e, 6, {0, 0, 0}, 4, "r006 g341 b301 b311 b241 g006 g251 b251 b321 g241 b006 g351 b331 b351 b341 r106 g204 g106 g304 b106 b204 r206 r306"},
+    {0x03, 10, {0, 0, 0}, 2, "r00a g00a b00a r10a g10a b10a"},
+    {0x07, 11, {9, 9, 9}, 2, "r00a g00a b00a r109 r0a1 g109 g0a1 b109 b0a1"},
+    {0x0b, 12, {8, 8, 8}, 2, "r00a g00a b00a r108 r0a2- g108 g0a2- b108 b0a2-"},
+    {0x0f, 16, {4, 4, 4}, 2, "r00a g00a b00a r104 r0a6- g104 g0a6- b104 b0a6-"},
+};
+static inline int hex(char c) { return c <= '9' ? c - '0' : c - 'a' + 10; }
+static inline int extend(int v, int bits) { return (int)((u32)v << (32 - bits)) >> (32 - bits); }
+static int hdr_end(int v, int bits, int is_signed)  // to 16 bits
+{
+    if (!is_signed) return bits >= 15 || !v ? v : v == (1 << bits) - 1 ? 0xffff : ((v << 16) + 0x8000) >> bits;
+    int a = v < 0 ? -v : v;
+    if (bits < 16 && a) a = a >= (1 << (bits - 1)) - 1 ? 0x7fff : ((a << 15) + 0x4000) >> (bits - 1);
+    return v < 0 ? -a : a;
+}
+static void bc6h(const u8 *b, u8 *out, int is_signed)   // r, g, b, a as half floats
+{
+    Bits v;
+    memcpy(&v.v, b, 16);
+    int mode = take(&v, 2);
+    if (mode > 1) mode |= take(&v, 3) << 2;
+    const HdrMode *m = hdr, *end = hdr + sizeof hdr / sizeof *hdr;
+    while (m < end && m->mode != mode) ++m;
+    uint16_t px[4] = {0, 0, 0, 0x3c00};
+    if (m == end) { for (int i = 0; i < 16; ++i) memcpy(out + i * 8, px, 8); return; }   // reserved: black
+    int e[4][3] = {{0}};
+    for (const char *f = m->fields; *f; f += *f == ' ') {
+        int k = f[0] == 'r' ? 0 : f[0] == 'g' ? 1 : 2, at = hex(f[2]), n = hex(f[3]), *to = &e[f[1] - '0'][k];
+        f += 4;
+        if (*f == '-') { ++f; while (n--) *to |= take(&v, 1) << (at + n); }
+        else *to |= take(&v, n) << at;
+    }
+    for (int k = 0; k < 3; ++k) {
+        if (is_signed) e[0][k] = extend(e[0][k], m->bits);
+        for (int i = 1; i < m->ends; ++i) {
+            if (m->delta[k]) e[i][k] = (e[0][k] + extend(e[i][k], m->delta[k])) & ((1 << m->bits) - 1);
+            if (is_signed) e[i][k] = extend(e[i][k], m->bits);
+        }
+        for (int i = 0; i < m->ends; ++i) e[i][k] = hdr_end(e[i][k], m->bits, is_signed);
+    }
+    int part = m->ends == 4 ? take(&v, 5) : 0, bits = m->ends == 4 ? 3 : 4, a2 = m->ends == 4 ? anchor2[part] : -1;
+    const u8 *weight = weights(bits);
+    for (int i = 0; i < 16; ++i) {
+        int w = weight[take(&v, bits - (!i || i == a2))];
+        const int *lo = e[m->ends == 4 ? (two[part * 16 + i] - '0') * 2 : 0], *hi = lo + 3;
+        for (int k = 0; k < 3; ++k) {
+            int c = (lo[k] * (64 - w) + hi[k] * w + 32) >> 6;
+            px[k] = !is_signed ? c * 31 >> 6 : c < 0 ? (-c * 31 >> 5) | 0x8000 : c * 31 >> 5;
+        }
+        memcpy(out + i * 8, px, 8);
+    }
+}
+
+static void decode(int kind, const u8 *b, u8 *px)
 {
     switch (kind) {
     case BC1: bc_color(b, px, 1); break;
@@ -151,6 +217,7 @@ static void decode(int kind, const u8 *b, u8 px[64])
         break;
     case BC3: bc_color(b + 8, px, 0); bc_channel(b, px + 3, 4, 0); break;
     case BC7: bc7(b, px); break;
+    case BC6H: case BC6HS: bc6h(b, px, kind == BC6HS); break;
     }
 }
 
@@ -294,7 +361,7 @@ static void row(const TextureJob *t, u32 y)
     u8 *etc = (u8 *)t->dst + (size_t)y * across * (has_alpha ? 16 : 8);
     u32 rows = t->height - y * 4 < 4 ? t->height - y * 4 : 4;
     for (u32 x = 0; x < across; ++x, src += in) {
-        u8 px[64];
+        u8 px[128];
         if (size < 4) {
             int is_signed = t->kind == BC4S || t->kind == BC5S;
             bc_channel(src, px, size, is_signed);
