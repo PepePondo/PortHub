@@ -33,7 +33,12 @@ add_library(porthub_windows SHARED
     ${BRIDGE}/embed.c ${BRIDGE}/shim_misc.c ${BRIDGE}/shim_extra.c
     ${BXOBJ})
 target_include_directories(porthub_windows PRIVATE ${BRIDGE} src ${HADES})
-set_source_files_properties(${BRIDGE}/embed.c PROPERTIES
+option(PORT_HUB_I386 "Experimental PE32 interpreter fixtures" OFF)
+if(PORT_HUB_I386)
+    target_sources(porthub_windows PRIVATE src/pe32.c src/guest32.c)
+    target_compile_definitions(porthub_windows PRIVATE PORT_HUB_I386)
+endif()
+set_source_files_properties(${BRIDGE}/embed.c src/guest32.c PROPERTIES
     INCLUDE_DIRECTORIES "${BOX64}/src/include;${BOX64}/src;${BOX64}/src/wrapped/generated"
     COMPILE_DEFINITIONS "ANDROID;ARM64;CONFIG_64BIT;DYNAREC" COMPILE_OPTIONS "-O1")
 target_link_options(porthub_windows PRIVATE -Wl,--wrap=shim_lookup -Wl,--wrap=bx_import_bridge -Wl,--gc-sections -Wl,-z,max-page-size=16384)
