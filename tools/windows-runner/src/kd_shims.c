@@ -2281,6 +2281,44 @@ u32 user32_guest(const char *name, const u32 *a)
     static _Thread_local u32 cursor;
     static u32 mode_w,mode_h,invalid,erase;
     static _Thread_local u32 last_time,last_pos;
+    if (!strncmp(name,"RegisterWindowMessage",21)) return property_request32(name,a);
+    if (!strncmp(name,"SetProp",7) || !strncmp(name,"GetProp",7) || !strncmp(name,"RemoveProp",10))
+        return live && a[0]==hwnd ? property_request32(name,a) : 0;
+    if (!strncmp(name,"FindWindow",10)) {
+        if (!live) return 0;
+        if (a[0] && a[0]!=1 && !match_key32(a[0],class_name,name[10]=='W')) return 0;
+        if (a[1] && !match_key32(a[1],caption,name[10]=='W')) return 0;
+        return hwnd;
+    }
+    if (!strncmp(name,"GetClassInfo",12)) {
+        if (!proc || !a[2] || (a[0] && a[0]!=cls[4]) ||
+            (a[1]!=1 && !match_key32(a[1],class_name,name[12]=='W'))) return 0;
+        u32 *out=(void *)(uintptr_t)a[2];
+        memcpy(out,cls,40);
+        out[9]=a[1];
+        return 1;
+    }
+    if (!strcmp(name,"BeginDeferWindowPos")) {
+        if ((int32_t)a[0]<0) return 0;
+        for (unsigned i=0;i<8;i++) if (!batches32[i].token) {
+            u32 token=0x50000000|((++generation32&0xfffff)<<3)|i;
+            batches32[i]=(batch32){.token=token};
+            return token;
+        }
+        return 0;
+    }
+    if (!strcmp(name,"DeferWindowPos") || !strcmp(name,"EndDeferWindowPos")) {
+        batch32 *b=batches32+(a[0]&7);
+        if (!a[0] || a[0]!=b->token) return 0;
+        if (name[0]=='E') {
+            batch32 done=*b;
+            b->token=0;
+            return !done.args[0] || user32_guest("SetWindowPos",done.args);
+        }
+        if (!live || a[1]!=hwnd) { b->token=0; return 0; }
+        memcpy(b->args,a+1,sizeof b->args);
+        return b->token;
+    }
     if (!strcmp(name,"GetMessageTime")) return last_time;
     if (!strcmp(name,"GetMessagePos")) return last_pos;
     if (!strcmp(name,"GetKeyState")) return kd_GetKeyState(a[0]);
@@ -2543,6 +2581,8 @@ u32 user32_guest(const char *name, const u32 *a)
         menu=0;
         proc=cls[1];
         invalid=erase=0;
+        memset(properties32,0,sizeof properties32);
+        memset(batches32,0,sizeof batches32);
         live=destroying=0;
         return 1;
     }

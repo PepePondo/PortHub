@@ -95,6 +95,22 @@ void start(void)
     if (!GetScrollInfo(w,SB_VERT,&si) || si.nMax!=777 || si.nPos!=-10 ||
         !GetScrollRange(w,SB_HORZ,&low,&high) || low!=3 || high!=44 ||
         !ShowScrollBar(w,SB_BOTH,FALSE)) ExitProcess(25);
+    WNDCLASSA klass;
+    if (FindWindowA("Guest32Check","Changed")!=w || FindWindowW(L"Guest32Check",L"Missing") ||
+        !GetClassInfoA(wc.hInstance,"Guest32Check",&klass) || klass.style!=wc.style) ExitProcess(26);
+    if (!SetPropA(w,"GuestProperty",(HANDLE)42) || GetPropW(w,L"GuestProperty")!=(HANDLE)42 ||
+        RemovePropA(w,"GuestProperty")!=(HANDLE)42 || GetPropA(w,"GuestProperty")) ExitProcess(27);
+    UINT custom=RegisterWindowMessageA("PortHubWindow32Test");
+    if (custom<0xc000 || custom!=RegisterWindowMessageW(L"PortHubWindow32Test")) ExitProcess(28);
+    HDWP batch=BeginDeferWindowPos(2);
+    UINT flags=SWP_NOZORDER|SWP_NOACTIVATE;
+    if (!batch || !(batch=DeferWindowPos(batch,w,NULL,21,32,0,0,flags|SWP_NOSIZE)) ||
+        !(batch=DeferWindowPos(batch,w,NULL,0,0,160,120,flags|SWP_NOMOVE)) ||
+        !GetWindowRect(w,&r) || r.left==21 || !EndDeferWindowPos(batch) ||
+        !GetWindowRect(w,&r) || r.left!=-8 || r.top!=40 || r.right!=152 || r.bottom!=160) ExitProcess(29);
+    batch=BeginDeferWindowPos(1);
+    if (!batch || !(batch=DeferWindowPos(batch,w,NULL,21,32,0,0,flags|SWP_NOSIZE)) ||
+        !EndDeferWindowPos(batch) || !GetWindowRect(w,&r) || r.left!=21 || r.bottom!=152) ExitProcess(29);
     PostQuitMessage(17);
     for (int i = 0; i < 100; ++i) {
         if (!PeekMessage(&slot.msg,NULL,0,0,PM_REMOVE)) continue;
