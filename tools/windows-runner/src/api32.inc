@@ -18,6 +18,11 @@
     X(CreateFileW, 7) \
     X(DeleteFileW, 1) \
     X(SetFilePointer, 4) \
+    X(GetCurrentThread, 0) \
+    X(CreateEventA, 4) \
+    X(CreateEventW, 4) \
+    X(SetEvent, 1) \
+    X(ResetEvent, 1) \
     X(CreateThread, 6) \
     X(WaitForSingleObject, 2) \
     X(GetExitCodeThread, 2) \
@@ -57,7 +62,16 @@ extern uint32_t guest32_ds(const char *, const uint32_t *);
 #define DS(type,fn,slot,n) {#type "." #fn, n, NULL, NULL, NULL, guest32_ds},
 extern uint32_t guest32_exception(const char *,const uint32_t *);
 #define SEH32(fn,n) {#fn,n,NULL,"kernel32.dll",NULL,guest32_exception}
+extern uint32_t guest32_services(const char *,const uint32_t *);
+#define SERVICE(lib,fn,n) {#fn,n,NULL,#lib ".dll",NULL,guest32_services}
 static entry32 api[] = {
+    SERVICE(kernel32,InitializeCriticalSection,1),
+    SERVICE(kernel32,InitializeCriticalSectionAndSpinCount,2),
+    SERVICE(kernel32,EnterCriticalSection,1), SERVICE(kernel32,TryEnterCriticalSection,1),
+    SERVICE(kernel32,LeaveCriticalSection,1), SERVICE(kernel32,DeleteCriticalSection,1),
+    SERVICE(kernel32,SetThreadPriority,2),
+    SERVICE(ole32,CoInitialize,1), SERVICE(ole32,CoInitializeEx,2), SERVICE(ole32,CoUninitialize,0),
+    SERVICE(winmm,timeBeginPeriod,1), SERVICE(winmm,timeEndPeriod,1), SERVICE(winmm,timeGetTime,0),
     SEH32(AddVectoredExceptionHandler,2), SEH32(RemoveVectoredExceptionHandler,1),
     SEH32(RaiseException,4), SEH32(RtlUnwind,4), SEH32(SetUnhandledExceptionFilter,1),
     {"SetFilePointerEx",5,NULL,"kernel32.dll","SetFilePointerEx",NULL,STDCALL32,1u<<1},

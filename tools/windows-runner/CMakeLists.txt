@@ -35,7 +35,7 @@ add_library(porthub_windows SHARED
 target_include_directories(porthub_windows PRIVATE ${BRIDGE} src ${HADES})
 option(PORT_HUB_I386 "Experimental PE32 runner" OFF)
 if(PORT_HUB_I386)
-    target_sources(porthub_windows PRIVATE src/pe32.c src/memory32.c src/guest32.c src/wave32.c src/dx32.c src/modules32.c src/di32.c src/ds32.c src/ds_output.c)
+    target_sources(porthub_windows PRIVATE src/pe32.c src/memory32.c src/services32.c src/guest32.c src/wave32.c src/dx32.c src/modules32.c src/di32.c src/ds32.c src/ds_output.c)
     target_compile_definitions(porthub_windows PRIVATE PORT_HUB_I386)
 endif()
 set_source_files_properties(${BRIDGE}/embed.c src/guest32.c PROPERTIES

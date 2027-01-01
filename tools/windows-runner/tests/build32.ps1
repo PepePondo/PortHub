@@ -59,6 +59,8 @@ try {
     Invoke-FixtureCommand "./dll32.exe"
     Invoke-FixtureCommand $cc ($flags + @("$PSScriptRoot/process32.c", "$PSScriptRoot/../src/modules32.c", "$PSScriptRoot/../src/pe32.c", "-pthread", "-o", "process32.exe"))
     Invoke-FixtureCommand "./process32.exe"
+    Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/services32.c", "-lkernel32", "-lole32", "-lwinmm", "-o", "services32.exe"))
+    Invoke-FixtureCommand "./services32.exe"
     $ui = $guest + @("-I.", "-luser32", "-lkernel32")
     Invoke-FixtureCommand $cc ($ui + @("$PSScriptRoot/window32.c", "-o", "window32.exe"))
     Invoke-FixtureCommand "./window32.exe"
