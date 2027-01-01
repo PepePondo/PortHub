@@ -115,6 +115,10 @@ try {
     Invoke-FixtureCommand "./format32.exe"
     Invoke-FixtureCommand $cc ($flags + @("-DHOST_FORMAT", "$PSScriptRoot/format32.c", "-o", "format_adapter.exe"))
     Invoke-FixtureCommand "./format_adapter.exe"
+    Invoke-FixtureCommand $cc ($ui + @("$PSScriptRoot/dde32.c", "-o", "dde32.exe"))
+    Invoke-FixtureCommand "./dde32.exe"
+    Invoke-FixtureCommand $cc ($flags + @("-DHOST_DDE", "$PSScriptRoot/dde32.c", "-pthread", "-o", "dde_adapter.exe"))
+    Invoke-FixtureCommand "./dde_adapter.exe"
     Invoke-FixtureCommand $cc ($flags + @("$PSScriptRoot/msgfilter32.c", "-o", "msgfilter32.exe"))
     Invoke-FixtureCommand "./msgfilter32.exe"
     Invoke-FixtureCommand $cc ($ui + @("$PSScriptRoot/dialog32.c", "-o", "dialog32.exe"))

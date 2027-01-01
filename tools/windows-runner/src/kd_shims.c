@@ -2240,6 +2240,7 @@ bx_import_t kd_imports[] = {
 #include "controls32.inc"
 extern u32 guest32_notify(u32,u32,u32,u32);
 #include "msgfilter32.inc"
+#include "dde32.inc"
 // Single window thread consumes the queue. Producers only write at head.
 // On a filtered removal, shift older entries toward the hole before
 // publishing the new tail so a producer cannot overwrite them mid-copy.
@@ -2368,6 +2369,7 @@ u32 user32_guest(const char *name, const u32 *a)
     }
     if (!strncmp(name,"SetWindowsHookEx",16) || !strcmp(name,"CallNextHookEx") ||
         !strcmp(name,"UnhookWindowsHookEx")) return filter_request32(name,a,cur_teb()->tid);
+    if (strstr(name,"DDElParam")) return dde_request32(name,a);
     if (!strcmp(name,"GetMessageTime")) return last_time;
     if (!strcmp(name,"GetMessagePos")) return last_pos;
     if (!strcmp(name,"GetKeyState")) return kd_GetKeyState(a[0]);

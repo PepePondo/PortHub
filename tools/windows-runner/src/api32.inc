@@ -195,6 +195,7 @@ static entry32 api[] = {
     USER(SetScrollInfo,4), USER(GetScrollInfo,3), USER(SetScrollRange,5), USER(GetScrollRange,4),
     USER(SetScrollPos,4), USER(GetScrollPos,2), USER(ShowScrollBar,3),
     USER(SetWindowsHookExA,4), USER(SetWindowsHookExW,4), USER(UnhookWindowsHookEx,1), USER(CallNextHookEx,4),
+    USER(PackDDElParam,3), USER(UnpackDDElParam,4), USER(ReuseDDElParam,5), USER(FreeDDElParam,2),
     USER(GetMessageA,4), USER(GetMessageW,4), USER(GetMessageTime,0), USER(GetMessagePos,0),
     USER(GetKeyState,1), USER(InvalidateRect,3), USER(ValidateRect,2), USER(UpdateWindow,1),
     {"wsprintfA",2,NULL,"user32.dll",NULL,user32_guest,CDECL32},
