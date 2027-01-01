@@ -126,6 +126,48 @@ uint32_t guest32_dx(const char *name, const uint32_t *a)
         }
     if (!m || m->words > 9) unsupported(name);
     for (unsigned j = 1; j < m->words; ++j) v[j] = a[j];
+    if (m->type == IDirect3D9 && m->slot == 5) {
+        // WHQLLevel ends at byte 1100 in both ABIs. Don't copy x64 tail padding.
+        if (!a[3]) return INVALID_CALL;
+        _Alignas(8) uint8_t id[1104] = {0};
+        v[3] = (uintptr_t)id;
+        uint32_t hr = forward(self, m->slot, m->words, v);
+        if ((int32_t)hr >= 0) memcpy((void *)(uintptr_t)a[3], id, 1100);
+        return hr;
+    }
+    if (m->type == IDirect3D9 && m->slot == 15) {
+        uint64_t monitor = forward(self, m->slot, m->words, v);
+        return monitor <= UINT32_MAX ? (uint32_t)monitor : 0;
+    }
+    if (m->type == IDirect3DDevice9 && m->slot == 6) {
+        if (!a[1]) return INVALID_CALL;
+        uint64_t api = 0;
+        v[1] = (uintptr_t)&api;
+        uint32_t hr = forward(self, m->slot, m->words, v);
+        *(uint32_t *)(uintptr_t)a[1] = (int32_t)hr < 0 ? 0 : wrap(IDirect3D9, api);
+        return hr;
+    }
+    if (m->type == IDirect3DDevice9 && m->slot == 9) {
+        if (!a[1]) return INVALID_CALL;
+        _Alignas(8) uint32_t wide[6] = {0};
+        v[1] = (uintptr_t)wide;
+        uint32_t hr = forward(self, m->slot, m->words, v);
+        if ((int32_t)hr >= 0) {
+            uint32_t compact[] = {wide[0], wide[1], wide[2], wide[4]};
+            memcpy((void *)(uintptr_t)a[1], compact, sizeof compact);
+        }
+        return hr;
+    }
+    if (m->type == IDirect3DDevice9 && m->slot == 16) {
+        if (!a[1]) return INVALID_CALL;
+        _Alignas(8) uint32_t wide[16];
+        uint32_t *pp = (void *)(uintptr_t)a[1];
+        present9_widen(wide, pp);
+        v[1] = (uintptr_t)wide;
+        uint32_t hr = forward(self, m->slot, m->words, v);
+        present9_narrow(pp, wide);
+        return hr;
+    }
     if (m->type == IDirect3D9 && m->slot == 16) {
         if (!a[5] || !a[6]) return INVALID_CALL;
         uint32_t *pp = (void *)(uintptr_t)a[5], *out = (void *)(uintptr_t)a[6];

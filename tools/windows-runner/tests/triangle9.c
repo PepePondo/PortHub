@@ -7,6 +7,16 @@ void start(void)
     HWND w = open_window();
     IDirect3D9 *api = Direct3DCreate9(D3D_SDK_VERSION);
     if (!api) ExitProcess(3);
+#ifdef PROBE_CAPS
+    static struct { D3DADAPTER_IDENTIFIER9 id; DWORD guard; } check;
+    check.guard = 0x12345678;
+    if (!IDirect3D9_GetAdapterCount(api) ||
+        FAILED(IDirect3D9_GetAdapterIdentifier(api,0,0,&check.id)) || check.guard != 0x12345678) ExitProcess(11);
+    D3DDISPLAYMODE mode;
+    static D3DCAPS9 caps;
+    if (FAILED(IDirect3D9_GetAdapterDisplayMode(api,0,&mode)) ||
+        FAILED(IDirect3D9_GetDeviceCaps(api,0,D3DDEVTYPE_HAL,&caps)) || !caps.MaxTextureWidth) ExitProcess(12);
+#endif
     static D3DPRESENT_PARAMETERS pp;
     pp.Windowed = TRUE;
     pp.SwapEffect = D3DSWAPEFFECT_DISCARD;
@@ -14,6 +24,13 @@ void start(void)
     IDirect3DDevice9 *d;
     if (FAILED(IDirect3D9_CreateDevice(api, 0, D3DDEVTYPE_HAL, w, D3DCREATE_HARDWARE_VERTEXPROCESSING, &pp, &d)))
         ExitProcess(4);
+#ifdef PROBE_CAPS
+    D3DDEVICE_CREATION_PARAMETERS params;
+    if (FAILED(IDirect3DDevice9_GetCreationParameters(d,&params)) || params.hFocusWindow!=w) ExitProcess(13);
+    if (FAILED(IDirect3DDevice9_Reset(d,&pp))) ExitProcess(14);
+    D3DVIEWPORT9 viewport;
+    if (FAILED(IDirect3DDevice9_GetViewport(d,&viewport)) || !viewport.Width || !viewport.Height) ExitProcess(15);
+#endif
 #ifdef TEXTURED
     IDirect3DTexture9 *texture;
     if (FAILED(IDirect3DDevice9_CreateTexture(d, 8, 8, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &texture, NULL)))

@@ -39,6 +39,14 @@ uint64_t bx_call(void *fn, int n, ...)
     for (int i = 0; i < n; ++i) v[i] = va_arg(ap, uint64_t);
     va_end(ap);
     if (fn == (void *)Direct3DCreate9) return (uintptr_t)Direct3DCreate9(v[0]);
+    if (!device) {
+        IDirect3D9 *api = (void *)v[0];
+        if (fn == (void *)api->lpVtbl->GetAdapterCount) return IDirect3D9_GetAdapterCount(api);
+        if (fn == (void *)api->lpVtbl->GetAdapterIdentifier)
+            return IDirect3D9_GetAdapterIdentifier(api,v[1],v[2],(void *)v[3]);
+        if (fn == (void *)api->lpVtbl->GetDeviceCaps)
+            return IDirect3D9_GetDeviceCaps(api,v[1],v[2],(void *)v[3]);
+    }
     if (n == 7 && !device) {
         IDirect3D9 *api = (void *)v[0];
         assert(fn == (void *)api->lpVtbl->CreateDevice);
@@ -67,6 +75,9 @@ uint64_t bx_call(void *fn, int n, ...)
     }
     assert(device && v[0] == (uintptr_t)device);
 #define IS(method) (fn == (void *)device->lpVtbl->method)
+    if (IS(GetCreationParameters)) return IDirect3DDevice9_GetCreationParameters(device,(void *)v[1]);
+    if (IS(GetViewport)) return IDirect3DDevice9_GetViewport(device,(void *)v[1]);
+    if (IS(Reset)) return IDirect3DDevice9_Reset(device,(void *)v[1]);
     if (IS(CreateTexture)) {
         HRESULT hr = IDirect3DDevice9_CreateTexture(device,v[1],v[2],v[3],v[4],v[5],v[6],(void *)v[7],NULL);
         texture = *(IDirect3DTexture9 **)v[7];
@@ -106,10 +117,22 @@ int main(void)
     pp[0] = 320; pp[1] = 240; pp[2] = D3DFMT_X8R8G8B8; pp[3] = 1;
     pp[6] = D3DSWAPEFFECT_DISCARD; pp[7] = (uintptr_t)window; pp[8] = 1;
     uint32_t base = (uintptr_t)arena;
+    assert(CALL("IDirect3D9.GetAdapterCount",api)>0);
+    pp[256+275]=0x135790ff;
+    assert(!CALL("IDirect3D9.GetAdapterIdentifier",api,0,0,base+1024));
+    assert(pp[256+275]==0x135790ff && arena[1024]);
+    assert(!CALL("IDirect3D9.GetDeviceCaps",api,0,D3DDEVTYPE_HAL,base+512));
+    assert(((D3DCAPS9 *)(arena+512))->MaxTextureWidth>0);
     assert(!CALL("IDirect3D9.CreateDevice",api,0,D3DDEVTYPE_HAL,pp[7],
                  D3DCREATE_HARDWARE_VERTEXPROCESSING,base,base+64));
     uint32_t d = pp[16];
     assert(device && d);
+    pp[24]=0xbad0cafe;
+    assert(!DRAW(GetCreationParameters,d,base+80));
+    assert(pp[22]==pp[7] && pp[23]==D3DCREATE_HARDWARE_VERTEXPROCESSING && pp[24]==0xbad0cafe);
+    assert(!DRAW(Reset,d,base));
+    assert(!DRAW(GetViewport,d,base+256));
+    assert(pp[66]==320 && pp[67]==240);
     const struct { float x,y,z,w; DWORD color; } vertices[] = {
         {160,20,0,1,0xffff4040},{300,220,0,1,0xff40ff40},{20,220,0,1,0xff4040ff}
     };
