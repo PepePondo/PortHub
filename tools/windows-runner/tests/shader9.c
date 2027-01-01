@@ -43,6 +43,19 @@ void start(void)
             FAILED(IDirect3DDevice9_BeginScene(d)) ||
             FAILED(IDirect3DDevice9_DrawPrimitiveUP(d,D3DPT_TRIANGLELIST,1,points,sizeof points[0])) ||
             FAILED(IDirect3DDevice9_EndScene(d))) ExitProcess(28);
+        if (!i) {
+            IDirect3DSurface9 *read;
+            D3DLOCKED_RECT lock;
+            RECT center={desc.Width/2,desc.Height/2,desc.Width/2+1,desc.Height/2+1};
+            if (FAILED(IDirect3DDevice9_CreateOffscreenPlainSurface(d,desc.Width,desc.Height,
+                    desc.Format,D3DPOOL_SYSTEMMEM,&read,NULL)) ||
+                FAILED(IDirect3DDevice9_GetRenderTargetData(d,target,read)) ||
+                FAILED(IDirect3DSurface9_LockRect(read,&lock,&center,D3DLOCK_READONLY))) ExitProcess(31);
+            DWORD rgb=*(DWORD *)lock.pBits & 0xffffff;
+            if (FAILED(IDirect3DSurface9_UnlockRect(read)) ||
+                (rgb!=0xff8000 && rgb!=0xff7f00)) ExitProcess(32);
+            IDirect3DSurface9_Release(read);
+        }
         if (FAILED(IDirect3DDevice9_SetRenderTarget(d,0,back)) ||
             FAILED(IDirect3DDevice9_StretchRect(d,target,NULL,back,NULL,D3DTEXF_NONE)) ||
             FAILED(IDirect3DDevice9_Present(d,NULL,NULL,NULL,NULL))) ExitProcess(29);

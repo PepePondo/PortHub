@@ -22,7 +22,7 @@ typedef struct {
 } guest_tables;
 static guest_tables *guest;
 static struct { uint64_t ptr; enum iface type; unsigned refs; } objects[OBJECTS];
-// One full mip lock per texture. DXT pitch counts rows of 4x4 blocks.
+// One lock per texture or surface. DXT pitch counts rows of 4x4 blocks.
 // DXVK returns a full-width pointer and a driver-specific row pitch.
 static struct {
     unsigned width,height,levels,block,level,stride,rows;
@@ -320,18 +320,44 @@ uint32_t guest32_dx(const char *name, const uint32_t *a)
         if (objects[k].type != IDirect3DTexture9) return INVALID_CALL;
         v[2] = objects[k].ptr;
     }
-    if (m->type == IDirect3DTexture9 && m->slot == 19) {
-        if (a[1]>=textures[i].levels || !a[2] || a[3] || (a[4] & ~0x10u) || textures[i].staging) return INVALID_CALL;
-        unsigned w=textures[i].width>>a[1], h=textures[i].height>>a[1];
-        if (!w) w=1;
-        if (!h) h=1;
-        unsigned block=textures[i].block;
+    int surface=m->type==IDirect3DSurface9;
+    if ((surface && m->slot==13) || (m->type==IDirect3DTexture9 && m->slot==19)) {
+        unsigned pos=surface ? 1 : 2, level=surface ? 0 : a[1];
+        if (!a[pos] || (a[pos+2]&~0x10u) || textures[i].staging) return INVALID_CALL;
+        unsigned w,h,block=0;
+        if (surface) {
+            // D3DSURFACE_DESC contains eight 32-bit fields in both ABIs.
+            uint32_t desc[8]={0};
+            uint64_t args[9]={self,(uintptr_t)desc};
+            uint32_t result=forward(self,12,2,args);
+            if ((int32_t)result<0) return result;
+            if (desc[0]==0x31545844) block=8;
+            else if (desc[0]==0x33545844 || desc[0]==0x35545844) block=16;
+            else if (desc[0]!=21 && desc[0]!=22) return INVALID_CALL;
+            w=desc[6]; h=desc[7];
+            if (!w || !h || w>8192 || h>8192) return INVALID_CALL;
+        } else {
+            if (level>=textures[i].levels) return INVALID_CALL;
+            w=textures[i].width>>level;
+            h=textures[i].height>>level;
+            if (!w) w=1;
+            if (!h) h=1;
+            block=textures[i].block;
+        }
+        if (a[pos+1]) {
+            const uint32_t *rect=(void *)(uintptr_t)a[pos+1];
+            if (rect[0]>=rect[2] || rect[1]>=rect[3] || rect[2]>w || rect[3]>h)
+                return INVALID_CALL;
+            if (block && ((rect[0]|rect[1]|rect[2]|rect[3])&3)) return INVALID_CALL;
+            w=rect[2]-rect[0];
+            h=rect[3]-rect[1];
+        }
         unsigned stride=block ? ((w+3)/4)*block : w*4;
         unsigned rows=block ? (h+3)/4 : h;
         uint8_t *staging = guest32_low(0x20000000, stride * rows);
         if (!staging) return 0x8007000e;
         struct { int pitch; uint8_t *pixels; } locked = {0};
-        v[2] = (uintptr_t)&locked;
+        v[pos] = (uintptr_t)&locked;
         uint32_t hr = forward(self, m->slot, m->words, v);
         if ((int32_t)hr < 0) {
             guest32_unmap(staging, stride * rows);
@@ -340,18 +366,18 @@ uint32_t guest32_dx(const char *name, const uint32_t *a)
         if (!locked.pixels || locked.pitch < (int)stride) unsupported("invalid texture pitch");
         for (unsigned y = 0; y < rows; ++y)
             memcpy(staging + y * stride, locked.pixels + (size_t)y * locked.pitch, stride);
-        textures[i].level=a[1]; textures[i].stride=stride; textures[i].rows=rows;
+        textures[i].level=level; textures[i].stride=stride; textures[i].rows=rows;
         textures[i].staging = staging;
         textures[i].pixels = locked.pixels;
         textures[i].pitch = locked.pitch;
-        textures[i].read_only = a[4] & 0x10;
-        uint32_t *out = (void *)(uintptr_t)a[2];
+        textures[i].read_only = a[pos+2] & 0x10;
+        uint32_t *out = (void *)(uintptr_t)a[pos];
         out[0] = stride;
         out[1] = (uintptr_t)staging;
         return hr;
     }
-    if (m->type == IDirect3DTexture9 && m->slot == 20) {
-        if (a[1]!=textures[i].level || !textures[i].staging) return INVALID_CALL;
+    if ((surface && m->slot==14) || (m->type==IDirect3DTexture9 && m->slot==20)) {
+        if ((!surface && a[1]!=textures[i].level) || !textures[i].staging) return INVALID_CALL;
         unsigned stride = textures[i].stride, rows = textures[i].rows;
         if (!textures[i].read_only)
             for (unsigned y = 0; y < rows; ++y)

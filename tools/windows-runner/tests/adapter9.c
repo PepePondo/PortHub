@@ -86,7 +86,7 @@ uint64_t bx_call(void *fn, int n, ...)
         assert(fn == (void *)ib->lpVtbl->Release);
         return IDirect3DIndexBuffer9_Release(ib);
     }
-    if (n == 1 && (!device || v[0] != (uintptr_t)device)) {
+    if (n == 1 && !device) {
         IDirect3D9 *api = (void *)v[0];
         assert(fn == (void *)api->lpVtbl->Release);
         return IDirect3D9_Release(api);
@@ -95,6 +95,10 @@ uint64_t bx_call(void *fn, int n, ...)
         IUnknown *obj=(void *)v[0];
         if (fn==(void *)obj->lpVtbl->Release) return obj->lpVtbl->Release(obj);
         IDirect3DSurface9 *surface=(void *)v[0];
+        if (fn==(void *)surface->lpVtbl->LockRect)
+            return IDirect3DSurface9_LockRect(surface,(void *)v[1],(void *)v[2],v[3]);
+        if (fn==(void *)surface->lpVtbl->UnlockRect)
+            return IDirect3DSurface9_UnlockRect(surface);
         assert(fn==(void *)surface->lpVtbl->GetDesc);
         return IDirect3DSurface9_GetDesc(surface,(void *)v[1]);
     }
@@ -110,6 +114,10 @@ uint64_t bx_call(void *fn, int n, ...)
     if (IS(GetRenderTarget)) return IDirect3DDevice9_GetRenderTarget(device,v[1],(void *)v[2]);
     if (IS(SetRenderTarget)) return IDirect3DDevice9_SetRenderTarget(device,v[1],(void *)v[2]);
     if (IS(CreateRenderTarget)) return IDirect3DDevice9_CreateRenderTarget(device,v[1],v[2],v[3],v[4],v[5],v[6],(void *)v[7],NULL);
+    if (IS(CreateOffscreenPlainSurface))
+        return IDirect3DDevice9_CreateOffscreenPlainSurface(device,v[1],v[2],v[3],v[4],(void *)v[5],NULL);
+    if (IS(GetRenderTargetData))
+        return IDirect3DDevice9_GetRenderTargetData(device,(void *)v[1],(void *)v[2]);
     if (IS(StretchRect)) return IDirect3DDevice9_StretchRect(device,(void *)v[1],NULL,(void *)v[3],NULL,v[5]);
     if (IS(GetCreationParameters)) return IDirect3DDevice9_GetCreationParameters(device,(void *)v[1]);
     if (IS(GetViewport)) return IDirect3DDevice9_GetViewport(device,(void *)v[1]);
@@ -205,6 +213,10 @@ int main(void)
     assert(pp[18] == 8 && pp[19]);
     uint32_t *pixels = (void *)(uintptr_t)pp[19];
     for (unsigned i = 0; i < 4; ++i) pixels[i] = 0xff28b4cd;
+    assert(!CALL("IDirect3DTexture9.UnlockRect",tex,0));
+    *(RECT *)(arena+900)=(RECT){1,0,2,2};
+    assert(!CALL("IDirect3DTexture9.LockRect",tex,0,base+72,base+900,D3DLOCK_READONLY));
+    assert(pp[18]==4 && ((DWORD *)(uintptr_t)pp[19])[1]==0xff28b4cd);
     assert(!CALL("IDirect3DTexture9.UnlockRect",tex,0));
     assert(!DRAW(SetTexture,d,0,tex));
     const struct { float x,y,z,w,u,v; } textured[] = {
@@ -304,6 +316,27 @@ int main(void)
     center=pixel(read,160,120);
     printf("D3D9 shader target center %06lx\n",center);
     assert((center==0xff8000 || center==0xff7f00) && pixel(read,0,0)==corner);
+    assert(!DRAW(CreateOffscreenPlainSurface,d,320,240,desc->Format,D3DPOOL_SYSTEMMEM,base+424,0));
+    uint32_t image=pp[106];
+    assert(!DRAW(GetRenderTargetData,d,pp[103],image));
+    RECT *region=(void *)(arena+900);
+    *region=(RECT){160,120,163,122};
+    pp[110]=0xcafe1234;
+    assert(!CALL("IDirect3DSurface9.LockRect",image,base+432,base+900,0));
+    assert(pp[108]==12 && pp[110]==0xcafe1234);
+    DWORD *bits=(void *)(uintptr_t)pp[109];
+    assert((bits[0]&0xffffff)==center);
+    bits[3]=0xff123456;
+    assert(CALL("IDirect3DSurface9.LockRect",image,base+432,0,0)==(uint32_t)D3DERR_INVALIDCALL);
+    assert(!CALL("IDirect3DSurface9.UnlockRect",image));
+    assert(!CALL("IDirect3DSurface9.LockRect",image,base+432,0,D3DLOCK_READONLY));
+    bits=(void *)(uintptr_t)pp[109];
+    assert(bits[121*320+160]==0xff123456 && (bits[0]&0xffffff)==corner);
+    assert(!CALL("IDirect3DSurface9.UnlockRect",image));
+    region->right=321;
+    assert(CALL("IDirect3DSurface9.LockRect",image,base+432,base+900,0)==(uint32_t)D3DERR_INVALIDCALL);
+    CALL("Release",image);
+    puts("D3D9 surface readback and partial write passed");
     for (int k=100;k<=104;k++) CALL("Release",pp[k]);
     IDirect3DSurface9_Release(read);
     IDirect3DSurface9_Release(back);
