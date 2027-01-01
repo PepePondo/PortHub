@@ -628,6 +628,8 @@ data class UnityRuntime(
     val classLibs: UnityClassLibsSpec? = null,
     /** Set up and played on a device by us, as [Recipe.verified]. */
     val verified: Boolean = false,
+    /** Used instead of the recipe's own player wherever this one runs, unless the player chose: the game does better on it. */
+    val preferred: Boolean = false,
 )
 
 /**

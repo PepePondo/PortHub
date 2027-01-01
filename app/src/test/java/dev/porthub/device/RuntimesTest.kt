@@ -72,7 +72,7 @@ class RuntimesTest {
         for (r in games) {
             val here = RuntimeResolver.resolve(r, both, rules)
             assertEquals(r.id, emptyList<String>(), here.chosen.unmet)
-            assertEquals("${r.id} is used as it is", r, here.recipe)
+            if (r.unity!!.others.none { it.preferred }) assertEquals("${r.id} is used as it is", r, here.recipe)
             val there = CompatibilityResolver.check(r, only64, rules)
             assertEquals(r.id, listOf("This game runs on a 32-bit engine, and Android on this device only runs 64-bit apps."), there.unmet)
         }
@@ -89,7 +89,10 @@ class RuntimesTest {
             assertTrue(o.player.mono64 && o.player.libs.all { "/il2cpp/" in it && "/arm64-v8a/" in it } && "/il2cpp/" in o.player.classes)
             assertEquals("switching keeps both players' files", (own.libs + own.classes + own.alsoKeep).toSet(), (o.player.libs + o.player.classes + o.player.alsoKeep).toSet())
             assertEquals("64-bit phones get it by themselves", o.id, RuntimeResolver.resolve(r, only64, rules).chosen.id)
-            assertNull("others stay on the tested one", RuntimeResolver.resolve(r, both, rules).chosen.id)
+            // Risk of Rain 2 ran out of the 4 GB a 32-bit app can use (Galaxy Z Fold5, while loading shaders).
+            assertEquals(r.id, r.id == "risk-of-rain-2-unity", o.preferred)
+            assertEquals("others stay on the tested one", o.id.takeIf { o.preferred }, RuntimeResolver.resolve(r, both, rules).chosen.id)
+            assertNull("the 32-bit one can still be chosen", RuntimeResolver.resolve(r, both, rules, wanted = "").chosen.id)
             assertEquals(o.id, RuntimeResolver.resolve(r, both, rules, wanted = o.id).chosen.id)
 
         }
@@ -106,6 +109,14 @@ class RuntimesTest {
     @Test fun `the recipe's own runtime comes first where it works`() {
         assertNull(RuntimeResolver.resolve(with(done), both, rules).chosen.id)
         assertNull(RuntimeResolver.resolve(with(trial), both, rules).chosen.id)
+    }
+
+    @Test fun `a preferred one is used where it runs, unless the player chose`() {
+        val better = done.copy(preferred = true)
+        assertEquals("arm64", RuntimeResolver.resolve(with(better), both, rules).chosen.id)
+        assertNull(RuntimeResolver.resolve(with(better), both, rules, wanted = "").chosen.id)
+        assertNull("not while it's a trial", RuntimeResolver.resolve(with(trial.copy(preferred = true)), both, rules).chosen.id)
+        assertNull("not where it can't run", RuntimeResolver.resolve(with(runtime("x64", "x86_64", experimental = false).copy(preferred = true)), both, rules).chosen.id)
     }
 
     @Test fun `another one takes over where the recipe's own can't run`() {

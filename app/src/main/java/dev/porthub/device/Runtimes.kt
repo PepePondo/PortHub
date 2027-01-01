@@ -12,8 +12,8 @@ data class RuntimeChoice(val recipe: Recipe, val chosen: RuntimeOption, val opti
 /** Picks what a game runs on, from what this device really has ([DeviceProfile]) and never from its name. */
 object RuntimeResolver {
     /**
-     * The first of these that this device can run: the player's choice [wanted] ("" is the recipe's own), the recipe's own runtime, then its others in
-     * the order they're listed. One that's still a trial is only used when the player asked for it.
+     * The first of these that this device can run: the player's choice [wanted] ("" is the recipe's own), one that's preferred, the recipe's own runtime,
+     * then its others in the order they're listed. One that's still a trial is only used when the player asked for it.
      */
     fun resolve(recipe: Recipe, device: DeviceProfile, rules: CompatibilityRules, wanted: String? = null): RuntimeChoice {
         val all = listOf<UnityRuntime?>(null) + recipe.unity?.others.orEmpty()
@@ -23,6 +23,7 @@ object RuntimeResolver {
         }
         val usable = options.filter { (_, o) -> o.unmet.isEmpty() }
         val pick = usable.firstOrNull { (r, _) -> wanted != null && r?.id.orEmpty() == wanted }
+            ?: usable.firstOrNull { (r, o) -> r?.preferred == true && !o.experimental }
             ?: usable.firstOrNull { (_, o) -> !o.experimental }
             ?: options.first()
         return RuntimeChoice(ready.getValue(pick.first), pick.second, options.map { it.second })

@@ -57,6 +57,7 @@ public class GameActivity extends Activity {
     private TouchOverlay touch;
     private VirtualPad pad;
     private XboxPad xbox;
+    private PadNames names;
     /** The controls' menu is open: the game gets no input. */
     private boolean suspended;
 
@@ -140,6 +141,7 @@ public class GameActivity extends Activity {
         }
         seedPlayerPrefs(property("prefs"));
         if ("on".equals(property("fmod"))) loadFmod();
+        if ("xbox".equals(property("padNames"))) names = new PadNames(this);
         if ("on".equals(property("touch"))) startTouch();
         player23 = newPlayer2023();
         if (player23 != null) {
@@ -320,6 +322,7 @@ public class GameActivity extends Activity {
 
     @Override protected void onDestroy() {
         if (touch != null) { touch.destroy(); pad.destroy(); }
+        if (names != null) names.destroy();
         if (player23 != null) call23("destroy", new Class<?>[0]);
         else if (player != null) { if (modern) player.destroy(); else player.quit(); }
         super.onDestroy();
