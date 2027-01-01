@@ -80,6 +80,12 @@ void start(void)
     if (!IsWindow(w) || ShowWindow(w,SW_HIDE) || IsWindowVisible(w)) ExitProcess(11);
     struct { MSG msg; DWORD guard[5]; } slot;
     for (int i = 0; i < 5; ++i) slot.guard[i] = 0x12345678;
+    if (!InvalidateRect(w,NULL,FALSE) || !ValidateRect(w,NULL) || !UpdateWindow(w)) ExitProcess(22);
+    if (!PostMessage(w,WM_APP+2,73,42) ||
+        !PeekMessage(&slot.msg,w,WM_APP+2,WM_APP+2,PM_NOREMOVE) ||
+        GetMessage(&slot.msg,w,WM_APP+2,WM_APP+2)!=1 ||
+        slot.msg.message!=WM_APP+2 || slot.msg.wParam!=73 || slot.msg.lParam!=42 ||
+        slot.msg.time!=(DWORD)GetMessageTime()) ExitProcess(23);
     PostQuitMessage(17);
     for (int i = 0; i < 100; ++i) {
         if (!PeekMessage(&slot.msg,NULL,0,0,PM_REMOVE)) continue;

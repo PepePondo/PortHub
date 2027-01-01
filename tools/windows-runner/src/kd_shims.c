@@ -2237,6 +2237,31 @@ bx_import_t kd_imports[] = {
 
 #ifdef PORT_HUB_I386
 #include "menu32.inc"
+// Single window thread consumes the queue. Producers only write at head.
+// On a filtered removal, shift older entries toward the hole before
+// publishing the new tail so a producer cannot overwrite them mid-copy.
+static int take_msg32(kd_msg_t *out,u32 low,u32 high,int remove)
+{
+    u32 tail=__atomic_load_n(&kd_q_tail,__ATOMIC_RELAXED);
+    u32 head=__atomic_load_n(&kd_q_head,__ATOMIC_ACQUIRE);
+    for (u32 i=tail;i!=head;i=(i+1)&(KD_QN-1)) {
+        u32 id=kd_queue[i].msg;
+        if (id!=0x12 && (low || high) && (id<low || id>high)) continue;
+        *out=kd_queue[i];
+        if (remove) {
+            while (i!=tail) {
+                u32 prev=(i-1)&(KD_QN-1);
+                kd_queue[i]=kd_queue[prev];
+                i=prev;
+            }
+            __atomic_store_n(&kd_q_tail,(tail+1)&(KD_QN-1),__ATOMIC_RELEASE);
+        }
+        return 1;
+    }
+    return 0;
+}
+
+
 // Keep x86 procedures separate from the x64 window callback. Messages in
 // the Android queue use the existing 48-byte layout. MSG32 is 28 bytes.
 extern u32 guest32_window_call(u32, u32, u32, u32, u32, const u32 *);
@@ -2253,7 +2278,23 @@ u32 user32_guest(const char *name, const u32 *a)
     static u16 class_name[256],caption[1024];
     static _Thread_local int cursor_count;
     static _Thread_local u32 cursor;
-    static u32 mode_w,mode_h;
+    static u32 mode_w,mode_h,invalid,erase;
+    static _Thread_local u32 last_time,last_pos;
+    if (!strcmp(name,"GetMessageTime")) return last_time;
+    if (!strcmp(name,"GetMessagePos")) return last_pos;
+    if (!strcmp(name,"GetKeyState")) return kd_GetKeyState(a[0]);
+    if (!strcmp(name,"InvalidateRect") || !strcmp(name,"ValidateRect")) {
+        if (!live || a[0]!=hwnd) return 0;
+        // Coalesce requests into one full-client repaint.
+        invalid=name[0]=='I';
+        erase=invalid && (erase || a[2]);
+        return 1;
+    }
+    if (!strcmp(name,"UpdateWindow")) {
+        if (!live || a[0]!=hwnd) return 0;
+        if (invalid) guest32_window_call(proc,hwnd,15,0,0,NULL);
+        return 1;
+    }
     if (!strcmp(name,"GetMenu")) return live && a[0]==hwnd ? menu : 0;
     if (!strcmp(name,"SetMenu")) {
         menu32 *m=lookup_menu32(a[1]);
@@ -2421,7 +2462,8 @@ u32 user32_guest(const char *name, const u32 *a)
         if (!live || a[0]!=hwnd || !a[1]) return 0;
         u32 dc=user32_guest("GetDC",a);
         if (!dc) return 0;
-        u32 paint[16]={dc,0,0,0,width,height};
+        u32 paint[16]={dc,erase,0,0,width,height};
+        erase=invalid=0;
         memcpy((void *)(uintptr_t)a[1],paint,sizeof paint);
         return dc;
     }
@@ -2497,6 +2539,7 @@ u32 user32_guest(const char *name, const u32 *a)
         if (attached && !attached->parent) destroy_menu32(attached);
         menu=0;
         proc=cls[1];
+        invalid=erase=0;
         live=destroying=0;
         return 1;
     }
@@ -2603,16 +2646,44 @@ u32 user32_guest(const char *name, const u32 *a)
         return hwnd;
     }
     if (!strcmp(name, "PostQuitMessage")) { kd_push_msg(0x12, a[0], 0); return 0; }
-    if ((!strcmp(name, "DefWindowProcW") || !strcmp(name, "DefWindowProcA"))) return kd_DefWindowProcW(a[0],a[1],a[2],a[3]);
+    if (!strcmp(name,"DefWindowProcW") || !strcmp(name,"DefWindowProcA")) {
+        if (a[0]==hwnd && a[1]==15) invalid=erase=0;
+        return kd_DefWindowProcW(a[0],a[1],a[2],a[3]);
+    }
     u32 *msg = (u32 *)(uintptr_t)a[0];
     if (!msg) return 0;
     u64 wide[6] = {0};
-    if ((!strcmp(name, "PeekMessageW") || !strcmp(name, "PeekMessageA"))) {
-        if (!kd_PeekMessageW((u64)wide,a[1],a[2],a[3],a[4] & 1)) return 0;
-        msg[0] = wide[1] == 0x12 ? 0 : (u32)wide[0];
-        msg[1] = wide[1]; msg[2] = wide[2]; msg[3] = wide[3];
-        memcpy(msg + 4, wide + 4, 12);
-        return 1;
+    if (!strncmp(name,"PeekMessage",11) || !strncmp(name,"GetMessage",10)) {
+        int wait=name[0]=='G';
+        if ((a[1] && (!live || a[1]!=hwnd)) || (live && owner!=cur_teb()->tid))
+            return wait ? UINT32_MAX : 0;
+        kd_msg_t m={0};
+        for (;;) {
+            u64 now=kd_now_ns(),last=last_input_ns;
+            if (now>last && now-last>=16000000) kd_input_frame();
+            static pthread_mutex_t consumers=PTHREAD_MUTEX_INITIALIZER;
+            pthread_mutex_lock(&consumers);
+            int found=take_msg32(&m,a[2],a[3],wait || (a[4]&1));
+            pthread_mutex_unlock(&consumers);
+            if (found) break;
+            if (live && invalid && ((!a[2] && !a[3]) || (a[2]<=15 && a[3]>=15))) {
+                m.msg=15;
+                break;
+            }
+            if (!wait) {
+                static _Thread_local u64 empty;
+                if (now-empty<60000) usleep(100);
+                empty=now;
+                return 0;
+            }
+            usleep(1000);
+        }
+        msg[0]=m.msg==0x12 ? 0 : hwnd;
+        msg[1]=m.msg; msg[2]=m.wp; msg[3]=m.lp;
+        msg[4]=last_time=kd_now_ns()/1000000;
+        msg[5]=kd_mouse_x+x; msg[6]=kd_mouse_y+y;
+        last_pos=(msg[5]&65535)|(msg[6]<<16);
+        return !wait || m.msg!=0x12;
     }
     if (!strcmp(name, "TranslateMessage")) {
         for (int i = 0; i < 4; i++) wide[i] = msg[i];
