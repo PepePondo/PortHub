@@ -173,8 +173,9 @@ static uint32_t dispatch(const char *name, const uint32_t *a)
         unsigned flags = a[2];
         if ((flags & 3) != 1 && (flags & 3) != 2) return BAD_ARG;
         if ((flags & 12) != 4 && (flags & 12) != 8) return BAD_ARG;
-        // One Android window. Background capture isn't available.
-        return (flags & 8) ? UNSUPPORTED : 0;
+        // Both focus policies use the sole game window. This never
+        // requests input from Android while another app is in focus.
+        return 0;
     }
     uint8_t keys[256];
     uint16_t buttons;

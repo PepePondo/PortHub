@@ -22,6 +22,7 @@ void start(void)
     if (FAILED(IDirectInput8_CreateDevice(di,&GUID_SysKeyboard,&k,NULL))) ExitProcess(11);
     if (FAILED(IDirectInputDevice8_SetDataFormat(k,&c_dfDIKeyboard))) ExitProcess(12);
     if (FAILED(IDirectInputDevice8_SetCooperativeLevel(k,w,DISCL_FOREGROUND | DISCL_NONEXCLUSIVE))) ExitProcess(13);
+    if (FAILED(IDirectInputDevice8_SetCooperativeLevel(k,w,DISCL_BACKGROUND | DISCL_NONEXCLUSIVE))) ExitProcess(17);
     if (FAILED(IDirectInputDevice8_Acquire(k))) ExitProcess(14);
     DWORD begin = GetTickCount();
     unsigned stage = 0;

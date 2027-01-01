@@ -45,6 +45,9 @@ int main(void)
     assert(!DEV(GetCapabilities,m,P(&caps)) && caps.dwAxes==2);
     BYTE keys[256];
     assert(DEV(GetDeviceState,k,256,P(keys)) == (uint32_t)DIERR_NOTACQUIRED);
+    assert(DEV(SetCooperativeLevel,k,1,DISCL_NONEXCLUSIVE|DISCL_BACKGROUND|DISCL_FOREGROUND) == (uint32_t)DIERR_INVALIDPARAM);
+    assert(!DEV(SetCooperativeLevel,k,1,DISCL_NONEXCLUSIVE|DISCL_BACKGROUND));
+    assert(!DEV(SetCooperativeLevel,m,1,DISCL_NONEXCLUSIVE|DISCL_FOREGROUND));
     assert(!DEV(Acquire,k) && !DEV(Acquire,m));
     pos = 12; pad = 0x1001;
     assert(!DEV(GetDeviceState,k,256,P(keys)));
