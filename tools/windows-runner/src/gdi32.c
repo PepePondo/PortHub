@@ -151,6 +151,7 @@ static word get_dib(const word *a)
 #include "font32.inc"
 
 static struct { word width,height,mode; } output[32];
+#include "state32.inc"
 static _Atomic int showing;
 #ifdef _WIN32
 int guest32_gdi_visible(void) { return showing; }
@@ -183,6 +184,7 @@ void guest32_gdi_context(word id,word width,word height,int release)
     if (i>=32) return;
     pthread_mutex_lock(&graphics_lock);
     if (release && dirty && screen.bits) dirty=!present_screen();
+    histories[MAX_DC+i].depth=0;
     reset_text32(id);
     output[i].width=width;
     output[i].height=height;
@@ -218,6 +220,9 @@ static int stretch(const word *a)
     bitmap *src=drawing_target(a[5]),*dst=drawing_target(a[0]);
     int32_t dx=a[1],dy=a[2],dw=a[3],dh=a[4],sx=a[6],sy=a[7],sw=a[8],sh=a[9];
     if (!src || !dst || a[10]!=0x00cc0020 || !sw || !sh || !dw || !dh) return 0;
+    text_dc32 *to=text_state(a[0]),*from=text_state(a[5]);
+    dx=a[1]+to->vx; dy=a[2]+to->vy;
+    sx=a[6]+from->vx; sy=a[7]+from->vy;
     int64_t x0=dx,x1=x0+dw,y0=dy,y1=y0+dh;
     if (dw<0) { x0=x1; x1=dx; }
     if (dh<0) { y0=y1; y1=dy; }
@@ -279,6 +284,7 @@ static word graphics_request(const char *name,const word *a)
     if (!strcmp(name,"GetStockObject"))
         return (a[0]>=10 && a[0]<=14) || a[0]==16 || a[0]==17 ? DEFAULT_FONT32 : 0;
     if (!strcmp(name,"DeleteObject")) {
+        if (a[0] && saved_object32(a[0],0)) return 0;
         logical_font32 *f=font32(a[0]);
         if (f) {
             if (f==&default32) return 1;
@@ -300,6 +306,10 @@ static word graphics_request(const char *name,const word *a)
     }
     text_dc32 *t=text_state(a[0]);
     if (t && (dc || display_dc(a[0]))) {
+        if (!strcmp(name,"SaveDC") || !strcmp(name,"RestoreDC"))
+            return checkpoint32(a,name[0]=='S',dc,t);
+        if (strstr(name,"Viewport") || strstr(name,"WindowExtEx")) return viewport32(name,a,t);
+        if (!strcmp(name,"GetClipBox") || strstr(name,"Visible")) return visibility32(name,a,t);
         if (!strcmp(name,"SelectObject") && font32(a[1])) {
             word old=t->font;
             t->font=a[1];
@@ -315,6 +325,7 @@ static word graphics_request(const char *name,const word *a)
         if (!dc) return 0;
         bitmap *b=find_image(dc->selected);
         if (b) b->selected=0;
+        histories[a[0]-DC_BASE].depth=0;
         reset_text32(a[0]);
         dc->selected=0;
         return 1;
@@ -339,7 +350,7 @@ static word graphics_request(const char *name,const word *a)
     if (!strcmp(name,"GetDIBits")) return get_dib(a);
     if (!strcmp(name,"SelectObject")) {
         bitmap *b=find_image(a[1]);
-        if (!dc || (a[1]!=STOCK && (!b || (b->selected && dc->selected!=a[1])))) return 0;
+        if (!dc || (a[1]!=STOCK && (!b || saved_object32(a[1],a[0]) || (b->selected && dc->selected!=a[1])))) return 0;
         word prior=dc->selected;
         bitmap *old=find_image(prior);
         if (old) old->selected=0;
@@ -355,8 +366,10 @@ static word graphics_request(const char *name,const word *a)
         return prior;
     }
     bitmap *b=drawing_target(a[0]);
-    if (!b || a[1]>=(word)b->width || a[2]>=(word)b->height) return UINT32_MAX;
-    uint8_t *p=pixel(b,a[1],a[2]);
+    if (!b || !t) return UINT32_MAX;
+    word x=a[1]+t->vx,y=a[2]+t->vy;
+    if (x>=(word)b->width || y>=(word)b->height) return UINT32_MAX;
+    uint8_t *p=pixel(b,x,y);
     if (!strcmp(name,"SetPixel")) {
         write_color(p,b->bytes,a[3]);
         if (b==&screen) dirty=1;

@@ -75,6 +75,9 @@ extern uint32_t guest32_sync(const char *,const uint32_t *);
 extern uint32_t guest32_gdi(const char *,const uint32_t *);
 #define GDI32(fn,n) {#fn,n,NULL,"gdi32.dll",NULL,guest32_gdi}
 static entry32 api[] = {
+    GDI32(SaveDC,1), GDI32(RestoreDC,2), GDI32(PtVisible,3), GDI32(RectVisible,2), GDI32(GetClipBox,2),
+    GDI32(SetViewportOrgEx,4), GDI32(OffsetViewportOrgEx,4), GDI32(SetWindowExtEx,4),
+    GDI32(SetViewportExtEx,4), GDI32(ScaleWindowExtEx,6), GDI32(ScaleViewportExtEx,6),
     GDI32(TranslateCharsetInfo,3), GDI32(GetOutlineTextMetricsA,3), GDI32(GetFontLanguageInfo,1),
     GDI32(GetGlyphOutlineA,7), GDI32(GetGlyphOutlineW,7),
     GDI32(GetCharacterPlacementA,6), GDI32(GetCharacterPlacementW,6),

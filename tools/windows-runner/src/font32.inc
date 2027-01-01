@@ -9,7 +9,7 @@ typedef struct {
 _Static_assert(sizeof(logical_font32)==92,"LOGFONTW");
 typedef struct {
     word font,fg,bg,mode,align;
-    int32_t x,y;
+    int32_t x,y,vx,vy;
 } text_dc32;
 static text_dc32 text_states[MAX_DC+32];
 static logical_font32 fonts32[FONT_COUNT];
@@ -323,6 +323,14 @@ static word draw_run32(const char *name,const word *a,text_dc32 *t,logical_font3
     }
     bitmap *b=drawing_target(a[0]);
     if (!b) { free(r); return 0; }
+    int32_t mapped[4];
+    if (rect && (format || (flags&6))) {
+        for (int i=0;i<4;i++) {
+            int64_t value=(int64_t)rect[i]+((i&1) ? t->vy : t->vx);
+            mapped[i]=value<INT32_MIN ? INT32_MIN : value>INT32_MAX ? INT32_MAX : value;
+        }
+        rect=mapped;
+    }
     const int32_t *clip=NULL;
     if (format) {
         x=rect[0]; y=rect[1];
@@ -338,6 +346,7 @@ static word draw_run32(const char *name,const word *a,text_dc32 *t,logical_font3
         else if (t->align&2) x-=r[0];
         if ((t->align&24)==24) y-=r[2];
         else if (t->align&8) y-=r[1];
+        x+=t->vx; y+=t->vy;
         if (flags&2) paint_run32(b,r,0,0,rect,t,1);
         if (flags&4) clip=rect;
     }
