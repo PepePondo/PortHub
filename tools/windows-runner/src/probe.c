@@ -183,6 +183,10 @@ int kd_probe(int argc, char **argv)
     if (kd_libraries_register()) return 3;
     shim_thread_attach(1);
     if (!cur_teb()) return 3;
+#ifdef WINDOWS_PROFILE_JIT
+    extern void jit_profile_start(void);
+    jit_profile_start();
+#endif
     kd_loader_enter();
     int failed = kd_libraries_attach();
     if (!failed) shim_call_image_callbacks(img.base, 1);

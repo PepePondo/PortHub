@@ -151,6 +151,29 @@ anything from 16 to 38 for the same settings.
 A Mali-G68 (Android 13, with the BC6H textures of `../hades-runner/textures.c`) draws everything right
 but reaches only 7 to 9 FPS, limited by its GPU.
 
+### Measuring translation during a level load
+
+Build with `WINDOWS_PROFILE_JIT=ON ./build.sh` for a diagnostic run. This
+uses the same Box64 instance and needs no game settings or extra files.
+From the second present onward, gaps of at least 500 ms get a `[jit]` line
+in the game log with the same frame number as the slow frame report.
+
+* **main CPU** measures CPU time on the thread that entered the Windows
+  executable, including native calls. The presenting thread can be different.
+* **lookup** counts calls into Box64's block lookup path on the main thread
+  and reports their elapsed time. Direct jumps between blocks bypass it.
+* **fill** counts calls to build blocks on that thread and reports elapsed
+  time. A lookup can include a fill. A fill attempt can fail or retry.
+  A long lookup with few builds is a reason to check validation and locks
+  before tuning compilation. A high main CPU time with little lookup time
+  calls for sampling the translated blocks and native imports.
+* **other fills** counts build calls from all other threads.
+
+The timings overlap. A call spanning two frames contributes to the frame in
+which it completes. Counts near a present boundary are approximate. Compare
+the same route on the first and second launch, then rebuild without the
+option for performance comparisons. The default build has no profiling hooks.
+
 ### Windows import calls
 
 The NDK assembles a few small Windows x64 functions from `src/leaf_imports.S`

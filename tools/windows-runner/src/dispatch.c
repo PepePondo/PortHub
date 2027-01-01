@@ -960,6 +960,10 @@ static VkResult present(VkQueue q, const VkPresentInfoKHR *info)
     double total_ms = present_ms;
     static double last_present_end;
     if (last_present_end) total_ms += present_t0 - last_present_end;
+#ifdef WINDOWS_PROFILE_JIT
+    extern void jit_profile_frame(unsigned, double);
+    jit_profile_frame(frames + 1, total_ms);
+#endif
     if (total_ms >= 25.0)
         fprintf(stderr, "[kd] slow frame %u: total %.1fms presentcall %.1fms acquire %.1fms draws +%llu submits +%llu pipelines +%llu/%llu (%.1fms) result %d\n",
                 frames + 1, total_ms, present_ms, acquire_ms, draw_calls, submit_calls,

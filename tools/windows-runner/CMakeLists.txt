@@ -58,3 +58,10 @@ set_source_files_properties(${BRIDGE}/embed.c PROPERTIES
     COMPILE_DEFINITIONS "ANDROID;ARM64;CONFIG_64BIT;DYNAREC" COMPILE_OPTIONS "-O1")
 target_link_options(porthub_windows PRIVATE -Wl,--wrap=shim_lookup -Wl,--wrap=bx_import_bridge -Wl,--gc-sections -Wl,-z,max-page-size=16384)
 target_link_libraries(porthub_windows PRIVATE "${BLD}/libdynarec.a" android adrenotools mediandk aaudio m dl log)
+
+option(WINDOWS_PROFILE_JIT "Measure Box64 work during long frames" OFF)
+if(WINDOWS_PROFILE_JIT)
+    target_sources(porthub_windows PRIVATE src/jit_profile.c)
+    target_compile_definitions(porthub_windows PRIVATE WINDOWS_PROFILE_JIT)
+    target_link_options(porthub_windows PRIVATE -Wl,--wrap=FillBlock64 -Wl,--wrap=DBGetBlock)
+endif()
