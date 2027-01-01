@@ -4,6 +4,8 @@ This developer fixture runs an original x64 EXE and two DLLs through PortHub's W
 
 The probe checks memory reporting, 64 KiB reservation alignment, page commit, decommit, zeroing, release, local time and UTF-16 formatting, copying, search and argument parsing. It also exercises TLS, workers, timers and exception handling across DLLs. Look for `smoke memory OK` and `smoke wide and time OK` before the thread tests.
 
+Checks 260–263 exercise the basic and extended process memory counters, working set and private usage peaks, invalid handles, short buffers and a sentinel after the basic structure.
+
 The number checks call the imported MS x64 functions for UTF-16 parsing, splitting and truncation. Checks 170–178 exercise `_wtoi64` and `_wtoi` with signed decimal prefixes, Unicode digits, invalid input, exact limits and range errors.
 
 The file checks reopen the synthetic executable and read its header and tail with synchronous and overlapped handles. They verify a 64-bit offset beyond EOF, a short read, cursor position, event signaling and completion counts. The runner completes requests inline. Look for `smoke numbers OK`, `smoke synchronous reads OK` and `smoke overlapped reads OK`.

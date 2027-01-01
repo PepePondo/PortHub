@@ -80,8 +80,14 @@ bits of a float. Flushing those tiny values to zero leaves the other slices of a
 black. Affected games can draw the HUD but lose the scene when applying the color lookup table.
 The other float controls and other drivers, Turnip included, keep their reported values.
 
+DXVK creates its state cache in the app's private Windows directory beside the extracted
+DLLs. Opening it on removable storage can stall startup. The runner uses the same private
+directory for its Vulkan pipeline cache. An existing DXVK path override takes precedence
+for the state cache. An upgrade can start with cold caches. Game files and saves stay in
+place.
+
 When the game supplies no pipeline cache, the runner shares one across graphics and compute
-pipelines in the game's working directory. A single background thread takes snapshots and
+pipelines. A single background thread takes snapshots and
 writes them at checkpoints and on pause, only after successful pipeline creation. Before the
 first regular save, 15 seconds of accumulated compilation time also triggers a snapshot.
 This can preserve work during a long first frame. Parallel calls count separately toward that
@@ -152,6 +158,20 @@ wait and wake still use the original address. The smoke test checks thread IDs,
 recursive critical sections, and shared and exclusive lock handoff and timeout.
 
 ### Memory
+
+The Windows runner releases temporary pipeline buffers with `munmap` after each load or
+snapshot. Before allocating a snapshot it checks whether Android would have less than
+one eighth of RAM available, with that reserve bounded to 640–2048 MiB. This uses
+[Droid Deck's low-memory floor](https://github.com/The412Banner/DroidDeck/blob/3f3b4618436bddd0bf3ef33cf50d589afea2c500/docs/development/low-memory.md).
+A deferred write leaves the existing file intact and the cache eligible for the next
+checkpoint. Android's low-memory callback asks the native allocator to release unused pages.
+The runner leaves graphics heap sizes and swap policy alone.
+
+`K32GetProcessMemoryInfo` reports the app process's RSS, peak RSS and page faults.
+Private commit is estimated as anonymous resident memory plus private swap. Its peak
+is the largest sample seen so far. This includes the translator and Android runtime.
+It excludes file-backed mappings from the estimate and leaves Windows kernel pool
+counters at zero.
 
 At the beach *Queen's Domain* holds about 3.7 GB of its own and 1.8 GB for graphics. An 8 GB device then
 has 0.1 to 0.5 GB left, so Android may close the game, above all with other apps open. The use stayed flat

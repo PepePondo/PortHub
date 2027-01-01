@@ -12,6 +12,8 @@
 #include <time.h>
 #include <stdlib.h>
 #include <sys/system_properties.h>
+#include <sys/mman.h>
+#include "win_memory.h"
 
 static pthread_mutex_t frame_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t frame_ready = PTHREAD_COND_INITIALIZER;
@@ -163,22 +165,32 @@ static pthread_t writer;
 static int writer_started, stopping, requested, writing, dirty;
 static double startup_compile_ms;
 enum { CACHE_LIMIT = 64 << 20 };
+
+// These buffers can be tens of MiB. Don't leave them in the allocator's
+// free lists while the game is allocating the next level.
+static void *snapshot_buffer(size_t size)
+{
+    return mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+}
 static void open_cache(VkDevice device, const VkPhysicalDeviceProperties *gpu)
 {
     // The guest can change its working directory while the writer runs.
     char dir[PATH_MAX];
-    if (!getcwd(dir, sizeof dir)) return;
+    const char *storage = getenv("KD_DXVK_DIR");
+    if (!storage || !*storage || access(storage, W_OK)) storage = getcwd(dir, sizeof dir);
+    if (!storage) return;
     int len = snprintf(cache_path, sizeof cache_path, "%s/pipelines-%x-%x-%x.bin",
-                       dir, gpu->vendorID, gpu->deviceID, gpu->driverVersion);
+                       storage, gpu->vendorID, gpu->deviceID, gpu->driverVersion);
     if (len < 0 || (size_t)len + sizeof ".tmp" > sizeof cache_tmp) return;
     snprintf(cache_tmp, sizeof cache_tmp, "%s.tmp", cache_path);
     VkPipelineCacheCreateInfo ci = { .sType = VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO };
     FILE *file = fopen(cache_path, "rb");
-    void *data = NULL;
+    void *data = MAP_FAILED;
+    long size = 0;
     if (file) {
-        long size = fseek(file, 0, SEEK_END) ? -1 : ftell(file);
+        size = fseek(file, 0, SEEK_END) ? -1 : ftell(file);
         rewind(file);
-        if (size >= 32 && size <= CACHE_LIMIT && (data = malloc(size)) &&
+        if (size >= 32 && size <= CACHE_LIMIT && (data = snapshot_buffer(size)) != MAP_FAILED &&
             fread(data, 1, size, file) == (size_t)size &&
             !memcmp((char *)data + 16, gpu->pipelineCacheUUID, VK_UUID_SIZE)) {
             ci.initialDataSize = size;
@@ -191,10 +203,10 @@ static void open_cache(VkDevice device, const VkPhysicalDeviceProperties *gpu)
         __atomic_store_n(&warm_device, device, __ATOMIC_RELEASE);
         fprintf(stderr, "[hades] reused %zu pipeline bytes\n", ci.initialDataSize);
     } else warm_cache = VK_NULL_HANDLE;
-    free(data);
+    if (data != MAP_FAILED) munmap(data, size);
 }
 // A successful create may have been a cache hit. Compare on the writer
-// thread before committing another large file to removable storage.
+// thread before committing another large file.
 static int cache_matches(const unsigned char *data, size_t n)
 {
     FILE *f = fopen(cache_path, "rb");
@@ -217,15 +229,22 @@ static int write_cache(void)
     size_t n = 0;
     if (!warm_cache || vkGetPipelineCacheData(warm_device, warm_cache, &n, NULL) ||
         n <= 32 || n > CACHE_LIMIT) return 0;
-    void *data = malloc(n);
-    if (!data) return 0;
+    // Leave the cache dirty for the next checkpoint if a snapshot would
+    // eat into Android's memory reserve. Existing cache files remain usable.
+    if (win_memory_pressure(n)) {
+        fprintf(stderr, "[kd] pipeline snapshot deferred for low memory (%zu bytes)\n", n);
+        return 0;
+    }
+    size_t capacity = n;
+    void *data = snapshot_buffer(capacity);
+    if (data == MAP_FAILED) return 0;
     int saved = 0;
     if (vkGetPipelineCacheData(warm_device, warm_cache, &n, data) == VK_SUCCESS && n > 32) {
         double snapshot = kd_now_ms();
         if (cache_matches(data, n)) {
             fprintf(stderr, "[kd] pipeline cache unchanged %zu bytes, snapshot %.1fms, compare %.1fms\n",
                     n, snapshot - start, kd_now_ms() - snapshot);
-            free(data);
+            munmap(data, capacity);
             return 1;
         }
         FILE *f = fopen(cache_tmp, "wb");
@@ -237,7 +256,7 @@ static int write_cache(void)
         fprintf(stderr, "[kd] pipeline cache %s %zu bytes, snapshot %.1fms, write %.1fms\n",
                 saved ? "saved" : "failed", n, snapshot - start, kd_now_ms() - snapshot);
     }
-    free(data);
+    munmap(data, capacity);
     return saved;
 }
 

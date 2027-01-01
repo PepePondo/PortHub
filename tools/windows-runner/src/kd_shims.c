@@ -788,8 +788,7 @@ static u64 kd_SetWaitableTimer(u64 h, u64 due, u64 period, u64 completion, u64 a
 }
 static u64 kd_HeapWalk(u64 h, u64 entry) { (void)h; (void)entry; return 0; }
 static u64 kd_HeapValidate(u64 h, u64 flags, u64 ptr) { (void)h; (void)flags; (void)ptr; return 1; }
-static u64 kd_K32GetProcessMemoryInfo(u64 h, u64 out, u64 sz)
-{ (void)h; if (out && sz) memset((void *)out, 0, sz); return 0; }
+
 static u64 kd_FormatMessageA(u64 flags, u64 src, u64 id, u64 lang, char *buf, u64 size, u64 args)
 {
     (void)flags; (void)src; (void)lang; (void)args;
@@ -2158,7 +2157,7 @@ bx_import_t kd_imports[] = {
     K(PeekNamedPipe, kd_PeekNamedPipe), K(SetErrorMode, kd_SetErrorMode),
     K(SetPriorityClass, kd_SetPriorityClass), K(SetProcessInformation, kd_SetProcessInformation),
     K(SetWaitableTimer, kd_SetWaitableTimer), K(HeapWalk, kd_HeapWalk), K(HeapValidate, kd_HeapValidate),
-    K(K32GetProcessMemoryInfo, kd_K32GetProcessMemoryInfo), K(FormatMessageA, kd_FormatMessageA),
+    K(K32GetProcessMemoryInfo, win_process_memory), K(FormatMessageA, kd_FormatMessageA),
     KAPI(PathCchCombine, kd_PathCchCombine),
     O(CoInitialize, kd_CoInitialize), O(CoInitializeEx, kd_CoInitializeEx),
     O(CoCreateInstance, kd_CoCreateInstance), O(CoCreateFreeThreadedMarshaler, kd_CoCreateFreeThreadedMarshaler),

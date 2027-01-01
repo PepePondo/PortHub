@@ -11,6 +11,7 @@
 #endif
 #include <windows.h>
 #include <xinput.h>
+#include <psapi.h>
 #include <mfapi.h>
 #include <mferror.h>
 #include <shellapi.h>
@@ -163,6 +164,19 @@ static int memory_test(void)
           mbi.State == MEM_COMMIT && mbi.RegionSize == page, 58);
     CHECK(!VirtualFree(p + page, 0, MEM_RELEASE) && !VirtualFree(p, 1, MEM_RELEASE) &&
           VirtualFree(p, 0, MEM_RELEASE) && !VirtualFree(p, 0, MEM_RELEASE), 59);
+    PROCESS_MEMORY_COUNTERS_EX process;
+    PROCESS_MEMORY_COUNTERS *basic = (PROCESS_MEMORY_COUNTERS *)&process;
+    HANDLE self = GetCurrentProcess();
+    process.PrivateUsage = 123;
+    CHECK(!GetProcessMemoryInfo(NULL, basic, sizeof process) && GetLastError() == ERROR_INVALID_HANDLE, 260);
+    CHECK(!GetProcessMemoryInfo(self, basic, sizeof *basic - 1) &&
+          GetLastError() == ERROR_INSUFFICIENT_BUFFER && process.PrivateUsage == 123, 261);
+    CHECK(GetProcessMemoryInfo(self, basic, sizeof *basic) && process.cb == sizeof *basic &&
+          process.WorkingSetSize && process.PeakWorkingSetSize >= process.WorkingSetSize &&
+          process.PrivateUsage == 123, 262);
+    CHECK(GetProcessMemoryInfo(self, basic, sizeof process) && process.cb == sizeof process &&
+          process.PrivateUsage && process.PrivateUsage == process.PagefileUsage &&
+          process.PeakPagefileUsage >= process.PrivateUsage, 263);
     OutputDebugStringA("smoke memory OK");
     return 0;
 }
