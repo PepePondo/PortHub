@@ -27,6 +27,14 @@ int main(void)
     DSBUFFERDESC desc = {.dwSize=sizeof desc, .dwFlags=DSBCAPS_CTRLDEFAULT, .dwBufferBytes=8, .lpwfxFormat=&format};
     uint32_t dev, buf, second, alias, a,b,n,m,position,status;
     assert(!CALL("DirectSoundCreate8",0,P(&dev),0));
+    DSCAPS caps = {0};
+    assert(DEV(GetCaps,dev,P(&caps)) != 0);
+    caps.dwSize = sizeof caps;
+    caps.dwFreeHwMixingAllBuffers = 42;
+    assert(!DEV(GetCaps,dev,P(&caps)));
+    assert(caps.dwMinSecondarySampleRate == 8000 && caps.dwMaxSecondarySampleRate == 192000);
+    assert(!caps.dwFreeHwMixingAllBuffers && caps.dwPrimaryBuffers == 1);
+    assert(caps.dwFlags & DSCAPS_SECONDARY16BIT);
     assert(!DEV(CreateSoundBuffer,dev,P(&desc),P(&buf),0));
     assert(!BUF(QueryInterface,buf,P(&IID_IDirectSoundBuffer8),P(&alias)) && alias==buf);
     assert(BUF(Release,alias)==1);

@@ -8,6 +8,9 @@ void start(void)
     IDirectSoundBuffer *buffer;
     if (FAILED(DirectSoundCreate8(NULL,&ds,NULL))) ExitProcess(10);
     if (FAILED(IDirectSound8_SetCooperativeLevel(ds,w,DSSCL_NORMAL))) ExitProcess(11);
+    static DSCAPS caps;
+    caps.dwSize = sizeof caps;
+    if (FAILED(IDirectSound8_GetCaps(ds,&caps)) || !(caps.dwFlags & DSCAPS_SECONDARY16BIT)) ExitProcess(17);
     static WAVEFORMATEX fmt = {1,1,24000,48000,2,16,0};
     static DSBUFFERDESC desc;
     desc.dwSize=sizeof desc;

@@ -164,6 +164,17 @@ static uint32_t dispatch(const char *name, const uint32_t *a)
     }
     if (!strcmp(op,"SetCooperativeLevel")) return a[1] && a[2]>=1 && a[2]<=3 ? 0 : BAD_ARG;
     if (!strcmp(op,"CreateSoundBuffer")) return !a[1] || a[3] ? BAD_ARG : create(PTR(a[1]),PTR(a[2]));
+    if (!v->block && !strcmp(op,"GetCaps")) {
+        uint32_t *caps = PTR(a[1]);
+        if (!caps || caps[0] != 96) return BAD_ARG;
+        memset(caps + 1, 0, 92);
+        // Software stereo PCM16 output, variable-rate mono/stereo PCM8/16 sources.
+        caps[1] = 0x0f3a;
+        caps[2] = 8000;
+        caps[3] = 192000;
+        caps[4] = 1;
+        return 0;
+    }
     if (!v->block) return BAD_ARG;
     if (!strcmp(op,"GetCaps")) {
         uint32_t *caps=PTR(a[1]);
