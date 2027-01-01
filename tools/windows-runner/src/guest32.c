@@ -61,7 +61,11 @@ typedef struct {
 #define DESCRIBE(name, n) {#name, n, NULL, "kernel32.dll", #name, NULL},
 extern uint32_t user32_guest(const char *, const uint32_t *);
 #define USER(fn,n) {#fn, n, NULL, "user32.dll", NULL, user32_guest}
+extern uint32_t guest32_wave(const char *, const uint32_t *);
+#define WAVE(fn,n) {#fn, n, NULL, "winmm.dll", NULL, guest32_wave}
 static entry32 api[] = {
+    WAVE(waveOutOpen, 6), WAVE(waveOutClose, 1), WAVE(waveOutWrite, 3),
+    WAVE(waveOutPrepareHeader, 3), WAVE(waveOutUnprepareHeader, 3),
     USER(RegisterClassW, 1), USER(CreateWindowExW, 12), USER(SetWindowTextW, 2),
     USER(PeekMessageW, 5), USER(TranslateMessage, 1), USER(DispatchMessageW, 1),
     USER(PostQuitMessage, 1), USER(DefWindowProcW, 4),

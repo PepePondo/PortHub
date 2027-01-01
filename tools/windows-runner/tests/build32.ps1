@@ -15,6 +15,8 @@ function Invoke-FixtureCommand {
 Push-Location -LiteralPath $dir
 try {
     $flags = @("-Wall", "-Werror", "-Os")
+    Invoke-FixtureCommand $cc ($flags + @("$PSScriptRoot/wave_flags.c", "-o", "wave_flags.exe"))
+    Invoke-FixtureCommand "./wave_flags.exe"
     $guest = $flags + @("-nostdlib", "-Wl,--entry,_start")
     Invoke-FixtureCommand $cc ($flags + @("$PSScriptRoot/map32.c", "$PSScriptRoot/../src/pe32.c", "-o", "map32.exe"))
     foreach ($name in "hello", "io_thread", "exception") {
