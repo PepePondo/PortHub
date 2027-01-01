@@ -9,7 +9,7 @@ typedef struct {
 _Static_assert(sizeof(logical_font32)==92,"LOGFONTW");
 typedef struct {
     word font,fg,bg,mode,align;
-    int32_t x,y;
+    int32_t x,y,vx,vy;
 } text_dc32;
 static text_dc32 text_states[MAX_DC+32];
 static logical_font32 fonts32[FONT_COUNT];
@@ -323,6 +323,14 @@ static word draw_run32(const char *name,const word *a,text_dc32 *t,logical_font3
     }
     bitmap *b=drawing_target(a[0]);
     if (!b) { free(r); return 0; }
+    int32_t mapped[4];
+    if (rect && (format || (flags&6))) {
+        for (int i=0;i<4;i++) {
+            int64_t value=(int64_t)rect[i]+((i&1) ? t->vy : t->vx);
+            mapped[i]=value<INT32_MIN ? INT32_MIN : value>INT32_MAX ? INT32_MAX : value;
+        }
+        rect=mapped;
+    }
     const int32_t *clip=NULL;
     if (format) {
         x=rect[0]; y=rect[1];
@@ -338,6 +346,7 @@ static word draw_run32(const char *name,const word *a,text_dc32 *t,logical_font3
         else if (t->align&2) x-=r[0];
         if ((t->align&24)==24) y-=r[2];
         else if (t->align&8) y-=r[1];
+        x+=t->vx; y+=t->vy;
         if (flags&2) paint_run32(b,r,0,0,rect,t,1);
         if (flags&4) clip=rect;
     }
@@ -347,11 +356,74 @@ static word draw_run32(const char *name,const word *a,text_dc32 *t,logical_font3
     return result;
 }
 
+static word tabbed32(const word *a,text_dc32 *t,logical_font32 *f)
+{
+    const uint8_t *p=(void *)(uintptr_t)a[3];
+    const int32_t *stops=(void *)(uintptr_t)a[6];
+    unsigned n=a[4],count=a[5];
+    if (!p || n>16384 || count>1024 || (count && !stops) || (t->align&6)) return 0;
+    for (unsigned i=0;i<count;i++) if (stops[i]<=0 || (i && stops[i]<=stops[i-1])) return 0;
+    bitmap *b=drawing_target(a[0]);
+    if (!b) return 0;
+    int64_t start=t->align&1 ? t->x : (int32_t)a[1],x=start;
+    int64_t y=t->align&1 ? t->y : (int32_t)a[2],origin=(int32_t)a[7];
+    unsigned height=0,stop=0;
+    for (unsigned i=0;i<=n;) {
+        unsigned j=i;
+        while (j<n && p[j]!=9) ++j;
+        int32_t *r=raster32(f,p+i,j-i,0,1);
+        if (!r) return 0;
+        height=r[1];
+        int offset=(t->align&24)==24 ? r[2] : (t->align&8) ? r[1] : 0;
+        paint_run32(b,r,x+t->vx,y+t->vy-offset,NULL,t,0);
+        x+=r[0];
+        if (j<n) {
+            if (count>1) while (stop<count && origin+stops[stop]<=x) ++stop;
+            if (count>1 && stop<count) x=origin+stops[stop++];
+            else {
+                int64_t step=count==1 ? stops[0] : 8LL*r[3];
+                if (step<=0) { free(r); return 0; }
+                x+=step-((x-origin)%step+step)%step;
+            }
+        }
+        free(r);
+        i=j+1;
+    }
+    if (b==&screen) dirty=1;
+    if (t->align&1) t->x=x;
+    return (height<<16)|((x-start)&65535);
+}
+
+static word gray_string32(const word *a,text_dc32 *t,logical_font32 *f)
+{
+    // The no-callback path takes an ANSI string directly. Never execute
+    // a guest drawing callback while holding graphics_lock.
+    if (a[2] || !a[3] || a[4]>16384) return 0;
+    const char *s=(void *)(uintptr_t)a[3];
+    unsigned n=a[4] ? a[4] : strnlen(s,16384);
+    bitmap *b=drawing_target(a[0]);
+    if (!b) return 0;
+    int32_t *r=raster32(f,s,n,0,1);
+    if (!r) return 0;
+    text_dc32 faded=*t;
+    faded.mode=1;
+    faded.fg=0x6d6d6d;
+    if (a[7] && a[7]<(word)r[0])
+        for (int y=0;y<r[1];y++) memset(r+5+y*r[0]+a[7],0,4*(r[0]-a[7]));
+    if (a[8] && a[8]<(word)r[1]) r[1]=a[8];
+    paint_run32(b,r,(int64_t)(int32_t)a[5]+t->vx,(int64_t)(int32_t)a[6]+t->vy,NULL,&faded,0);
+    free(r);
+    if (b==&screen) dirty=1;
+    return 1;
+}
+
 static word text_request32(const char *name,const word *a,text_dc32 *t)
 {
     logical_font32 *f=font32(t->font);
     if (!f) return 0;
     int wide=name[strlen(name)-1]=='W';
+    if (!strcmp(name,"TabbedTextOutA")) return tabbed32(a,t,f);
+    if (!strcmp(name,"GrayStringA")) return gray_string32(a,t,f);
     if (!strcmp(name,"GetOutlineTextMetricsA")) return outline_metrics32(f,a);
     // Only the kerning request is supported for proportional Latin runs.
     if (!strcmp(name,"GetFontLanguageInfo")) return (f->pitch&3)==1 || (f->pitch&0xf0)==0x30 ? 0 : 8;

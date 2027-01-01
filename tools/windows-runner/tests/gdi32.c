@@ -21,6 +21,14 @@ void guest32_unmap(void *p,size_t n)
 uint32_t user32_guest(const char *n,const uint32_t *a) { return a[0]==0x4100 ? 32 : 0; }
 #define G(n,...) guest32_gdi(#n,(uint32_t[]){__VA_ARGS__})
 #define P(x) ((uintptr_t)(x))
+#include "resource_host32.h"
+#define GetSysColor(i) G(GetSysColor,i)
+#define GetSysColorBrush(i) ((HBRUSH)G(GetSysColorBrush,i))
+#define FillRect(d,r,b) G(FillRect,P(d),P(r),P(b))
+#define LoadBitmapA(h,i) ((HBITMAP)G(LoadBitmapA,P(h),P(i)))
+#define CreateBitmap(w,h,p,b,s) ((HBITMAP)G(CreateBitmap,w,h,p,b,P(s)))
+#define LoadStringA(h,i,b,n) G(LoadStringA,P(h),i,P(b),n)
+#define LoadStringW(h,i,b,n) G(LoadStringW,P(h),i,P(b),n)
 #define CreateCompatibleDC(d) ((HDC)G(CreateCompatibleDC,P(d)))
 #define CreateCompatibleBitmap(d,w,h) ((HBITMAP)G(CreateCompatibleBitmap,P(d),w,h))
 #define CreateDIBSection(d,i,u,b,s,o) ((HBITMAP)G(CreateDIBSection,P(d),P(i),u,P(b),P(s),o))
@@ -51,6 +59,8 @@ int32_t *guest32_raster(const uint16_t *text,int n,int height,int flags,int draw
 #define GetTextMetricsW(d,p) G(GetTextMetricsW,P(d),P(p))
 #define GetTextExtentPoint32A(d,s,n,p) G(GetTextExtentPoint32A,P(d),P(s),n,P(p))
 #define GetTextExtentPoint32W(d,s,n,p) G(GetTextExtentPoint32W,P(d),P(s),n,P(p))
+#define TabbedTextOutA(d,x,y,s,n,k,b,o) G(TabbedTextOutA,P(d),x,y,P(s),n,k,P(b),o)
+#define GrayStringA(d,b,fn,s,n,x,y,w,h) G(GrayStringA,P(d),P(b),P(fn),P(s),n,x,y,w,h)
 #define DrawTextA(d,s,n,r,f) G(DrawTextA,P(d),P(s),n,P(r),f)
 #define SetBkColor(d,c) G(SetBkColor,P(d),c)
 #define SetTextColor(d,c) G(SetTextColor,P(d),c)
@@ -62,6 +72,15 @@ int32_t *guest32_raster(const uint16_t *text,int n,int height,int flags,int draw
 #define GetFontLanguageInfo(d) G(GetFontLanguageInfo,P(d))
 #define TranslateCharsetInfo(s,p,f) G(TranslateCharsetInfo,P(s),P(p),f)
 #define GetOutlineTextMetricsA(d,n,p) G(GetOutlineTextMetricsA,P(d),n,P(p))
+#define SaveDC(d) G(SaveDC,P(d))
+#define RestoreDC(d,i) G(RestoreDC,P(d),i)
+#define SetViewportOrgEx(d,x,y,p) G(SetViewportOrgEx,P(d),x,y,P(p))
+#define OffsetViewportOrgEx(d,x,y,p) G(OffsetViewportOrgEx,P(d),x,y,P(p))
+#define SetWindowExtEx(d,x,y,p) G(SetWindowExtEx,P(d),x,y,P(p))
+#define ScaleViewportExtEx(d,x,u,y,v,p) G(ScaleViewportExtEx,P(d),x,u,y,v,P(p))
+#define GetClipBox(d,r) G(GetClipBox,P(d),P(r))
+#define PtVisible(d,x,y) G(PtVisible,P(d),x,y)
+#define RectVisible(d,r) G(RectVisible,P(d),P(r))
 #define DeleteDC(d) G(DeleteDC,P(d))
 int main(void)
 {
@@ -71,9 +90,30 @@ void start(void)
 {
     HDC screen=GetDC(NULL);
 #endif
+    char narrowText[6];
+    WCHAR wideText[8];
+    narrowText[5]='!';
+    HMODULE self=GetModuleHandleW(NULL);
+    if (LoadStringA(self,37,narrowText,5)!=4 || narrowText[3]!='d' ||
+        narrowText[4] || narrowText[5]!='!' || LoadStringW(self,39,wideText,8)!=5 ||
+        wideText[4]!='r' || wideText[5] || LoadStringA(self,40,narrowText,5)) ExitProcess(33);
+    const WCHAR *direct=NULL;
+    if (LoadStringW(self,37,(WCHAR *)&direct,0)!=11 || !direct || direct[10]!='t') ExitProcess(33);
     HDC dc=CreateCompatibleDC(screen);
     HBITMAP other=CreateCompatibleBitmap(screen,6,4);
     if (!screen || !dc || !other) ExitProcess(1);
+    HBITMAP icon=LoadBitmapA(self,MAKEINTRESOURCEA(101));
+    HGDIOBJ previous=SelectObject(dc,icon);
+    if (!icon || !previous || GetPixel(dc,0,0)!=RGB(255,0,0) ||
+        GetPixel(dc,1,0)!=0 || GetPixel(dc,1,1)!=RGB(255,0,0) ||
+        SelectObject(dc,previous)!=icon || !DeleteObject(icon)) ExitProcess(34);
+    static BYTE pattern[4]={0x80,0,0x40,0};
+    HBITMAP mono=CreateBitmap(2,2,1,1,pattern);
+    BITMAP details;
+    if (!mono || GetObjectA(mono,sizeof details,&details)!=sizeof details ||
+        details.bmWidthBytes!=2 || details.bmBitsPixel!=1 ||
+        SelectObject(dc,mono)!=previous || GetPixel(dc,0,0)!=0xffffff ||
+        GetPixel(dc,0,1)!=0 || SelectObject(dc,previous)!=mono || !DeleteObject(mono)) ExitProcess(35);
     static LOGFONTA spec;
     spec.lfHeight=-24;
     spec.lfWeight=FW_BOLD;
@@ -138,6 +178,11 @@ void start(void)
         COLORREF c=GetPixel(dc,x,y);
         if (GetRValue(c)>128 && GetGValue(c)<64) { ink=1; break; }
     }
+    int stop=80;
+    SIZE tail;
+    DWORD span=TabbedTextOutA(dc,0,0,"M\tx",3,1,&stop,0);
+    if (!GetTextExtentPoint32A(dc,"x",1,&tail) || LOWORD(span)!=80+tail.cx ||
+        HIWORD(span)!=tail.cy || !GrayStringA(dc,NULL,NULL,(LPARAM)"Test",4,0,32,0,0)) ExitProcess(37);
     if (!ink || !TextOutA(dc,-4,32,"Text",4) ||
         SelectObject(dc,prev)!=canvas || !DeleteObject(canvas)) ExitProcess(22);
     if (SelectObject(dc,saved)!=font || !DeleteObject(font)) ExitProcess(19);
@@ -188,6 +233,9 @@ void start(void)
     assert(StretchBlt(screen,0,0,12,8,dc,0,0,3,2,SRCCOPY));
     assert(GetPixel(screen,5,5)==RGB(10,20,30));
     assert(SetPixel(screen,0,0,RGB(42,90,47))==RGB(42,90,47));
+    extern uint32_t guest32_scroll(const uint32_t *);
+    assert(guest32_scroll((uint32_t[]){0,1,1,0,0}));
+    assert(GetPixel(screen,1,1)==RGB(42,90,47));
     guest32_gdi_context(P(screen),0,0,1);
     assert(guest32_gdi_visible());
     guest32_gdi_after_present();
@@ -200,6 +248,24 @@ void start(void)
     assert(!guest32_gdi_visible());
     guest32_gdi_context(P(screen),0,0,1);
 #endif
+    POINT origin;
+    SIZE extent;
+    RECT clip,partial={-4,-3,0,0};
+    int level=SaveDC(dest);
+    if (!level || !SetViewportOrgEx(dest,1,1,&origin) || origin.x || origin.y ||
+        !OffsetViewportOrgEx(dest,1,0,&origin) || origin.x!=1 || origin.y!=1 ||
+        !SetWindowExtEx(dest,2,3,&extent) || extent.cx!=1 || extent.cy!=1 ||
+        !ScaleViewportExtEx(dest,2,1,2,1,&extent)) ExitProcess(30);
+    if (GetClipBox(dest,&clip)!=SIMPLEREGION || clip.left!=-2 || clip.bottom!=3 ||
+        !PtVisible(dest,-2,-1) || PtVisible(dest,4,0) || !RectVisible(dest,&partial) ||
+        SetPixel(dest,-2,-1,RGB(5,7,9))!=RGB(5,7,9)) ExitProcess(31);
+    if (!SaveDC(dest) || SelectObject(dest,old)!=other || !RestoreDC(dest,-1) ||
+        GetCurrentObject(dest,OBJ_BITMAP)!=other || !RestoreDC(dest,level) ||
+        GetPixel(dest,0,0)!=RGB(5,7,9)) ExitProcess(32);
+    RECT fill={1,1,3,3};
+    HBRUSH brush=GetSysColorBrush(COLOR_HIGHLIGHT);
+    if (!brush || !FillRect(dest,&fill,brush) || GetPixel(dest,2,2)!=GetSysColor(COLOR_HIGHLIGHT) ||
+        GetPixel(dest,0,0)!=RGB(5,7,9)) ExitProcess(36);
     if (SelectObject(dest,old)!=other || !DeleteDC(dest)) ExitProcess(13);
     if (SelectObject(dc,original)!=dib) ExitProcess(7);
     DWORD pixels[7]={0};

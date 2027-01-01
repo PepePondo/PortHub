@@ -1,6 +1,7 @@
 // Software GDI for the PE32 runner. Handles index native metadata, while
 // only DIB sections expose pixel storage to the guest.
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <pthread.h>
@@ -16,6 +17,7 @@ typedef struct {
     unsigned stride,bytes;
     int top_down,dib,selected;
     uint8_t *bits;
+    int mono;
 } bitmap;
 typedef struct {
     word selected,mode;
@@ -107,6 +109,7 @@ static word bitmap_object(const word *a)
     if (!a[2]) return 24;
     if ((int32_t)a[1]<24) return 0;
     word data[21]={0,b->width,b->height,b->stride,1u|(b->bytes*8u<<16),0};
+    if (b->mono) { data[3]=((b->width+15)/16)*2; data[4]=0x10001; }
     word size=24;
     if (b->dib) {
         data[5]=(word)(uintptr_t)b->bits;
@@ -151,6 +154,7 @@ static word get_dib(const word *a)
 #include "font32.inc"
 
 static struct { word width,height,mode; } output[32];
+#include "state32.inc"
 static _Atomic int showing;
 #ifdef _WIN32
 int guest32_gdi_visible(void) { return showing; }
@@ -183,6 +187,7 @@ void guest32_gdi_context(word id,word width,word height,int release)
     if (i>=32) return;
     pthread_mutex_lock(&graphics_lock);
     if (release && dirty && screen.bits) dirty=!present_screen();
+    histories[MAX_DC+i].depth=0;
     reset_text32(id);
     output[i].width=width;
     output[i].height=height;
@@ -218,6 +223,9 @@ static int stretch(const word *a)
     bitmap *src=drawing_target(a[5]),*dst=drawing_target(a[0]);
     int32_t dx=a[1],dy=a[2],dw=a[3],dh=a[4],sx=a[6],sy=a[7],sw=a[8],sh=a[9];
     if (!src || !dst || a[10]!=0x00cc0020 || !sw || !sh || !dw || !dh) return 0;
+    text_dc32 *to=text_state(a[0]),*from=text_state(a[5]);
+    dx=a[1]+to->vx; dy=a[2]+to->vy;
+    sx=a[6]+from->vx; sy=a[7]+from->vy;
     int64_t x0=dx,x1=x0+dw,y0=dy,y1=y0+dh;
     if (dw<0) { x0=x1; x1=dx; }
     if (dh<0) { y0=y1; y1=dy; }
@@ -259,8 +267,79 @@ static int stretch(const word *a)
     return 1;
 }
 
+#include "bitmap32.inc"
+// Classic guest palette in COLORREF order. System brush handles borrow
+// these entries for the lifetime of the process and are never heap objects.
+enum { SYS_BRUSH32=0xc100 };
+static const word colors32[]={
+    0xc8c8c8,0x000000,0x800000,0x808080,0xf0f0f0,0xffffff,0x646464,0x000000,
+    0x000000,0xffffff,0xb4b4b4,0xf4f7fc,0xababab,0xd77800,0xffffff,0xf0f0f0,
+    0xa0a0a0,0x6d6d6d,0x000000,0xd8e4f8,0xffffff,0x696969,0xe3e3e3,0x000000,
+    0xe1ffff,0x000000,0xcc6600,0xe4b98b,0xf2e4d7,0xd77800,0xf0f0f0
+};
+static int color_index32(word index)
+{
+    return index<sizeof colors32/sizeof colors32[0] && index!=25;
+}
+
+static word fill_rect32(const word *a)
+{
+    word index=a[2]-(a[2]>=SYS_BRUSH32 ? SYS_BRUSH32 : 1);
+    const int32_t *rect=(void *)(uintptr_t)a[1];
+    if (!rect || !color_index32(index)) return 0;
+    bitmap *b=drawing_target(a[0]);
+    if (!b) return 0;
+    text_dc32 fill=*text_state(a[0]);
+    fill.bg=colors32[index];
+    int32_t mapped[4];
+    for (int i=0;i<4;i++) {
+        int64_t value=(int64_t)rect[i]+((i&1) ? fill.vy : fill.vx);
+        mapped[i]=value<0 ? 0 : value>8192 ? 8192 : value;
+    }
+    paint_run32(b,NULL,0,0,mapped,&fill,1);
+    if (b==&screen) dirty=1;
+    return 1;
+}
+
+// Scroll only the overlap. Reverse the row traversal for a downward
+// move and use memmove within rows. USER32 invalidates exposed pixels.
+word guest32_scroll(const word *a)
+{
+    pthread_mutex_lock(&graphics_lock);
+    bitmap *b=&screen;
+    int64_t dx=(int32_t)a[1],dy=(int32_t)a[2];
+    int64_t l=0,t=0,r=b->width,bottom=b->height;
+    for (int i=3;i<=4;i++) if (a[i]) {
+        const int32_t *rect=(void *)(uintptr_t)a[i];
+        if (l<rect[0]) l=rect[0];
+        if (t<rect[1]) t=rect[1];
+        if (r>rect[2]) r=rect[2];
+        if (bottom>rect[3]) bottom=rect[3];
+    }
+    if (dx>0) l+=dx; else r+=dx;
+    if (dy>0) t+=dy; else bottom+=dy;
+    if (b->bits && r>l && bottom>t) {
+        for (int64_t row=0;row<bottom-t;row++) {
+            int y=dy>0 ? bottom-1-row : t+row;
+            memmove(pixel(b,l,y),pixel(b,l-dx,y-dy),(r-l)*4);
+        }
+        dirty=!present_screen();
+    }
+    pthread_mutex_unlock(&graphics_lock);
+    return 1;
+}
+
 static word graphics_request(const char *name,const word *a)
 {
+    if (!strcmp(name,"GetSysColor")) return color_index32(a[0]) ? colors32[a[0]] : 0;
+    if (!strcmp(name,"GetSysColorBrush")) return color_index32(a[0]) ? SYS_BRUSH32+a[0] : 0;
+    if (!strcmp(name,"FillRect")) return fill_rect32(a);
+    if (!strcmp(name,"CreateBitmap")) return create_bitmap32(a);
+    if (!strcmp(name,"Escape")) {
+        // No printer or display driver escape codes on an Android surface.
+        if (a[1]!=8) fprintf(stderr,"[i386] unsupported GDI Escape %u\n",a[1]);
+        return 0;
+    }
     if (!strcmp(name,"TranslateCharsetInfo")) return charset32(a);
     if (!strcmp(name,"StretchBlt")) return stretch(a);
     if (!strcmp(name,"CreateCompatibleDC")) {
@@ -279,6 +358,8 @@ static word graphics_request(const char *name,const word *a)
     if (!strcmp(name,"GetStockObject"))
         return (a[0]>=10 && a[0]<=14) || a[0]==16 || a[0]==17 ? DEFAULT_FONT32 : 0;
     if (!strcmp(name,"DeleteObject")) {
+        if (color_index32(a[0]-SYS_BRUSH32)) return 1;
+        if (a[0] && saved_object32(a[0],0)) return 0;
         logical_font32 *f=font32(a[0]);
         if (f) {
             if (f==&default32) return 1;
@@ -296,17 +377,27 @@ static word graphics_request(const char *name,const word *a)
     memory_dc *dc=find_dc(a[0]);
     if (!strcmp(name,"GetObjectA") || !strcmp(name,"GetObjectW")) {
         logical_font32 *f=font32(a[0]);
+        if (color_index32(a[0]-SYS_BRUSH32)) {
+            if (!a[2]) return 12;
+            if ((int32_t)a[1]<12) return 0;
+            memcpy((void *)(uintptr_t)a[2],(word[]){0,colors32[a[0]-SYS_BRUSH32],0},12);
+            return 12;
+        }
         return f ? font_object32(f,a,name[9]=='W') : bitmap_object(a);
     }
     text_dc32 *t=text_state(a[0]);
     if (t && (dc || display_dc(a[0]))) {
+        if (!strcmp(name,"SaveDC") || !strcmp(name,"RestoreDC"))
+            return checkpoint32(a,name[0]=='S',dc,t);
+        if (strstr(name,"Viewport") || strstr(name,"WindowExtEx")) return viewport32(name,a,t);
+        if (!strcmp(name,"GetClipBox") || strstr(name,"Visible")) return visibility32(name,a,t);
         if (!strcmp(name,"SelectObject") && font32(a[1])) {
             word old=t->font;
             t->font=a[1];
             return old;
         }
         if (!strcmp(name,"GetCurrentObject") && a[1]==6) return t->font;
-        if (!strcmp(name,"GetFontLanguageInfo") || !strncmp(name,"GetGlyphOutline",15) || !strncmp(name,"GetCharacterPlacement",21) ||
+        if (!strcmp(name,"GrayStringA") || !strcmp(name,"GetFontLanguageInfo") || !strncmp(name,"GetGlyphOutline",15) || !strncmp(name,"GetCharacterPlacement",21) ||
             strstr(name,"Text") || !strncmp(name,"SetBk",5) ||
             !strcmp(name,"MoveToEx") || !strcmp(name,"SetMapMode")) return text_request32(name,a,t);
     }
@@ -315,6 +406,7 @@ static word graphics_request(const char *name,const word *a)
         if (!dc) return 0;
         bitmap *b=find_image(dc->selected);
         if (b) b->selected=0;
+        histories[a[0]-DC_BASE].depth=0;
         reset_text32(a[0]);
         dc->selected=0;
         return 1;
@@ -339,7 +431,7 @@ static word graphics_request(const char *name,const word *a)
     if (!strcmp(name,"GetDIBits")) return get_dib(a);
     if (!strcmp(name,"SelectObject")) {
         bitmap *b=find_image(a[1]);
-        if (!dc || (a[1]!=STOCK && (!b || (b->selected && dc->selected!=a[1])))) return 0;
+        if (!dc || (a[1]!=STOCK && (!b || saved_object32(a[1],a[0]) || (b->selected && dc->selected!=a[1])))) return 0;
         word prior=dc->selected;
         bitmap *old=find_image(prior);
         if (old) old->selected=0;
@@ -355,8 +447,10 @@ static word graphics_request(const char *name,const word *a)
         return prior;
     }
     bitmap *b=drawing_target(a[0]);
-    if (!b || a[1]>=(word)b->width || a[2]>=(word)b->height) return UINT32_MAX;
-    uint8_t *p=pixel(b,a[1],a[2]);
+    if (!b || !t) return UINT32_MAX;
+    word x=a[1]+t->vx,y=a[2]+t->vy;
+    if (x>=(word)b->width || y>=(word)b->height) return UINT32_MAX;
+    uint8_t *p=pixel(b,x,y);
     if (!strcmp(name,"SetPixel")) {
         write_color(p,b->bytes,a[3]);
         if (b==&screen) dirty=1;
@@ -364,8 +458,59 @@ static word graphics_request(const char *name,const word *a)
     return read_color(p);
 }
 
+extern const uint8_t *guest32_resource(word,word,word,word *);
+
+static word load_string32(const word *a,int wide)
+{
+    if (!a[2] || (int32_t)a[3]<0 || (!wide && !a[3])) return 0;
+    word length;
+    const uint8_t *p=guest32_resource(a[0],6,1+((a[1]&65535)>>4),&length);
+    if (!p) return 0;
+    for (unsigned i=0;i<16;i++) {
+        if (length<2) return 0;
+        word n=p[0]|(p[1]<<8);
+        p+=2; length-=2;
+        if (n>length/2) return 0;
+        if (i==(a[1]&15)) {
+            if (!a[3]) {
+                *(word *)(uintptr_t)a[2]=(word)(uintptr_t)p;
+                return n;
+            }
+            if (n>=a[3]) n=a[3]-1;
+            uint8_t *dst=(void *)(uintptr_t)a[2];
+            if (wide) {
+                memcpy(dst,p,2*n);
+                memset(dst+2*n,0,2);
+            } else {
+                for (word j=0;j<n;j++) {
+                    word c=p[2*j]|(p[2*j+1]<<8);
+                    if (c<128 || (c>=160 && c<=255)) dst[j]=c;
+                    else {
+                        dst[j]='?';
+                        for (unsigned k=128;k<160;k++) if (ansi32(k)==c) { dst[j]=k; break; }
+                    }
+                }
+                dst[n]=0;
+            }
+            return n;
+        }
+        p+=2*n; length-=2*n;
+    }
+    return 0;
+}
+
 word guest32_gdi(const char *name,const word *a)
 {
+    if (!strncmp(name,"LoadBitmap",10)) {
+        word length;
+        const uint8_t *data=guest32_resource(a[0],2,a[1],&length);
+        if (!data) return 0;
+        pthread_mutex_lock(&graphics_lock);
+        word id=resource_bitmap32(data,length);
+        pthread_mutex_unlock(&graphics_lock);
+        return id;
+    }
+    if (!strncmp(name,"LoadString",10)) return load_string32(a,name[10]=='W');
     pthread_mutex_lock(&graphics_lock);
     word result=graphics_request(name,a);
     pthread_mutex_unlock(&graphics_lock);

@@ -2237,6 +2237,10 @@ bx_import_t kd_imports[] = {
 
 #ifdef PORT_HUB_I386
 #include "menu32.inc"
+#include "controls32.inc"
+extern u32 guest32_notify(u32,u32,u32,u32);
+#include "msgfilter32.inc"
+#include "dde32.inc"
 // Single window thread consumes the queue. Producers only write at head.
 // On a filtered removal, shift older entries toward the hole before
 // publishing the new tail so a producer cannot overwrite them mid-copy.
@@ -2279,7 +2283,93 @@ u32 user32_guest(const char *name, const u32 *a)
     static _Thread_local int cursor_count;
     static _Thread_local u32 cursor;
     static u32 mode_w,mode_h,invalid,erase;
+    static u32 active,focus,capture;
+    const u32 desktop=0x1002;
+    if (!strcmp(name,"GetDesktopWindow")) return desktop;
+    if (!strcmp(name,"GetForegroundWindow")) return active;
+    if (!strcmp(name,"GetActiveWindow")) return live && owner==cur_teb()->tid ? active : 0;
+    if (!strcmp(name,"GetFocus")) return live && owner==cur_teb()->tid ? focus : 0;
+    if (!strcmp(name,"GetCapture")) return live && owner==cur_teb()->tid ? capture : 0;
+    if (!strcmp(name,"GetLastActivePopup")) return live && a[0]==hwnd ? hwnd : 0;
+    // The sole guest window is an unowned top-level window. Reject child
+    // creation in CreateWindowEx, so it cannot be a parent or a child.
+    if (!strcmp(name,"GetParent") || !strcmp(name,"IsChild")) return 0;
+    if (!strcmp(name,"SetCapture") || !strcmp(name,"ReleaseCapture")) {
+        if (!live || owner!=cur_teb()->tid) return 0;
+        if (name[0]=='S') {
+            if (destroying) return 0;
+            if (a[0]!=hwnd) return 0;
+            u32 prior=capture;
+            capture=hwnd;
+            return prior;
+        }
+        if (capture) {
+            capture=0;
+            guest32_window_call(proc,hwnd,0x215,0,0,NULL);
+        }
+        return 1;
+    }
+    if (!strcmp(name,"SetFocus") || !strcmp(name,"SetActiveWindow") ||
+        !strcmp(name,"SetForegroundWindow") || !strcmp(name,"BringWindowToTop")) {
+        if (!live || destroying || owner!=cur_teb()->tid ||
+            (a[0] && (a[0]!=hwnd || (style&0x08000000)))) return 0;
+        int keyboard=!strcmp(name,"SetFocus"),activation=!strcmp(name,"SetActiveWindow");
+        if (!a[0] && !keyboard && !activation) return 0;
+        u32 old_focus=focus,old_active=active;
+        if (!keyboard || a[0]) active=a[0];
+        if (old_active!=active) guest32_window_call(proc,hwnd,6,active!=0,0,NULL);
+        if (!live) return 0;
+        if (keyboard || old_active!=active) {
+            u32 next=keyboard ? a[0] : active;
+            if (focus!=next) {
+                focus=next;
+                guest32_window_call(proc,hwnd,next ? 7 : 8,0,0,NULL);
+            }
+        }
+        return keyboard ? old_focus : activation ? old_active : active==hwnd;
+    }
     static _Thread_local u32 last_time,last_pos;
+    if (!strncmp(name,"RegisterWindowMessage",21)) return property_request32(name,a);
+    if (!strncmp(name,"SetProp",7) || !strncmp(name,"GetProp",7) || !strncmp(name,"RemoveProp",10))
+        return live && a[0]==hwnd ? property_request32(name,a) : 0;
+    if (!strncmp(name,"FindWindow",10)) {
+        if (!live) return 0;
+        if (a[0] && a[0]!=1 && !match_key32(a[0],class_name,name[10]=='W')) return 0;
+        if (a[1] && !match_key32(a[1],caption,name[10]=='W')) return 0;
+        return hwnd;
+    }
+    if (!strncmp(name,"GetClassInfo",12)) {
+        if (!proc || !a[2] || (a[0] && a[0]!=cls[4]) ||
+            (a[1]!=1 && !match_key32(a[1],class_name,name[12]=='W'))) return 0;
+        u32 *out=(void *)(uintptr_t)a[2];
+        memcpy(out,cls,40);
+        out[9]=a[1];
+        return 1;
+    }
+    if (!strcmp(name,"BeginDeferWindowPos")) {
+        if ((int32_t)a[0]<0) return 0;
+        for (unsigned i=0;i<8;i++) if (!batches32[i].token) {
+            u32 token=0x50000000|((++generation32&0xfffff)<<3)|i;
+            batches32[i]=(batch32){.token=token};
+            return token;
+        }
+        return 0;
+    }
+    if (!strcmp(name,"DeferWindowPos") || !strcmp(name,"EndDeferWindowPos")) {
+        batch32 *b=batches32+(a[0]&7);
+        if (!a[0] || a[0]!=b->token) return 0;
+        if (name[0]=='E') {
+            batch32 done=*b;
+            b->token=0;
+            return !done.args[0] || user32_guest("SetWindowPos",done.args);
+        }
+        if (!live || a[1]!=hwnd) { b->token=0; return 0; }
+        memcpy(b->args,a+1,sizeof b->args);
+        return b->token;
+    }
+    if (!strncmp(name,"SetWindowsHookEx",16) || !strcmp(name,"CallNextHookEx") ||
+        !strcmp(name,"UnhookWindowsHookEx")) return filter_request32(name,a,cur_teb()->tid);
+    if (strstr(name,"DDElParam")) return dde_request32(name,a);
     if (!strcmp(name,"GetMessageTime")) return last_time;
     if (!strcmp(name,"GetMessagePos")) return last_pos;
     if (!strcmp(name,"GetKeyState")) return kd_GetKeyState(a[0]);
@@ -2295,6 +2385,15 @@ u32 user32_guest(const char *name, const u32 *a)
         if (invalid) guest32_window_call(proc,hwnd,15,0,0,NULL);
         return 1;
     }
+    if (!strcmp(name,"ScrollWindow")) {
+        extern u32 guest32_scroll(const u32 *);
+        if (!live || a[0]!=hwnd) return 0;
+        if (!a[1] && !a[2]) return 1;
+        invalid=erase=1;
+        return guest32_scroll(a);
+    }
+    if (!strncmp(name,"GetScroll",9) || !strncmp(name,"SetScroll",9) || !strcmp(name,"ShowScrollBar"))
+        return live && a[0]==hwnd ? scroll_request32(name,a,&style) : 0;
     if (!strcmp(name,"GetMenu")) return live && a[0]==hwnd ? menu : 0;
     if (!strcmp(name,"SetMenu")) {
         menu32 *m=lookup_menu32(a[1]);
@@ -2302,7 +2401,20 @@ u32 user32_guest(const char *name, const u32 *a)
         menu=a[1];
         return 1;
     }
-    if (strstr(name,"Menu")) return menu_request32(name,a);
+    if (!strncmp(name,"LoadCursor",10) || !strncmp(name,"LoadIcon",8) || strstr(name,"Menu"))
+        return menu_request32(name,a);
+    if (!strcmp(name,"GetCursor")) return cursor;
+    if (!strncmp(name,"LoadAccelerators",16)) return load_accel32(a[0],a[1]);
+    if (!strncmp(name,"TranslateAccelerator",20)) {
+        if (!live || a[0]!=hwnd || (style&0x08000000)) return 0;
+        unsigned mods=(kd_GetKeyState(16) ? 4 : 0)|(kd_GetKeyState(17) ? 8 : 0)|(kd_GetKeyState(18) ? 16 : 0);
+        u32 command=shortcut32(a[1],(const u32 *)(uintptr_t)a[2],mods);
+        if (!command) return 0;
+        menu32 *m=lookup_menu32(menu);
+        item32 *item=m ? find_item32(m,command&65535,0) : NULL;
+        if (!item || !(item->flags&3)) guest32_window_call(proc,hwnd,0x111,command,0,NULL);
+        return 1;
+    }
     if (!strncmp(name,"UnregisterClass",15)) {
         if (!proc || live || (a[1] && a[1]!=cls[4])) return 0;
         if (a[0]<65536) { if (a[0]!=1) return 0; }
@@ -2360,6 +2472,8 @@ u32 user32_guest(const char *name, const u32 *a)
         u32 disabled=!!(style&0x08000000);
         if (disabled==!!a[1]) {
             style^=0x08000000;
+            if (!a[1] && focus) user32_guest("SetFocus",(u32[]){0});
+            if (!live) return disabled;
             guest32_window_call(proc,hwnd,10,!!a[1],0,NULL);
         }
         return disabled;
@@ -2413,8 +2527,6 @@ u32 user32_guest(const char *name, const u32 *a)
         if (a[1]) *(u32 *)(uintptr_t)a[1]=getpid();
         return owner;
     }
-    if (!strcmp(name,"GetActiveWindow")) return live && visible && !iconic &&
-        owner==cur_teb()->tid ? hwnd : 0;
     if (!strcmp(name,"GetTopWindow")) return live && !a[0] ? hwnd : 0;
     if (!strcmp(name,"GetWindow")) return live && a[0]==hwnd && a[1]<=1 ? hwnd : 0;
     if (!strcmp(name,"IsIconic")) return live && a[0]==hwnd && iconic;
@@ -2472,6 +2584,25 @@ u32 user32_guest(const char *name, const u32 *a)
         u32 args[]={hwnd,*(u32 *)(uintptr_t)a[1]};
         return user32_guest("ReleaseDC",args);
     }
+    if (!strncmp(name,"SystemParametersInfo",20)) {
+        // Read-only settings of the virtual desktop. Never forward writes.
+        u32 *out=(void *)(uintptr_t)a[2];
+        if (!out) return 0;
+        switch (a[0]) {
+            case 48: return user32_guest("GetWindowRect",(u32[]){desktop,a[2]}); // SPI_GETWORKAREA
+            case 16: *out=0; return 1; // SPI_GETSCREENSAVEACTIVE
+            case 72: // SPI_GETANIMATION
+                if (out[0]!=8) return 0;
+                out[1]=0;
+                return 1;
+            case 104: *out=3; return 1; // SPI_GETWHEELSCROLLLINES
+            default: return 0;
+        }
+    }
+    if (!strcmp(name,"AdjustWindowRectEx") || !strcmp(name,"AdjustWindowRect")) {
+        // Borderless Android surface: client and outer bounds coincide.
+        return a[0]!=0;
+    }
     if (!strcmp(name,"GetSystemMetrics")) {
         int w,h;
         display_size(&w,&h);
@@ -2479,17 +2610,18 @@ u32 user32_guest(const char *name, const u32 *a)
         switch (a[0]) {
             case 0: case 16: case 78: return w;
             case 1: case 17: case 79: return h;
+            case 71: case 72: return 13; // SM_CXMENUCHECK, SM_CYMENUCHECK
             case 80: return 1;
             default: return 0;
         }
     }
     if (!strcmp(name,"GetDC")) {
-        if (a[0] && (a[0]!=hwnd || !live)) return 0;
+        if (a[0] && a[0]!=desktop && (a[0]!=hwnd || !live)) return 0;
         unsigned mask=contexts;
         while (mask!=UINT32_MAX) {
             unsigned slot=__builtin_ctz(~mask);
             if (atomic_compare_exchange_weak(&contexts,&mask,mask|(1u<<slot))) {
-                guest32_gdi_context(0x4100+slot,a[0] ? width : mode_w,a[0] ? height : mode_h,0);
+                guest32_gdi_context(0x4100+slot,a[0]==hwnd ? width : mode_w,a[0]==hwnd ? height : mode_h,0);
                 return 0x4100+slot;
             }
         }
@@ -2497,7 +2629,7 @@ u32 user32_guest(const char *name, const u32 *a)
     }
     if (!strcmp(name,"ReleaseDC")) {
         unsigned slot=a[1]-0x4100;
-        if (slot>=32 || (a[0] && a[0]!=hwnd)) return 0;
+        if (slot>=32 || (a[0] && a[0]!=desktop && a[0]!=hwnd)) return 0;
         if (!(contexts & (1u<<slot))) return 0;
         guest32_gdi_context(a[1],0,0,1);
         return !!(atomic_fetch_and(&contexts,~(1u<<slot)) & (1u<<slot));
@@ -2517,7 +2649,7 @@ u32 user32_guest(const char *name, const u32 *a)
             default: return 0;
         }
     }
-    if (!strcmp(name,"IsWindow")) return a[0]==hwnd && live;
+    if (!strcmp(name,"IsWindow")) return a[0]==desktop || (a[0]==hwnd && live);
     if (!strcmp(name,"IsWindowVisible")) return a[0]==hwnd && live && visible;
     if (!strcmp(name,"ShowWindow")) {
         if (!live || a[0]!=hwnd) return 0;
@@ -2525,12 +2657,17 @@ u32 user32_guest(const char *name, const u32 *a)
         visible=a[1]!=0;
         iconic=a[1]==2 || a[1]==6 || a[1]==7 || a[1]==11;
         style=(style&~0x30000000u)|(visible ? 0x10000000u : 0)|(iconic ? 0x20000000u : 0);
-        if (was!=visible) guest32_window_call(proc,hwnd,0x18,visible,0,NULL);
+        if (!visible || iconic) user32_guest("SetActiveWindow",(u32[]){0});
+        else if (a[1]!=4 && a[1]!=8) user32_guest("SetActiveWindow",(u32[]){hwnd});
+        if (live && was!=visible) guest32_window_call(proc,hwnd,0x18,visible,0,NULL);
         return was;
     }
     if (!strcmp(name,"DestroyWindow")) {
         if (!live || destroying || a[0]!=hwnd) return 0;
         destroying=1;
+        if (capture) user32_guest("ReleaseCapture",NULL);
+        if (focus) { focus=0; guest32_window_call(proc,hwnd,8,0,0,NULL); }
+        active=0;
         visible=0;
         guest32_window_call(proc,hwnd,2,0,0,NULL);
         guest32_window_call(proc,hwnd,0x82,0,0,NULL);
@@ -2540,6 +2677,8 @@ u32 user32_guest(const char *name, const u32 *a)
         menu=0;
         proc=cls[1];
         invalid=erase=0;
+        memset(properties32,0,sizeof properties32);
+        memset(batches32,0,sizeof batches32);
         live=destroying=0;
         return 1;
     }
@@ -2564,10 +2703,11 @@ u32 user32_guest(const char *name, const u32 *a)
         return live && visible && !iconic && !(style&0x08000000) &&
             a[0]-x<width && a[1]-y<height ? hwnd : 0;
     if (!strcmp(name,"MapWindowPoints")) {
-        if ((a[0] && (!live || a[0]!=hwnd)) || (a[1] && (!live || a[1]!=hwnd))) return 0;
+        u32 from=a[0]==desktop ? 0 : a[0],to=a[1]==desktop ? 0 : a[1];
+        if ((from && (!live || from!=hwnd)) || (to && (!live || to!=hwnd))) return 0;
         u32 *pt=(void *)(uintptr_t)a[2];
-        if (!pt || !a[3] || a[3]>(UINT32_MAX-a[2])/8 || a[0]==a[1]) return 0;
-        u32 dx=a[0] ? x : -x,dy=a[0] ? y : -y;
+        if (!pt || !a[3] || a[3]>(UINT32_MAX-a[2])/8 || from==to) return 0;
+        u32 dx=from ? x : -x,dy=from ? y : -y;
         for (u32 i=0;i<a[3];i++,pt+=2) { pt[0]+=dx; pt[1]+=dy; }
         return (dx&65535)|(dy<<16);
     }
@@ -2612,6 +2752,12 @@ u32 user32_guest(const char *name, const u32 *a)
     }
     if (!strcmp(name, "GetWindowRect") || !strcmp(name, "GetClientRect")) {
         u32 *r = (void *)(uintptr_t)a[1];
+        if (r && a[0]==desktop) {
+            r[0]=r[1]=0;
+            r[2]=user32_guest("GetSystemMetrics",(u32[]){0});
+            r[3]=user32_guest("GetSystemMetrics",(u32[]){1});
+            return 1;
+        }
         if (!r || a[0] != hwnd || !live) return 0;
         r[0] = name[3] == 'W' ? x : 0;
         r[1] = name[3] == 'W' ? y : 0;
@@ -2632,17 +2778,25 @@ u32 user32_guest(const char *name, const u32 *a)
         live=1;
         style=a[3]; extended=a[0]; instance=a[10]; menu=a[9];
         owner=cur_teb()->tid;
+        bars32[0]=bars32[1]=(scroll32){.hi=100};
         user_data=0;
         user32_guest(name[14]=='A' ? "SetWindowTextA" : "SetWindowTextW",(u32[]){hwnd,a[2]});
         visible=!!(style&0x10000000);
         iconic=!!(style&0x20000000);
         display_client((int)width, (int)height);
         const u32 create[] = {a[11],a[10],a[9],a[8],a[7],a[6],a[5],a[4],a[3],a[2],a[1],a[0]};
-        if (guest32_window_call(proc, hwnd, 1, 0, 0, create) == UINT32_MAX) { live=visible=0; return 0; }
-        kd_push_msg(0x1c, 1, 0);
-        kd_push_msg(6, 1, 0);
+        if (guest32_window_call(proc, hwnd, 1, 0, 0, create) == UINT32_MAX) {
+            active=focus=capture=live=visible=0;
+            return 0;
+        }
+        if (!live) return 0;
+        if (visible && !iconic && !(style&0x08000000)) {
+            active=focus=hwnd;
+            kd_push_msg(0x1c,1,0);
+            kd_push_msg(6,1,0);
+        }
         kd_push_msg(5, 0, (a[6] & 65535) | (a[7] << 16));
-        kd_push_msg(7, 0, 0);
+        if (focus) kd_push_msg(7,0,0);
         return hwnd;
     }
     if (!strcmp(name, "PostQuitMessage")) { kd_push_msg(0x12, a[0], 0); return 0; }
@@ -2683,7 +2837,8 @@ u32 user32_guest(const char *name, const u32 *a)
         msg[4]=last_time=kd_now_ns()/1000000;
         msg[5]=kd_mouse_x+x; msg[6]=kd_mouse_y+y;
         last_pos=(msg[5]&65535)|(msg[6]<<16);
-        return !wait || m.msg!=0x12;
+        filter_message32(wait || (a[4]&1),a[0]);
+        return !wait || msg[1]!=0x12;
     }
     if (!strcmp(name, "TranslateMessage")) {
         for (int i = 0; i < 4; i++) wide[i] = msg[i];

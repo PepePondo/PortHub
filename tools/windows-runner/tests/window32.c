@@ -3,7 +3,7 @@
 #define UNICODE
 #endif
 #include <windows.h>
-static volatile DWORD created, dispatched, destroyed;
+static volatile DWORD created, dispatched, destroyed, command;
 static LRESULT CALLBACK receive(HWND w, UINT msg, WPARAM wp, LPARAM lp)
 {
     if (msg == WM_CREATE) {
@@ -11,6 +11,7 @@ static LRESULT CALLBACK receive(HWND w, UINT msg, WPARAM wp, LPARAM lp)
         if (cs && cs->cx == 320 && cs->cy == 240 && (uintptr_t)cs->lpCreateParams == 42)
             created = 1;
     }
+    if (msg==WM_COMMAND && wp==0x1002a && !lp) command++;
     if (msg == WM_DESTROY) destroyed++;
     if (msg == WM_APP) return wp + lp;
     if (msg == WM_APP + 1) dispatched |= 2;
@@ -86,6 +87,46 @@ void start(void)
         GetMessage(&slot.msg,w,WM_APP+2,WM_APP+2)!=1 ||
         slot.msg.message!=WM_APP+2 || slot.msg.wParam!=73 || slot.msg.lParam!=42 ||
         slot.msg.time!=(DWORD)GetMessageTime()) ExitProcess(23);
+    SCROLLINFO si={sizeof si,SIF_RANGE|SIF_PAGE|SIF_POS,-10,90,11,100};
+    if (SetScrollInfo(w,SB_VERT,&si,FALSE)!=80 || SetScrollPos(w,SB_VERT,-40,FALSE)!=80 ||
+        GetScrollPos(w,SB_VERT)!=-10 || !SetScrollRange(w,SB_HORZ,3,44,FALSE)) ExitProcess(24);
+    int low,high;
+    si.fMask=SIF_POS;
+    si.nMax=777;
+    if (!GetScrollInfo(w,SB_VERT,&si) || si.nMax!=777 || si.nPos!=-10 ||
+        !GetScrollRange(w,SB_HORZ,&low,&high) || low!=3 || high!=44 ||
+        !ShowScrollBar(w,SB_BOTH,FALSE)) ExitProcess(25);
+    WNDCLASSA klass;
+    if (FindWindowA("Guest32Check","Changed")!=w || FindWindowW(L"Guest32Check",L"Missing") ||
+        !GetClassInfoA(wc.hInstance,"Guest32Check",&klass) || klass.style!=wc.style) ExitProcess(26);
+    if (!SetPropA(w,"GuestProperty",(HANDLE)42) || GetPropW(w,L"GuestProperty")!=(HANDLE)42 ||
+        RemovePropA(w,"GuestProperty")!=(HANDLE)42 || GetPropA(w,"GuestProperty")) ExitProcess(27);
+    UINT custom=RegisterWindowMessageA("PortHubWindow32Test");
+    if (custom<0xc000 || custom!=RegisterWindowMessageW(L"PortHubWindow32Test")) ExitProcess(28);
+    HDWP batch=BeginDeferWindowPos(2);
+    UINT flags=SWP_NOZORDER|SWP_NOACTIVATE;
+    if (!batch || !(batch=DeferWindowPos(batch,w,NULL,21,32,0,0,flags|SWP_NOSIZE)) ||
+        !(batch=DeferWindowPos(batch,w,NULL,0,0,160,120,flags|SWP_NOMOVE)) ||
+        !GetWindowRect(w,&r) || r.left==21 || !EndDeferWindowPos(batch) ||
+        !GetWindowRect(w,&r) || r.left!=-8 || r.top!=40 || r.right!=152 || r.bottom!=160) ExitProcess(29);
+    batch=BeginDeferWindowPos(1);
+    if (!batch || !(batch=DeferWindowPos(batch,w,NULL,21,32,0,0,flags|SWP_NOSIZE)) ||
+        !EndDeferWindowPos(batch) || !GetWindowRect(w,&r) || r.left!=21 || r.bottom!=152) ExitProcess(29);
+    HWND desktop=GetDesktopWindow();
+    if (!desktop || !IsWindow(desktop) || !GetClientRect(desktop,&r) || r.right<=0 ||
+        r.bottom<=0 || GetParent(w) || IsChild(w,w) || GetLastActivePopup(w)!=w) ExitProcess(30);
+    SetCapture(w);
+    if (GetCapture()!=w || !ReleaseCapture() || GetCapture()) ExitProcess(31);
+    SetFocus(w);
+    if (GetFocus()!=w || SetFocus(NULL)!=w || GetFocus()) ExitProcess(32);
+    RECT work;
+    DWORD marks=GetMenuCheckMarkDimensions();
+    if (!SystemParametersInfoA(SPI_GETWORKAREA,0,&work,0) || work.right<=work.left ||
+        work.bottom<=work.top || !LOWORD(marks) || !HIWORD(marks) ||
+        !AdjustWindowRectEx(&work,WS_POPUP,FALSE,0)) ExitProcess(33);
+    HACCEL table=LoadAcceleratorsA(wc.hInstance,MAKEINTRESOURCEA(103));
+    MSG key={w,WM_KEYDOWN,VK_F1};
+    if (!table || !TranslateAcceleratorA(w,table,&key) || command!=1) ExitProcess(34);
     PostQuitMessage(17);
     for (int i = 0; i < 100; ++i) {
         if (!PeekMessage(&slot.msg,NULL,0,0,PM_REMOVE)) continue;

@@ -96,19 +96,31 @@ try {
     $ui = $guest + @("-I.", "-luser32", "-lkernel32")
     Invoke-FixtureCommand $cc ($ui + @("-DCATCH_WINDOW", "-DROUNDS=2000", "$PSScriptRoot/catch32.c", "-lntdll", "-o", "catchwnd.exe"))
     Invoke-FixtureCommand "./catchwnd.exe"
-    Invoke-FixtureCommand $cc ($ui + @("$PSScriptRoot/window32.c", "-lgdi32", "-o", "window32.exe"))
+    Invoke-FixtureCommand (Join-Path (Split-Path $cc) "i686-w64-mingw32-windres.exe") @(
+        "$PSScriptRoot/resources32.rc", "-O", "coff", "-o", "resources32.o")
+    Invoke-FixtureCommand $cc ($ui + @("$PSScriptRoot/window32.c", "resources32.o", "-lgdi32", "-o", "window32.exe"))
     Invoke-FixtureCommand "./window32.exe"
-    Invoke-FixtureCommand $cc ($ui + @("-DTEST_ansi", "$PSScriptRoot/window32.c", "-lgdi32", "-o", "ansi32.exe"))
+    Invoke-FixtureCommand $cc ($ui + @("-DTEST_ansi", "$PSScriptRoot/window32.c", "resources32.o", "-lgdi32", "-o", "ansi32.exe"))
     Invoke-FixtureCommand "./ansi32.exe"
-    Invoke-FixtureCommand $cc ($ui + @("$PSScriptRoot/gdi32.c", "-lgdi32", "-o", "gdi32.exe"))
+    Invoke-FixtureCommand $cc ($ui + @("$PSScriptRoot/gdi32.c", "resources32.o", "-lgdi32", "-o", "gdi32.exe"))
     Invoke-FixtureCommand "./gdi32.exe"
     Invoke-FixtureCommand $cc ($flags + @("-DHOST_GDI", "$PSScriptRoot/gdi32.c",
-        "$PSScriptRoot/../src/gdi32.c", "-pthread", "-o", "gdi_adapter.exe"))
+        "$PSScriptRoot/../src/gdi32.c", "resources32.o", "-pthread", "-o", "gdi_adapter.exe"))
     Invoke-FixtureCommand "./gdi_adapter.exe"
-    Invoke-FixtureCommand $cc ($ui + @("$PSScriptRoot/menu32.c", "-o", "menu32.exe"))
+    Invoke-FixtureCommand $cc ($ui + @("$PSScriptRoot/menu32.c", "resources32.o", "-lgdi32", "-o", "menu32.exe"))
     Invoke-FixtureCommand "./menu32.exe"
-    Invoke-FixtureCommand $cc ($flags + @("-DHOST_MENU", "$PSScriptRoot/menu32.c", "-o", "menu_adapter.exe"))
+    Invoke-FixtureCommand $cc ($flags + @("-DHOST_MENU", "$PSScriptRoot/menu32.c", "resources32.o", "-lgdi32", "-o", "menu_adapter.exe"))
     Invoke-FixtureCommand "./menu_adapter.exe"
+    Invoke-FixtureCommand $cc ($ui + @("$PSScriptRoot/format32.c", "-o", "format32.exe"))
+    Invoke-FixtureCommand "./format32.exe"
+    Invoke-FixtureCommand $cc ($flags + @("-DHOST_FORMAT", "$PSScriptRoot/format32.c", "-o", "format_adapter.exe"))
+    Invoke-FixtureCommand "./format_adapter.exe"
+    Invoke-FixtureCommand $cc ($ui + @("$PSScriptRoot/dde32.c", "-o", "dde32.exe"))
+    Invoke-FixtureCommand "./dde32.exe"
+    Invoke-FixtureCommand $cc ($flags + @("-DHOST_DDE", "$PSScriptRoot/dde32.c", "-pthread", "-o", "dde_adapter.exe"))
+    Invoke-FixtureCommand "./dde_adapter.exe"
+    Invoke-FixtureCommand $cc ($flags + @("$PSScriptRoot/msgfilter32.c", "-o", "msgfilter32.exe"))
+    Invoke-FixtureCommand "./msgfilter32.exe"
     Invoke-FixtureCommand $cc ($ui + @("$PSScriptRoot/dialog32.c", "-o", "dialog32.exe"))
     Invoke-FixtureCommand $cc ($ui + @("$PSScriptRoot/fontscreen32.c", "-lgdi32", "-o", "fontscreen32.exe"))
     Invoke-FixtureCommand $cc ($ui + @("$PSScriptRoot/gdiscreen32.c", "-lgdi32", "-o", "gdiscreen32.exe"))
