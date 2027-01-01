@@ -302,7 +302,11 @@ uint32_t guest32_dx(const char *name, const uint32_t *a)
         unsigned levels=1;
         for (unsigned n=a[1]>a[2]?a[1]:a[2];n>1;n>>=1) ++levels;
         if (!a[1] || !a[2] || a[1] > 8192 || a[2] > 8192 || a[3]>levels ||
-            a[4] || a[6]!=1 || a[8]) return INVALID_CALL;
+            a[8]) return INVALID_CALL;
+        // D3DUSAGE_RENDERTARGET requires D3DPOOL_DEFAULT. DXVK validates
+        // format and device support. Never stage a GPU-only target as a lock.
+        int render_target=a[4]==1 && a[6]==0 && !block;
+        if (!render_target && (a[4] || a[6]!=1)) return INVALID_CALL;
         uint64_t texture = 0;
         v[7] = (uintptr_t)&texture;
         uint32_t hr = forward(self, m->slot, m->words, v);
@@ -310,7 +314,7 @@ uint32_t guest32_dx(const char *name, const uint32_t *a)
             *out = wrap(IDirect3DTexture9, texture);
             unsigned k = index_of(*out);
             textures[k].width=a[1]; textures[k].height=a[2];
-            textures[k].levels=a[3] ? a[3] : levels;
+            textures[k].levels=render_target ? 0 : (a[3] ? a[3] : levels);
             textures[k].block=block;
         }
         return hr;

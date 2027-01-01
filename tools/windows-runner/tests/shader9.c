@@ -31,11 +31,13 @@ void start(void)
         FAILED(IDirect3DDevice9_SetPixelShader(d,p)) ||
         FAILED(IDirect3DDevice9_SetPixelShaderConstantF(d,0,tint,1))) ExitProcess(26);
     IDirect3DSurface9 *back,*target;
+    IDirect3DTexture9 *color;
     D3DSURFACE_DESC desc;
     if (FAILED(IDirect3DDevice9_GetRenderTarget(d,0,&back)) ||
         FAILED(IDirect3DSurface9_GetDesc(back,&desc)) ||
-        FAILED(IDirect3DDevice9_CreateRenderTarget(d,desc.Width,desc.Height,desc.Format,
-            D3DMULTISAMPLE_NONE,0,FALSE,&target,NULL))) ExitProcess(27);
+        FAILED(IDirect3DDevice9_CreateTexture(d,desc.Width,desc.Height,1,D3DUSAGE_RENDERTARGET,
+            desc.Format,D3DPOOL_DEFAULT,&color,NULL)) ||
+        FAILED(IDirect3DTexture9_GetSurfaceLevel(color,0,&target))) ExitProcess(27);
     for (unsigned i=0;i<180;++i) {
         if (!pump()) ExitProcess(30);
         if (FAILED(IDirect3DDevice9_SetRenderTarget(d,0,target)) ||
@@ -61,6 +63,7 @@ void start(void)
             FAILED(IDirect3DDevice9_Present(d,NULL,NULL,NULL,NULL))) ExitProcess(29);
     }
     IDirect3DSurface9_Release(target);
+    IDirect3DTexture9_Release(color);
     IDirect3DSurface9_Release(back);
     IDirect3DVertexDeclaration9_Release(decl);
     IDirect3DVertexShader9_Release(v);

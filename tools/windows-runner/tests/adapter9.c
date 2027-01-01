@@ -64,6 +64,8 @@ uint64_t bx_call(void *fn, int n, ...)
         return IDirect3DDevice9_Clear(device, v[1], (void *)v[2], v[3], v[4], depth, v[6]);
     }
     if (texture && v[0] == (uintptr_t)texture) {
+        if (fn == (void *)texture->lpVtbl->GetSurfaceLevel)
+            return IDirect3DTexture9_GetSurfaceLevel(texture,v[1],(void *)v[2]);
         if (fn == (void *)texture->lpVtbl->GetLevelCount) return IDirect3DTexture9_GetLevelCount(texture);
         if (fn == (void *)texture->lpVtbl->LockRect)
             return IDirect3DTexture9_LockRect(texture,v[1],(void *)v[2],(void *)v[3],v[4]);
@@ -337,6 +339,21 @@ int main(void)
     assert(CALL("IDirect3DSurface9.LockRect",image,base+432,base+900,0)==(uint32_t)D3DERR_INVALIDCALL);
     CALL("Release",image);
     puts("D3D9 surface readback and partial write passed");
+    assert(!DRAW(CreateTexture,d,320,240,1,D3DUSAGE_RENDERTARGET,desc->Format,D3DPOOL_DEFAULT,base+424,0));
+    tex=pp[106];
+    assert(CALL("IDirect3DTexture9.LockRect",tex,0,base+432,0,0)==(uint32_t)D3DERR_INVALIDCALL);
+    assert(!CALL("IDirect3DTexture9.GetSurfaceLevel",tex,0,base+428));
+    uint32_t target=pp[107];
+    assert(!DRAW(SetRenderTarget,d,0,target));
+    assert(!DRAW(Clear,d,0,0,D3DCLEAR_TARGET,0xff23945a,0x3f800000,0));
+    assert(!DRAW(SetRenderTarget,d,0,pp[103]));
+    assert(!DRAW(StretchRect,d,target,0,pp[103],0,D3DTEXF_NONE));
+    assert(!IDirect3DDevice9_GetRenderTargetData(device,back,read));
+    assert(pixel(read,160,120)==0x23945a);
+    CALL("Release",target);
+    CALL("Release",tex);
+    texture=NULL;
+    puts("D3D9 render-to-texture readback passed");
     for (int k=100;k<=104;k++) CALL("Release",pp[k]);
     IDirect3DSurface9_Release(read);
     IDirect3DSurface9_Release(back);
