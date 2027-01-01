@@ -14,6 +14,18 @@ Add `-Graphics` to test the COM converters against native Windows D3D9 in a hidd
 
 For the opt-in build run each fixture in a fresh process with KD_I386_INTERPRETER=1, then with it unset. Check the actual mode in the entry and elapsed-time logs. Box64 must also have its dynarec enabled for the second run. Compare the same binary and device. Exit time includes waits for input. Use bench32 for a fixed workload.
 
+Use an empty writable fixture directory for each run. Expect exit 0 for the following checks in both modes.
+
+| Fixture | Coverage |
+|---|---|
+| io_thread | Codes 18–22 cover stream redirection, flushing, file search, ANSI path offsets and volume information. |
+| basic32 | String helpers, signed rounding and atom references. The Windows reference uses local atoms. |
+| heap32 | Codes 15–23 cover fixed and movable blocks, locking, discard and synthetic ANSI and wide file lists. |
+| query32 | Codes 8–9 cover cross-page access checks and the main image subsystem version. |
+| registry32 | Create, reopen and query a volatile current-user key, including a short buffer and a read-only handle. Run this guest only inside the runner. The host script uses the isolated adapter to avoid host registry writes. |
+| common32 | Resolve common controls ordinal 17 and check empty image-list dimensions and destruction. The host adapter also checks failure when no printers exist. |
+| profile32 | Create profile-test.ini, replace a key, delete one section, read the retained section and remove the file. A preexisting file causes exit 2. |
+
 Run hello, rewrite and bench32 before io_thread. Expect exit 0 for all three. rewrite changes a guest function from 17 to 42, first using permission changes and then a writable guest code page. Codes 7 and 8 indicate a cache flush or second result failure. bench32 verifies five million integer rounds against 565410169 and writes elapsed microseconds to stdout. The runner also logs total guest time to stderr. Record three runs per mode.
 
 ## Android build for maintainers

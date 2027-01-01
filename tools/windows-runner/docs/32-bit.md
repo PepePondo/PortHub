@@ -16,4 +16,8 @@ Each thread needs its own FS-based TEB, exception chain and saved emulator conte
 
 The first D3D9 implementation uses the existing x64 DXVK path. Low COM proxies hold guest vtable addresses. The full-width interfaces stay in a private table. Each supported method declares its vtable slot and stdcall width in dx32_methods.def. Switch to the thread's x64 Box64 stack for the call, convert presentation parameters, interface outputs and locked texture pointers, then restore the i386 CPU state. This avoids another Vulkan structure converter. It also requires explicit support for each Direct3D method.
 
+The PE32 registry and atom table last for one process. Only the current-user hive accepts writes. ANSI comparisons do not implement Windows locale collation. DragQueryFileA reads synthetic guest blocks with limited wide-character conversion. The runner does not deliver Android drag events. Standard controls are built in. Image lists support empty handles and size queries only. Printer calls fail because the runner has no spooler.
+
+ANSI profile updates stage a replacement alongside the destination under the mapped game or player directory. Binary, UTF-16 and oversized input files (over 4 MiB) are rejected. File queries describe a single virtual C drive. Import counts include APIs with documented failure paths and cannot confirm startup or gameplay.
+
 See the [test sequence](../tests/README.md) for coverage. Keep the interpreter and extra DXVK asset opt-in until Android testing establishes correctness. Verify the console, files, thread callbacks, window, controller, tone and D3D9 tests before gameplay. Preserve x64 HoloCure and OTXO. Require a fresh store setup, gameplay, sound, controller and save reload before claiming game support.
