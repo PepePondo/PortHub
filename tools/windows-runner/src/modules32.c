@@ -13,7 +13,7 @@ extern uint32_t guest32_lookup(const char *dll, const char *name);
 extern uint32_t guest32_image(void);
 static const char *const libraries[] = {
     "kernel32.dll", "user32.dll", "xinput1_4.dll", "xinput1_3.dll",
-    "xinput9_1_0.dll", "winmm.dll", "d3d9.dll", "dinput8.dll", "dsound.dll"
+    "xinput9_1_0.dll", "winmm.dll", "d3d9.dll", "dinput8.dll", "dsound.dll", "ole32.dll", "gdi32.dll", "ntdll.dll"
 };
 #define LIBS (sizeof libraries / sizeof libraries[0])
 static unsigned references[LIBS];
@@ -80,6 +80,24 @@ static void report_missing(const char *name, const char *reason, unsigned value)
     fprintf(stderr,"[i386] %s %s (%u)\n",reason,safe,value);
 }
 
+// Dynamic probes must still return NULL, including optional feature tests.
+// Keep one diagnostic per distinct DLL and export, independent of load errors.
+static void missing_export(const char *dll,uint32_t symbol)
+{
+    static char *seen[2048];
+    static unsigned used;
+    char text[320];
+    if (symbol<65536) snprintf(text,sizeof text,"%.120s!#%u",dll,symbol);
+    else snprintf(text,sizeof text,"%.120s!%.196s",dll,(char *)(uintptr_t)symbol);
+    for (char *p=text;*p;p++)
+        if ((unsigned char)*p<32 || *p=='/' || *p=='\\') *p='?';
+    for (unsigned i=0;i<used;i++) if (!strcmp(seen[i],text)) return;
+    if (used==2048 || !(seen[used]=strdup(text))) return;
+    ++used;
+    fprintf(stderr,"[i386] unavailable dynamic export %s\n",text);
+    if (used==2048) fprintf(stderr,"[i386] dynamic export diagnostic limit reached\n");
+}
+
 #include "libraries32.inc"
 
 #define BASE 0x71000000u
@@ -130,7 +148,7 @@ static uint32_t request(const char *op, const uint32_t *a)
             snprintf(ordinal,sizeof ordinal,"#%u",a[1]&65535);
             uint32_t result=resolve_export(m,a[1]<65536 ? ordinal : (char *)(uintptr_t)a[1],0);
             if (result && !attach_pending()) result=0;
-            if (!result) set_last_error(127);
+            if (!result) { missing_export(m->name,a[1]); set_last_error(127); }
             return result;
         }
         unsigned n = (a[0] - BASE) / STEP;
@@ -143,14 +161,14 @@ static uint32_t request(const char *op, const uint32_t *a)
             return 1;
         }
         if (a[1] < 65536) {
-            report_missing(libraries[n],"unsupported dynamic ordinal",a[1]);
+            missing_export(libraries[n],a[1]);
             set_last_error(127);
             return 0;
         }
         const char *name = (void *)(uintptr_t)a[1];
         uint32_t proc = guest32_lookup(libraries[n], name);
         if (!proc) {
-            report_missing(name,"unavailable dynamic export",127);
+            missing_export(libraries[n],a[1]);
             set_last_error(127);
         }
         return proc;

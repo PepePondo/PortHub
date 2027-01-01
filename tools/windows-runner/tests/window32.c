@@ -3,7 +3,7 @@
 #define UNICODE
 #endif
 #include <windows.h>
-static volatile DWORD created, dispatched;
+static volatile DWORD created, dispatched, destroyed;
 static LRESULT CALLBACK receive(HWND w, UINT msg, WPARAM wp, LPARAM lp)
 {
     if (msg == WM_CREATE) {
@@ -11,6 +11,7 @@ static LRESULT CALLBACK receive(HWND w, UINT msg, WPARAM wp, LPARAM lp)
         if (cs && cs->cx == 320 && cs->cy == 240 && (uintptr_t)cs->lpCreateParams == 42)
             created = 1;
     }
+    if (msg == WM_DESTROY) destroyed++;
     if (msg == WM_APP) return wp + lp;
     if (msg == WM_APP + 1) dispatched |= 2;
     if (msg == WM_SIZE) dispatched |= 1;
@@ -39,14 +40,21 @@ void start(void)
     if (!GetClientRect(w,&r) || r.left || r.top || r.right != 320 || r.bottom != 240) ExitProcess(6);
     if (!GetWindowRect(w,&r) || r.right-r.left != 320 || r.bottom-r.top != 240) ExitProcess(7);
     if (SendMessage(w, WM_APP, 10, 32) != 42 || !PostMessage(w, WM_APP+1, 0, 0)) ExitProcess(8);
+    POINT pt={3,5};
+    if (!ClientToScreen(w,&pt) || !ScreenToClient(w,&pt) || pt.x!=3 || pt.y!=5) ExitProcess(9);
+    HDC dc=GetDC(w);
+    if (!dc || !GetDeviceCaps(dc,HORZRES) || !ReleaseDC(w,dc) || !GetSystemMetrics(SM_CXSCREEN)) ExitProcess(10);
+    if (!IsWindow(w) || ShowWindow(w,SW_HIDE) || IsWindowVisible(w)) ExitProcess(11);
     struct { MSG msg; DWORD guard[5]; } slot;
     for (int i = 0; i < 5; ++i) slot.guard[i] = 0x12345678;
     PostQuitMessage(17);
     for (int i = 0; i < 100; ++i) {
         if (!PeekMessage(&slot.msg,NULL,0,0,PM_REMOVE)) continue;
         for (int j = 0; j < 5; ++j) if (slot.guard[j] != 0x12345678) ExitProcess(3);
-        if (slot.msg.message == WM_QUIT)
+        if (slot.msg.message == WM_QUIT) {
+            if (!DestroyWindow(w) || !destroyed || IsWindow(w)) ExitProcess(12);
             ExitProcess(slot.msg.wParam == 17 && dispatched == 3 ? 0 : 4);
+        }
         TranslateMessage(&slot.msg);
         DispatchMessage(&slot.msg);
     }

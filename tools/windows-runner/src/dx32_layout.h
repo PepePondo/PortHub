@@ -2,6 +2,10 @@
 #include <stdint.h>
 #include <string.h>
 
+enum { DX32_SLOTS = 128 };
+uint32_t guest32_dx_stop(unsigned slot);
+const char *guest32_dx_interface(uint32_t address);
+
 // hDeviceWindow grows from 4 to 8 bytes and requires 8-byte alignment.
 // The four bytes before it are padding on x64.
 static inline void present9_widen(uint32_t out[16], const uint32_t in[14])

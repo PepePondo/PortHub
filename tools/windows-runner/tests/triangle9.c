@@ -33,6 +33,24 @@ void start(void)
 #endif
 #ifdef TEXTURED
     IDirect3DTexture9 *texture;
+#ifdef COMPRESSED
+    if (FAILED(IDirect3DDevice9_CreateTexture(d,8,8,0,0,D3DFMT_DXT1,D3DPOOL_MANAGED,&texture,NULL)) ||
+        IDirect3DTexture9_GetLevelCount(texture)!=4) ExitProcess(20);
+    for (unsigned level=0;level<4;level++) {
+        D3DLOCKED_RECT lock;
+        if (FAILED(IDirect3DTexture9_LockRect(texture,level,&lock,NULL,0))) ExitProcess(21);
+        int blocks=level ? 1 : 2;
+        for (int y=0;y<blocks;y++) {
+            DWORD *row=(void *)((BYTE *)lock.pBits+y*lock.Pitch);
+            for (int x=0;x<blocks;x++) {
+                row[2*x]=(x^y) ? 0x07ff : 0xf81f;
+                row[2*x+1]=0;
+            }
+        }
+        if (FAILED(IDirect3DTexture9_UnlockRect(texture,level))) ExitProcess(22);
+    }
+    if (FAILED(IDirect3DDevice9_SetTexture(d,0,(IDirect3DBaseTexture9 *)texture))) ExitProcess(23);
+#else
     if (FAILED(IDirect3DDevice9_CreateTexture(d, 8, 8, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &texture, NULL)))
         ExitProcess(8);
     D3DLOCKED_RECT lock;
@@ -43,6 +61,7 @@ void start(void)
     }
     if (FAILED(IDirect3DTexture9_UnlockRect(texture, 0)) ||
         FAILED(IDirect3DDevice9_SetTexture(d, 0, (IDirect3DBaseTexture9 *)texture))) ExitProcess(10);
+#endif
     static const struct { float x,y,z,w,u,v; } vertices[] = {
         {300,50,0,1,0.5f,0}, {550,380,0,1,1,1}, {50,380,0,1,0,1}
     };

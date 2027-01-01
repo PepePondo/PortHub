@@ -35,8 +35,30 @@ add_library(porthub_windows SHARED
 target_include_directories(porthub_windows PRIVATE ${BRIDGE} src ${HADES})
 option(PORT_HUB_I386 "Experimental PE32 runner" OFF)
 if(PORT_HUB_I386)
-    target_sources(porthub_windows PRIVATE src/pe32.c src/memory32.c src/guest32.c src/wave32.c src/dx32.c src/modules32.c src/di32.c src/ds32.c src/ds_output.c)
+    target_sources(porthub_windows PRIVATE src/pe32.c src/memory32.c src/services32.c src/guest32.c src/wave32.c src/dx32.c src/modules32.c src/di32.c src/ds32.c src/ds_output.c)
     target_compile_definitions(porthub_windows PRIVATE PORT_HUB_I386)
+    # Keep the shared Box64 tree and the default runner untouched. Insert
+    # our handoff after v0.4.4 has handled its own protection faults.
+    set(signal_source "${BOX64}/src/libtools/signals.c")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${signal_source}")
+    file(READ "${signal_source}" signal_text)
+    set(marker "    old_code = info->si_code;\n    old_pc = pc;")
+    string(FIND "${signal_text}" "${marker}" position)
+    if(position EQUAL -1)
+        message(FATAL_ERROR "Unsupported Box64 signal handler for PE32")
+    endif()
+    string(REPLACE "${marker}" "#include \"fault32_hook.inc\"\n${marker}" patched "${signal_text}")
+    set(local_signal "${CMAKE_CURRENT_BINARY_DIR}/pe32_signals.c")
+    file(CONFIGURE OUTPUT "${local_signal}" CONTENT "${patched}" @ONLY)
+    get_target_property(sources porthub_windows SOURCES)
+    list(FILTER sources EXCLUDE REGEX "/libtools/signals[.]c[.]o$")
+    set_property(TARGET porthub_windows PROPERTY SOURCES "${sources}")
+    target_sources(porthub_windows PRIVATE "${local_signal}")
+    set_source_files_properties("${local_signal}" PROPERTIES
+        INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/src;${BOX64}/src/libtools;${BOX64}/src/include;${BOX64}/src;${BOX64}/src/wrapped/generated"
+        COMPILE_DEFINITIONS "ANDROID;ARM64;CONFIG_64BIT;DYNAREC"
+        COMPILE_OPTIONS "-O1;-fvisibility=hidden")
+    target_link_options(porthub_windows PRIVATE -Wl,--wrap=Run)
 endif()
 set_source_files_properties(${BRIDGE}/embed.c src/guest32.c PROPERTIES
     INCLUDE_DIRECTORIES "${BOX64}/src/include;${BOX64}/src;${BOX64}/src/wrapped/generated"

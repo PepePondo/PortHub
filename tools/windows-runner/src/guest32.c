@@ -20,6 +20,7 @@
 #include "box64cpu.h"
 #include "bx.h"
 #include "pe32.h"
+#include "dx32_layout.h"
 
 #define STACK_SIZE (2u << 20)
 static _Thread_local uint8_t *stack;
@@ -52,15 +53,19 @@ extern void set_last_error(uint32_t);
 static onebridge_t *gates;
 
 #include "api32.inc"
-#define GATE_BYTES ((COUNT + 1) * sizeof *gates)
+#define GATE_BYTES ((COUNT + 1 + DX32_SLOTS) * sizeof *gates)
 
 // A callback can re-enter a shim. Preserve the interrupted interpreter's
 // register state and put CREATESTRUCTW on the low guest stack when needed.
+static void run_guest32(x64emu_t *emu);
+static int transferring32(void);
+static void transfer32(x64emu_t *emu,uint32_t frame);
 static uint32_t callback32(uint32_t fn, const uint32_t *args, unsigned n,
                            const void *payload, unsigned bytes, unsigned which)
 {
     x64emu_t *emu = bx_current_emu();
     uintptr_t lo = (uintptr_t)stack, sp = R_ESP;
+    if (transferring32()) return 0;
     if (!fn || !stack || n>4 || sp<lo+bytes+128 || sp>lo+STACK_SIZE) return UINT32_MAX;
     unsigned char saved[offsetof(x64emu_t, context)];
     memcpy(saved,emu,sizeof saved);
@@ -76,11 +81,11 @@ static uint32_t callback32(uint32_t fn, const uint32_t *args, unsigned n,
     R_RSP=sp;
     R_RIP=fn;
     emu->df=d_none;
-    EmuRun(emu,translate,0);
+    run_guest32(emu);
     uint32_t result=R_EAX;
     emu->quit=0;
     memcpy(emu,saved,sizeof saved);
-    return result;
+    return transferring32() ? 0 : result;
 }
 
 uint32_t guest32_window_call(uint32_t fn, uint32_t hwnd, uint32_t msg,
@@ -102,9 +107,12 @@ uint32_t guest32_enum_call(uint32_t fn, const void *info, unsigned bytes, uint32
     return callback32(fn,args,2,info,bytes,0);
 }
 
+#include "exception32.inc"
+#include "fault32.inc"
+
 typedef uint64_t u;
 
-static void invoke(void *context, void *data)
+static void invoke_impl(void *context, void *data)
 {
     x64emu_t *emu = context;
     entry32 *call = data;
@@ -166,6 +174,16 @@ static void invoke(void *context, void *data)
     R_RAX = (uint32_t)result;
 }
 
+static void invoke(void *context,void *data)
+{
+    fault_scope *s=current_scope;
+    int running=s && s->running;
+    if (s) s->running=0;
+    invoke_impl(context,data);
+    if (transferring32()) ((x64emu_t *)context)->quit=1;
+    if (s) s->running=running;
+}
+
 uint32_t guest32_image(void) { return (uintptr_t)main_image; }
 
 static int sealed;
@@ -201,6 +219,26 @@ uint32_t guest32_lookup(const char *dll, const char *name)
 }
 
 void *guest32_low(uint32_t,size_t);
+// Share one diagnostic bridge per slot across all D3D9 interfaces.
+uint32_t guest32_dx_stop(unsigned slot)
+{
+    return slot<DX32_SLOTS ? (uintptr_t)&gates[COUNT+1+slot] : 0;
+}
+
+static void stop_dx32(void *context,void *data)
+{
+    x64emu_t *emu=context;
+    uintptr_t sp=R_ESP,lo=(uintptr_t)stack;
+    uint32_t frame[2]={0};
+    if (stack && sp>=lo && sp<=lo+STACK_SIZE-sizeof frame)
+        memcpy(frame,(void *)sp,sizeof frame);
+    fprintf(stderr,"[i386] unsupported COM method on %s slot %u, guest return %08x\n",
+            guest32_dx_interface(frame[1]),(unsigned)(uintptr_t)data,frame[0]);
+    log_elapsed(12);
+    fflush(stderr);
+    _exit(12);
+}
+
 #include "stops32.inc"
 uint32_t guest32_gate(const char *name)
 {
@@ -257,7 +295,7 @@ static uint32_t run32(uintptr_t entry, uint32_t argument, int child)
     fprintf(stderr, "[i386] entering PE32 %s\n",translate ? "dynarec" : "interpreter");
     uint32_t result=3;
     if (guest32_start_tls((uint32_t *)(teb+0x100),child)) {
-        EmuRun(emu, translate, 0);
+        run_guest32(emu);
         result=R_EAX;
         emu->quit=0;
     }
@@ -289,6 +327,11 @@ static int enter32(uint8_t *image, const pe32_info *p, const char *path)
     for (size_t i = 0; i < COUNT; ++i)
         // A missing native implementation cannot prevent unrelated starts.
         if (!guest32_lookup(api[i].dll, api[i].name) && !api[i].dll) return 3;
+    for (unsigned slot=0;slot<DX32_SLOTS;slot++) {
+        void *gate=bx_bridge_cb(stop_dx32,(void *)(uintptr_t)slot,"Unsupported.D3D9");
+        if (!gate) return 3;
+        memcpy(&gates[COUNT+1+slot],gate,sizeof *gates);
+    }
     sealed=1;
     fprintf(stderr,"[i386] %u unresolved startup imports\n",missing_count);
     if (mprotect(gates, GATE_BYTES, PROT_READ)) return 3;
