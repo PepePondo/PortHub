@@ -311,6 +311,10 @@ static DWORD WINAPI publish_worker(void *arg)
     ReleaseSRWLockExclusive(&rw);
     return GetCurrentThreadId();
 }
+static void CALLBACK signal_apc(ULONG_PTR event)
+{
+    SetEvent((HANDLE)event);
+}
 static int lock_test(void)
 {
     DWORD tid, code;
@@ -338,6 +342,12 @@ static int lock_test(void)
     CHECK(!TryAcquireSRWLockExclusive(&rw), 199);
     ReleaseSRWLockExclusive(&rw);
     CloseHandle(thread);
+    // An APC runs outside the handle mutex and may signal the very event
+    // we are waiting for. A non-alertable poll must leave the APC queued.
+    CHECK(QueueUserAPC(signal_apc, GetCurrentThread(), (ULONG_PTR)tried), 200);
+    CHECK(WaitForSingleObject(tried, 0) == WAIT_TIMEOUT, 201);
+    CHECK(WaitForSingleObjectEx(tried, 0, TRUE) == WAIT_IO_COMPLETION, 202);
+    CHECK(WaitForSingleObject(tried, 0) == WAIT_OBJECT_0, 203);
     CloseHandle(tried);
     DeleteCriticalSection(&section);
     OutputDebugStringA("smoke worker locks OK");
