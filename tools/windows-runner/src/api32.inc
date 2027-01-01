@@ -68,7 +68,14 @@ extern uint32_t guest32_heap(const char *,const uint32_t *);
 #define HEAP32(fn,n) {#fn,n,NULL,"kernel32.dll",NULL,guest32_heap}
 extern uint32_t guest32_startup(const char *,const uint32_t *);
 #define START32(fn,n) {#fn,n,NULL,"kernel32.dll",NULL,guest32_startup}
+extern uint32_t guest32_environment(const char *,const uint32_t *);
+#define ENV32(fn,n) {#fn,n,NULL,"kernel32.dll",NULL,guest32_environment}
 static entry32 api[] = {
+    ENV32(GetEnvironmentStrings,0), ENV32(GetEnvironmentStringsA,0), ENV32(GetEnvironmentStringsW,0),
+    ENV32(FreeEnvironmentStringsA,1), ENV32(FreeEnvironmentStringsW,1),
+    ENV32(GetEnvironmentVariableA,3), ENV32(GetEnvironmentVariableW,3),
+    ENV32(SetEnvironmentVariableA,2), ENV32(SetEnvironmentVariableW,2),
+#undef ENV32
     START32(GetVersion,0), START32(GetVersionExA,1), START32(GetVersionExW,1),
     START32(InterlockedIncrement,1), START32(InterlockedDecrement,1),
     START32(InterlockedExchange,2), START32(InterlockedExchangeAdd,2),

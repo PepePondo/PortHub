@@ -2,6 +2,8 @@
 #include <windows.h>
 #include <stdint.h>
 #ifdef HOST_STARTUP
+void *guest32_low(uint32_t hint,size_t bytes) { return NULL; }
+void guest32_unmap(void *p,size_t bytes) {}
 extern uint32_t guest32_startup(const char *,const uint32_t *);
 void set_last_error(uint32_t e) { SetLastError(e); }
 #define CALL(n,...) guest32_startup(n,(uint32_t[]){__VA_ARGS__})
