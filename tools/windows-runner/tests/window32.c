@@ -127,6 +127,7 @@ void start(void)
     HACCEL table=LoadAcceleratorsA(wc.hInstance,MAKEINTRESOURCEA(103));
     MSG key={w,WM_KEYDOWN,VK_F1};
     if (!table || !TranslateAcceleratorA(w,table,&key) || command!=1) ExitProcess(34);
+    if (!ShowOwnedPopups(w,FALSE) || !ShowOwnedPopups(w,TRUE)) ExitProcess(35);
     PostQuitMessage(17);
     for (int i = 0; i < 100; ++i) {
         if (!PeekMessage(&slot.msg,NULL,0,0,PM_REMOVE)) continue;
