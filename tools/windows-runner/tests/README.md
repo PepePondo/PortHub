@@ -28,13 +28,15 @@ Run in order and capture the revision, Android version, GPU, exit status and san
 | window32.exe | Unicode window receives create, size, sent and posted messages. Guards survive. Quit code 17 is consumed and the program exits 0. Codes 6-8 cover geometry and messaging. |
 | ansi32.exe | Same checks with RegisterClassExA and ANSI messages. Expect exit 0. |
 | controller.exe | Press and release A, then move the left stick horizontally above half travel. After 30 seconds codes 10, 11, 12 identify the pending step. |
-| tone.exe | Press A within 30 seconds. Listen for a quiet quarter-second 480 Hz tone. Codes 4 to 7 indicate open, submit, drain or close failure. |
-| directinput.exe | Press D-pad Down, A, B in order within 30 seconds. Codes 10 through 15 cover setup and polling, 16 checks keyboard and mouse enumeration, 20 through 22 identify the pending press. |
-| directsound.exe | Listen for a quiet 400 Hz tone on the left then 600 Hz on the right. Codes 10 through 14 cover setup and buffer writes, 15 playback, 16 status or timeout, 17 device caps. |
+| tone.exe | Press A within 30 seconds. Listen for one continuous quarter-second 480 Hz tone across twelve queued buffers. Report clicks or gaps. Codes 4 to 7 indicate open, submit, drain or close failure. |
+| directinput.exe | Press D-pad Down, A, B in order within 30 seconds. Codes 10 through 15 cover setup and polling, 16 checks keyboard and mouse enumeration, 17 checks the background policy, 20 through 22 identify the pending press. |
+| directsound.exe | Listen for a quiet 400 Hz tone on the left then 600 Hz on the right. Codes 10 through 14 cover setup and buffer writes, 15 playback, 16 status or timeout, 17 device caps, 18 the 44.1 kHz primary format round trip. |
 | triangle9.exe | Red, green and blue triangle on a dark background for 300 presents. Log CreateDevice and the first Present result. |
 | texture9.exe | Teal and purple checkerboard triangle. Codes 8 to 10 indicate creation, lock or upload failure. |
 | caps9.exe | Colored triangle after device reset. Capture adapter and capability failures (11 through 15). |
 | indexed9.exe | Teal and purple checkerboard triangle using vertex and index buffers. Capture buffer and draw failures (16 through 19). |
+
+Run hello first even on a headless device. A failure before the entry marker can mean that an unrelated prebound gate is unavailable. Record the first unsupported DLL and function. DirectInput exit 20 without button presses means setup reached the polling loop.
 
 For retail startup, capture the first unavailable module, unsupported export or dynamic ordinal and the following exit or next milestone. Optional probes can fail during healthy startup. Redact personal paths. For exit 12 include the first failing log line. An unsupported COM method stops the runner and logs the interface and guest return address. A fixture can also return 12 independently.
 
