@@ -64,6 +64,7 @@ class GodotBuilder(
         }
         if (mount) check("project.binary" in inside) { "${pack.name} has no project settings, so PortHub can't run it" }
         else File(pack.parentFile, "override.cfg").writeText((if (spec.dotnet == null) OVERRIDE else OVERRIDE.replaceFirst("bptc", "bptc,dotnet")) + loadFirst(spec) + renderer(spec))
+        if (major == 4 && minor < 4) unity.convertGodotTextures(pack, progress)
         // The game's code, and a note in the pack that tells Godot it's there.
         val code = spec.dotnet?.let { net ->
             val (zip, manifest) = dotnet.build(roots(recipe).first { pack.startsWith(it) }, net, progress)

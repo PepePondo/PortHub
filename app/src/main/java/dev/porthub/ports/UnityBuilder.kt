@@ -358,6 +358,20 @@ class UnityBuilder(
     }
 
     /**
+     * For a Godot game's [pack]: rewrites its DXT and BC7 textures as ETC2, at the same size, in place, on devices that can't read them (Mali).
+     * Godot itself unpacks BC7 from 4.4 on. Before, such a texture is white.
+     */
+    suspend fun convertGodotTextures(pack: File, progress: (Float?, String) -> Unit) {
+        if (desktopTextures() == true) return
+        val label = "Converting the game's textures for this device"
+        val step = Regex("""^converted (\d+) of (\d+)""")
+        progress(0f, label)
+        run("godot-textures", pack.path) { line ->
+            step.find(line)?.let { m -> progress(m.groupValues[1].toFloat() / m.groupValues[2].toFloat(), label) }
+        }
+    }
+
+    /**
      * [UnitySpec.streamsInShared]: the patcher's streams command copies the game's .resS and .resource files from the
      * download to [dest] (over 1.9 GB in parts) and points the serialized files in [data] at them. A rebuild keeps the
      * parts that are already there.

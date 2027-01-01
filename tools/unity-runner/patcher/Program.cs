@@ -24,6 +24,7 @@ switch (mode)
     case "streams": Streams.Move(args[1], args[2], args[3], args.Length > 4 ? args[4] : null); return;
     case "gles3": Gles3.Run(args[1], args[2], args.Skip(3)); return;
     case "textures": Textures.Run(args.Skip(1)); return;
+    case "godot-textures": GodotTextures.Run(args[1]); return;
     case "dumpgles": Gles3.Dump(args[1], args[2], args.Length > 3 ? int.Parse(args[3]) : 6); return;
     case "roundtrip": Prep.Roundtrip(args[1], args.Skip(2)); return;
 }

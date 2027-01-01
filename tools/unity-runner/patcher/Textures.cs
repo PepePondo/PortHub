@@ -74,7 +74,7 @@ static class Textures
         }
     }
 
-    static void Convert4x4(byte[] d, int format)
+    public static void Convert4x4(byte[] d, int format)
     {
         int block = Formats[format].Block;
         Parallel.For(0, (d.Length / block + 1023) / 1024, chunk =>

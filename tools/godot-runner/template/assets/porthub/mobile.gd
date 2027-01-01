@@ -52,6 +52,9 @@ func _ready() -> void:
 	_hide = ProjectSettings.get_setting(RENDERER) == "forward_plus" and ProjectSettings.get_setting_with_override(RENDERER) != "forward_plus"
 	get_tree().node_added.connect(_added)
 	_find(get_tree().root)
+	var godot := Engine.get_version_info()
+	if godot.major == 4 and godot.minor == 2:
+		add_child(load("res://porthub/hover.gd").new())
 	_load_first()
 
 

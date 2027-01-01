@@ -19,6 +19,11 @@ pack in `PortHub/<game>/Game` (on the SD card if the download was there), and bu
   - `mobile.gd` keeps shadows to the few lights nearest to the camera, with fewer on slower graphics chips. It also hides what a game hides with
     `transparency`, which the mobile renderer ignores. Its list may hold things the game has deleted, so nothing goes into a typed array there: Godot crashes on that. And it corrects Godot's entries for Xbox controllers, whose released triggers otherwise read -1, which
     many games take for held down. The Retroid's own controller is one of those. (Found by [monomoon-android-unofficial](https://github.com/clankerlicious/monomoon-android-unofficial); checked in Godot's source for 4.1 and 4.6.)
+  - `hover.gd` (4.2 only) tells games what the pointer is over. Godot 4.2 waits for the system to report that the mouse came into the window, and its Android side never does.
+    Plain buttons work without that, but Ballionaire's wait for "mouse entered" and ignored every touch. Nothing inside a `SubViewportContainer` is told.
+- **Textures for a PC on Mali (4.0 to 4.3).** Mali reads neither DXT nor BC7. Godot unpacks DXT itself, but BC7 only from 4.4 on: before, those pictures are white, like
+  Ballionaire's backgrounds. On devices that can't read them, PortHub rewrites both as ETC2 in the pack while it builds the app, at the same size
+  (`godot-textures` in `tools/unity-runner/patcher`).
 - **From 4.6 on** Godot takes no pack from outside the app, and no script to run first. There the app holds the few small files Godot starts with (the game's settings, class list and
   uid list, copied on the device), and `mount.gd` opens the pack before the game's own autoloads. The errors about translations and the cursor in the log come before that; `mount.gd` loads them afterwards.
 - **Add-ons with native code** that have an Android version of their own go in the recipe's `addons`: the device downloads them from their makers' release (Godot Jolt for Arctic Eggs).
