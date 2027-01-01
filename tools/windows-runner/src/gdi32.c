@@ -118,8 +118,53 @@ static word get_dib(const word *a)
     return count;
 }
 
+// Map each destination pixel back into the source rectangle. Calculate
+// offsets from the original origin so clipping does not shift the image.
+static int stretch(const word *a)
+{
+    bitmap *src=selected_image(a[5]),*dst=selected_image(a[0]);
+    int32_t dx=a[1],dy=a[2],dw=a[3],dh=a[4],sx=a[6],sy=a[7],sw=a[8],sh=a[9];
+    if (!src || !dst || a[10]!=0x00cc0020 || !sw || !sh || !dw || !dh) return 0;
+    int64_t x0=dx,x1=x0+dw,y0=dy,y1=y0+dh;
+    if (dw<0) { x0=x1; x1=dx; }
+    if (dh<0) { y0=y1; y1=dy; }
+    if (x0<0) x0=0;
+    if (y0<0) y0=0;
+    if (x1>dst->width) x1=dst->width;
+    if (y1>dst->height) y1=dst->height;
+    if (x0>=x1 || y0>=y1) return 1;
+    bitmap copy=*src;
+    if (src==dst) {
+        size_t size=src->height*src->stride;
+        copy.bits=malloc(size);
+        if (!copy.bits) return 0;
+        memcpy(copy.bits,src->bits,size);
+        src=&copy;
+    }
+    int64_t scale_w=llabs(sw),scale_h=llabs(sh);
+    int cols[8192];
+    for (int64_t x=x0;x<x1;x++) {
+        int64_t offset=(dw>0 ? x-dx : dx-1ll-x)*scale_w/llabs(dw);
+        int64_t col=sw>0 ? sx+offset : sx-1ll-offset;
+        cols[x]=col>=0 && col<src->width ? (int)col : -1;
+    }
+    for (int64_t y=y0;y<y1;y++) {
+        int64_t offset=(dh>0 ? y-dy : dy-1ll-y)*scale_h/llabs(dh);
+        int64_t row=sh>0 ? sy+offset : sy-1ll-offset;
+        if (row<0 || row>=src->height) continue;
+        const uint8_t *in=pixel(src,0,row);
+        uint8_t *out=pixel(dst,x0,y);
+        for (int x=x0;x<x1;x++,out+=dst->bytes) {
+            if (cols[x]>=0) write_color(out,dst->bytes,read_color(in+cols[x]*src->bytes));
+        }
+    }
+    if (src==&copy) free(copy.bits);
+    return 1;
+}
+
 static word graphics_request(const char *name,const word *a)
 {
+    if (!strcmp(name,"StretchBlt")) return stretch(a);
     if (!strcmp(name,"CreateCompatibleDC")) {
         if (a[0] && !find_dc(a[0]) && !display_dc(a[0])) return 0;
         for (unsigned i=0;i<MAX_DC;i++) if (!dcs[i].selected) {

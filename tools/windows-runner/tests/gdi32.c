@@ -27,6 +27,7 @@ uint32_t user32_guest(const char *n,const uint32_t *a) { return a[0]==0x4100 ? 3
 #define GetDIBits(d,b,s,n,p,i,u) G(GetDIBits,P(d),P(b),s,n,P(p),P(i),u)
 #define SetStretchBltMode(d,m) G(SetStretchBltMode,P(d),m)
 #define DeleteObject(b) G(DeleteObject,P(b))
+#define StretchBlt(d,x,y,w,h,s,u,v,m,n,r) G(StretchBlt,P(d),x,y,w,h,P(s),u,v,m,n,r)
 #define DeleteDC(d) G(DeleteDC,P(d))
 int main(void)
 {
@@ -56,6 +57,15 @@ void start(void)
     if (raw[15]!=30 || raw[16]!=20 || raw[17]!=10) ExitProcess(5);
     raw[0]=60; raw[1]=50; raw[2]=40;
     if (GetPixel(dc,0,0)!=RGB(40,50,60)) ExitProcess(6);
+    HDC dest=CreateCompatibleDC(screen);
+    HGDIOBJ old=SelectObject(dest,other);
+    if (!dest || !old || !SetStretchBltMode(dest,COLORONCOLOR)) ExitProcess(10);
+    if (!StretchBlt(dest,0,0,6,4,dc,0,0,3,2,SRCCOPY) ||
+        GetPixel(dest,1,1)!=RGB(40,50,60) || GetPixel(dest,3,3)!=RGB(10,20,30))
+        ExitProcess(11);
+    if (!StretchBlt(dest,-2,0,6,4,dc,0,0,3,2,SRCCOPY) ||
+        GetPixel(dest,0,2)!=RGB(10,20,30)) ExitProcess(12);
+    if (SelectObject(dest,old)!=other || !DeleteDC(dest)) ExitProcess(13);
     if (SelectObject(dc,original)!=dib) ExitProcess(7);
     DWORD pixels[7]={0};
     pixels[6]=0x12345678;

@@ -75,6 +75,7 @@ extern uint32_t guest32_sync(const char *,const uint32_t *);
 extern uint32_t guest32_gdi(const char *,const uint32_t *);
 #define GDI32(fn,n) {#fn,n,NULL,"gdi32.dll",NULL,guest32_gdi}
 static entry32 api[] = {
+    GDI32(StretchBlt,11),
     GDI32(CreateCompatibleDC,1), GDI32(DeleteDC,1), GDI32(CreateCompatibleBitmap,3),
     GDI32(CreateDIBSection,6), GDI32(GetDIBits,7), GDI32(DeleteObject,1),
     GDI32(SelectObject,2), GDI32(GetPixel,3), GDI32(SetPixel,4), GDI32(SetStretchBltMode,2),
