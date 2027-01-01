@@ -182,7 +182,7 @@ class UnityBuilder(
                 spec.xinput -> "xinput=on\npadFallback=off\n"
                 spec.noPadFallbackKeys -> "padFallback=off\n"
                 else -> ""
-            }
+            } + if (picksPadsByName(File(game, "Managed"))) "padNames=xbox\n" else ""
             val envLine = if (spec.env.isNotEmpty()) "env=${spec.env.joinToString(";")}\n" else ""
             val steam = steamProperty(recipe, fromSteam)
             assemble(unsigned, recipe, spec, assets, dex, icon, "saves=${saves.path}\nargs=${spec.unityArgs}\nsettings=${settings.joinToString(",")}\n$steam$data$pad$envLine${prefsLine(spec)}", engine)
@@ -579,7 +579,7 @@ class UnityBuilder(
             // Read by the template's GameActivity (where the saves folder is).
             put("assets/porthub.properties", (properties.trimEnd('\n') + "\n" + PortBridge.saveProperty(recipe, placer.savesDir(recipe)) + hostProperties() +
                 (if (recipe.touch) "touch=on\n" else "")).toByteArray(Charsets.UTF_8), store = false)
-            if (recipe.touch) put("lib/${spec.player.abi}/$TOUCH_LIB", context.assets.open("unity/pad/${spec.player.abi}/$TOUCH_LIB").use { it.readBytes() }, store = false)
+            if (recipe.touch || "padNames=" in properties) put("lib/${spec.player.abi}/$TOUCH_LIB", context.assets.open("unity/pad/${spec.player.abi}/$TOUCH_LIB").use { it.readBytes() }, store = false)
             for ((name, f) in libs) {
                 val bytes = f.readBytes()
                 NativeLibs.check(name, bytes, spec.player.abi)
@@ -805,3 +805,13 @@ private fun prefsLine(spec: UnitySpec): String =
     if (spec.playerPrefs.isEmpty()) "" else "prefs=" + spec.playerPrefs.entries.joinToString(";") { "${it.key}=${it.value}" } + "\n"
 
 }
+
+/**
+ * Whether the game chooses a controller's button layout by its name: Rewired, or InControl with its Android layouts. Theirs for PlayStation and
+ * other controllers don't fit Android's standard order, so such a game sees them all as Xbox ones (the template's PadNames).
+ */
+internal fun picksPadsByName(managed: File): Boolean =
+    File(managed, "Rewired_Core.dll").isFile || managed.listFiles().orEmpty().any {
+        it.extension == "dll" && (it.name.startsWith("Assembly-CSharp") || it.name.startsWith("InControl")) &&
+            it.readBytes().toString(Charsets.ISO_8859_1).let { code -> "\u0000InControl\u0000" in code && "AndroidProfile" in code }
+    }

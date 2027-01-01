@@ -7185,6 +7185,7 @@
             "name": "Unity 2021.3.45f2, 64-bit",
             "verified": true,
             "experimental": false,
+            "preferred": true,
             "player": {
               "version": "2021.3.45f2",
               "url": "https://download.unity3d.com/download_unity/88f88f591b2e/MacEditorTargetInstaller/UnitySetup-Android-Support-for-Editor-2021.3.45f2.pkg",
