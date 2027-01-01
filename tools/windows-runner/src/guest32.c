@@ -37,7 +37,10 @@ static void log_elapsed(uint32_t code)
     double ms=(now.tv_sec-started.tv_sec)*1000.0+(now.tv_nsec-started.tv_nsec)/1e6;
     fprintf(stderr,"[i386] %s exit=%u elapsed=%.3f ms\n",translate ? "dynarec" : "interpreter",code,ms);
 }
-extern int guest32_track_image(void *, size_t);
+extern int guest32_map_main(const char *,const uint8_t *,size_t,uint8_t *,const pe32_info *);
+extern int guest32_start_tls(uint32_t *,int);
+extern void guest32_end_tls(int);
+extern int guest32_in_library(uintptr_t);
 extern uint32_t guest32_memory(const char *,const uint32_t *);
 void guest32_invalidate(uintptr_t start, size_t n, int release)
 {
@@ -180,6 +183,12 @@ uint32_t guest32_window_call(uint32_t fn, uint32_t hwnd, uint32_t msg,
     return callback32(fn,args,4,create,create ? 48 : 0,3);
 }
 
+uint32_t guest32_notify(uint32_t fn,uint32_t base,uint32_t reason,uint32_t reserved)
+{
+    uint32_t args[]={base,reason,reserved};
+    return callback32(fn,args,3,NULL,0,0);
+}
+
 uint32_t guest32_enum_call(uint32_t fn, const void *info, unsigned bytes, uint32_t context)
 {
     uint32_t args[]={0,context};
@@ -226,7 +235,7 @@ static void invoke(void *context, void *data)
         return;
     }
     if (call->adapter) { R_RAX = call->adapter(call->name, a); return; }
-    if (!strcmp(call->name,"ExitProcess")) log_elapsed(a[0]);
+    if (!strcmp(call->name,"ExitProcess")) { log_elapsed(a[0]); guest32_end_tls(0); }
     u result;
     switch (call->words) {
     case 0: result = ((u (*)(void))call->fn)(); break;
@@ -284,11 +293,10 @@ uint32_t guest32_lookup(const char *dll, const char *name)
     return 0;
 }
 
-static uint32_t bind32(const char *dll, const char *name)
+uint32_t guest32_missing(const char *dll,const char *name)
 {
-    uint32_t result = guest32_lookup(dll, name);
-    if (result) guest32_imported(dll);
-    return result;
+    fprintf(stderr,"[i386] unresolved %.64s!%.96s\n",dll,name);
+    return 0;
 }
 
 uint32_t guest32_gate(const char *name)
@@ -299,8 +307,9 @@ uint32_t guest32_gate(const char *name)
 void *guest32_low(uint32_t hint, size_t size)
 {
     // No MAP_FIXED. Reject a high mapping even if the kernel accepted the hint.
-    for (unsigned i = 0; i < 64; ++i) {
-        uintptr_t addr = i ? i * 0x01000000u : hint;
+    static _Atomic uint32_t cursor;
+    for (unsigned i = 0; i < 8192; ++i) {
+        uintptr_t addr = i ? 0x10000000u+(cursor++%8192)*0x10000u : hint;
         if (addr < 65536 || addr > 0x80000000u - size) continue;
         void *p = mmap((void *)addr, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
         if (p == MAP_FAILED) continue;
@@ -329,6 +338,7 @@ static uint32_t run32(uintptr_t entry, uint32_t argument, int child)
     t[6] = (uintptr_t)teb;
     t[8] = getpid();
     t[9] = gettid();
+    t[11] = (uintptr_t)(teb+0x100);
     t[12] = main_peb;
     dx_stack = R_RSP;
     uint16_t cs = R_CS;
@@ -342,17 +352,23 @@ static uint32_t run32(uintptr_t entry, uint32_t argument, int child)
     emu->quit = 0;
     emu->df = d_none;
     fprintf(stderr, "[i386] entering PE32 %s\n",translate ? "dynarec" : "interpreter");
-    EmuRun(emu, translate, 0);
+    uint32_t result=3;
+    if (guest32_start_tls((uint32_t *)(teb+0x100),child)) {
+        EmuRun(emu, translate, 0);
+        result=R_EAX;
+        emu->quit=0;
+    }
+    guest32_end_tls(child ? 3 : 0);
     R_CS = cs;
     R_RSP = dx_stack;
     munmap(teb, page);
-    return R_EAX;
+    return result;
 }
 
 int guest32_thread(uintptr_t entry, uintptr_t arg, uint32_t *code)
 {
     // DXVK creates x64 guest threads in the same process.
-    if (!main_image || entry - (uintptr_t)main_image >= main_length) return 0;
+    if (!main_image || entry>=0x80000000u || (entry - (uintptr_t)main_image >= main_length && !guest32_in_library(entry))) return 0;
     stack = guest32_low(0x50000000, STACK_SIZE);
     *code = stack ? run32(entry, arg, 1) : 8;
     if (stack) munmap(stack, STACK_SIZE);
@@ -374,7 +390,6 @@ static int enter32(uint8_t *image, const pe32_info *p, const char *path)
     translate=(!mode || strcmp(mode,"1")) && BOX64ENV(dynarec);
     // Both execution modes read guest instructions as data.
     bx_register_code(gates, GATE_BYTES, PROT_READ | PROT_EXEC);
-    if (!guest32_track_image(image,p->size)) return 3;
     extern void kd_set_image(uint8_t *, size_t);
     kd_set_image(image, p->size);
     shim_set_image(image, p->size, 0);
@@ -413,7 +428,7 @@ int try_pe32(const char *path)
     gates = guest32_low(0x40000000, GATE_BYTES);
     if (image && (uintptr_t)image != p.preferred && !p.reloc_size)
         fprintf(stderr, "[i386] fixed image base unavailable\n");
-    int ok = image && stack && gates && pe32_map(file, st.st_size, image, p.size, bind32);
+    int ok = image && stack && gates && guest32_map_main(path,file,st.st_size,image,&p);
     munmap(file, st.st_size);
     if (!ok) { fprintf(stderr, "[i386] image rejected\n"); return 3; }
     int status = enter32(image, &p, path);

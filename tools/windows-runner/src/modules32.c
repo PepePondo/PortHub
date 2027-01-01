@@ -17,7 +17,7 @@ static const char *const libraries[] = {
 };
 #define LIBS (sizeof libraries / sizeof libraries[0])
 static unsigned references[LIBS];
-static pthread_mutex_t module_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_mutex_t module_lock;
 
 extern void *guest32_low(uint32_t hint, size_t bytes);
 extern size_t u2w(const char *, uint16_t *, size_t);
@@ -80,6 +80,8 @@ static void report_missing(const char *name, const char *reason, unsigned value)
     fprintf(stderr,"[i386] %s %s (%u)\n",reason,safe,value);
 }
 
+#include "libraries32.inc"
+
 #define BASE 0x71000000u
 #define STEP 0x10000u
 static uint32_t request(const char *op, const uint32_t *a)
@@ -93,12 +95,17 @@ static uint32_t request(const char *op, const uint32_t *a)
         return 0;
     }
     if (!strncmp(op,"GetModuleFileName",17)) {
-        if (a[0] && a[0] != guest32_image()) { set_last_error(126); return 0; }
+        image32 *m=a[0] && a[0]!=guest32_image() ? by_handle(a[0]) : NULL;
+        if (a[0] && a[0]!=guest32_image() && !m) { set_last_error(126); return 0; }
         if (!a[1] || !a[2]) { set_last_error(122); return 0; }
         int wide = op[17] == 'W';
         const void *src = wide ? (void *)strings->path_w : (void *)strings->path;
         unsigned len = 0;
-        if (wide) { while (strings->path_w[len]) ++len; }
+        uint16_t path_w[300];
+        if (m) {
+            if (wide) { len=u2w(m->path,path_w,299); src=path_w; }
+            else { src=m->path; len=strlen(m->path); }
+        } else if (wide) { while (strings->path_w[len]) ++len; }
         else len = strlen(strings->path);
         uint8_t *out = (void *)(uintptr_t)a[1];
         unsigned count = len < a[2] ? len : a[2] - 1, unit = wide ? 2 : 1;
@@ -108,6 +115,24 @@ static uint32_t request(const char *op, const uint32_t *a)
         return len;
     }
     if (!strcmp(op,"GetProcAddress") || !strcmp(op,"FreeLibrary")) {
+        image32 *m=by_handle(a[0]);
+        if (m) {
+            if (!strcmp(op,"FreeLibrary")) {
+                if (!m->refs && !m->pinned) { set_last_error(6); return 0; }
+                if (m->refs && !--m->refs && !m->pinned && m->attached) {
+                    // Retain mappings so no translated return address dangles.
+                    m->attached=0;
+                    notify_image(m,0);
+                }
+                return 1;
+            }
+            char ordinal[8];
+            snprintf(ordinal,sizeof ordinal,"#%u",a[1]&65535);
+            uint32_t result=resolve_export(m,a[1]<65536 ? ordinal : (char *)(uintptr_t)a[1],0);
+            if (result && !attach_pending()) result=0;
+            if (!result) set_last_error(127);
+            return result;
+        }
         unsigned n = (a[0] - BASE) / STEP;
         if (n >= LIBS || a[0] != BASE + n * STEP || !references[n]) {
             set_last_error(6);
@@ -140,7 +165,7 @@ static uint32_t request(const char *op, const uint32_t *a)
         }
         name = narrow;
     }
-    // Only the built-in module table is searched. Resource-only loads
+    // Resource-only loads
     // and alternate search policies require a real loader.
     if (!strncmp(op,"LoadLibraryEx",13) && (a[1] || a[2])) {
         report_missing(name,"unsupported LoadLibraryEx options",a[2]);
@@ -148,6 +173,16 @@ static uint32_t request(const char *op, const uint32_t *a)
         return 0;
     }
     int index = find_library(name);
+    if (index<0) {
+        image32 *m=library(name,load);
+        if (m && (load || m->pinned || m->refs)) {
+            if (load) {
+                ++m->refs;
+                if (!attach_pending()) { --m->refs; set_last_error(1114); return 0; }
+            }
+            return (uintptr_t)m->base;
+        }
+    }
     if (index < 0 || (!load && !references[index]) ||
         (!strcmp(libraries[index],"d3d9.dll") && !getenv("KD_DXVK9_BUNDLED"))) {
         if (load) report_missing(name,index < 0 ? "unavailable module" : "missing DXVK asset",126);
@@ -160,7 +195,7 @@ static uint32_t request(const char *op, const uint32_t *a)
 
 uint32_t guest32_module(const char *op, const uint32_t *args)
 {
-    pthread_mutex_lock(&module_lock);
+    enter_loader();
     uint32_t result = request(op, args);
     pthread_mutex_unlock(&module_lock);
     return result;

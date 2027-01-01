@@ -32,8 +32,6 @@ try {
     Invoke-FixtureCommand "./input_state.exe"
     Invoke-FixtureCommand $cc ($flags + @("$PSScriptRoot/sound_mix.c", "$PSScriptRoot/../src/ds32.c", "-pthread", "-ldxguid", "-o", "sound_mix.exe"))
     Invoke-FixtureCommand "./sound_mix.exe"
-    Invoke-FixtureCommand $cc ($flags + @("$PSScriptRoot/process32.c", "$PSScriptRoot/../src/modules32.c", "-pthread", "-o", "process32.exe"))
-    Invoke-FixtureCommand "./process32.exe"
     $guest = $flags + @("-nostdlib", "-Wl,--entry,_start")
     Invoke-FixtureCommand $cc ($flags + @("$PSScriptRoot/map32.c", "$PSScriptRoot/../src/pe32.c", "-o", "map32.exe"))
     foreach ($name in "hello", "io_thread", "exception", "dynamic", "rewrite", "bench32") {
@@ -51,6 +49,8 @@ try {
     Invoke-FixtureCommand $cc ($dll + @("$PSScriptRoot/branch32.c", "$PSScriptRoot/branch32.def", "-lkernel32", "leaf32.a", "-o", "branch32.dll"))
     Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/dll32.c", "leaf32.a", "-lkernel32", "-o", "dll32.exe"))
     Invoke-FixtureCommand "./dll32.exe"
+    Invoke-FixtureCommand $cc ($flags + @("$PSScriptRoot/process32.c", "$PSScriptRoot/../src/modules32.c", "$PSScriptRoot/../src/pe32.c", "-pthread", "-o", "process32.exe"))
+    Invoke-FixtureCommand "./process32.exe"
     $ui = $guest + @("-I.", "-luser32", "-lkernel32")
     Invoke-FixtureCommand $cc ($ui + @("$PSScriptRoot/window32.c", "-o", "window32.exe"))
     Invoke-FixtureCommand "./window32.exe"

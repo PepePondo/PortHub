@@ -6,9 +6,34 @@
 
 extern int guest32_init_process(const char *);
 extern uint32_t guest32_module(const char *,const uint32_t *);
-void *guest32_low(uint32_t hint, size_t bytes) { return calloc(1,bytes); }
+void *guest32_low(uint32_t hint, size_t bytes)
+{
+    return VirtualAlloc(NULL,bytes,MEM_RESERVE|MEM_COMMIT,PAGE_READWRITE);
+}
+void guest32_unmap(void *base,size_t bytes) { assert(VirtualFree(base,0,MEM_RELEASE)); }
+int guest32_track_image(void *base,size_t bytes)
+{
+    // Only self-built DLLs in the fresh test directory. Their code fits on one page.
+    DWORD old;
+    return bytes>=8192 && VirtualProtect((BYTE *)base+4096,4096,PAGE_EXECUTE_READ,&old)
+        && FlushInstructionCache(GetCurrentProcess(),base,bytes);
+}
+extern int guest32_start_tls(uint32_t *,int);
+extern void guest32_end_tls(int);
+static unsigned calls;
+uint32_t guest32_notify(uint32_t fn,uint32_t base,uint32_t reason,uint32_t reserved)
+{
+    if (reason==DLL_PROCESS_ATTACH) calls++;
+    return ((DWORD (WINAPI *)(DWORD,DWORD,DWORD))fn)(base,reason,reserved);
+}
+uint32_t guest32_missing(const char *dll,const char *name) { return 0; }
 uint32_t guest32_image(void) { return 0x400000; }
-uint32_t guest32_lookup(const char *dll, const char *name) { return 0; }
+uint32_t guest32_lookup(const char *dll, const char *name)
+{
+    if (!_stricmp(dll,"kernel32.dll") && !strcmp(name,"GetCurrentProcessId"))
+        return (uintptr_t)GetCurrentProcessId;
+    return 0;
+}
 void set_last_error(uint32_t error) { SetLastError(error); }
 size_t u2w(const char *s, uint16_t *out, size_t cap)
 {
@@ -45,5 +70,19 @@ int main(void)
     CALL(GetStartupInfoW,(uintptr_t)&slot.info);
     assert(slot.info.cb == sizeof slot.info && !slot.info.dwFlags && !slot.info.hStdError);
     assert(slot.guard == 0xffffffff);
+    uint32_t slots[96]={0};
+    assert(guest32_start_tls(slots,0));
+    uint32_t branch=CALL(LoadLibraryA,(uintptr_t)"BRANCH32.dll");
+    uint32_t leaf=CALL(GetModuleHandleA,(uintptr_t)"leaf32.dll");
+    assert(branch && leaf && calls==3);
+    assert(CALL(GetModuleFileNameA,branch,(uintptr_t)path,sizeof path));
+    assert(!strcmp(path,"C:\\Game\\branch32.dll"));
+    assert(CALL(GetProcAddress,leaf,7) && !CALL(GetProcAddress,leaf,6));
+    uint32_t ready=CALL(GetProcAddress,branch,(uintptr_t)"ready");
+    assert(ready && ready==CALL(GetProcAddress,leaf,(uintptr_t)"leaf_ready"));
+    assert(((int (*)(void))ready)()==3);
+    assert(slots[1] && *(uint32_t *)slots[1]==37);
+    assert(CALL(FreeLibrary,branch) && !CALL(GetModuleHandleA,(uintptr_t)"branch32.dll"));
+    guest32_end_tls(0);
     return 0;
 }
