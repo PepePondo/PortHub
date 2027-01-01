@@ -111,6 +111,13 @@ void start(void)
     batch=BeginDeferWindowPos(1);
     if (!batch || !(batch=DeferWindowPos(batch,w,NULL,21,32,0,0,flags|SWP_NOSIZE)) ||
         !EndDeferWindowPos(batch) || !GetWindowRect(w,&r) || r.left!=21 || r.bottom!=152) ExitProcess(29);
+    HWND desktop=GetDesktopWindow();
+    if (!desktop || !IsWindow(desktop) || !GetClientRect(desktop,&r) || r.right<=0 ||
+        r.bottom<=0 || GetParent(w) || IsChild(w,w) || GetLastActivePopup(w)!=w) ExitProcess(30);
+    SetCapture(w);
+    if (GetCapture()!=w || !ReleaseCapture() || GetCapture()) ExitProcess(31);
+    SetFocus(w);
+    if (GetFocus()!=w || SetFocus(NULL)!=w || GetFocus()) ExitProcess(32);
     PostQuitMessage(17);
     for (int i = 0; i < 100; ++i) {
         if (!PeekMessage(&slot.msg,NULL,0,0,PM_REMOVE)) continue;
