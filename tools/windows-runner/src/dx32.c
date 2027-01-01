@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <unistd.h>
 
-enum iface { IDirect3D9, IDirect3DDevice9, IDirect3DTexture9, TYPES };
+enum iface { IDirect3D9, IDirect3DDevice9, IDirect3DTexture9, IDirect3DVertexBuffer9, IDirect3DIndexBuffer9, TYPES };
 typedef struct { enum iface type; const char *name; unsigned slot, words; } method;
 #define METHOD(type, name, slot, words) {type, #type "." #name, slot, words},
 static const method methods[] = {
@@ -29,6 +29,11 @@ static struct {
     int pitch, read_only;
 } textures[OBJECTS];
 extern void guest32_unmap(void *, size_t);
+typedef struct {
+    uint32_t size, length, read_only;
+    void *host, *guest;
+} buffer_lock;
+static buffer_lock buffers[OBJECTS];
 static int owner;
 extern uint32_t guest32_gate(const char *name);
 extern void *guest32_low(uint32_t hint, size_t size);
@@ -108,7 +113,7 @@ uint32_t guest32_dx(const char *name, const uint32_t *a)
     uint64_t self = objects[i].ptr, v[9] = {0};
     if (!strcmp(name, "Release") || !strcmp(name, "AddRef")) {
         int release = !strcmp(name, "Release");
-        if (release && objects[i].refs == 1 && textures[i].staging)
+        if (release && objects[i].refs == 1 && (textures[i].staging || buffers[i].guest))
             unsupported("release while locked");
         uint32_t refs = forward(self, release ? 2 : 1, 1, v);
         if (!release) objects[i].refs++;
@@ -181,6 +186,62 @@ uint32_t guest32_dx(const char *name, const uint32_t *a)
         *out = (int32_t)hr < 0 ? 0 : wrap(IDirect3DDevice9, device);
         fprintf(stderr, "[i386] D3D9 CreateDevice %08x\n", hr);
         return hr;
+    }
+    if (m->type == IDirect3DDevice9 && (m->slot == 26 || m->slot == 27)) {
+        if (!a[5] || a[6] || !a[1]) return INVALID_CALL;
+        uint32_t *out = (void *)(uintptr_t)a[5];
+        *out = 0;
+        uint64_t ptr = 0;
+        v[5] = (uintptr_t)&ptr;
+        uint32_t hr = forward(self, m->slot, m->words, v);
+        if ((int32_t)hr >= 0 && ptr) {
+            *out = wrap(m->slot == 26 ? IDirect3DVertexBuffer9 : IDirect3DIndexBuffer9, ptr);
+            buffers[index_of(*out)].size = a[1];
+        }
+        return hr;
+    }
+    if (m->type == IDirect3DDevice9 && (m->slot == 100 || m->slot == 104)) {
+        int arg = m->slot == 100 ? 2 : 1;
+        if (a[arg]) {
+            unsigned k = index_of(a[arg]);
+            if (objects[k].type != (arg == 2 ? IDirect3DVertexBuffer9 : IDirect3DIndexBuffer9))
+                return INVALID_CALL;
+            v[arg] = objects[k].ptr;
+        }
+    }
+    if (m->type == IDirect3DVertexBuffer9 || m->type == IDirect3DIndexBuffer9) {
+        buffer_lock *b = &buffers[i];
+        if (m->slot == 11) {
+            if (b->guest || !a[3] || a[1] >= b->size) return INVALID_CALL;
+            uint32_t remaining = b->size - a[1], len = a[2] ? a[2] : remaining;
+            if (len > remaining || len > (256u << 20)) return INVALID_CALL;
+            uint32_t *out = (void *)(uintptr_t)a[3];
+            *out = 0;
+            void *temp = guest32_low(0x28000000, len);
+            if (!temp) return 0x8007000e;
+            void *data = NULL;
+            v[3] = (uintptr_t)&data;
+            uint32_t hr = forward(self, m->slot, m->words, v);
+            if ((int32_t)hr < 0 || !data) {
+                guest32_unmap(temp, len);
+                return (int32_t)hr < 0 ? hr : INVALID_CALL;
+            }
+            if (!(a[4] & 0x2000)) memcpy(temp, data, len); // DISCARD has no old contents
+            b->host = data;
+            b->guest = temp;
+            b->length = len;
+            b->read_only = a[4] & 0x10;
+            *out = (uintptr_t)temp;
+            return hr;
+        }
+        if (m->slot == 12) {
+            if (!b->guest) return INVALID_CALL;
+            if (!b->read_only) memcpy(b->host, b->guest, b->length);
+            uint32_t hr = forward(self, m->slot, m->words, v);
+            guest32_unmap(b->guest,b->length);
+            b->guest = b->host = NULL;
+            return hr;
+        }
     }
     if (m->type == IDirect3DDevice9 && m->slot == 23) {
         if (!a[7]) return INVALID_CALL;

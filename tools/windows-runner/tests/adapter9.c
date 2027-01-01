@@ -11,6 +11,8 @@
 extern uint32_t guest32_dx(const char *, const uint32_t *);
 static IDirect3DDevice9 *device;
 static IDirect3DTexture9 *texture;
+static IDirect3DVertexBuffer9 *vb;
+static IDirect3DIndexBuffer9 *ib;
 void guest32_unmap(void *address, size_t size)
 {
     (void)size;
@@ -68,6 +70,20 @@ uint64_t bx_call(void *fn, int n, ...)
         assert(fn == (void *)texture->lpVtbl->Release);
         return IDirect3DTexture9_Release(texture);
     }
+    if (vb && v[0] == (uintptr_t)vb) {
+        if (fn == (void *)vb->lpVtbl->Lock)
+            return IDirect3DVertexBuffer9_Lock(vb,v[1],v[2],(void *)v[3],v[4]);
+        if (fn == (void *)vb->lpVtbl->Unlock) return IDirect3DVertexBuffer9_Unlock(vb);
+        assert(fn == (void *)vb->lpVtbl->Release);
+        return IDirect3DVertexBuffer9_Release(vb);
+    }
+    if (ib && v[0] == (uintptr_t)ib) {
+        if (fn == (void *)ib->lpVtbl->Lock)
+            return IDirect3DIndexBuffer9_Lock(ib,v[1],v[2],(void *)v[3],v[4]);
+        if (fn == (void *)ib->lpVtbl->Unlock) return IDirect3DIndexBuffer9_Unlock(ib);
+        assert(fn == (void *)ib->lpVtbl->Release);
+        return IDirect3DIndexBuffer9_Release(ib);
+    }
     if (n == 1 && (!device || v[0] != (uintptr_t)device)) {
         IDirect3D9 *api = (void *)v[0];
         assert(fn == (void *)api->lpVtbl->Release);
@@ -78,6 +94,19 @@ uint64_t bx_call(void *fn, int n, ...)
     if (IS(GetCreationParameters)) return IDirect3DDevice9_GetCreationParameters(device,(void *)v[1]);
     if (IS(GetViewport)) return IDirect3DDevice9_GetViewport(device,(void *)v[1]);
     if (IS(Reset)) return IDirect3DDevice9_Reset(device,(void *)v[1]);
+    if (IS(CreateVertexBuffer)) {
+        HRESULT hr=IDirect3DDevice9_CreateVertexBuffer(device,v[1],v[2],v[3],v[4],(void *)v[5],NULL);
+        vb=*(IDirect3DVertexBuffer9 **)v[5];
+        return hr;
+    }
+    if (IS(CreateIndexBuffer)) {
+        HRESULT hr=IDirect3DDevice9_CreateIndexBuffer(device,v[1],v[2],v[3],v[4],(void *)v[5],NULL);
+        ib=*(IDirect3DIndexBuffer9 **)v[5];
+        return hr;
+    }
+    if (IS(SetStreamSource)) return IDirect3DDevice9_SetStreamSource(device,v[1],(void *)v[2],v[3],v[4]);
+    if (IS(SetIndices)) return IDirect3DDevice9_SetIndices(device,(void *)v[1]);
+    if (IS(DrawIndexedPrimitive)) return IDirect3DDevice9_DrawIndexedPrimitive(device,v[1],v[2],v[3],v[4],v[5],v[6]);
     if (IS(CreateTexture)) {
         HRESULT hr = IDirect3DDevice9_CreateTexture(device,v[1],v[2],v[3],v[4],v[5],v[6],(void *)v[7],NULL);
         texture = *(IDirect3DTexture9 **)v[7];
@@ -170,6 +199,30 @@ int main(void)
     center = pixel(read,160,120);
     printf("D3D9 textured center %06lx\n",center);
     assert(center == 0x28b4cd && pixel(read,0,0) == corner);
+    assert(!DRAW(CreateVertexBuffer,d,sizeof textured,0,D3DFVF_XYZRHW | D3DFVF_TEX1,D3DPOOL_MANAGED,base+320,0));
+    assert(!DRAW(CreateIndexBuffer,d,6,0,D3DFMT_INDEX16,D3DPOOL_MANAGED,base+324,0));
+    uint32_t vertex=pp[80], index=pp[81];
+    assert(CALL("IDirect3DVertexBuffer9.Lock",vertex,1,sizeof textured,base+328,0)==(uint32_t)D3DERR_INVALIDCALL);
+    assert(!CALL("IDirect3DVertexBuffer9.Lock",vertex,0,0,base+328,0));
+    memcpy((void *)(uintptr_t)pp[82],textured,sizeof textured);
+    assert(!CALL("IDirect3DVertexBuffer9.Unlock",vertex));
+    assert(!CALL("IDirect3DIndexBuffer9.Lock",index,0,6,base+328,0));
+    uint16_t indices[]={0,1,2};
+    memcpy((void *)(uintptr_t)pp[82],indices,sizeof indices);
+    assert(!CALL("IDirect3DIndexBuffer9.Unlock",index));
+    assert(!DRAW(SetStreamSource,d,0,vertex,0,sizeof textured[0]));
+    assert(!DRAW(SetIndices,d,index));
+    assert(!DRAW(Clear,d,0,0,D3DCLEAR_TARGET,0xff101020,0x3f800000,0));
+    assert(!DRAW(BeginScene,d));
+    assert(!DRAW(DrawIndexedPrimitive,d,D3DPT_TRIANGLELIST,0,0,3,0,1));
+    assert(!DRAW(EndScene,d));
+    assert(!IDirect3DDevice9_GetRenderTargetData(device,back,read));
+    assert(pixel(read,160,120)==0x28b4cd && pixel(read,0,0)==corner);
+    puts("D3D9 indexed texture passed");
+    assert(!DRAW(SetStreamSource,d,0,0,0,0));
+    assert(!DRAW(SetIndices,d,0));
+    CALL("Release",index);
+    CALL("Release",vertex);
     assert(!DRAW(SetTexture,d,0,0));
     CALL("Release",tex);
     texture = NULL;

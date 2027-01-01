@@ -55,17 +55,40 @@ void start(void)
 #endif
     if (FAILED(IDirect3DDevice9_SetFVF(d, fvf)) ||
         FAILED(IDirect3DDevice9_SetRenderState(d, D3DRS_LIGHTING, FALSE))) ExitProcess(5);
+#ifdef INDEXED
+    IDirect3DVertexBuffer9 *vb;
+    IDirect3DIndexBuffer9 *ib;
+    void *dst;
+    if (FAILED(IDirect3DDevice9_CreateVertexBuffer(d,sizeof vertices,0,fvf,D3DPOOL_MANAGED,&vb,NULL)) ||
+        FAILED(IDirect3DDevice9_CreateIndexBuffer(d,6,0,D3DFMT_INDEX16,D3DPOOL_MANAGED,&ib,NULL))) ExitProcess(16);
+    if (FAILED(IDirect3DVertexBuffer9_Lock(vb,0,0,&dst,0))) ExitProcess(17);
+    for (unsigned i=0; i<sizeof vertices; ++i) ((BYTE *)dst)[i]=((const BYTE *)vertices)[i];
+    if (FAILED(IDirect3DVertexBuffer9_Unlock(vb)) ||
+        FAILED(IDirect3DIndexBuffer9_Lock(ib,0,6,&dst,0))) ExitProcess(18);
+    for (unsigned i=0; i<3; ++i) ((WORD *)dst)[i]=i;
+    if (FAILED(IDirect3DIndexBuffer9_Unlock(ib)) ||
+        FAILED(IDirect3DDevice9_SetStreamSource(d,0,vb,0,sizeof vertices[0])) ||
+        FAILED(IDirect3DDevice9_SetIndices(d,ib))) ExitProcess(19);
+#endif
     for (unsigned i = 0; i < 300; ++i) {
         if (!pump()) ExitProcess(6);
         if (FAILED(IDirect3DDevice9_Clear(d, 0, NULL, D3DCLEAR_TARGET, 0xff101020, 1, 0)) ||
             FAILED(IDirect3DDevice9_BeginScene(d)) ||
+#ifdef INDEXED
+            FAILED(IDirect3DDevice9_DrawIndexedPrimitive(d,D3DPT_TRIANGLELIST,0,0,3,0,1)) ||
+#else
             FAILED(IDirect3DDevice9_DrawPrimitiveUP(d, D3DPT_TRIANGLELIST, 1, vertices, sizeof vertices[0])) ||
+#endif
             FAILED(IDirect3DDevice9_EndScene(d)) ||
             FAILED(IDirect3DDevice9_Present(d, NULL, NULL, NULL, NULL))) ExitProcess(7);
     }
 #ifdef TEXTURED
     IDirect3DDevice9_SetTexture(d, 0, NULL);
     IDirect3DTexture9_Release(texture);
+#endif
+#ifdef INDEXED
+    IDirect3DVertexBuffer9_Release(vb);
+    IDirect3DIndexBuffer9_Release(ib);
 #endif
     IDirect3DDevice9_Release(d);
     IDirect3D9_Release(api);

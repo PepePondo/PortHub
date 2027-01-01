@@ -54,6 +54,7 @@ try {
     Invoke-FixtureCommand $cc ($ui + @("$PSScriptRoot/triangle9.c", "-ld3d9", "-o", "triangle9.exe"))
     Invoke-FixtureCommand $cc ($ui + @("-DTEXTURED", "$PSScriptRoot/triangle9.c", "-ld3d9", "-o", "texture9.exe"))
     Invoke-FixtureCommand $cc ($ui + @("-DPROBE_CAPS", "$PSScriptRoot/triangle9.c", "-ld3d9", "-o", "caps9.exe"))
+    Invoke-FixtureCommand $cc ($ui + @("-DINDEXED", "-DTEXTURED", "$PSScriptRoot/triangle9.c", "-ld3d9", "-o", "indexed9.exe"))
 } finally {
     Pop-Location
 }
