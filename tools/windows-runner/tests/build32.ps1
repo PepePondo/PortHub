@@ -71,6 +71,8 @@ try {
         Invoke-FixtureCommand "./catch$case.exe"
     }
     $ui = $guest + @("-I.", "-luser32", "-lkernel32")
+    Invoke-FixtureCommand $cc ($ui + @("-DCATCH_WINDOW", "-DROUNDS=2000", "$PSScriptRoot/catch32.c", "-lntdll", "-o", "catchwnd.exe"))
+    Invoke-FixtureCommand "./catchwnd.exe"
     Invoke-FixtureCommand $cc ($ui + @("$PSScriptRoot/window32.c", "-lgdi32", "-o", "window32.exe"))
     Invoke-FixtureCommand "./window32.exe"
     Invoke-FixtureCommand $cc ($ui + @("-DTEST_ansi", "$PSScriptRoot/window32.c", "-lgdi32", "-o", "ansi32.exe"))
