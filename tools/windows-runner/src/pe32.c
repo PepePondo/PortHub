@@ -1,6 +1,8 @@
 // PE32 only. The caller owns the input bytes and zero-filled destination.
 #include "pe32.h"
 #include <string.h>
+#include <stdio.h>
+#include <stdlib.h>
 
 static uint16_t word(const uint8_t *p) { uint16_t v; memcpy(&v, p, 2); return v; }
 static uint32_t dword(const uint8_t *p) { uint32_t v; memcpy(&v, p, 4); return v; }
@@ -23,10 +25,11 @@ int pe32_read(const uint8_t *file, size_t length, pe32_info *out)
     unsigned count = word(coff + 2);
     size_t table = (size_t)nt + 24 + word(coff + 16);
     if (!count || count > 96 || headers > length || !fits(headers, table, count * 40) ||
-        size > (512u << 20) || headers >= size || entry < headers || entry >= size ||
-        dword(opt + 168) || dword(opt + 200) || dword(opt + 208)) return -1; // TLS, delay, CLR
+        size > (512u << 20) || headers >= size || (entry < headers && (entry || !(word(coff+18)&0x2000))) || entry >= size ||
+        dword(opt + 200) || dword(opt + 208)) return -1; // delay, CLR
     *out = (pe32_info){dword(opt + 28), size, entry, headers, table, count,
-        dword(opt + 104), dword(opt + 108), dword(opt + 136), dword(opt + 140)};
+        dword(opt + 104), dword(opt + 108), dword(opt + 136), dword(opt + 140),
+        dword(opt+96), dword(opt+100), dword(opt+168), dword(opt+172), !!(word(coff+18)&0x2000)};
     return 1;
 }
 
@@ -73,8 +76,16 @@ static int imports(uint8_t *base, const pe32_info *p, pe32_resolver resolve)
             if (!budget-- || !fits(p->size, names, 4) || !fits(p->size, slot, 4)) return 0;
             uint32_t item = dword(base + names);
             if (!item) break;
-            if (item >= p->size) return 0; // includes ordinals
-            const char *name = text_at(base, p->size, item + 2);
+            char ordinal[8];
+            const char *name;
+            if (item & 0x80000000u) {
+                if (item & 0x7fff0000u) return 0;
+                snprintf(ordinal,sizeof ordinal,"#%u",item & 65535);
+                name=ordinal;
+            } else {
+                if (item >= p->size) return 0;
+                name=text_at(base,p->size,item+2);
+            }
             if (!name) return 0;
             uint32_t target = resolve(lib, name);
             if (!target) return 0;
@@ -101,6 +112,61 @@ int pe32_map(const uint8_t *file, size_t length, uint8_t *base, size_t capacity,
         last = va + span;
         if (va <= p.entry && p.entry < last && (dword(s + 36) & 0x20000000)) executable = 1;
     }
-    return executable && relocate(base, &p, (uint32_t)(uintptr_t)base - p.preferred)
+    return (executable || (p.dll && !p.entry)) && relocate(base, &p, (uint32_t)(uintptr_t)base - p.preferred)
         && imports(base, &p, resolve);
+}
+
+uint32_t pe32_export(uint8_t *base, const pe32_info *p, const char *name, const char **forward)
+{
+    *forward=NULL;
+    if (!p->exports || p->export_size<40 || !fits(p->size,p->exports,p->export_size)) return 0;
+    uint8_t *d=base+p->exports;
+    uint32_t first=dword(d+16), total=dword(d+20), named=dword(d+24);
+    uint32_t fn=dword(d+28), names=dword(d+32), ord=dword(d+36);
+    if (total>65536 || named>65536 || !fits(p->size,fn,total*4) ||
+        !fits(p->size,names,named*4) || !fits(p->size,ord,named*2)) return 0;
+    uint32_t index=total;
+    if (*name=='#') {
+        char *end;
+        unsigned long n=strtoul(name+1,&end,10);
+        if (end==name+1 || *end || n>65535 || n<first) return 0;
+        index=n-first;
+    } else for (unsigned i=0;i<named;i++) {
+        const char *entry=text_at(base,p->size,dword(base+names+i*4));
+        if (!entry) return 0;
+        if (!strcmp(name,entry)) { index=word(base+ord+i*2); break; }
+    }
+    if (index>=total) return 0;
+    uint32_t rva=dword(base+fn+index*4);
+    if (!rva || rva>=p->size) return 0;
+    if (rva-p->exports < p->export_size) {
+        *forward=text_at(base,p->exports+p->export_size,rva);
+        return 0;
+    }
+    return (uint32_t)(uintptr_t)(base+rva);
+}
+
+int pe32_get_tls(uint8_t *base, const pe32_info *p, pe32_tls *tls)
+{
+    memset(tls,0,sizeof *tls);
+    if (!p->tls && !p->tls_size) return 1;
+    if (!p->tls || p->tls_size<24 || !fits(p->size,p->tls,p->tls_size)) return 0;
+    uint8_t *dir=base+p->tls;
+    uint32_t image=(uintptr_t)base, start=dword(dir), end=dword(dir+4);
+    uint32_t index=dword(dir+8), list=dword(dir+12);
+    tls->zeros=dword(dir+16);
+    if (end<start || (start && !fits(p->size,start-image,end-start)) ||
+        (!start && end) || !fits(p->size,index-image,4) ||
+        (uint64_t)end-start+tls->zeros>(16u<<20)) return 0;
+    tls->index=(void *)(uintptr_t)index;
+    tls->data=(void *)(uintptr_t)start;
+    tls->size=end-start;
+    if (!list) return 1;
+    for (uint32_t off=list-image; fits(p->size,off,4); off+=4) {
+        uint32_t cb=dword(base+off);
+        if (!cb) return 1;
+        if (cb-image>=p->size || tls->count==64) return 0;
+        tls->callbacks[tls->count++]=cb;
+    }
+    return 0;
 }

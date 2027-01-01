@@ -46,6 +46,11 @@ try {
     Invoke-FixtureCommand $hostcc ($flags + @("$PSScriptRoot/shaders.c", "-ld3dcompiler_47", "-o", "shaders.exe"))
     Invoke-FixtureCommand "./shaders.exe" @("shaders.h")
     Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/controller.c", "-lkernel32", "-lxinput1_4", "-o", "controller.exe"))
+    $dll = $flags + @("-nostdlib", "-shared", "-Wl,--entry,_entry@12")
+    Invoke-FixtureCommand $cc ($dll + @("$PSScriptRoot/leaf32.c", "$PSScriptRoot/leaf32.def", "-lkernel32", "-Wl,--out-implib,leaf32.a", "-o", "leaf32.dll"))
+    Invoke-FixtureCommand $cc ($dll + @("$PSScriptRoot/branch32.c", "$PSScriptRoot/branch32.def", "-lkernel32", "leaf32.a", "-o", "branch32.dll"))
+    Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/dll32.c", "leaf32.a", "-lkernel32", "-o", "dll32.exe"))
+    Invoke-FixtureCommand "./dll32.exe"
     $ui = $guest + @("-I.", "-luser32", "-lkernel32")
     Invoke-FixtureCommand $cc ($ui + @("$PSScriptRoot/window32.c", "-o", "window32.exe"))
     Invoke-FixtureCommand "./window32.exe"
