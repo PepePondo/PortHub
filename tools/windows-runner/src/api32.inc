@@ -70,7 +70,12 @@ extern uint32_t guest32_startup(const char *,const uint32_t *);
 #define START32(fn,n) {#fn,n,NULL,"kernel32.dll",NULL,guest32_startup}
 extern uint32_t guest32_environment(const char *,const uint32_t *);
 #define ENV32(fn,n) {#fn,n,NULL,"kernel32.dll",NULL,guest32_environment}
+extern uint32_t guest32_sync(const char *,const uint32_t *);
+#define SYNC32(fn,n) {#fn,n,NULL,"kernel32.dll",NULL,guest32_sync}
 static entry32 api[] = {
+    SYNC32(CreateMutexA,3), SYNC32(CreateMutexW,3), SYNC32(ReleaseMutex,1),
+    SYNC32(WaitForMultipleObjects,4), DESCRIBE(ResumeThread,1)
+#undef SYNC32
     ENV32(GetEnvironmentStrings,0), ENV32(GetEnvironmentStringsA,0), ENV32(GetEnvironmentStringsW,0),
     ENV32(FreeEnvironmentStringsA,1), ENV32(FreeEnvironmentStringsW,1),
     ENV32(GetEnvironmentVariableA,3), ENV32(GetEnvironmentVariableW,3),

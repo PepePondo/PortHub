@@ -61,6 +61,8 @@ try {
     Invoke-FixtureCommand "./process32.exe"
     Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/services32.c", "-lkernel32", "-lole32", "-lwinmm", "-o", "services32.exe"))
     Invoke-FixtureCommand "./services32.exe"
+    Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/wait32.c", "-lkernel32", "-o", "wait32.exe"))
+    Invoke-FixtureCommand "./wait32.exe"
     Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/unwind32.c", "-lkernel32", "-o", "unwind32.exe"))
     Invoke-FixtureCommand "./unwind32.exe"
     Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/access32.c", "-lkernel32", "-o", "access32.exe"))
