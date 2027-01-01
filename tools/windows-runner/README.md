@@ -167,6 +167,13 @@ bridge, as does every call if the page cannot be set up. This follows
 of handling common calls locally with a fallback. The Windows runner uses
 the existing Box64 instance and needs no extra runtime files.
 
+### Archive read checks
+
+The Windows smoke program repeats pairs of adjacent 16 KiB OVERLAPPED reads
+from its own executable. It checks the contents against a single larger read,
+the byte after the buffer, completion counts, a short read at EOF and the
+file position. This check runs when the probe executable is at least 32 KiB.
+
 ### Worker waits
 
 The Windows runner uses Android threads. A creator waits on a private condition
@@ -174,7 +181,9 @@ until the new thread publishes its ID, before it enters the DLL loader. Each
 contended SRW lock or condition variable registers a waiter in a bucket derived
 from its address. An empty bucket lets an unlock skip the kernel wake. The actual
 wait and wake still use the original address. The smoke test checks thread IDs,
-recursive critical sections, and shared and exclusive lock handoff and timeout.
+recursive critical sections, spin count round trips, and shared and exclusive
+lock handoff and timeout. Four workers also check for lost updates and missed
+wakes across 16,384 critical section acquisitions.
 
 ### Memory
 

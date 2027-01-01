@@ -362,6 +362,18 @@ static CRITICAL_SECTION section;
 static SRWLOCK rw;
 static CONDITION_VARIABLE changed;
 static int published;
+enum { LOCK_WORKERS = 4, LOCK_ROUNDS = 4096 };
+static unsigned increments;
+static DWORD WINAPI increment_worker(void *arg)
+{
+    (void)arg;
+    for (int i = 0; i < LOCK_ROUNDS; ++i) {
+        EnterCriticalSection(&section);
+        ++increments;
+        LeaveCriticalSection(&section);
+    }
+    return 0;
+}
 static DWORD WINAPI publish_worker(void *arg)
 {
     if (TryEnterCriticalSection(&section)) return 1;
@@ -385,6 +397,8 @@ static int lock_test(void)
 {
     DWORD tid, code;
     InitializeCriticalSection(&section);
+    CHECK(SetCriticalSectionSpinCount(&section, 16) == 0, 275);
+    CHECK(SetCriticalSectionSpinCount(&section, 4000) == 16, 276);
     InitializeSRWLock(&rw);
     InitializeConditionVariable(&changed);
     HANDLE tried = CreateEventW(NULL, FALSE, FALSE, NULL);
@@ -415,6 +429,21 @@ static int lock_test(void)
     CHECK(WaitForSingleObjectEx(tried, 0, TRUE) == WAIT_IO_COMPLETION, 202);
     CHECK(WaitForSingleObject(tried, 0) == WAIT_OBJECT_0, 203);
     CloseHandle(tried);
+
+    // Queue several workers behind the owner, then race short handoffs.
+    HANDLE workers[LOCK_WORKERS];
+    EnterCriticalSection(&section);
+    for (int i = 0; i < LOCK_WORKERS; ++i) {
+        workers[i] = CreateThread(NULL, 0, increment_worker, NULL, 0, NULL);
+        CHECK(workers[i], 277);
+    }
+    LeaveCriticalSection(&section);
+    for (int i = 0; i < LOCK_WORKERS; ++i) {
+        CHECK(WaitForSingleObject(workers[i], 5000) == WAIT_OBJECT_0, 278);
+        CloseHandle(workers[i]);
+    }
+    CHECK(increments == LOCK_WORKERS * LOCK_ROUNDS, 279);
+    CHECK(SetCriticalSectionSpinCount(&section, 0) == 4000, 280);
     DeleteCriticalSection(&section);
     OutputDebugStringA("smoke worker locks OK");
     return 0;
@@ -606,6 +635,25 @@ static int read_test(DWORD flags)
     CHECK(ReadFile(f, buf, 2, &got, &op) && got == 2 && buf[0] == 'M' && buf[1] == 'Z', 112);
     CHECK(SetFilePointerEx(f, zero, &pos, FILE_CURRENT) &&
           pos.QuadPart == (flags ? 0 : 2), 113);
+    if (flags && size.QuadPart >= 32768) {
+        // Exercise the seek, read, read pattern used by archive loaders.
+        // Each request must report and copy only its own block.
+        enum { BLOCK = 16384 };
+        static BYTE reference[2 * BLOCK], chunk[BLOCK + 1];
+        CHECK(ReadFile(f, reference, sizeof reference, &got, &op) && got == sizeof reference, 281);
+        for (int i = 0; i < 12; ++i) {
+            op.Offset = (i % 2) * BLOCK;
+            chunk[BLOCK] = 0xa5;
+            CHECK(ReadFile(f, chunk, BLOCK, &got, &op) && got == BLOCK, 282);
+            CHECK(GetOverlappedResult(f, &op, &got, FALSE) && got == BLOCK, 283);
+            CHECK(chunk[BLOCK] == 0xa5, 284);
+            for (DWORD j = 0; j < BLOCK; ++j) CHECK(chunk[j] == reference[op.Offset + j], 285);
+        }
+        op.Offset = size.LowPart - 2;
+        CHECK(ReadFile(f, chunk, BLOCK, &got, &op) && got == 2, 286);
+        CHECK(SetFilePointerEx(f, zero, &pos, FILE_CURRENT) && !pos.QuadPart, 287);
+        OutputDebugStringA("smoke paired archive reads OK");
+    }
     CHECK(CloseHandle(op.hEvent) && CloseHandle(f), 114);
     OutputDebugStringA(flags ? "smoke overlapped reads OK" : "smoke synchronous reads OK");
     return 0;
