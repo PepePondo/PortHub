@@ -25,8 +25,29 @@ static uint32_t version_info(uint32_t address,int wide)
 #include "ctype32.inc"
 #include "settings32.inc"
 
+#ifndef _WIN32
+extern int guest32_dialog(const uint16_t *,int,const uint16_t *,int,int);
+static uint32_t message32(const uint32_t *a)
+{
+    const char *text=a[1] ? (const char *)(uintptr_t)a[1] : "";
+    const char *title=a[2] ? (const char *)(uintptr_t)a[2] : "";
+    size_t n=strnlen(text,65536),k=strnlen(title,4096);
+    if (n==65536 || k==4096) return text_error(87);
+    uint16_t *buf=calloc(n+k+2,sizeof *buf);
+    if (!buf) return text_error(8);
+    int tn=decode_bytes((const uint8_t *)text,n,buf,n,1,0);
+    int kn=decode_bytes((const uint8_t *)title,k,buf+n+1,k,1,0);
+    int result=guest32_dialog(buf+n+1,kn,buf,tn,a[3]);
+    free(buf);
+    return result ? (uint32_t)result : text_error(50);
+}
+#endif
+
 uint32_t guest32_startup(const char *name,const uint32_t *a)
 {
+#ifndef _WIN32
+    if (!strcmp(name,"MessageBoxA")) return message32(a);
+#endif
     if (!strncmp(name,"GetLocaleInfo",13) || !strncmp(name,"GetWindowsDirectory",19) ||
         !strncmp(name,"GetSystemDirectory",18) || !strcmp(name,"GetUserDefaultLCID") ||
         !strcmp(name,"GetThreadLocale") || !strcmp(name,"SetHandleCount") ||

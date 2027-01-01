@@ -105,6 +105,7 @@ try {
     Invoke-FixtureCommand $cc ($flags + @("-DHOST_GDI", "$PSScriptRoot/gdi32.c",
         "$PSScriptRoot/../src/gdi32.c", "-pthread", "-o", "gdi_adapter.exe"))
     Invoke-FixtureCommand "./gdi_adapter.exe"
+    Invoke-FixtureCommand $cc ($ui + @("$PSScriptRoot/dialog32.c", "-o", "dialog32.exe"))
     Invoke-FixtureCommand $cc ($ui + @("$PSScriptRoot/gdiscreen32.c", "-lgdi32", "-o", "gdiscreen32.exe"))
     Invoke-FixtureCommand $cc ($ui + @("$PSScriptRoot/directsound.c", "-ldsound", "-o", "directsound.exe"))
     Invoke-FixtureCommand $cc ($ui + @("$PSScriptRoot/directinput.c", "-ldinput8", "-ldxguid", "-o", "directinput.exe"))

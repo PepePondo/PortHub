@@ -48,6 +48,56 @@ public class GameActivity extends NativeActivity {
         return surface;
     }
 
+    // Called synchronously by a PE32 guest worker. Only Android's UI thread
+    // owns the dialog. Never infer a button press when no window is available.
+    public int guestMessage(String title, String text, int flags) {
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) return 0;
+        int[] ids;
+        switch (flags & 15) {
+            case 0: ids = new int[]{1}; break;
+            case 1: ids = new int[]{1, 2}; break;
+            case 2: ids = new int[]{3, 4, 5}; break;
+            case 3: ids = new int[]{6, 7, 2}; break;
+            case 4: ids = new int[]{6, 7}; break;
+            case 5: ids = new int[]{4, 2}; break;
+            case 6: ids = new int[]{2, 10, 11}; break;
+            default: return 0;
+        }
+        String[] labels = {"", "OK", "Cancel", "Abort", "Retry", "Ignore", "Yes", "No",
+                "", "", "Try again", "Continue"};
+        java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+        int[] answer = {0};
+        runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed()) {
+                done.countDown();
+                return;
+            }
+            android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(this)
+                    .setTitle(title.isEmpty() ? "Game message" : "Game message · " + title)
+                    .setMessage(text).setCancelable(false)
+                    .setOnDismissListener(d -> done.countDown())
+                    .setPositiveButton(labels[ids[0]], (d, w) -> answer[0] = ids[0]);
+            if (ids.length > 1)
+                builder.setNegativeButton(labels[ids[1]], (d, w) -> answer[0] = ids[1]);
+            if (ids.length > 2)
+                builder.setNeutralButton(labels[ids[2]], (d, w) -> answer[0] = ids[2]);
+            try {
+                android.app.AlertDialog dialog = builder.show();
+                int index = (flags >> 8) & 3;
+                if (index < ids.length) dialog.getButton(-1 - index).requestFocus();
+            } catch (WindowManager.BadTokenException e) {
+                done.countDown();
+            }
+        });
+        try {
+            done.await();
+            return answer[0];
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return 0;
+        }
+    }
+
     @Override protected void onCreate(Bundle state) {
         Starts start = Starts.begin(this);
         try {

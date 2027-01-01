@@ -148,6 +148,7 @@ static entry32 api[] = {
     WAVE(waveOutSetVolume,2), WAVE(waveOutGetVolume,2),
     WAVE(waveOutOpen, 6), WAVE(waveOutClose, 1), WAVE(waveOutWrite, 3),
     WAVE(waveOutPrepareHeader, 3), WAVE(waveOutUnprepareHeader, 3),
+    {"MessageBoxA",4,NULL,"user32.dll",NULL,guest32_startup},
     USER(GetClassLongA,2), USER(GetClassLongW,2), USER(GetWindowLongA,2), USER(GetWindowLongW,2),
     USER(GetWindowThreadProcessId,2), USER(GetTopWindow,1), USER(GetWindow,2),
     USER(IsIconic,1), USER(GetActiveWindow,0), USER(GetCursorPos,1), USER(ShowCursor,1),
