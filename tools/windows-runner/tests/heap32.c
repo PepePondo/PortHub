@@ -98,5 +98,27 @@ void start(void)
     assert(VALID(h,0) && !VALID(h,p+1) && COMPACT(h)==0);
     assert(DESTROY(h) && !mappings && !ALLOC(h,0,8));
 #endif
+#ifdef HOST_HEAP
+#define BA(fn,first,...) H(fn,(DWORD)(first),##__VA_ARGS__)
+#else
+#define BA(fn,...) ((DWORD)fn(__VA_ARGS__))
+#endif
+    DWORD fixed=BA(LocalAlloc,LPTR,32);
+    if (!fixed || *(volatile DWORD *)fixed || BA(LocalSize,(HANDLE)fixed)<32) ExitProcess(15);
+    *(volatile DWORD *)fixed=42;
+    DWORD expanded=BA(LocalReAlloc,(HANDLE)fixed,128,LMEM_MOVEABLE|LMEM_ZEROINIT);
+    if (!expanded || *(volatile DWORD *)expanded!=42 || BA(LocalFree,(HANDLE)expanded)) ExitProcess(16);
+    DWORD block=BA(GlobalAlloc,GHND,32),ptr=BA(GlobalLock,(HANDLE)block);
+    if (!ptr || *(volatile DWORD *)ptr || BA(GlobalHandle,(HANDLE)ptr)!=block ||
+        BA(GlobalLock,(HANDLE)block)!=ptr || (BA(GlobalFlags,(HANDLE)block)&255)!=2) ExitProcess(17);
+    *(volatile DWORD *)ptr=81;
+    if (!BA(GlobalUnlock,(HANDLE)block) || BA(GlobalUnlock,(HANDLE)block) || GetLastError()) ExitProcess(18);
+    if (BA(GlobalReAlloc,(HANDLE)block,4096,GHND)!=block) ExitProcess(19);
+    ptr=BA(GlobalLock,(HANDLE)block);
+    if (!ptr || *(volatile DWORD *)ptr!=81 || *(volatile DWORD *)(ptr+4092) ||
+        BA(GlobalUnlock,(HANDLE)block) || BA(GlobalFree,(HANDLE)block)) ExitProcess(20);
+    DWORD discarded=BA(GlobalAlloc,GMEM_MOVEABLE,0);
+    if (!discarded || !(BA(GlobalFlags,(HANDLE)discarded)&GMEM_DISCARDED) ||
+        BA(GlobalLock,(HANDLE)discarded) || BA(GlobalFree,(HANDLE)discarded)) ExitProcess(21);
     ExitProcess(0);
 }

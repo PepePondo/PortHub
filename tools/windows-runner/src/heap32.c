@@ -266,10 +266,13 @@ static uint32_t heap_request(const char *name,const uint32_t *a)
     return 0;
 }
 
+#include "blocks32.inc"
+
 uint32_t guest32_heap(const char *name,const uint32_t *args)
 {
     pthread_mutex_lock(&heap_lock);
-    uint32_t result=heap_request(name,args);
+    uint32_t result=(*name=='L' || !strncmp(name,"Global",6)) ?
+        block_request(name,args) : heap_request(name,args);
     pthread_mutex_unlock(&heap_lock);
     return result;
 }

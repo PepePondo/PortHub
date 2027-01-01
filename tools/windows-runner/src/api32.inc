@@ -139,6 +139,10 @@ static entry32 api[] = {
     START32(SetErrorMode,1), START32(GetErrorMode,0), START32(SetHandleCount,1),
 #undef START32
     HEAP32(GetProcessHeap,0), HEAP32(HeapCreate,3), HEAP32(HeapDestroy,1),
+    HEAP32(GlobalAlloc,2), HEAP32(GlobalFree,1), HEAP32(GlobalReAlloc,3), HEAP32(GlobalSize,1),
+    HEAP32(GlobalLock,1), HEAP32(GlobalUnlock,1), HEAP32(GlobalHandle,1), HEAP32(GlobalFlags,1),
+    HEAP32(LocalAlloc,2), HEAP32(LocalFree,1), HEAP32(LocalReAlloc,3), HEAP32(LocalSize,1),
+    HEAP32(LocalLock,1), HEAP32(LocalUnlock,1), HEAP32(LocalHandle,1), HEAP32(LocalFlags,1),
     HEAP32(HeapAlloc,3), HEAP32(HeapReAlloc,4), HEAP32(HeapSize,3), HEAP32(HeapFree,3),
     HEAP32(HeapValidate,3), HEAP32(HeapCompact,2), HEAP32(HeapWalk,2),
 #undef HEAP32
