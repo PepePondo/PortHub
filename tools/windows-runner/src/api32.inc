@@ -69,6 +69,7 @@ extern uint32_t guest32_heap(const char *,const uint32_t *);
 static entry32 api[] = {
     HEAP32(GetProcessHeap,0), HEAP32(HeapCreate,3), HEAP32(HeapDestroy,1),
     HEAP32(HeapAlloc,3), HEAP32(HeapReAlloc,4), HEAP32(HeapSize,3), HEAP32(HeapFree,3),
+    HEAP32(HeapValidate,3), HEAP32(HeapCompact,2), HEAP32(HeapWalk,2),
 #undef HEAP32
     SERVICE(kernel32,InitializeCriticalSection,1),
     SERVICE(kernel32,InitializeCriticalSectionAndSpinCount,2),

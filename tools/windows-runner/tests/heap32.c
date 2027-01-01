@@ -1,6 +1,7 @@
 // Same sequence against the Windows heap and the runner's PE32 adapter.
 #include <windows.h>
 #include <stdint.h>
+#include <stddef.h>
 #ifdef HOST_HEAP
 #include <stdlib.h>
 #include <assert.h>
@@ -19,6 +20,9 @@ void guest32_unmap(void *p,size_t size)
 void set_last_error(uint32_t error) { SetLastError(error); }
 extern uint32_t guest32_heap(const char *,const uint32_t *);
 #define H(fn,...) guest32_heap(#fn,(uint32_t[]){__VA_ARGS__})
+#define VALID(h,p) H(HeapValidate,h,0,p)
+#define WALK(h,e) H(HeapWalk,h,(uintptr_t)e)
+#define COMPACT(h) H(HeapCompact,h,0)
 #define PROCESS H(GetProcessHeap,0)
 #define CREATE(n) H(HeapCreate,0,0,n)
 #define DESTROY(h) H(HeapDestroy,h)
@@ -28,6 +32,9 @@ extern uint32_t guest32_heap(const char *,const uint32_t *);
 #define FREE(h,p) H(HeapFree,h,0,p)
 int main(void)
 #else
+#define VALID(h,p) HeapValidate((HANDLE)h,0,(void *)p)
+#define WALK(h,e) HeapWalk((HANDLE)h,e)
+#define COMPACT(h) HeapCompact((HANDLE)h,0)
 #define PROCESS ((DWORD)GetProcessHeap())
 #define CREATE(n) ((DWORD)HeapCreate(0,0,n))
 #define DESTROY(h) HeapDestroy((HANDLE)h)
@@ -38,6 +45,8 @@ int main(void)
 void start(void)
 #endif
 {
+    _Static_assert(sizeof(PROCESS_HEAP_ENTRY)==28 && offsetof(PROCESS_HEAP_ENTRY,wFlags)==10,
+        "i386 heap layout");
     DWORD process=PROCESS,h=CREATE(0);
     if (!process || process!=PROCESS || !h || h==process) ExitProcess(1);
     DWORD p=ALLOC(h,HEAP_ZERO_MEMORY,73),guard=ALLOC(h,0,80);
@@ -52,6 +61,15 @@ void start(void)
     b=(void *)q;
     for (unsigned i=0;i<131072;i++)
         if (b[i]!=(i<73 ? i+1 : 0)) ExitProcess(5);
+    if (!VALID(h,0) || !VALID(h,q)) ExitProcess(10);
+    PROCESS_HEAP_ENTRY entry={0};
+    unsigned seen=0;
+    while (WALK(h,&entry)) {
+        if (!(entry.wFlags&PROCESS_HEAP_ENTRY_BUSY)) continue;
+        if ((DWORD)entry.lpData==q && entry.cbData>=131072) seen|=1;
+        if ((DWORD)entry.lpData==guard && entry.cbData>=80) seen|=2;
+    }
+    if (GetLastError()!=ERROR_NO_MORE_ITEMS || seen!=3) ExitProcess(11);
     if (!FREE(h,q) || !FREE(h,guard)) ExitProcess(6);
     DWORD slots[512];
     for (unsigned i=0;i<512;i++) {
@@ -61,6 +79,8 @@ void start(void)
     }
     for (int i=511;i>=0;i--)
         if (*(volatile DWORD *)slots[i]!=(DWORD)i || !FREE(h,slots[i])) ExitProcess(8);
+    COMPACT(h);
+    if (!VALID(h,0)) ExitProcess(12);
     if (!DESTROY(h)) ExitProcess(9);
 #ifdef HOST_HEAP
     assert(!mappings && !DESTROY(process));
@@ -71,6 +91,7 @@ void start(void)
     assert(FREE(h,guard) && RESIZE(h,HEAP_REALLOC_IN_PLACE_ONLY,p,128)==p);
     assert(!RESIZE(h,0,p,65537) && SIZE(h,p)==128);
     assert(FREE(h,p) && !FREE(h,p) && ALLOC(h,0,65536));
+    assert(VALID(h,0) && !VALID(h,p+1) && COMPACT(h)==0);
     assert(DESTROY(h) && !mappings && !ALLOC(h,0,8));
 #endif
     ExitProcess(0);

@@ -164,6 +164,54 @@ static uint32_t allocate_span(heap32 *h,span *old,uint32_t flags,uint32_t size)
     return (uintptr_t)s->data;
 }
 
+static int validate_heap(heap32 *h)
+{
+    for (arena *a=h->arenas;a;a=a->next) {
+        uint32_t offset=0;
+        span *prev=NULL;
+        for (span *s=a->first;s;s=s->next) {
+            if (s->prev!=prev || s->data!=a->first->data+offset ||
+                !s->capacity || s->capacity>a->bytes-offset || s->requested>s->capacity)
+                return 0;
+            if (s->requested && find_span(h,(uintptr_t)s->data)!=s) return 0;
+            if (prev && !s->requested && !prev->requested) return 0;
+            offset+=s->capacity;
+            prev=s;
+        }
+        if (offset!=a->bytes) return 0;
+    }
+    return 1;
+}
+
+// PE32 PROCESS_HEAP_ENTRY. The cursor belongs to the caller. Do not store
+// pointers into our metadata in its reserved words.
+typedef struct {
+    uint32_t address,bytes;
+    uint8_t overhead,region;
+    uint16_t flags;
+    uint32_t reserved[4];
+} entry32_heap;
+
+static int walk_heap(heap32 *h,entry32_heap *entry)
+{
+    if (!entry) { set_last_error(87); return 0; }
+    uint32_t after=entry->address,index=0;
+    for (arena *a=h->arenas;a;a=a->next,index++) {
+        for (span *s=a->first;s;s=s->next) {
+            if (after) {
+                if (after==(uintptr_t)s->data) after=0;
+                continue;
+            }
+            *entry=(entry32_heap){.address=(uintptr_t)s->data,
+                .bytes=s->requested ? s->requested : s->capacity,
+                .region=(uint8_t)index,.flags=s->requested ? 4 : 0};
+            return 1;
+        }
+    }
+    set_last_error(after ? 87 : 259); // ERROR_NO_MORE_ITEMS at end
+    return 0;
+}
+
 static uint32_t heap_request(const char *name,const uint32_t *a)
 {
     if (!strcmp(name,"GetProcessHeap")) return process_heap.handle;
@@ -193,6 +241,16 @@ static uint32_t heap_request(const char *name,const uint32_t *a)
         }
         free(h);
         return 1;
+    }
+    if (!strcmp(name,"HeapWalk")) return walk_heap(h,(void *)(uintptr_t)a[1]);
+    if (!strcmp(name,"HeapValidate"))
+        return a[2] ? find_span(h,a[2])!=NULL : validate_heap(h);
+    if (!strcmp(name,"HeapCompact")) {
+        // Free and shrink coalesce immediately. Report the largest free run.
+        uint32_t largest=0;
+        for (span *s=h->available;s;s=s->link)
+            if (s->capacity>largest) largest=s->capacity;
+        return largest;
     }
     if (!strcmp(name,"HeapAlloc")) return allocate_span(h,NULL,a[1],a[2]);
     span *s=find_span(h,a[2]);
