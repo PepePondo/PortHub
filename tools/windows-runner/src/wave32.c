@@ -12,19 +12,22 @@ static pthread_cond_t changed = PTHREAD_COND_INITIALIZER;
 static pthread_t worker;
 static AAudioStream *stream;
 static unsigned block, token;
-static int closing, failed;
+static uint32_t volume;
+static int closing, failed, paused, controlling, writing;
+static unsigned offset, stalls;
 static wave_queue32 queue;
 
 static void *play(void *unused)
 {
     (void)unused;
-    unsigned offset = 0, stalls = 0;
     int64_t last_read = 0;
     pthread_mutex_lock(&lock);
     while (!closing) {
-        while (!closing && !queue.count) pthread_cond_wait(&changed, &lock);
+        while (!closing && (paused || controlling || !queue.count)) pthread_cond_wait(&changed, &lock);
         if (closing) break;
         wave_header32 *h = wave_pending(&queue);
+        uint32_t gain=volume;
+        writing=1;
         pthread_mutex_unlock(&lock);
 
         // Check completions even during partial writes of a long buffer.
@@ -33,7 +36,14 @@ static void *play(void *unused)
         if (h) {
             unsigned frames = (h->length - offset) / block;
             uint8_t *data = (void *)(uintptr_t)h->data;
-            n = AAudioStream_write(stream, data + offset, frames > 1024 ? 1024 : frames, 10000000);
+            if (frames>1024) frames=1024;
+            const void *source=data+offset;
+            int16_t scaled[2048];
+            if (gain!=UINT32_MAX) {
+                wave_scale32(scaled,source,frames,block,gain);
+                source=scaled;
+            }
+            n = AAudioStream_write(stream, source, frames, 10000000);
             if (n > 0) {
                 offset += n * block;
                 if (offset == h->length) end = AAudioStream_getFramesWritten(stream);
@@ -54,6 +64,8 @@ static void *play(void *unused)
             offset = 0;
         }
         wave_retire(&queue, played, failed);
+        writing=0;
+        if (controlling) pthread_cond_broadcast(&changed);
     }
     pthread_mutex_unlock(&lock);
     return NULL;
@@ -79,8 +91,10 @@ static unsigned open_stream(const uint32_t *a)
     AAudioStreamBuilder_delete(builder);
     if (result != AAUDIO_OK) { stream = NULL; return 1; }
     block = fmt[6];
+    volume=UINT32_MAX;
     queue = (wave_queue32){0};
-    closing = failed = 0;
+    closing=failed=paused=controlling=writing=0;
+    offset=stalls=0;
     if (AAudioStream_requestStart(stream) != AAUDIO_OK || pthread_create(&worker, NULL, play, NULL)) {
         AAudioStream_close(stream);
         stream = NULL;
@@ -92,12 +106,61 @@ static unsigned open_stream(const uint32_t *a)
     return 0;
 }
 
+// Called only after the writer drops all references to guest headers.
+// Bound each asynchronous transition so a disconnected device cannot hang reset.
+static int reached(aaudio_stream_state_t wanted)
+{
+    aaudio_stream_state_t state=AAudioStream_getState(stream);
+    for (int i=0;state!=wanted && i<4;i++) {
+        if (state==AAUDIO_STREAM_STATE_DISCONNECTED ||
+            AAudioStream_waitForStateChange(stream,state,&state,250000000)!=AAUDIO_OK)
+            return 0;
+    }
+    return state==wanted;
+}
+
+static unsigned control_wave(const char *name)
+{
+    int reset=!strcmp(name,"waveOutReset");
+    int pause=!strcmp(name,"waveOutPause");
+    if (!reset && paused==pause) return failed ? 1 : 0;
+
+    // No new write may begin between the last partial write and a flush.
+    controlling=1;
+    while (writing) pthread_cond_wait(&changed,&lock);
+    if (!failed && !paused) {
+        // A just-reset stream may remain STARTING until its first write.
+        // Pause it directly while the writer is quiescent.
+        if (AAudioStream_requestPause(stream)!=AAUDIO_OK || !reached(AAUDIO_STREAM_STATE_PAUSED))
+            failed=1;
+    }
+    if (reset && !failed && (AAudioStream_requestFlush(stream)!=AAUDIO_OK ||
+                            !reached(AAUDIO_STREAM_STATE_FLUSHED))) failed=1;
+    if (!pause && !failed && AAudioStream_requestStart(stream)!=AAUDIO_OK) failed=1;
+    if (reset || failed) {
+        wave_retire(&queue,0,1);
+        offset=stalls=0;
+    }
+    paused=pause;
+    controlling=0;
+    pthread_cond_broadcast(&changed);
+    return failed ? 1 : 0;
+}
+
 uint32_t guest32_wave(const char *name, const uint32_t *a)
 {
     pthread_mutex_lock(&lock);
+    while (controlling) pthread_cond_wait(&changed,&lock);
     unsigned result = 0;
     if (!strcmp(name, "waveOutOpen")) result = open_stream(a);
     else if (!stream || closing || a[0] != token) result = 5;
+    else if (!strcmp(name,"waveOutPause") || !strcmp(name,"waveOutRestart") ||
+             !strcmp(name,"waveOutReset")) result=control_wave(name);
+    else if (!strcmp(name,"waveOutSetVolume")) volume=a[1];
+    else if (!strcmp(name,"waveOutGetVolume")) {
+        if (!a[1]) result=INVALID32;
+        else memcpy((void *)(uintptr_t)a[1],&volume,sizeof volume);
+    }
     else if (!strcmp(name, "waveOutClose")) {
         if (queue.count) result = STILL_PLAYING32;
         else {

@@ -2241,12 +2241,131 @@ bx_import_t kd_imports[] = {
 extern u32 guest32_window_call(u32, u32, u32, u32, u32, const u32 *);
 u32 user32_guest(const char *name, const u32 *a)
 {
+    extern void guest32_gdi_context(u32,u32,u32,int);
+    extern void guest32_gdi_hide(void);
     static u32 proc, width, height, x, y, live, visible, destroying;
     static _Atomic unsigned contexts;
     const u32 hwnd = (uintptr_t)kd_hwnd;
+    // One guest class and one top-level window. Retain values, not pointers
+    // to the caller's temporary WNDCLASS or CREATESTRUCT.
+    static u32 cls[11],style,extended,instance,owner,menu,user_data,iconic;
+    static u16 class_name[256];
+    static _Thread_local int cursor_count;
+    static _Thread_local u32 cursor;
+    static u32 mode_w,mode_h;
+    if (!strncmp(name,"UnregisterClass",15)) {
+        if (!proc || live || (a[1] && a[1]!=cls[4])) return 0;
+        if (a[0]<65536) { if (a[0]!=1) return 0; }
+        else {
+            u16 temp[256]={0};
+            const u16 *key=(const u16 *)(uintptr_t)a[0];
+            if (name[15]=='A') {
+                u2w((const char *)key,temp,255);
+                key=temp;
+            }
+            unsigned j=0;
+            while (j<255 && class_name[j] && key[j]==class_name[j]) ++j;
+            if (key[j]!=class_name[j]) return 0;
+        }
+        proc=0;
+        return 1;
+    }
+    if (!strncmp(name,"GetClassLong",12)) {
+        if (!live || a[0]!=hwnd) return 0;
+        switch ((int32_t)a[1]) {
+            case -8: return cls[8];
+            case -10: return cls[7];
+            case -12: return cls[6];
+            case -14: return cls[5];
+            case -16: return cls[4];
+            case -18: return cls[3];
+            case -20: return cls[2];
+            case -24: return proc;
+            case -26: return cls[0];
+            case -32: return 1;
+            case -34: return cls[10];
+            default: return 0;
+        }
+    }
+    if (!strncmp(name,"GetWindowLong",13)) {
+        if (!live || a[0]!=hwnd) return 0;
+        switch ((int32_t)a[1]) {
+            case -4: return proc;
+            case -6: return instance;
+            case -12: return menu;
+            case -16: return style;
+            case -20: return extended;
+            case -21: return user_data;
+            default: return 0;
+        }
+    }
+    if (!strcmp(name,"GetWindowThreadProcessId")) {
+        if (!live || a[0]!=hwnd) return 0;
+        if (a[1]) *(u32 *)(uintptr_t)a[1]=getpid();
+        return owner;
+    }
+    if (!strcmp(name,"GetActiveWindow")) return live && visible && !iconic &&
+        owner==cur_teb()->tid ? hwnd : 0;
+    if (!strcmp(name,"GetTopWindow")) return live && !a[0] ? hwnd : 0;
+    if (!strcmp(name,"GetWindow")) return live && a[0]==hwnd && a[1]<=1 ? hwnd : 0;
+    if (!strcmp(name,"IsIconic")) return live && a[0]==hwnd && iconic;
+    if (!strcmp(name,"ShowCursor")) return cursor_count+=a[0] ? 1 : -1;
+    if (!strcmp(name,"SetCursor")) {
+        u32 prior=cursor;
+        cursor=a[0];
+        return prior;
+    }
+    if (!strcmp(name,"GetCursorPos")) {
+        if (!a[0]) return 0;
+        u32 *pt=(void *)(uintptr_t)a[0];
+        pt[0]=kd_mouse_x+(live ? x : 0);
+        pt[1]=kd_mouse_y+(live ? y : 0);
+        return 1;
+    }
+    if (!strncmp(name,"ChangeDisplaySettings",21)) {
+        // DEVMODEA and DEVMODEW use different offsets. Simulate only the
+        // guest display. Never persist a game's choice as Android settings.
+        unsigned shift=name[21]=='W' ? 32 : 0;
+        if (a[1]&~0x40000007u) return -4;
+        u32 w=0,h=0;
+        if (a[0]) {
+            const u8 *m=(void *)(uintptr_t)a[0];
+            u16 size;
+            memcpy(&size,m+36+shift,2);
+            if (size<44+shift) return -5;
+            u32 flags;
+            memcpy(&flags,m+40+shift,4);
+            unsigned pos=104+2*shift;
+            if (flags&0x001c0000) {
+                if (size<pos+12) return -5;
+                u32 values[3];
+                memcpy(values,m+pos,sizeof values);
+                if ((flags&0x40000) && values[0]!=32) return -2;
+                if ((flags&0x180000)!=0x180000) return -2;
+                w=values[1]; h=values[2];
+                if (!w || !h || w>8192 || h>8192) return -2;
+            }
+        }
+        if (!(a[1]&2)) { mode_w=w; mode_h=h; }
+        return 0;
+    }
+    if (!strcmp(name,"BeginPaint")) {
+        if (!live || a[0]!=hwnd || !a[1]) return 0;
+        u32 dc=user32_guest("GetDC",a);
+        if (!dc) return 0;
+        u32 paint[16]={dc,0,0,0,width,height};
+        memcpy((void *)(uintptr_t)a[1],paint,sizeof paint);
+        return dc;
+    }
+    if (!strcmp(name,"EndPaint")) {
+        if (!a[1] || a[0]!=hwnd) return 0;
+        u32 args[]={hwnd,*(u32 *)(uintptr_t)a[1]};
+        return user32_guest("ReleaseDC",args);
+    }
     if (!strcmp(name,"GetSystemMetrics")) {
         int w,h;
         display_size(&w,&h);
+        if (mode_w) { w=mode_w; h=mode_h; }
         switch (a[0]) {
             case 0: case 16: case 78: return w;
             case 1: case 17: case 79: return h;
@@ -2259,20 +2378,27 @@ u32 user32_guest(const char *name, const u32 *a)
         unsigned mask=contexts;
         while (mask!=UINT32_MAX) {
             unsigned slot=__builtin_ctz(~mask);
-            if (atomic_compare_exchange_weak(&contexts,&mask,mask|(1u<<slot))) return 0x4100+slot;
+            if (atomic_compare_exchange_weak(&contexts,&mask,mask|(1u<<slot))) {
+                guest32_gdi_context(0x4100+slot,a[0] ? width : mode_w,a[0] ? height : mode_h,0);
+                return 0x4100+slot;
+            }
         }
         return 0;
     }
     if (!strcmp(name,"ReleaseDC")) {
         unsigned slot=a[1]-0x4100;
         if (slot>=32 || (a[0] && a[0]!=hwnd)) return 0;
+        if (!(contexts & (1u<<slot))) return 0;
+        guest32_gdi_context(a[1],0,0,1);
         return !!(atomic_fetch_and(&contexts,~(1u<<slot)) & (1u<<slot));
     }
     if (!strcmp(name,"GetDeviceCaps")) {
         unsigned slot=a[0]-0x4100;
-        if (slot>=32 || !(contexts & (1u<<slot))) return 0;
+        extern int guest32_gdi_memory_dc(u32);
+        if (slot>=32 ? !guest32_gdi_memory_dc(a[0]) : !(contexts & (1u<<slot))) return 0;
         int w,h;
         display_size(&w,&h);
+        if (mode_w) { w=mode_w; h=mode_h; }
         switch (a[1]) {
             case 8: return w;
             case 10: return h;
@@ -2287,6 +2413,8 @@ u32 user32_guest(const char *name, const u32 *a)
         if (!live || a[0]!=hwnd) return 0;
         u32 was=visible;
         visible=a[1]!=0;
+        iconic=a[1]==2 || a[1]==6 || a[1]==7 || a[1]==11;
+        style=(style&~0x30000000u)|(visible ? 0x10000000u : 0)|(iconic ? 0x20000000u : 0);
         if (was!=visible) guest32_window_call(proc,hwnd,0x18,visible,0,NULL);
         return was;
     }
@@ -2296,7 +2424,53 @@ u32 user32_guest(const char *name, const u32 *a)
         visible=0;
         guest32_window_call(proc,hwnd,2,0,0,NULL);
         guest32_window_call(proc,hwnd,0x82,0,0,NULL);
+        guest32_gdi_hide();
         live=destroying=0;
+        return 1;
+    }
+    if (!strcmp(name,"SetRectEmpty")) {
+        if (!a[0]) return 0;
+        memset((void *)(uintptr_t)a[0],0,16);
+        return 1;
+    }
+    if (!strcmp(name,"CopyRect") || !strcmp(name,"EqualRect")) {
+        if (!a[0] || !a[1]) return 0;
+        void *dst=(void *)(uintptr_t)a[0],*src=(void *)(uintptr_t)a[1];
+        if (name[0]=='E') return !memcmp(dst,src,16);
+        memmove(dst,src,16);
+        return 1;
+    }
+    if (!strcmp(name,"PtInRect")) {
+        const int32_t *r=(void *)(uintptr_t)a[0];
+        int32_t px=a[1],py=a[2];
+        return r && r[0]<=px && px<r[2] && r[1]<=py && py<r[3];
+    }
+    if (!strcmp(name,"WindowFromPoint"))
+        return live && visible && !iconic && !(style&0x08000000) &&
+            a[0]-x<width && a[1]-y<height ? hwnd : 0;
+    if (!strcmp(name,"MapWindowPoints")) {
+        if ((a[0] && (!live || a[0]!=hwnd)) || (a[1] && (!live || a[1]!=hwnd))) return 0;
+        u32 *pt=(void *)(uintptr_t)a[2];
+        if (!pt || !a[3] || a[3]>(UINT32_MAX-a[2])/8 || a[0]==a[1]) return 0;
+        u32 dx=a[0] ? x : -x,dy=a[0] ? y : -y;
+        for (u32 i=0;i<a[3];i++,pt+=2) { pt[0]+=dx; pt[1]+=dy; }
+        return (dx&65535)|(dy<<16);
+    }
+    if (!strcmp(name,"SetWindowPos")) {
+        // Single borderless guest window. Z-order has no siblings to update.
+        if (!live || destroying || a[0]!=hwnd) return 0;
+        u32 flags=a[6];
+        int move=!(flags&2) && (x!=a[2] || y!=a[3]);
+        int resize=!(flags&1) && (width!=a[4] || height!=a[5]);
+        if (resize && (a[4]>65535 || a[5]>65535)) return 0;
+        if (move) { x=a[2]; y=a[3]; }
+        if (resize) {
+            width=a[4]; height=a[5];
+            if (width && height) display_client(width,height);
+        }
+        if (flags&0xc0) user32_guest("ShowWindow",(u32[]){hwnd,(flags&0x80) ? 0 : 5});
+        if (live && move) guest32_window_call(proc,hwnd,3,0,(x&65535)|(y<<16),NULL);
+        if (live && resize) guest32_window_call(proc,hwnd,5,iconic,width|(height<<16),NULL);
         return 1;
     }
     if (!strcmp(name,"ClientToScreen") || !strcmp(name,"ScreenToClient")) {
@@ -2309,10 +2483,16 @@ u32 user32_guest(const char *name, const u32 *a)
     // A and W share the same x86 structure offsets. Keep the original
     // guest string pointers in CREATESTRUCT for the matching window proc.
     if (!strncmp(name, "RegisterClass", 13)) {
-        const u32 *cls = (void *)(uintptr_t)a[0];
+        const u32 *wc = (void *)(uintptr_t)a[0];
         int ex = name[13] == 'E';
-        if (!cls || (ex && cls[0] != 48) || !cls[1 + ex]) return 0;
-        proc = cls[1 + ex];
+        if (!wc || live || (ex && wc[0]!=48) || !wc[1+ex] || wc[9+ex]<65536) return 0;
+        memset(cls,0,sizeof cls);
+        memcpy(cls,wc+ex,(10+ex)*4);
+        const u16 *key=(const u16 *)(uintptr_t)cls[9];
+        memset(class_name,0,sizeof class_name);
+        if (name[ex ? 15 : 13]=='A') u2w((const char *)key,class_name,255);
+        else for (unsigned j=0;j<255 && key[j];j++) class_name[j]=key[j];
+        proc=cls[1];
         return 1;
     }
     if (!strcmp(name, "GetWindowRect") || !strcmp(name, "GetClientRect")) {
@@ -2335,7 +2515,11 @@ u32 user32_guest(const char *name, const u32 *a)
         y = a[5]==0x80000000u ? 0 : a[5];
         width = a[6]; height = a[7];
         live=1;
-        visible=!!(a[3]&0x10000000);
+        style=a[3]; extended=a[0]; instance=a[10]; menu=a[9];
+        owner=cur_teb()->tid;
+        user_data=0;
+        visible=!!(style&0x10000000);
+        iconic=!!(style&0x20000000);
         display_client((int)width, (int)height);
         const u32 create[] = {a[11],a[10],a[9],a[8],a[7],a[6],a[5],a[4],a[3],a[2],a[1],a[0]};
         if (guest32_window_call(proc, hwnd, 1, 0, 0, create) == UINT32_MAX) { live=visible=0; return 0; }

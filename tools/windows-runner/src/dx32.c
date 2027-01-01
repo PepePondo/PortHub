@@ -412,7 +412,13 @@ uint32_t guest32_dx(const char *name, const uint32_t *a)
     uint32_t result = forward(self, m->slot, m->words, v);
     if (m->type == IDirect3DDevice9 && m->slot == 17) {
         static int first;
-        if (!first++) fprintf(stderr, "[i386] D3D9 first Present %08x\n", result);
+        if ((int32_t)result>=0) {
+            extern void guest32_gdi_after_present(void);
+            guest32_gdi_after_present();
+            if (first) return result;
+            first=1;
+            fprintf(stderr, "[i386] D3D9 first Present %08x\n", result);
+        }
     }
     return result;
 }

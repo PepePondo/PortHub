@@ -17,6 +17,62 @@ void kd_attach_input(ANativeActivity *app, AInputQueue *queue);
 void kd_detach_input(ANativeActivity *app, AInputQueue *queue);
 void kd_input_focus(ANativeActivity *app, int focused);
 void render_pause(int pause);
+#ifdef PORT_HUB_I386
+// GameActivity terminates the game process on destruction. Retain the VM
+// and an activity reference, never the UI thread's JNIEnv, on guest workers.
+static JavaVM *dialog_vm;
+static jobject dialog_activity;
+
+// The activity owns a persistent Java SurfaceControl for GDI. Convert its
+// Surface to a CPU producer independently of the Vulkan presentation path.
+ANativeWindow *guest32_gdi_surface(int width,int height)
+{
+    if (!dialog_vm || !dialog_activity) return NULL;
+    JNIEnv *env=NULL;
+    jint state=(*dialog_vm)->GetEnv(dialog_vm,(void **)&env,JNI_VERSION_1_6);
+    if (state==JNI_EDETACHED) {
+        if ((*dialog_vm)->AttachCurrentThread(dialog_vm,&env,NULL)!=JNI_OK) return NULL;
+    } else if (state!=JNI_OK) return NULL;
+    jclass cls=(*env)->GetObjectClass(env,dialog_activity);
+    jmethodID method=cls ? (*env)->GetMethodID(env,cls,"guestGdiSurface","(II)Landroid/view/Surface;") : NULL;
+    jobject surface=method ? (*env)->CallObjectMethod(env,dialog_activity,method,width,height) : NULL;
+    ANativeWindow *window=surface ? ANativeWindow_fromSurface(env,surface) : NULL;
+    if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionClear(env);
+        fprintf(stderr,"[i386] GDI surface callback failed\n");
+    }
+    if (surface) (*env)->DeleteLocalRef(env,surface);
+    if (cls) (*env)->DeleteLocalRef(env,cls);
+    if (state==JNI_EDETACHED) (*dialog_vm)->DetachCurrentThread(dialog_vm);
+    return window;
+}
+
+int guest32_dialog(const uint16_t *title,int title_len,const uint16_t *text,int text_len,int flags)
+{
+    if (!dialog_vm || !dialog_activity) return 0;
+    JNIEnv *env=NULL;
+    jint state=(*dialog_vm)->GetEnv(dialog_vm,(void **)&env,JNI_VERSION_1_6);
+    if (state==JNI_EDETACHED) {
+        if ((*dialog_vm)->AttachCurrentThread(dialog_vm,&env,NULL)!=JNI_OK) return 0;
+    } else if (state!=JNI_OK) return 0;
+    int result=0;
+    jclass cls=(*env)->GetObjectClass(env,dialog_activity);
+    jmethodID method=cls ? (*env)->GetMethodID(env,cls,"guestMessage",
+        "(Ljava/lang/String;Ljava/lang/String;I)I") : NULL;
+    jstring heading=method ? (*env)->NewString(env,title,title_len) : NULL;
+    jstring body=heading ? (*env)->NewString(env,text,text_len) : NULL;
+    if (body) result=(*env)->CallIntMethod(env,dialog_activity,method,heading,body,flags);
+    if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionClear(env);
+        result=0;
+    }
+    if (body) (*env)->DeleteLocalRef(env,body);
+    if (heading) (*env)->DeleteLocalRef(env,heading);
+    if (cls) (*env)->DeleteLocalRef(env,cls);
+    if (state==JNI_EDETACHED) (*dialog_vm)->DetachCurrentThread(dialog_vm);
+    return result;
+}
+#endif
 static ANativeWindow *persistent;
 static int resumed;
 static void paused_cb(ANativeActivity *app) { (void)app; resumed = 0; render_pause(1); }
@@ -89,6 +145,10 @@ void ANativeActivity_onCreate(ANativeActivity *app, void *state, size_t size)
         ANativeActivity_finish(app);
         return;
     }
+#ifdef PORT_HUB_I386
+    dialog_vm=app->vm;
+    dialog_activity=(*app->env)->NewGlobalRef(app->env,app->clazz);
+#endif
     app->callbacks->onInputQueueCreated = kd_attach_input;
     app->callbacks->onInputQueueDestroyed = kd_detach_input;
     app->callbacks->onWindowFocusChanged = kd_input_focus;

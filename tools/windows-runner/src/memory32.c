@@ -8,13 +8,7 @@
 #include <unistd.h>
 extern void set_last_error(uint32_t);
 extern void guest32_invalidate(uintptr_t, size_t, int);
-typedef struct region {
-    struct region *next;
-    uintptr_t base;
-    size_t size;
-    int image;
-    unsigned char flags[];
-} region;
+#include "query32.inc"
 static region *regions;
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 
@@ -39,13 +33,47 @@ static region *track(uintptr_t base, size_t n, int image)
     return r;
 }
 
+// Stacks, heaps and bridge storage are visible to VirtualQuery only.
+// They cannot be freed or reprotected through the VirtualAlloc API.
+int guest32_track_internal(void *base,size_t bytes)
+{
+    size_t page=getpagesize(),n=(bytes+page-1)&~(page-1);
+    pthread_mutex_lock(&lock);
+    region *r=track((uintptr_t)base,n,0);
+    if (r) {
+        r->internal=1;
+        r->initial=4;
+        memset(r->flags,4,n/page);
+    }
+    pthread_mutex_unlock(&lock);
+    return r!=NULL;
+}
+
+void guest32_update_internal(void *base,int protection)
+{
+    pthread_mutex_lock(&lock);
+    region **link=&regions;
+    while (*link && (*link)->base!=(uintptr_t)base) link=&(*link)->next;
+    region *r=*link;
+    if (r && r->internal) {
+        if (protection) memset(r->flags,protection,r->size/getpagesize());
+        else { *link=r->next; free(r); }
+    }
+    pthread_mutex_unlock(&lock);
+}
+
 int guest32_track_image(void *base, size_t n)
 {
     size_t page=getpagesize();
     n=(n+page-1)&~(page-1);
     pthread_mutex_lock(&lock);
-    region *r=track((uintptr_t)base,n,1);
+    region *r=regions;
+    while (r && r->base!=(uintptr_t)base) r=r->next;
+    if (!r || !r->internal || r->size!=n) r=NULL;
     if (r) {
+        r->internal=0;
+        r->image=1;
+        r->initial=64;
         memset(r->flags,64,n/page);
         bx_register_code(base,n,PROT_READ|PROT_WRITE|PROT_EXEC);
     }
@@ -58,6 +86,14 @@ static uint32_t fail(unsigned code) { set_last_error(code); return 0; }
 static uint32_t request(const char *name, const uint32_t *a)
 {
     uintptr_t p=a[0], page=getpagesize(), start=p&~(page-1);
+    if (!strcmp(name,"GetSystemInfo")) {
+        if (p) system_info32((void *)p,page,sysconf(_SC_NPROCESSORS_ONLN));
+        return 0;
+    }
+    if (!strcmp(name,"VirtualQuery")) {
+        uint32_t n=query32(regions,a[0],page,(void *)(uintptr_t)a[1],a[2]);
+        return n ? n : fail(87);
+    }
     size_t size=a[1];
     if (!strcmp(name,"FlushInstructionCache")) {
         if (a[0]!=UINT32_MAX) return fail(6);
@@ -90,6 +126,7 @@ static uint32_t request(const char *name, const uint32_t *a)
             if ((uintptr_t)m==hint) {
                 region *r=track(hint,n,0);
                 if (!r) { munmap(m,n); return fail(8); }
+                r->initial=flags;
                 if (committed) {
                     memset(r->flags,flags,n/page);
                     if (prot&PROT_EXEC) bx_register_code(m,n,prot);
@@ -106,7 +143,7 @@ static uint32_t request(const char *name, const uint32_t *a)
     while (*link && !(start>=(*link)->base && start<(*link)->base+(*link)->size))
         link=&(*link)->next;
     region *r=*link;
-    if (!r || n>r->size-(start-r->base)) return fail(487);
+    if (!r || r->internal || n>r->size-(start-r->base)) return fail(487);
     unsigned char *old=r->flags+(start-r->base)/page;
     if (release) {
         if (r->image) return fail(487);

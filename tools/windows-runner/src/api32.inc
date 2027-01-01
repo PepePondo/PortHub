@@ -64,7 +64,49 @@ extern uint32_t guest32_exception(const char *,const uint32_t *);
 #define SEH32(fn,n) {#fn,n,NULL,"kernel32.dll",NULL,guest32_exception}
 extern uint32_t guest32_services(const char *,const uint32_t *);
 #define SERVICE(lib,fn,n) {#fn,n,NULL,#lib ".dll",NULL,guest32_services}
+extern uint32_t guest32_heap(const char *,const uint32_t *);
+#define HEAP32(fn,n) {#fn,n,NULL,"kernel32.dll",NULL,guest32_heap}
+extern uint32_t guest32_startup(const char *,const uint32_t *);
+#define START32(fn,n) {#fn,n,NULL,"kernel32.dll",NULL,guest32_startup}
+extern uint32_t guest32_environment(const char *,const uint32_t *);
+#define ENV32(fn,n) {#fn,n,NULL,"kernel32.dll",NULL,guest32_environment}
+extern uint32_t guest32_sync(const char *,const uint32_t *);
+#define SYNC32(fn,n) {#fn,n,NULL,"kernel32.dll",NULL,guest32_sync}
+extern uint32_t guest32_gdi(const char *,const uint32_t *);
+#define GDI32(fn,n) {#fn,n,NULL,"gdi32.dll",NULL,guest32_gdi}
 static entry32 api[] = {
+    GDI32(GetObjectA,3), GDI32(GetObjectW,3), GDI32(GetCurrentObject,2),
+    GDI32(StretchBlt,11),
+    GDI32(CreateCompatibleDC,1), GDI32(DeleteDC,1), GDI32(CreateCompatibleBitmap,3),
+    GDI32(CreateDIBSection,6), GDI32(GetDIBits,7), GDI32(DeleteObject,1),
+    GDI32(SelectObject,2), GDI32(GetPixel,3), GDI32(SetPixel,4), GDI32(SetStretchBltMode,2),
+#undef GDI32
+    SYNC32(CreateMutexA,3), SYNC32(CreateMutexW,3), SYNC32(ReleaseMutex,1),
+    SYNC32(WaitForMultipleObjects,4), DESCRIBE(ResumeThread,1)
+#undef SYNC32
+    ENV32(GetEnvironmentStrings,0), ENV32(GetEnvironmentStringsA,0), ENV32(GetEnvironmentStringsW,0),
+    ENV32(FreeEnvironmentStringsA,1), ENV32(FreeEnvironmentStringsW,1),
+    ENV32(GetEnvironmentVariableA,3), ENV32(GetEnvironmentVariableW,3),
+    ENV32(SetEnvironmentVariableA,2), ENV32(SetEnvironmentVariableW,2),
+#undef ENV32
+    START32(GetVersion,0), START32(GetVersionExA,1), START32(GetVersionExW,1),
+    START32(InterlockedIncrement,1), START32(InterlockedDecrement,1),
+    START32(InterlockedExchange,2), START32(InterlockedExchangeAdd,2),
+    START32(InterlockedCompareExchange,3),
+    START32(GetACP,0), START32(GetOEMCP,0), START32(IsValidCodePage,1),
+    START32(GetCPInfo,2), START32(MultiByteToWideChar,6), START32(WideCharToMultiByte,8),
+    START32(GetStringTypeW,4), START32(GetStringTypeA,5),
+    START32(LCMapStringW,6), START32(LCMapStringA,6),
+    START32(GetWindowsDirectoryA,2), START32(GetWindowsDirectoryW,2),
+    START32(GetSystemDirectoryA,2), START32(GetSystemDirectoryW,2),
+    START32(GetLocaleInfoA,4), START32(GetLocaleInfoW,4),
+    START32(GetUserDefaultLCID,0), START32(GetThreadLocale,0),
+    START32(SetErrorMode,1), START32(GetErrorMode,0), START32(SetHandleCount,1),
+#undef START32
+    HEAP32(GetProcessHeap,0), HEAP32(HeapCreate,3), HEAP32(HeapDestroy,1),
+    HEAP32(HeapAlloc,3), HEAP32(HeapReAlloc,4), HEAP32(HeapSize,3), HEAP32(HeapFree,3),
+    HEAP32(HeapValidate,3), HEAP32(HeapCompact,2), HEAP32(HeapWalk,2),
+#undef HEAP32
     SERVICE(kernel32,InitializeCriticalSection,1),
     SERVICE(kernel32,InitializeCriticalSectionAndSpinCount,2),
     SERVICE(kernel32,EnterCriticalSection,1), SERVICE(kernel32,TryEnterCriticalSection,1),
@@ -74,8 +116,11 @@ static entry32 api[] = {
     SERVICE(winmm,timeBeginPeriod,1), SERVICE(winmm,timeEndPeriod,1), SERVICE(winmm,timeGetTime,0),
     SEH32(AddVectoredExceptionHandler,2), SEH32(RemoveVectoredExceptionHandler,1),
     {"RtlUnwind",4,NULL,"ntdll.dll",NULL,guest32_exception},
+    SEH32(UnhandledExceptionFilter,1), SERVICE(kernel32,TerminateProcess,2),
     SEH32(RaiseException,4), SEH32(RtlUnwind,4), SEH32(SetUnhandledExceptionFilter,1),
     {"SetFilePointerEx",5,NULL,"kernel32.dll","SetFilePointerEx",NULL,STDCALL32,1u<<1},
+    {"GetSystemInfo",1,NULL,"kernel32.dll",NULL,guest32_memory},
+    {"VirtualQuery",3,NULL,"kernel32.dll",NULL,guest32_memory},
     {"VirtualAlloc",4,NULL,"kernel32.dll",NULL,guest32_memory},
     {"VirtualProtect",4,NULL,"kernel32.dll",NULL,guest32_memory},
     {"VirtualFree",3,NULL,"kernel32.dll",NULL,guest32_memory},
@@ -87,6 +132,7 @@ static entry32 api[] = {
     {"DirectInput8Create", 5, NULL, "dinput8.dll", NULL, guest32_di},
 #include "di32_methods.def"
 #undef DI
+    MODULE(DisableThreadLibraryCalls, 1),
     MODULE(GetCommandLineA, 0), MODULE(GetCommandLineW, 0),
     MODULE(GetModuleFileNameA, 3), MODULE(GetModuleFileNameW, 3),
     MODULE(GetStartupInfoA, 1), MODULE(GetStartupInfoW, 1),
@@ -99,9 +145,20 @@ static entry32 api[] = {
     COM32("Unsupported", 1), COM32("AddRef", 1), COM32("Release", 1),
 #include "dx32_methods.def"
 #undef METHOD
+    WAVE(waveOutPause,1), WAVE(waveOutRestart,1), WAVE(waveOutReset,1),
+    WAVE(waveOutSetVolume,2), WAVE(waveOutGetVolume,2),
     WAVE(waveOutOpen, 6), WAVE(waveOutClose, 1), WAVE(waveOutWrite, 3),
     WAVE(waveOutPrepareHeader, 3), WAVE(waveOutUnprepareHeader, 3),
+    {"MessageBoxA",4,NULL,"user32.dll",NULL,guest32_startup},
+    USER(GetClassLongA,2), USER(GetClassLongW,2), USER(GetWindowLongA,2), USER(GetWindowLongW,2),
+    USER(GetWindowThreadProcessId,2), USER(GetTopWindow,1), USER(GetWindow,2),
+    USER(IsIconic,1), USER(GetActiveWindow,0), USER(GetCursorPos,1), USER(ShowCursor,1),
+    USER(SetCursor,1), USER(UnregisterClassA,2), USER(UnregisterClassW,2),
+    USER(ChangeDisplaySettingsA,2), USER(ChangeDisplaySettingsW,2),
+    USER(BeginPaint,2), USER(EndPaint,2),
     USER(ShowWindow,2), USER(DestroyWindow,1), USER(IsWindow,1), USER(IsWindowVisible,1),
+    USER(MapWindowPoints,4), USER(CopyRect,2), USER(SetRectEmpty,1), USER(EqualRect,2),
+    USER(PtInRect,3), USER(SetWindowPos,7), USER(WindowFromPoint,2),
     USER(GetSystemMetrics,1), USER(ClientToScreen,2), USER(ScreenToClient,2),
     USER(GetDC,1), USER(ReleaseDC,2),
     {"GetDeviceCaps",2,NULL,"gdi32.dll",NULL,user32_guest},

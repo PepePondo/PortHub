@@ -10,7 +10,12 @@
 #define user32_guest unused_adapter
 #define guest32_exception unused_adapter
 #define guest32_services unused_adapter
+#define guest32_sync unused_adapter
+#define guest32_gdi unused_adapter
 #define guest32_memory unused_adapter
+#define guest32_heap unused_adapter
+#define guest32_startup unused_adapter
+#define guest32_environment unused_adapter
 #define guest32_module unused_adapter
 #define guest32_di unused_adapter
 #define guest32_ds unused_adapter

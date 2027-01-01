@@ -218,6 +218,8 @@ uint32_t guest32_lookup(const char *dll, const char *name)
     return 0;
 }
 
+extern int guest32_track_internal(void *,size_t);
+extern void guest32_update_internal(void *,int);
 void *guest32_low(uint32_t,size_t);
 // Share one diagnostic bridge per slot across all D3D9 interfaces.
 uint32_t guest32_dx_stop(unsigned slot)
@@ -254,7 +256,11 @@ void *guest32_low(uint32_t hint, size_t size)
         if (addr < 65536 || addr > 0x80000000u - size) continue;
         void *p = mmap((void *)addr, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
         if (p == MAP_FAILED) continue;
-        if ((uintptr_t)p >= 65536 && (uintptr_t)p <= 0x80000000u - size) return p;
+        if ((uintptr_t)p >= 65536 && (uintptr_t)p <= 0x80000000u - size) {
+            if (guest32_track_internal(p,size)) return p;
+            munmap(p,size);
+            return NULL;
+        }
         munmap(p, size);
     }
     return NULL;
@@ -262,6 +268,7 @@ void *guest32_low(uint32_t hint, size_t size)
 
 void guest32_unmap(void *address, size_t length)
 {
+    guest32_update_internal(address,0);
     munmap(address, length);
 }
 
@@ -302,7 +309,7 @@ static uint32_t run32(uintptr_t entry, uint32_t argument, int child)
     guest32_end_tls(child ? 3 : 0);
     R_CS = cs;
     R_RSP = dx_stack;
-    munmap(teb, page);
+    guest32_unmap(teb, page);
     return result;
 }
 
@@ -312,7 +319,7 @@ int guest32_thread(uintptr_t entry, uintptr_t arg, uint32_t *code)
     if (!main_image || entry>=0x80000000u || (entry - (uintptr_t)main_image >= main_length && !guest32_in_library(entry))) return 0;
     stack = guest32_low(0x50000000, STACK_SIZE);
     *code = stack ? run32(entry, arg, 1) : 8;
-    if (stack) munmap(stack, STACK_SIZE);
+    if (stack) guest32_unmap(stack, STACK_SIZE);
     return 1;
 }
 
@@ -323,6 +330,7 @@ static int enter32(uint8_t *image, const pe32_info *p, const char *path)
     extern int guest32_init_process(const char *);
     if (!guest32_init_process(path)) return 3;
     ((uint32_t *)main_peb)[2] = (uintptr_t)image;
+    ((uint32_t *)main_peb)[6] = guest32_heap("GetProcessHeap",NULL);
     memcpy(&gates[COUNT], (void *)bx_exit_bridge(), sizeof *gates);
     for (size_t i = 0; i < COUNT; ++i)
         // A missing native implementation cannot prevent unrelated starts.
@@ -338,6 +346,7 @@ static int enter32(uint8_t *image, const pe32_info *p, const char *path)
     const char *mode=getenv("KD_I386_INTERPRETER");
     translate=(!mode || strcmp(mode,"1")) && BOX64ENV(dynarec);
     // Both execution modes read guest instructions as data.
+    guest32_update_internal(gates,32);
     bx_register_code(gates, GATE_BYTES, PROT_READ | PROT_EXEC);
     extern void kd_set_image(uint8_t *, size_t);
     kd_set_image(image, p->size);

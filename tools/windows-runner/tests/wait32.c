@@ -1,0 +1,36 @@
+#include <windows.h>
+static HANDLE mutex,ready;
+static DWORD WINAPI worker(void *arg)
+{
+    if (ReleaseMutex(mutex) || GetLastError()!=ERROR_NOT_OWNER) return 1;
+    if (WaitForSingleObject(mutex,0)!=WAIT_TIMEOUT) return 2;
+    if (!SetEvent(ready)) return 3;
+    if (WaitForSingleObject(mutex,5000)!=WAIT_OBJECT_0) return 4;
+    return ReleaseMutex(mutex) ? 42 : 5;
+}
+
+void start(void)
+{
+    mutex=CreateMutexA(NULL,TRUE,NULL);
+    ready=CreateEventW(NULL,FALSE,FALSE,NULL);
+    HANDLE go=CreateEventA(NULL,FALSE,TRUE,NULL);
+    HANDLE t=CreateThread(NULL,0,worker,NULL,CREATE_SUSPENDED,NULL);
+    if (!t || !go || !ready || !mutex) ExitProcess(1);
+    HANDLE events[2]={ready,go};
+    if (WaitForMultipleObjects(2,events,TRUE,0)!=WAIT_TIMEOUT ||
+        WaitForMultipleObjects(2,events,FALSE,0)!=WAIT_OBJECT_0+1 ||
+        WaitForMultipleObjects(2,events,FALSE,0)!=WAIT_TIMEOUT) ExitProcess(2);
+    if (ResumeThread(t)!=1) ExitProcess(3);
+    HANDLE pending[2]={t,ready};
+    if (WaitForMultipleObjects(2,pending,FALSE,5000)!=WAIT_OBJECT_0+1) ExitProcess(4);
+    if (!SetEvent(ready) || !ReleaseMutex(mutex) ||
+        WaitForMultipleObjects(2,pending,TRUE,5000)!=WAIT_OBJECT_0) ExitProcess(5);
+    DWORD status;
+    if (!GetExitCodeThread(t,&status) || status!=42) ExitProcess(6);
+    if (WaitForSingleObject(ready,0)!=WAIT_TIMEOUT) ExitProcess(7);
+    CloseHandle(t);
+    CloseHandle(mutex);
+    CloseHandle(ready);
+    CloseHandle(go);
+    ExitProcess(0);
+}

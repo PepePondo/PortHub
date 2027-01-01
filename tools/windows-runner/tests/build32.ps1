@@ -61,20 +61,52 @@ try {
     Invoke-FixtureCommand "./process32.exe"
     Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/services32.c", "-lkernel32", "-lole32", "-lwinmm", "-o", "services32.exe"))
     Invoke-FixtureCommand "./services32.exe"
+    Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/wait32.c", "-lkernel32", "-o", "wait32.exe"))
+    Invoke-FixtureCommand "./wait32.exe"
+    Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/filter32.c", "-lkernel32", "-o", "filter32.exe"))
+    Invoke-FixtureCommand "./filter32.exe"
     Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/unwind32.c", "-lkernel32", "-o", "unwind32.exe"))
     Invoke-FixtureCommand "./unwind32.exe"
     Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/access32.c", "-lkernel32", "-o", "access32.exe"))
     Invoke-FixtureCommand "./access32.exe"
+    Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/heap32.c", "-lkernel32", "-o", "heap32.exe"))
+    Invoke-FixtureCommand "./heap32.exe"
+    Invoke-FixtureCommand $cc ($flags + @("-DHOST_HEAP", "$PSScriptRoot/heap32.c",
+        "$PSScriptRoot/../src/heap32.c", "-pthread", "-o", "heap_adapter.exe"))
+    Invoke-FixtureCommand "./heap_adapter.exe"
+    Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/query32.c", "-lkernel32", "-o", "query32.exe"))
+    Invoke-FixtureCommand "./query32.exe"
+    Invoke-FixtureCommand $cc ($flags + @("-DHOST_QUERY", "$PSScriptRoot/query32.c", "-o", "query_adapter.exe"))
+    Invoke-FixtureCommand "./query_adapter.exe"
+    Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/startup32.c", "-lkernel32", "-o", "startup32.exe"))
+    Invoke-FixtureCommand "./startup32.exe"
+    Invoke-FixtureCommand $cc ($flags + @("-DHOST_STARTUP", "$PSScriptRoot/startup32.c",
+        "$PSScriptRoot/../src/startup32.c", "-pthread", "-licu", "-o", "startup_adapter.exe"))
+    Invoke-FixtureCommand "./startup_adapter.exe"
+    Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/env32.c", "-lkernel32", "-o", "env32.exe"))
+    Invoke-FixtureCommand "./env32.exe"
+    Invoke-FixtureCommand $cc ($flags + @("-DHOST_ENV", "$PSScriptRoot/env32.c",
+        "$PSScriptRoot/../src/startup32.c", "-pthread", "-licu", "-o", "env_adapter.exe"))
+    Invoke-FixtureCommand "./env_adapter.exe"
     foreach ($case in @("1","2000","20000","thread")) {
         $define = if ($case -eq "thread") { "-DTHREAD_ONLY" } else { "-DROUNDS=$case" }
         Invoke-FixtureCommand $cc ($guest + @($define, "$PSScriptRoot/catch32.c", "-lkernel32", "-lntdll", "-o", "catch$case.exe"))
         Invoke-FixtureCommand "./catch$case.exe"
     }
     $ui = $guest + @("-I.", "-luser32", "-lkernel32")
+    Invoke-FixtureCommand $cc ($ui + @("-DCATCH_WINDOW", "-DROUNDS=2000", "$PSScriptRoot/catch32.c", "-lntdll", "-o", "catchwnd.exe"))
+    Invoke-FixtureCommand "./catchwnd.exe"
     Invoke-FixtureCommand $cc ($ui + @("$PSScriptRoot/window32.c", "-lgdi32", "-o", "window32.exe"))
     Invoke-FixtureCommand "./window32.exe"
     Invoke-FixtureCommand $cc ($ui + @("-DTEST_ansi", "$PSScriptRoot/window32.c", "-lgdi32", "-o", "ansi32.exe"))
     Invoke-FixtureCommand "./ansi32.exe"
+    Invoke-FixtureCommand $cc ($ui + @("$PSScriptRoot/gdi32.c", "-lgdi32", "-o", "gdi32.exe"))
+    Invoke-FixtureCommand "./gdi32.exe"
+    Invoke-FixtureCommand $cc ($flags + @("-DHOST_GDI", "$PSScriptRoot/gdi32.c",
+        "$PSScriptRoot/../src/gdi32.c", "-pthread", "-o", "gdi_adapter.exe"))
+    Invoke-FixtureCommand "./gdi_adapter.exe"
+    Invoke-FixtureCommand $cc ($ui + @("$PSScriptRoot/dialog32.c", "-o", "dialog32.exe"))
+    Invoke-FixtureCommand $cc ($ui + @("$PSScriptRoot/gdiscreen32.c", "-lgdi32", "-o", "gdiscreen32.exe"))
     Invoke-FixtureCommand $cc ($ui + @("$PSScriptRoot/directsound.c", "-ldsound", "-o", "directsound.exe"))
     Invoke-FixtureCommand $cc ($ui + @("$PSScriptRoot/directinput.c", "-ldinput8", "-ldxguid", "-o", "directinput.exe"))
     Invoke-FixtureCommand $cc ($ui + @("$PSScriptRoot/tone.c", "-lxinput1_4", "-lwinmm", "-o", "tone.exe"))

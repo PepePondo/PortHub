@@ -1,5 +1,6 @@
 #pragma once
 #include <stdint.h>
+#include <string.h>
 
 // WAVEHDR contains four pointer-sized fields. Preserve the guest layout.
 typedef struct {
@@ -22,6 +23,19 @@ static inline int wave_accept(wave_header32 *h, unsigned block)
 static inline void wave_finish(wave_header32 *h)
 {
     __atomic_store_n(&h->flags, (h->flags & ~QUEUED32) | DONE32, __ATOMIC_RELEASE);
+}
+
+// WinMM packs left and right gain into one DWORD. Only scale copies of
+// this guest's PCM samples. A mono stream uses the low word.
+static inline void wave_scale32(int16_t *dst,const uint8_t *src,unsigned frames,
+                                unsigned block,uint32_t volume)
+{
+    for (unsigned i=0;i<frames*(block/2);i++) {
+        int16_t sample;
+        memcpy(&sample,src+2*i,2);
+        int gain=block==4 && (i&1) ? volume>>16 : volume&65535;
+        dst[i]=(int32_t)sample*gain/65535;
+    }
 }
 
 // Entries stay owned by the stream until Android consumes their final
