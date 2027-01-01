@@ -17,6 +17,9 @@ void kd_attach_input(ANativeActivity *app, AInputQueue *queue);
 void kd_detach_input(ANativeActivity *app, AInputQueue *queue);
 void kd_input_focus(ANativeActivity *app, int focused);
 void render_pause(int pause);
+#ifdef PORT_HUB_I386
+extern void guest32_gdi_window(ANativeWindow *);
+#endif
 static ANativeWindow *persistent;
 static int resumed;
 static void paused_cb(ANativeActivity *app) { (void)app; resumed = 0; render_pause(1); }
@@ -48,6 +51,9 @@ static void created(ANativeActivity *app, ANativeWindow *window)
         (*env)->DeleteLocalRef(env, surface);
     }
     hades_set_window(persistent ? persistent : window);
+#ifdef PORT_HUB_I386
+    guest32_gdi_window(window);
+#endif
     if (resumed) render_pause(0);
     fprintf(stderr, "[kd] window %dx%d\n", ANativeWindow_getWidth(window), ANativeWindow_getHeight(window));
     fflush(NULL);
@@ -69,6 +75,9 @@ static void destroyed(ANativeActivity *app, ANativeWindow *window)
 {
     (void)app; (void)window;
     render_pause(1);
+#ifdef PORT_HUB_I386
+    guest32_gdi_window(NULL);
+#endif
     if (!persistent) hades_set_window(NULL);
 }
 

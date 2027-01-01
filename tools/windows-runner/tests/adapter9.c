@@ -20,6 +20,7 @@ void guest32_unmap(void *address, size_t size)
     assert(VirtualFree(address, 0, MEM_RELEASE));
 }
 static uint8_t *arena;
+void guest32_gdi_hide(void) {}
 static HWND window;
 #include "../src/dx32_layout.h"
 uint32_t guest32_dx_stop(unsigned slot) { return 0x10000+slot; }

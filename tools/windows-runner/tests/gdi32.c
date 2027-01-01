@@ -3,6 +3,9 @@
 #ifdef HOST_GDI
 #include <assert.h>
 extern uint32_t guest32_gdi(const char *,const uint32_t *);
+extern void guest32_gdi_context(uint32_t,uint32_t,uint32_t,int);
+extern void guest32_gdi_hide(void);
+extern int guest32_gdi_visible(void);
 static unsigned mappings;
 void *guest32_low(uint32_t hint,size_t n)
 {
@@ -65,6 +68,16 @@ void start(void)
         ExitProcess(11);
     if (!StretchBlt(dest,-2,0,6,4,dc,0,0,3,2,SRCCOPY) ||
         GetPixel(dest,0,2)!=RGB(10,20,30)) ExitProcess(12);
+#ifdef HOST_GDI
+    guest32_gdi_context(P(screen),12,8,0);
+    assert(StretchBlt(screen,0,0,12,8,dc,0,0,3,2,SRCCOPY));
+    assert(GetPixel(screen,5,5)==RGB(10,20,30));
+    assert(SetPixel(screen,0,0,RGB(42,90,47))==RGB(42,90,47));
+    guest32_gdi_context(P(screen),0,0,1);
+    assert(guest32_gdi_visible());
+    guest32_gdi_hide();
+    assert(!guest32_gdi_visible());
+#endif
     if (SelectObject(dest,old)!=other || !DeleteDC(dest)) ExitProcess(13);
     if (SelectObject(dc,original)!=dib) ExitProcess(7);
     DWORD pixels[7]={0};

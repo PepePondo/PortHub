@@ -118,11 +118,66 @@ static word get_dib(const word *a)
     return count;
 }
 
+static bitmap screen;
+static struct { word width,height,mode; } output[32];
+static int dirty;
+#ifdef _WIN32
+static int showing;
+int guest32_gdi_visible(void) { return showing; }
+static int present_screen(void) { showing=1; return 1; }
+static void remove_layer(void) {}
+#else
+#include "gdi_layer32.inc"
+#endif
+
+void guest32_gdi_hide(void)
+{
+    pthread_mutex_lock(&graphics_lock);
+    showing=dirty=0;
+    remove_layer();
+    free(screen.bits);
+    screen=(bitmap){0};
+    pthread_mutex_unlock(&graphics_lock);
+}
+
+void guest32_gdi_context(word id,word width,word height,int release)
+{
+    unsigned i=id-0x4100;
+    if (i>=32) return;
+    pthread_mutex_lock(&graphics_lock);
+    if (release && dirty && screen.bits) dirty=!present_screen();
+    output[i].width=width;
+    output[i].height=height;
+    output[i].mode=release ? 0 : 1;
+    pthread_mutex_unlock(&graphics_lock);
+}
+
+static bitmap *drawing_target(word id)
+{
+    bitmap *b=selected_image(id);
+    if (b || !display_dc(id)) return b;
+    unsigned slot=id-0x4100;
+    word w=output[slot].width,h=output[slot].height;
+    if (!w || !h) {
+        w=user32_guest("GetDeviceCaps",(word[]){id,8});
+        h=user32_guest("GetDeviceCaps",(word[]){id,10});
+    }
+    if (!w || !h || w>8192 || h>8192) return NULL;
+    if (w!=(word)screen.width || h!=(word)screen.height) {
+        uint8_t *bits=calloc(w*h,4);
+        if (!bits) return NULL;
+        free(screen.bits);
+        screen=(bitmap){(int)w,(int)h,w*4,4,1,0,0,bits};
+        dirty=0;
+    }
+    return &screen;
+}
+
 // Map each destination pixel back into the source rectangle. Calculate
 // offsets from the original origin so clipping does not shift the image.
 static int stretch(const word *a)
 {
-    bitmap *src=selected_image(a[5]),*dst=selected_image(a[0]);
+    bitmap *src=drawing_target(a[5]),*dst=drawing_target(a[0]);
     int32_t dx=a[1],dy=a[2],dw=a[3],dh=a[4],sx=a[6],sy=a[7],sw=a[8],sh=a[9];
     if (!src || !dst || a[10]!=0x00cc0020 || !sw || !sh || !dw || !dh) return 0;
     int64_t x0=dx,x1=x0+dw,y0=dy,y1=y0+dh;
@@ -159,6 +214,10 @@ static int stretch(const word *a)
         }
     }
     if (src==&copy) free(copy.bits);
+    if (dst==&screen) {
+        dirty=!present_screen();
+        return !dirty;
+    }
     return 1;
 }
 
@@ -220,15 +279,19 @@ static word graphics_request(const char *name,const word *a)
         return prior;
     }
     if (!strcmp(name,"SetStretchBltMode")) {
-        if (!dc || !a[1] || a[1]>4) return 0;
-        word prior=dc->mode;
-        dc->mode=a[1];
+        if ((!dc && !display_dc(a[0])) || !a[1] || a[1]>4) return 0;
+        word *mode=dc ? &dc->mode : &output[a[0]-0x4100].mode;
+        word prior=*mode;
+        *mode=a[1];
         return prior;
     }
-    bitmap *b=selected_image(a[0]);
+    bitmap *b=drawing_target(a[0]);
     if (!b || a[1]>=(word)b->width || a[2]>=(word)b->height) return UINT32_MAX;
     uint8_t *p=pixel(b,a[1],a[2]);
-    if (!strcmp(name,"SetPixel")) write_color(p,b->bytes,a[3]);
+    if (!strcmp(name,"SetPixel")) {
+        write_color(p,b->bytes,a[3]);
+        if (b==&screen) dirty=1;
+    }
     return read_color(p);
 }
 

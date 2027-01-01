@@ -2241,6 +2241,8 @@ bx_import_t kd_imports[] = {
 extern u32 guest32_window_call(u32, u32, u32, u32, u32, const u32 *);
 u32 user32_guest(const char *name, const u32 *a)
 {
+    extern void guest32_gdi_context(u32,u32,u32,int);
+    extern void guest32_gdi_hide(void);
     static u32 proc, width, height, x, y, live, visible, destroying;
     static _Atomic unsigned contexts;
     const u32 hwnd = (uintptr_t)kd_hwnd;
@@ -2376,13 +2378,18 @@ u32 user32_guest(const char *name, const u32 *a)
         unsigned mask=contexts;
         while (mask!=UINT32_MAX) {
             unsigned slot=__builtin_ctz(~mask);
-            if (atomic_compare_exchange_weak(&contexts,&mask,mask|(1u<<slot))) return 0x4100+slot;
+            if (atomic_compare_exchange_weak(&contexts,&mask,mask|(1u<<slot))) {
+                guest32_gdi_context(0x4100+slot,a[0] ? width : mode_w,a[0] ? height : mode_h,0);
+                return 0x4100+slot;
+            }
         }
         return 0;
     }
     if (!strcmp(name,"ReleaseDC")) {
         unsigned slot=a[1]-0x4100;
         if (slot>=32 || (a[0] && a[0]!=hwnd)) return 0;
+        if (!(contexts & (1u<<slot))) return 0;
+        guest32_gdi_context(a[1],0,0,1);
         return !!(atomic_fetch_and(&contexts,~(1u<<slot)) & (1u<<slot));
     }
     if (!strcmp(name,"GetDeviceCaps")) {
@@ -2415,6 +2422,7 @@ u32 user32_guest(const char *name, const u32 *a)
         visible=0;
         guest32_window_call(proc,hwnd,2,0,0,NULL);
         guest32_window_call(proc,hwnd,0x82,0,0,NULL);
+        guest32_gdi_hide();
         live=destroying=0;
         return 1;
     }
