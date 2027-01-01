@@ -116,6 +116,7 @@ static entry32 api[] = {
     {"DirectInput8Create", 5, NULL, "dinput8.dll", NULL, guest32_di},
 #include "di32_methods.def"
 #undef DI
+    MODULE(DisableThreadLibraryCalls, 1),
     MODULE(GetCommandLineA, 0), MODULE(GetCommandLineW, 0),
     MODULE(GetModuleFileNameA, 3), MODULE(GetModuleFileNameW, 3),
     MODULE(GetStartupInfoA, 1), MODULE(GetStartupInfoW, 1),

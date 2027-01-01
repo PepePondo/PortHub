@@ -44,7 +44,7 @@ Run in order and capture the revision, Android version, GPU, exit status and san
 | services32.exe | Expect exit 0. Codes 1-4 cover recursive locking, event wakeup, contention and the guard word. Codes 5-6 cover clock periods and COM apartment state. |
 | window32.exe | Unicode window receives create, size, sent and posted messages. Guards survive. Quit code 17 is consumed and the program exits 0. Codes 6-8 cover geometry and messaging, 9-12 cover coordinate transforms, device caps, visibility and destruction. |
 | ansi32.exe | Same checks with RegisterClassExA and ANSI messages. Expect exit 0. |
-| dll32.exe | Put leaf32.dll and branch32.dll next to this fixture only. Expect leaf then branch mapping, TLS callbacks, a forwarded export, ordinal 7, a separate thread value and exit 0. Codes 1-4 are module and export checks, 5-6 TLS data and thread checks, 7 release, 9-13 initialization. |
+| dll32.exe | Put leaf32.dll and branch32.dll next to this fixture only. Expect leaf then branch mapping, TLS callbacks, a forwarded export, ordinal 7, a separate thread value and exit 0. Codes 1-4 are module and export checks, 5-6 TLS data and thread checks, 7 release, 8 thread notification opt-out, 9-13 initialization. |
 | optional32.exe | Without absent32.dll, expect two missing imports (OptionalOne and OptionalTwo), then normal entry and exit 0. |
 | missing32.exe | Same two startup diagnostics, then a call to absent32.dll!OptionalTwo, guest return address and intentional exit 13. |
 | controller.exe | Press and release A, then move the left stick horizontally above half travel. After 30 seconds codes 10, 11, 12 identify the pending step. |

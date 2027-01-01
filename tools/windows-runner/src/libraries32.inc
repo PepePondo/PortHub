@@ -19,7 +19,7 @@ typedef struct {
     uint8_t *base;
     pe32_info pe;
     pe32_tls tls;
-    unsigned refs, attached, failed, pinned;
+    unsigned refs, attached, failed, pinned, skip_threads;
 } image32;
 typedef struct tls_thread {
     uint32_t *slots;
@@ -65,6 +65,7 @@ static int prepare_tls(image32 *m,tls_thread *t)
 
 static int notify_image(image32 *m,unsigned reason)
 {
+    if ((reason==2 || reason==3) && m->skip_threads) return 1;
     uint32_t base=(uintptr_t)m->base;
     for (unsigned i=0;i<m->tls.count;i++)
         guest32_notify(m->tls.callbacks[i],base,reason,0);
@@ -77,6 +78,7 @@ static int attach_pending(void)
     for (unsigned i=0;i<ordered;i++) {
         image32 *m=order[i];
         if (m->attached || m->failed || (!m->pinned && !m->refs)) continue;
+        m->skip_threads=0;
         m->attached=1;
         if (!notify_image(m,1)) {
             m->failed=1;

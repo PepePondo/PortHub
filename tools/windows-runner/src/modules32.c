@@ -104,6 +104,13 @@ static void missing_export(const char *dll,uint32_t symbol)
 #define STEP 0x10000u
 static uint32_t request(const char *op, const uint32_t *a)
 {
+    if (!strcmp(op,"DisableThreadLibraryCalls")) {
+        image32 *m=by_handle(a[0]);
+        if (!m || !m->pe.dll) { set_last_error(6); return 0; }
+        if (m->pe.tls) { set_last_error(87); return 0; }
+        m->skip_threads=1;
+        return 1;
+    }
     if (!strcmp(op,"GetCommandLineA")) return (uintptr_t)strings->command;
     if (!strcmp(op,"GetCommandLineW")) return (uintptr_t)strings->command_w;
     if (!strncmp(op,"GetStartupInfo",14)) {

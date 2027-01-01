@@ -19,6 +19,8 @@ void start(void)
     if (!ready || !ordinal || !value) ExitProcess(4);
     if (!ready()) ExitProcess(9);
     if (value()!=42 || ordinal()!=38) ExitProcess(5);
+    if (!DisableThreadLibraryCalls(mod)) ExitProcess(8);
+    // Leave the TLS provider subscribed. The host adapter tests its refusal path.
     DWORD code;
     HANDLE t=CreateThread(NULL,0,worker,NULL,0,NULL);
     if (!t || WaitForSingleObject(t,5000)!=WAIT_OBJECT_0 ||

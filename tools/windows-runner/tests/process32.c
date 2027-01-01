@@ -76,6 +76,9 @@ int main(void)
     uint32_t branch=CALL(LoadLibraryA,(uintptr_t)"BRANCH32.dll");
     uint32_t leaf=CALL(GetModuleHandleA,(uintptr_t)"leaf32.dll");
     assert(branch && leaf && calls==3);
+    assert(CALL(DisableThreadLibraryCalls,branch));
+    assert(!CALL(DisableThreadLibraryCalls,leaf));
+    assert(!CALL(DisableThreadLibraryCalls,0));
     assert(CALL(GetModuleFileNameA,branch,(uintptr_t)path,sizeof path));
     assert(!strcmp(path,"C:\\Game\\branch32.dll"));
     assert(CALL(GetProcAddress,leaf,7) && !CALL(GetProcAddress,leaf,6));
