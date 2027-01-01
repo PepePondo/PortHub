@@ -1283,18 +1283,30 @@ static _Atomic int kd_mouse_x, kd_mouse_y;
 static pthread_mutex_t mouse_lock = PTHREAD_MUTEX_INITIALIZER;
 static pointer_button left_button;
 
-static void kd_push_msg(u32 msg, u64 wp, u64 lp)
+static int kd_push_msg(u32 msg, u64 wp, u64 lp)
 {
+#ifdef PORT_HUB_I386
+    // Android input and guest PostMessage may enqueue concurrently.
+    static pthread_mutex_t writers = PTHREAD_MUTEX_INITIALIZER;
+    pthread_mutex_lock(&writers);
+#endif
     u32 head = __atomic_load_n(&kd_q_head, __ATOMIC_RELAXED);
     u32 next = (head + 1) & (KD_QN - 1);
     if (next == __atomic_load_n(&kd_q_tail, __ATOMIC_ACQUIRE)) {
         fprintf(stderr, "[kd] input queue full, dropping msg 0x%x\n", msg);
-        return;
+#ifdef PORT_HUB_I386
+        pthread_mutex_unlock(&writers);
+#endif
+        return 0;
     }
     kd_queue[head].msg = msg;
     kd_queue[head].wp = wp;
     kd_queue[head].lp = lp;
     __atomic_store_n(&kd_q_head, next, __ATOMIC_RELEASE);
+#ifdef PORT_HUB_I386
+    pthread_mutex_unlock(&writers);
+#endif
+    return 1;
 }
 
 static int kd_pop_msg(kd_msg_t *out)
@@ -2225,17 +2237,35 @@ bx_import_t kd_imports[] = {
 extern u32 guest32_window_call(u32, u32, u32, u32, u32, const u32 *);
 u32 user32_guest(const char *name, const u32 *a)
 {
-    static u32 proc;
+    static u32 proc, width, height, x, y;
     const u32 hwnd = (uintptr_t)kd_hwnd;
-    if (!strcmp(name, "RegisterClassW")) {
+    // A and W share the same x86 structure offsets. Keep the original
+    // guest string pointers in CREATESTRUCT for the matching window proc.
+    if (!strncmp(name, "RegisterClass", 13)) {
         const u32 *cls = (void *)(uintptr_t)a[0];
-        if (!cls || !cls[1]) return 0;
-        proc = cls[1];
+        int ex = name[13] == 'E';
+        if (!cls || (ex && cls[0] != 48) || !cls[1 + ex]) return 0;
+        proc = cls[1 + ex];
         return 1;
     }
-    if (!strcmp(name, "CreateWindowExW")) {
+    if (!strcmp(name, "GetWindowRect") || !strcmp(name, "GetClientRect")) {
+        u32 *r = (void *)(uintptr_t)a[1];
+        if (!r || a[0] != hwnd || !proc) return 0;
+        r[0] = name[3] == 'W' ? x : 0;
+        r[1] = name[3] == 'W' ? y : 0;
+        r[2] = r[0] + width;
+        r[3] = r[1] + height;
+        return 1;
+    }
+    if (!strncmp(name, "SendMessage", 11) || !strncmp(name, "PostMessage", 11)) {
+        if (a[0] != hwnd || !proc) return 0;
+        if (name[0] == 'S') return guest32_window_call(proc, hwnd, a[1], a[2], a[3], NULL);
+        return kd_push_msg(a[1], a[2], a[3]);
+    }
+    if (!strcmp(name, "CreateWindowExW") || !strcmp(name, "CreateWindowExA")) {
         if (!proc || a[8]) return 0;
-        display_client((int)a[6], (int)a[7]);
+        x = a[4]; y = a[5]; width = a[6]; height = a[7];
+        display_client((int)width, (int)height);
         const u32 create[] = {a[11],a[10],a[9],a[8],a[7],a[6],a[5],a[4],a[3],a[2],a[1],a[0]};
         if (guest32_window_call(proc, hwnd, 1, 0, 0, create) == UINT32_MAX) return 0;
         kd_push_msg(0x1c, 1, 0);
@@ -2247,11 +2277,11 @@ u32 user32_guest(const char *name, const u32 *a)
     if (!strcmp(name, "PostQuitMessage")) { kd_push_msg(0x12, a[0], 0); return 0; }
     if (!strcmp(name, "SetWindowTextW"))
         return kd_SetWindowTextW(a[0], (const WCHAR16 *)(uintptr_t)a[1]);
-    if (!strcmp(name, "DefWindowProcW")) return kd_DefWindowProcW(a[0],a[1],a[2],a[3]);
+    if ((!strcmp(name, "DefWindowProcW") || !strcmp(name, "DefWindowProcA"))) return kd_DefWindowProcW(a[0],a[1],a[2],a[3]);
     u32 *msg = (u32 *)(uintptr_t)a[0];
     if (!msg) return 0;
     u64 wide[6] = {0};
-    if (!strcmp(name, "PeekMessageW")) {
+    if ((!strcmp(name, "PeekMessageW") || !strcmp(name, "PeekMessageA"))) {
         if (!kd_PeekMessageW((u64)wide,a[1],a[2],a[3],a[4] & 1)) return 0;
         msg[0] = wide[1] == 0x12 ? 0 : (u32)wide[0];
         msg[1] = wide[1]; msg[2] = wide[2]; msg[3] = wide[3];
@@ -2262,7 +2292,7 @@ u32 user32_guest(const char *name, const u32 *a)
         for (int i = 0; i < 4; i++) wide[i] = msg[i];
         return kd_TranslateMessage((u64)wide);
     }
-    if (!strcmp(name, "DispatchMessageW") && msg[0] == hwnd && proc)
+    if ((!strcmp(name, "DispatchMessageW") || !strcmp(name, "DispatchMessageA")) && msg[0] == hwnd && proc)
         return guest32_window_call(proc, hwnd, msg[1], msg[2], msg[3], NULL);
     return 0;
 }

@@ -93,6 +93,10 @@ static entry32 api[] = {
 #undef METHOD
     WAVE(waveOutOpen, 6), WAVE(waveOutClose, 1), WAVE(waveOutWrite, 3),
     WAVE(waveOutPrepareHeader, 3), WAVE(waveOutUnprepareHeader, 3),
+    USER(RegisterClassA, 1), USER(RegisterClassExA, 1), USER(RegisterClassExW, 1),
+    USER(CreateWindowExA, 12), USER(DefWindowProcA, 4), USER(PeekMessageA, 5),
+    USER(DispatchMessageA, 1), USER(GetClientRect, 2), USER(GetWindowRect, 2),
+    USER(SendMessageA, 4), USER(SendMessageW, 4), USER(PostMessageA, 4), USER(PostMessageW, 4),
     USER(RegisterClassW, 1), USER(CreateWindowExW, 12), USER(SetWindowTextW, 2),
     USER(PeekMessageW, 5), USER(TranslateMessage, 1), USER(DispatchMessageW, 1),
     USER(PostQuitMessage, 1), USER(DefWindowProcW, 4),
