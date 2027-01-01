@@ -74,6 +74,10 @@ try {
     Invoke-FixtureCommand $cc ($flags + @("-DHOST_HEAP", "$PSScriptRoot/heap32.c",
         "$PSScriptRoot/../src/heap32.c", "-pthread", "-o", "heap_adapter.exe"))
     Invoke-FixtureCommand "./heap_adapter.exe"
+    Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/common32.c", "-lcomctl32", "-lkernel32", "-o", "common32.exe"))
+    Invoke-FixtureCommand "./common32.exe"
+    Invoke-FixtureCommand $cc ($flags + @("-DHOST_COMMON", "$PSScriptRoot/common32.c", "-pthread", "-o", "common_adapter.exe"))
+    Invoke-FixtureCommand "./common_adapter.exe"
     Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/registry32.c", "-ladvapi32", "-lkernel32", "-o", "registry32.exe"))
     # Run the registry guest only in the Android runner.
     Invoke-FixtureCommand $cc ($flags + @("-DHOST_REGISTRY", "$PSScriptRoot/registry32.c", "$PSScriptRoot/../src/registry32.c", "-pthread", "-o", "registry_adapter.exe"))

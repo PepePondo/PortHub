@@ -76,7 +76,16 @@ extern uint32_t guest32_gdi(const char *,const uint32_t *);
 #define GDI32(fn,n) {#fn,n,NULL,"gdi32.dll",NULL,guest32_gdi}
 extern uint32_t guest32_basic(const char *,const uint32_t *);
 extern uint32_t guest32_registry(const char *,const uint32_t *);
+extern uint32_t guest32_common(const char *,const uint32_t *);
 static entry32 api[] = {
+    {"#17",0,NULL,"comctl32.dll",NULL,guest32_common},
+    {"InitCommonControls",0,NULL,"comctl32.dll",NULL,guest32_common},
+    {"ImageList_Create",5,NULL,"comctl32.dll",NULL,guest32_common},
+    {"ImageList_Destroy",1,NULL,"comctl32.dll",NULL,guest32_common},
+    {"ImageList_GetIconSize",3,NULL,"comctl32.dll",NULL,guest32_common},
+    {"OpenPrinterA",3,NULL,"winspool.drv",NULL,guest32_common},
+    {"DocumentPropertiesA",6,NULL,"winspool.drv",NULL,guest32_common},
+    {"ClosePrinter",1,NULL,"winspool.drv",NULL,guest32_common},
     {"RegCreateKeyExA",9,NULL,"advapi32.dll",NULL,guest32_registry},
     {"RegOpenKeyExA",5,NULL,"advapi32.dll",NULL,guest32_registry},
     {"RegSetValueExA",6,NULL,"advapi32.dll",NULL,guest32_registry},

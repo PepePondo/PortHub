@@ -97,3 +97,43 @@ uint32_t guest32_basic(const char *name,const uint32_t *a)
     }
     return a[0];
 }
+// Standard guest controls are built in, so legacy InitCommonControls
+// needs no lazy class registration. Only empty image lists are supported.
+static struct { uint32_t id,width,height; } lists32[128];
+static pthread_mutex_t list_lock=PTHREAD_MUTEX_INITIALIZER;
+uint32_t guest32_common(const char *op,const uint32_t *a)
+{
+    if (!strcmp(op,"#17") || !strcmp(op,"InitCommonControls")) return 0;
+    if (!strcmp(op,"OpenPrinterA")) {
+        if (a[1]) *(uint32_t *)(uintptr_t)a[1]=0;
+        set_last_error(1801); // no printers installed
+        return 0;
+    }
+    if (!strcmp(op,"DocumentPropertiesA") || !strcmp(op,"ClosePrinter")) {
+        set_last_error(6);
+        return *op=='D' ? UINT32_MAX : 0;
+    }
+    static unsigned serial;
+    unsigned result=0;
+    pthread_mutex_lock(&list_lock);
+    for (unsigned i=0;i<128;i++) {
+        if (!strcmp(op,"ImageList_Create")) {
+            if (lists32[i].id) continue;
+            if ((int32_t)a[0]<=0 || (int32_t)a[1]<=0) break;
+            lists32[i].width=a[0];
+            lists32[i].height=a[1];
+            result=lists32[i].id=0xb3000000u|(++serial&0xffffff);
+        } else {
+            if (!a[0] || lists32[i].id!=a[0]) continue;
+            if (!strcmp(op,"ImageList_Destroy")) lists32[i].id=0;
+            else if (a[1] && a[2]) {
+                *(uint32_t *)(uintptr_t)a[1]=lists32[i].width;
+                *(uint32_t *)(uintptr_t)a[2]=lists32[i].height;
+            } else break;
+            result=1;
+        }
+        break;
+    }
+    pthread_mutex_unlock(&list_lock);
+    return result;
+}
