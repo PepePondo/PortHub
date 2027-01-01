@@ -1,3 +1,15 @@
+102 MENU
+BEGIN
+    POPUP "File"
+    BEGIN
+        MENUITEM "Open", 42
+        MENUITEM "Close", 43
+    END
+END
+103 ACCELERATORS
+BEGIN
+    0x70, 42, VIRTKEY
+END
 STRINGTABLE
 BEGIN
     37 "Window text"

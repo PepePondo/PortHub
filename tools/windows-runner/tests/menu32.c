@@ -2,7 +2,11 @@
 #include <stdint.h>
 #ifdef HOST_MENU
 typedef uint32_t u32;
+#include <assert.h>
+#include "resource_host32.h"
 #include "../src/menu32.inc"
+#define LoadMenuA(h,id) ((HMENU)M(LoadMenuA,P(h),P(id)))
+#define GetMenuCheckMarkDimensions() M(GetMenuCheckMarkDimensions,0)
 #define M(fn,...) menu_request32(#fn,(const u32[]){__VA_ARGS__})
 #define P(x) ((u32)(uintptr_t)(x))
 #define CreateMenu() ((HMENU)M(CreateMenu,0))
@@ -23,6 +27,20 @@ int main(void)
 void start(void)
 #endif
 {
+    HMENU loaded=LoadMenuA(GetModuleHandleW(NULL),MAKEINTRESOURCEA(102));
+    if (!loaded || GetMenuItemID(GetSubMenu(loaded,0),1)!=43 || !DestroyMenu(loaded) ||
+        !LOWORD(GetMenuCheckMarkDimensions())) ExitProcess(7);
+#ifdef HOST_MENU
+    u32 table=load_accel32(0,103),msg[]={0,WM_KEYDOWN,VK_F1};
+    if (!table || shortcut32(table,msg,0)!=0x1002a || shortcut32(table,msg,8)) ExitProcess(8);
+    for (int i=0;i<40;i++) {
+        u32 len;
+        const uint8_t *p=guest32_resource(0,4,102,&len);
+        assert(p && len>8);
+        const uint8_t *start=p+4;
+        assert(!parse_menu32(&start,p+len-2,0));
+    }
+#endif
     HMENU root=CreateMenu(),sub=CreatePopupMenu();
     if (!root || !sub || !AppendMenuA(root,MF_POPUP,(UINT_PTR)sub,"File") ||
         !AppendMenuA(sub,MF_STRING,12,"Open")) ExitProcess(1);

@@ -3,7 +3,7 @@
 #define UNICODE
 #endif
 #include <windows.h>
-static volatile DWORD created, dispatched, destroyed;
+static volatile DWORD created, dispatched, destroyed, command;
 static LRESULT CALLBACK receive(HWND w, UINT msg, WPARAM wp, LPARAM lp)
 {
     if (msg == WM_CREATE) {
@@ -11,6 +11,7 @@ static LRESULT CALLBACK receive(HWND w, UINT msg, WPARAM wp, LPARAM lp)
         if (cs && cs->cx == 320 && cs->cy == 240 && (uintptr_t)cs->lpCreateParams == 42)
             created = 1;
     }
+    if (msg==WM_COMMAND && wp==0x1002a && !lp) command++;
     if (msg == WM_DESTROY) destroyed++;
     if (msg == WM_APP) return wp + lp;
     if (msg == WM_APP + 1) dispatched |= 2;
@@ -123,6 +124,9 @@ void start(void)
     if (!SystemParametersInfoA(SPI_GETWORKAREA,0,&work,0) || work.right<=work.left ||
         work.bottom<=work.top || !LOWORD(marks) || !HIWORD(marks) ||
         !AdjustWindowRectEx(&work,WS_POPUP,FALSE,0)) ExitProcess(33);
+    HACCEL table=LoadAcceleratorsA(wc.hInstance,MAKEINTRESOURCEA(103));
+    MSG key={w,WM_KEYDOWN,VK_F1};
+    if (!table || !TranslateAcceleratorA(w,table,&key) || command!=1) ExitProcess(34);
     PostQuitMessage(17);
     for (int i = 0; i < 100; ++i) {
         if (!PeekMessage(&slot.msg,NULL,0,0,PM_REMOVE)) continue;

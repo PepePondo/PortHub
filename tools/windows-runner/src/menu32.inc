@@ -40,8 +40,98 @@ static item32 *find_item32(menu32 *m,u32 key,u32 flags)
     return NULL;
 }
 
+extern const uint8_t *guest32_resource(u32,u32,u32,u32 *);
+static u32 menu_request32(const char *,const u32 *);
+
+static unsigned read16_menu32(const uint8_t *p)
+{
+    return p[0]|(p[1]<<8);
+}
+
+// Standard MENU templates. An end flag closes one level. Limit recursion
+// and unwind partial trees on malformed data or exhausted menu handles.
+static u32 parse_menu32(const uint8_t **pos,const uint8_t *end,unsigned depth)
+{
+    if (depth>=MENU_LIMIT32) return 0;
+    u32 handle=menu_request32("CreateMenu",NULL);
+    menu32 *m=lookup_menu32(handle);
+    if (!m) return 0;
+    while (m->count<ITEM_LIMIT32 && end-*pos>=2) {
+        unsigned flags=read16_menu32(*pos);
+        *pos+=2;
+        if (flags&0x104) break;
+        item32 *it=m->items+m->count;
+        it->flags=flags&~0x80;
+        if (!(flags&16)) {
+            if (end-*pos<2) break;
+            it->id=read16_menu32(*pos);
+            *pos+=2;
+        }
+        for (unsigned j=0;;j++) {
+            if (j==128 || end-*pos<2) goto failed;
+            it->label[j]=read16_menu32(*pos);
+            *pos+=2;
+            if (!it->label[j]) break;
+        }
+        if (flags&16) {
+            it->id=parse_menu32(pos,end,depth+1);
+            if (!it->id) break;
+            lookup_menu32(it->id)->parent=handle;
+        }
+        m->count++;
+        if (flags&0x80) return handle;
+    }
+failed:
+    destroy_menu32(m);
+    return 0;
+}
+
+static u32 load_menu32(u32 module,u32 id)
+{
+    u32 len;
+    const uint8_t *p=guest32_resource(module,4,id,&len);
+    if (!p || len<4 || read16_menu32(p) || read16_menu32(p+2)>len-4) return 0;
+    const uint8_t *end=p+len;
+    p+=4+read16_menu32(p+2);
+    return parse_menu32(&p,end,0);
+}
+
+typedef struct { u32 module,id; const uint8_t *data; unsigned count; } accel32;
+static accel32 shortcuts32[32];
+enum { ACCEL_BASE32=0xd100 };
+static u32 load_accel32(u32 module,u32 id)
+{
+    u32 len;
+    const uint8_t *p=guest32_resource(module,9,id,&len);
+    if (!p || len<8 || len%8 || len>8192 || !(p[len-8]&128)) return 0;
+    for (unsigned i=0;i<32;i++) {
+        accel32 *a=shortcuts32+i;
+        if (!a->data) *a=(accel32){module,id,p,len/8};
+        if (a->module==module && a->id==id) return ACCEL_BASE32+i;
+    }
+    return 0;
+}
+
+static u32 shortcut32(u32 table,const u32 *msg,unsigned modifiers)
+{
+    unsigned i=table-ACCEL_BASE32;
+    if (i>=32 || !msg) return 0;
+    const accel32 *a=shortcuts32+i;
+    for (unsigned j=0;j<a->count;j++) {
+        const uint8_t *p=a->data+8*j;
+        unsigned flags=p[0],kind=msg[1];
+        if (flags&1) {
+            if ((kind!=0x100 && kind!=0x104) || (flags&28)!=modifiers) continue;
+        } else if ((kind!=0x102 && kind!=0x106) || (flags&16)!=(modifiers&16)) continue;
+        if (msg[2]==read16_menu32(p+2)) return 0x10000|read16_menu32(p+4);
+    }
+    return 0;
+}
+
 static u32 menu_request32(const char *name,const u32 *a)
 {
+    if (!strcmp(name,"GetMenuCheckMarkDimensions")) return 13|(13u<<16);
+    if (!strncmp(name,"LoadMenu",8)) return load_menu32(a[0],a[1]);
     if (!strcmp(name,"CreateMenu") || !strcmp(name,"CreatePopupMenu")) {
         for (unsigned i=0;i<MENU_LIMIT32;i++) if (!menus32[i].live) {
             memset(menus32+i,0,sizeof(menu32));

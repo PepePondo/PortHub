@@ -2389,6 +2389,17 @@ u32 user32_guest(const char *name, const u32 *a)
         return 1;
     }
     if (strstr(name,"Menu")) return menu_request32(name,a);
+    if (!strncmp(name,"LoadAccelerators",16)) return load_accel32(a[0],a[1]);
+    if (!strncmp(name,"TranslateAccelerator",20)) {
+        if (!live || a[0]!=hwnd || (style&0x08000000)) return 0;
+        unsigned mods=(kd_GetKeyState(16) ? 4 : 0)|(kd_GetKeyState(17) ? 8 : 0)|(kd_GetKeyState(18) ? 16 : 0);
+        u32 command=shortcut32(a[1],(const u32 *)(uintptr_t)a[2],mods);
+        if (!command) return 0;
+        menu32 *m=lookup_menu32(menu);
+        item32 *item=m ? find_item32(m,command&65535,0) : NULL;
+        if (!item || !(item->flags&3)) guest32_window_call(proc,hwnd,0x111,command,0,NULL);
+        return 1;
+    }
     if (!strncmp(name,"UnregisterClass",15)) {
         if (!proc || live || (a[1] && a[1]!=cls[4])) return 0;
         if (a[0]<65536) { if (a[0]!=1) return 0; }
@@ -2573,7 +2584,6 @@ u32 user32_guest(const char *name, const u32 *a)
             default: return 0;
         }
     }
-    if (!strcmp(name,"GetMenuCheckMarkDimensions")) return 13|(13u<<16);
     if (!strcmp(name,"AdjustWindowRectEx") || !strcmp(name,"AdjustWindowRect")) {
         // Borderless Android surface: client and outer bounds coincide.
         return a[0]!=0;
