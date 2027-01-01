@@ -103,35 +103,44 @@ static entry32 api[] = {
 
 // A callback can re-enter a shim. Preserve the interrupted interpreter's
 // register state and put CREATESTRUCTW on the low guest stack when needed.
-uint32_t guest32_window_call(uint32_t fn, uint32_t hwnd, uint32_t msg,
-                             uint32_t wp, uint32_t lp, const uint32_t *create)
+static uint32_t callback32(uint32_t fn, const uint32_t *args, unsigned n,
+                           const void *payload, unsigned bytes, unsigned which)
 {
     x64emu_t *emu = bx_current_emu();
     uintptr_t lo = (uintptr_t)stack, sp = R_ESP;
-    if (!fn || !stack || sp < lo + 128 || sp > lo + STACK_SIZE) return UINT32_MAX;
-    reg64_t saved[16];
-    memcpy(saved, emu->regs, sizeof saved);
-    const uint64_t ip = R_RIP;
-    x64flags_t flags = emu->eflags;
-    if (create) {
-        sp -= 48;
-        memcpy((void *)sp, create, 48);
-        lp = sp;
+    if (!fn || !stack || n>4 || sp<lo+bytes+128 || sp>lo+STACK_SIZE) return UINT32_MAX;
+    unsigned char saved[offsetof(x64emu_t, context)];
+    memcpy(saved,emu,sizeof saved);
+    uint32_t frame[5] = {(uintptr_t)&gates[COUNT]};
+    memcpy(frame+1,args,n*4);
+    if (payload) {
+        sp -= bytes;
+        memcpy((void *)sp,payload,bytes);
+        frame[which+1] = sp;
     }
-    sp = ((sp - 16) & ~(uintptr_t)15) - 4;
-    uint32_t frame[] = {(uintptr_t)&gates[COUNT], hwnd, msg, wp, lp};
-    memcpy((void *)sp, frame, sizeof frame);
-    R_RSP = sp;
-    R_RIP = fn;
-    emu->df = d_none;
-    EmuRun(emu, 0, 0);
-    uint32_t result = R_EAX;
-    emu->quit = 0;
-    emu->df = d_none;
-    emu->eflags = flags;
-    memcpy(emu->regs, saved, sizeof saved);
-    R_RIP = ip;
+    sp = ((sp - n*4) & ~(uintptr_t)15) - 4;
+    memcpy((void *)sp,frame,(n+1)*4);
+    R_RSP=sp;
+    R_RIP=fn;
+    emu->df=d_none;
+    EmuRun(emu,0,0);
+    uint32_t result=R_EAX;
+    emu->quit=0;
+    memcpy(emu,saved,sizeof saved);
     return result;
+}
+
+uint32_t guest32_window_call(uint32_t fn, uint32_t hwnd, uint32_t msg,
+                             uint32_t wp, uint32_t lp, const uint32_t *create)
+{
+    uint32_t args[]={hwnd,msg,wp,lp};
+    return callback32(fn,args,4,create,create ? 48 : 0,3);
+}
+
+uint32_t guest32_enum_call(uint32_t fn, const void *info, unsigned bytes, uint32_t context)
+{
+    uint32_t args[]={0,context};
+    return callback32(fn,args,2,info,bytes,0);
 }
 
 // VirtualAlloc in shim_misc tracks blocks for VirtualFree and rejects any

@@ -69,6 +69,43 @@ static void keyboard(uint8_t *scan, const uint8_t *vk, uint16_t pad)
     if (pad & 0x2020) scan[1] = 128;
 }
 
+extern uint32_t guest32_enum_call(uint32_t, const void *, unsigned, uint32_t);
+
+static uint32_t device_type(unsigned kind) { return kind == MOUSE ? 0x212 : 0x413; }
+
+static void describe(uint32_t *data, unsigned kind, unsigned wide)
+{
+    unsigned bytes = wide ? 1100 : 580;
+    memset(data,0,bytes);
+    data[0]=bytes;
+    memcpy(data+1,sys_mouse,16);
+    if (kind == KEYBOARD) ++data[1];
+    memcpy(data+5,data+1,16);
+    data[9]=device_type(kind);
+    const char *text=kind==MOUSE ? "System mouse" : "System keyboard";
+    uint8_t *label=(void *)(data+10);
+    unsigned stride=wide ? 2 : 1;
+    for (unsigned i=0; text[i]; ++i)
+        label[stride*i]=label[stride*(260+i)]=text[i];
+}
+
+static uint32_t enumerate(unsigned wide, const uint32_t *a)
+{
+    if (!a[2]) return BAD_ARG;
+    if (a[4]&0x100) return 0; // no force feedback
+    for (unsigned k=KEYBOARD;k<=MOUSE;++k) {
+        if (a[1] && a[1]!=(k==MOUSE ? 2u : 3u) && a[1]!=(device_type(k)&255)) continue;
+        uint32_t info[275];
+        describe(info,k,wide);
+        // Enum callbacks can call CreateDevice or GetDeviceStatus.
+        pthread_mutex_unlock(&lock);
+        uint32_t more=guest32_enum_call(a[2],info,info[0],a[3]);
+        pthread_mutex_lock(&lock);
+        if (!more) break;
+    }
+    return 0;
+}
+
 static uint32_t dispatch(const char *name, const uint32_t *a)
 {
     if (!strcmp(name, "DirectInput8Create")) {
@@ -96,11 +133,27 @@ static uint32_t dispatch(const char *name, const uint32_t *a)
         return 0;
     }
     if (d->kind == ROOT) {
+        if (!strcmp(op,"EnumDevices")) return enumerate(d->wide,a);
         unsigned kind = kind_of(PTR(a[1]));
         if (!strcmp(op,"GetDeviceStatus")) return kind ? 0 : 0x80040154;
         if (strcmp(op,"CreateDevice") || !a[2] || a[3]) return BAD_ARG;
         OUT(a[2]) = 0;
         return kind ? create(kind, d->wide, PTR(a[2])) : 0x80040154;
+    }
+    if (!strcmp(op,"GetDeviceInfo")) {
+        if (!a[1] || OUT(a[1])!=(d->wide ? 1100u : 580u)) return BAD_ARG;
+        describe(PTR(a[1]),d->kind,d->wide);
+        return 0;
+    }
+    if (!strcmp(op,"GetCapabilities")) {
+        uint32_t *caps=PTR(a[1]);
+        if (!caps || caps[0]!=44) return BAD_ARG;
+        memset(caps+1,0,40);
+        caps[1]=1; // DIDC_ATTACHED
+        caps[2]=device_type(d->kind);
+        caps[3]=d->kind==MOUSE ? 2 : 0;
+        caps[4]=d->kind==MOUSE ? 1 : 256;
+        return 0;
     }
     if (!strcmp(op,"SetDataFormat")) {
         uint32_t *f = PTR(a[1]);

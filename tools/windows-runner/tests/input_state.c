@@ -22,6 +22,15 @@ void *guest32_low(uint32_t hint, size_t n) { (void)hint; return calloc(1,n); }
 #define CALL(op,...) guest32_di(op,(uint32_t[]){__VA_ARGS__})
 #define DEV(op,...) CALL("IDirectInputDevice8A." #op,__VA_ARGS__)
 #define P(x) ((uintptr_t)(x))
+static unsigned visited;
+uint32_t guest32_enum_call(uint32_t fn, const void *info, unsigned bytes, uint32_t context)
+{
+    const DIDEVICEINSTANCEA *id=info;
+    assert(fn==123 && bytes==sizeof *id && id->dwSize==bytes);
+    assert(!CALL("IDirectInput8A.GetDeviceStatus",context,P(&id->guidInstance)));
+    visited++;
+    return 1;
+}
 int main(void)
 {
     uint32_t root=0,k=0,m=0;
@@ -30,6 +39,10 @@ int main(void)
     assert(!CALL("IDirectInput8A.CreateDevice",root,P(&GUID_SysMouse),P(&m),0));
     assert(!DEV(SetDataFormat,k,P(&c_dfDIKeyboard)));
     assert(!DEV(SetDataFormat,m,P(&c_dfDIMouse2)));
+    assert(!CALL("IDirectInput8A.EnumDevices",root,DI8DEVCLASS_ALL,123,root,0));
+    assert(visited==2);
+    DIDEVCAPS caps={.dwSize=sizeof caps};
+    assert(!DEV(GetCapabilities,m,P(&caps)) && caps.dwAxes==2);
     BYTE keys[256];
     assert(DEV(GetDeviceState,k,256,P(keys)) == (uint32_t)DIERR_NOTACQUIRED);
     assert(!DEV(Acquire,k) && !DEV(Acquire,m));

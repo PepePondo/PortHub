@@ -1271,7 +1271,14 @@ static _Atomic u32 kd_keystate[256];
 #else
 static u32 kd_keystate[256];
 #endif
+#ifdef PORT_HUB_I386
+static pthread_mutex_t frame_lock = PTHREAD_MUTEX_INITIALIZER;
+static _Atomic u64 last_input_ns;
+static u64 kd_now_ns(void);
+static _Atomic u32 kd_hold[256];
+#else
 static u32 kd_hold[256];
+#endif
 static _Atomic int kd_mouse_x, kd_mouse_y;
 static pthread_mutex_t mouse_lock = PTHREAD_MUTEX_INITIALIZER;
 static pointer_button left_button;
@@ -1356,6 +1363,10 @@ void kd_cancel_mouse(void)
 // ---------- input hold bookkeeping ----------
 static void kd_input_frame(void)
 {
+#ifdef PORT_HUB_I386
+    pthread_mutex_lock(&frame_lock);
+    last_input_ns = kd_now_ns();
+#endif
     for (int vk = 0; vk < 256; ++vk) {
         if (kd_hold[vk] && !--kd_hold[vk]) kd_release_key((u32)vk);
     }
@@ -1373,6 +1384,9 @@ static void kd_input_frame(void)
         kd_push_msg(change > 0 ? 0x0201 : 0x0202, left_button.held, ((u64)(u16)kd_mouse_y << 16) | (u16)kd_mouse_x);
     }
     pthread_mutex_unlock(&mouse_lock);
+#ifdef PORT_HUB_I386
+    pthread_mutex_unlock(&frame_lock);
+#endif
 }
 
 static int kd_translate_vk(u32 vk)
@@ -2257,6 +2271,9 @@ u32 user32_guest(const char *name, const u32 *a)
 #ifdef PORT_HUB_I386
 void di_snapshot(uint8_t *keys, int *x, int *y, uint16_t *buttons)
 {
+    // A menu may poll before the first successful Present.
+    u64 now = kd_now_ns(), last = last_input_ns;
+    if (now > last && now - last >= 16000000) kd_input_frame();
     for (unsigned i = 0; i < 256; ++i) keys[i] = kd_keystate[i] != 0;
     *x = kd_mouse_x;
     *y = kd_mouse_y;
