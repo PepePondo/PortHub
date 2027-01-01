@@ -5,17 +5,40 @@
 #include <string.h>
 #include <stdlib.h>
 
-static unsigned imports;
+// Use exactly the runner's declarations without linking Android code.
+// Never call any adapter, load a library or dereference an IAT address.
+#define user32_guest unused_adapter
+#define guest32_memory unused_adapter
+#define guest32_module unused_adapter
+#define guest32_di unused_adapter
+#define guest32_ds unused_adapter
+#define guest32_dx unused_adapter
+#define guest32_wave unused_adapter
+#include "../src/api32.inc"
+uint32_t unused_adapter(const char *name,const uint32_t *args) { abort(); }
+
+static unsigned imports, known;
+static int list;
+
 static uint32_t count_import(const char *dll, const char *name)
 {
-    (void)dll;
-    (void)name;
+    if (list) {
+        unsigned i;
+        for (i=0;i<COUNT;i++) {
+            if (api[i].dll && !_stricmp(api[i].dll,dll) && !strcmp(api[i].name,name)) {
+                known++;
+                break;
+            }
+        }
+        if (i==COUNT) printf("not declared: %.80s!%.128s\n",dll,name);
+    }
     // An index in the disposable IAT, not a callable address.
     return ++imports;
 }
 
 int main(int argc, char **argv)
 {
+    if (argc==3 && !strcmp(argv[1],"--imports")) { list=1; argv++; argc--; }
     if (argc != 2 || sizeof(void *) != 8) return 1;
     FILE *f = fopen(argv[1], "rb");
     if (!f || fseek(f, 0, SEEK_END)) return 2;
@@ -33,6 +56,8 @@ int main(int argc, char **argv)
     int valid = pe32_map(file, n, data, p.size, count_import);
     printf("PE32 mapping %s, %u imports inspected, relocations %s\n",
            valid ? "passed" : "failed", imports, p.reloc_size ? "present" : "absent");
+    if (list && valid) printf("%u/%u static imports declared, %u need library or runtime resolution\n",
+                             known,imports,imports-known);
     VirtualFree(data, 0, MEM_RELEASE);
     free(file);
     return valid ? 0 : 5;
