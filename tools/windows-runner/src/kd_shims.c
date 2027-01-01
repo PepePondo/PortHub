@@ -2236,6 +2236,32 @@ bx_import_t kd_imports[] = {
 };
 
 #ifdef PORT_HUB_I386
+#include "menu32.inc"
+// Single window thread consumes the queue. Producers only write at head.
+// On a filtered removal, shift older entries toward the hole before
+// publishing the new tail so a producer cannot overwrite them mid-copy.
+static int take_msg32(kd_msg_t *out,u32 low,u32 high,int remove)
+{
+    u32 tail=__atomic_load_n(&kd_q_tail,__ATOMIC_RELAXED);
+    u32 head=__atomic_load_n(&kd_q_head,__ATOMIC_ACQUIRE);
+    for (u32 i=tail;i!=head;i=(i+1)&(KD_QN-1)) {
+        u32 id=kd_queue[i].msg;
+        if (id!=0x12 && (low || high) && (id<low || id>high)) continue;
+        *out=kd_queue[i];
+        if (remove) {
+            while (i!=tail) {
+                u32 prev=(i-1)&(KD_QN-1);
+                kd_queue[i]=kd_queue[prev];
+                i=prev;
+            }
+            __atomic_store_n(&kd_q_tail,(tail+1)&(KD_QN-1),__ATOMIC_RELEASE);
+        }
+        return 1;
+    }
+    return 0;
+}
+
+
 // Keep x86 procedures separate from the x64 window callback. Messages in
 // the Android queue use the existing 48-byte layout. MSG32 is 28 bytes.
 extern u32 guest32_window_call(u32, u32, u32, u32, u32, const u32 *);
@@ -2249,10 +2275,34 @@ u32 user32_guest(const char *name, const u32 *a)
     // One guest class and one top-level window. Retain values, not pointers
     // to the caller's temporary WNDCLASS or CREATESTRUCT.
     static u32 cls[11],style,extended,instance,owner,menu,user_data,iconic;
-    static u16 class_name[256];
+    static u16 class_name[256],caption[1024];
     static _Thread_local int cursor_count;
     static _Thread_local u32 cursor;
-    static u32 mode_w,mode_h;
+    static u32 mode_w,mode_h,invalid,erase;
+    static _Thread_local u32 last_time,last_pos;
+    if (!strcmp(name,"GetMessageTime")) return last_time;
+    if (!strcmp(name,"GetMessagePos")) return last_pos;
+    if (!strcmp(name,"GetKeyState")) return kd_GetKeyState(a[0]);
+    if (!strcmp(name,"InvalidateRect") || !strcmp(name,"ValidateRect")) {
+        if (!live || a[0]!=hwnd) return 0;
+        // Coalesce requests into one full-client repaint.
+        invalid=name[0]=='I';
+        erase=invalid && (erase || a[2]);
+        return 1;
+    }
+    if (!strcmp(name,"UpdateWindow")) {
+        if (!live || a[0]!=hwnd) return 0;
+        if (invalid) guest32_window_call(proc,hwnd,15,0,0,NULL);
+        return 1;
+    }
+    if (!strcmp(name,"GetMenu")) return live && a[0]==hwnd ? menu : 0;
+    if (!strcmp(name,"SetMenu")) {
+        menu32 *m=lookup_menu32(a[1]);
+        if (!live || a[0]!=hwnd || (a[1] && (!m || m->parent))) return 0;
+        menu=a[1];
+        return 1;
+    }
+    if (strstr(name,"Menu")) return menu_request32(name,a);
     if (!strncmp(name,"UnregisterClass",15)) {
         if (!proc || live || (a[1] && a[1]!=cls[4])) return 0;
         if (a[0]<65536) { if (a[0]!=1) return 0; }
@@ -2280,12 +2330,71 @@ u32 user32_guest(const char *name, const u32 *a)
             case -16: return cls[4];
             case -18: return cls[3];
             case -20: return cls[2];
-            case -24: return proc;
+            case -24: return cls[1];
             case -26: return cls[0];
             case -32: return 1;
             case -34: return cls[10];
             default: return 0;
         }
+    }
+    if (!strncmp(name,"SetWindowLong",13)) {
+        if (!live || a[0]!=hwnd) return 0;
+        u32 *field;
+        switch ((int32_t)a[1]) {
+            case -4: if (a[2]<65536) return 0; field=&proc; break;
+            case -6: field=&instance; break;
+            case -16: field=&style; break;
+            case -20: field=&extended; break;
+            case -21: field=&user_data; break;
+            default: return 0;
+        }
+        u32 old=*field;
+        *field=a[2];
+        return old;
+    }
+    if (!strncmp(name,"CallWindowProc",14))
+        return a[0]>=65536 ? guest32_window_call(a[0],a[1],a[2],a[3],a[4],NULL) : 0;
+    if (!strcmp(name,"IsWindowEnabled")) return live && a[0]==hwnd && !(style&0x08000000);
+    if (!strcmp(name,"EnableWindow")) {
+        if (!live || a[0]!=hwnd) return 0;
+        u32 disabled=!!(style&0x08000000);
+        if (disabled==!!a[1]) {
+            style^=0x08000000;
+            guest32_window_call(proc,hwnd,10,!!a[1],0,NULL);
+        }
+        return disabled;
+    }
+    if (!strncmp(name,"SetWindowText",13)) {
+        if (!live || a[0]!=hwnd || (a[1] && a[1]<65536)) return 0;
+        memset(caption,0,sizeof caption);
+        if (a[1] && name[13]=='A') u2w((const char *)(uintptr_t)a[1],caption,1023);
+        else if (a[1]) {
+            const u16 *p=(void *)(uintptr_t)a[1];
+            for (unsigned i=0;i<1023 && p[i];i++) caption[i]=p[i];
+        }
+        return 1;
+    }
+    if (!strncmp(name,"GetWindowText",13) || !strncmp(name,"GetClassName",12)) {
+        if (!live || a[0]!=hwnd || !a[1] || (int32_t)a[2]<=0) return 0;
+        const u16 *p=name[3]=='W' ? caption : class_name;
+        u32 n=0;
+        if (name[strlen(name)-1]=='A') {
+            char *s=w2u(p,-1);
+            if (!s) return 0;
+            n=strlen(s);
+            if (n>=a[2]) {
+                n=a[2]-1;
+                while (n && (s[n]&0xc0)==0x80) --n;
+            }
+            memcpy((void *)(uintptr_t)a[1],s,n);
+            ((char *)(uintptr_t)a[1])[n]=0;
+            free(s);
+        } else {
+            u16 *dst=(void *)(uintptr_t)a[1];
+            while (n+1<a[2] && p[n]) { dst[n]=p[n]; n++; }
+            dst[n]=0;
+        }
+        return n;
     }
     if (!strncmp(name,"GetWindowLong",13)) {
         if (!live || a[0]!=hwnd) return 0;
@@ -2353,7 +2462,8 @@ u32 user32_guest(const char *name, const u32 *a)
         if (!live || a[0]!=hwnd || !a[1]) return 0;
         u32 dc=user32_guest("GetDC",a);
         if (!dc) return 0;
-        u32 paint[16]={dc,0,0,0,width,height};
+        u32 paint[16]={dc,erase,0,0,width,height};
+        erase=invalid=0;
         memcpy((void *)(uintptr_t)a[1],paint,sizeof paint);
         return dc;
     }
@@ -2425,6 +2535,11 @@ u32 user32_guest(const char *name, const u32 *a)
         guest32_window_call(proc,hwnd,2,0,0,NULL);
         guest32_window_call(proc,hwnd,0x82,0,0,NULL);
         guest32_gdi_hide();
+        menu32 *attached=lookup_menu32(menu);
+        if (attached && !attached->parent) destroy_menu32(attached);
+        menu=0;
+        proc=cls[1];
+        invalid=erase=0;
         live=destroying=0;
         return 1;
     }
@@ -2518,6 +2633,7 @@ u32 user32_guest(const char *name, const u32 *a)
         style=a[3]; extended=a[0]; instance=a[10]; menu=a[9];
         owner=cur_teb()->tid;
         user_data=0;
+        user32_guest(name[14]=='A' ? "SetWindowTextA" : "SetWindowTextW",(u32[]){hwnd,a[2]});
         visible=!!(style&0x10000000);
         iconic=!!(style&0x20000000);
         display_client((int)width, (int)height);
@@ -2530,18 +2646,44 @@ u32 user32_guest(const char *name, const u32 *a)
         return hwnd;
     }
     if (!strcmp(name, "PostQuitMessage")) { kd_push_msg(0x12, a[0], 0); return 0; }
-    if (!strcmp(name, "SetWindowTextW"))
-        return kd_SetWindowTextW(a[0], (const WCHAR16 *)(uintptr_t)a[1]);
-    if ((!strcmp(name, "DefWindowProcW") || !strcmp(name, "DefWindowProcA"))) return kd_DefWindowProcW(a[0],a[1],a[2],a[3]);
+    if (!strcmp(name,"DefWindowProcW") || !strcmp(name,"DefWindowProcA")) {
+        if (a[0]==hwnd && a[1]==15) invalid=erase=0;
+        return kd_DefWindowProcW(a[0],a[1],a[2],a[3]);
+    }
     u32 *msg = (u32 *)(uintptr_t)a[0];
     if (!msg) return 0;
     u64 wide[6] = {0};
-    if ((!strcmp(name, "PeekMessageW") || !strcmp(name, "PeekMessageA"))) {
-        if (!kd_PeekMessageW((u64)wide,a[1],a[2],a[3],a[4] & 1)) return 0;
-        msg[0] = wide[1] == 0x12 ? 0 : (u32)wide[0];
-        msg[1] = wide[1]; msg[2] = wide[2]; msg[3] = wide[3];
-        memcpy(msg + 4, wide + 4, 12);
-        return 1;
+    if (!strncmp(name,"PeekMessage",11) || !strncmp(name,"GetMessage",10)) {
+        int wait=name[0]=='G';
+        if ((a[1] && (!live || a[1]!=hwnd)) || (live && owner!=cur_teb()->tid))
+            return wait ? UINT32_MAX : 0;
+        kd_msg_t m={0};
+        for (;;) {
+            u64 now=kd_now_ns(),last=last_input_ns;
+            if (now>last && now-last>=16000000) kd_input_frame();
+            static pthread_mutex_t consumers=PTHREAD_MUTEX_INITIALIZER;
+            pthread_mutex_lock(&consumers);
+            int found=take_msg32(&m,a[2],a[3],wait || (a[4]&1));
+            pthread_mutex_unlock(&consumers);
+            if (found) break;
+            if (live && invalid && ((!a[2] && !a[3]) || (a[2]<=15 && a[3]>=15))) {
+                m.msg=15;
+                break;
+            }
+            if (!wait) {
+                static _Thread_local u64 empty;
+                if (now-empty<60000) usleep(100);
+                empty=now;
+                return 0;
+            }
+            usleep(1000);
+        }
+        msg[0]=m.msg==0x12 ? 0 : hwnd;
+        msg[1]=m.msg; msg[2]=m.wp; msg[3]=m.lp;
+        msg[4]=last_time=kd_now_ns()/1000000;
+        msg[5]=kd_mouse_x+x; msg[6]=kd_mouse_y+y;
+        last_pos=(msg[5]&65535)|(msg[6]<<16);
+        return !wait || m.msg!=0x12;
     }
     if (!strcmp(name, "TranslateMessage")) {
         for (int i = 0; i < 4; i++) wide[i] = msg[i];
