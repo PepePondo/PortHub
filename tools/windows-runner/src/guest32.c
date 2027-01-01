@@ -68,7 +68,12 @@ extern uint32_t guest32_wave(const char *, const uint32_t *);
 extern uint32_t guest32_dx(const char *, const uint32_t *);
 #define COM32(fn,n) {fn, n, NULL, NULL, NULL, guest32_dx}
 #define METHOD(type, name, slot, words) COM32(#type "." #name, words),
+extern uint32_t guest32_module(const char *, const uint32_t *);
+extern void guest32_imported(const char *);
+#define MODULE(fn,n) {#fn, n, NULL, "kernel32.dll", NULL, guest32_module}
 static entry32 api[] = {
+    MODULE(LoadLibraryA, 1), MODULE(LoadLibraryW, 1), MODULE(FreeLibrary, 1),
+    MODULE(GetProcAddress, 2), MODULE(GetModuleHandleA, 1), MODULE(GetModuleHandleW, 1),
     {"Direct3DCreate9", 1, NULL, "d3d9.dll", NULL, guest32_dx},
     COM32("Unsupported", 1), COM32("AddRef", 1), COM32("Release", 1),
 #include "dx32_methods.def"
@@ -78,7 +83,6 @@ static entry32 api[] = {
     USER(RegisterClassW, 1), USER(CreateWindowExW, 12), USER(SetWindowTextW, 2),
     USER(PeekMessageW, 5), USER(TranslateMessage, 1), USER(DispatchMessageW, 1),
     USER(PostQuitMessage, 1), USER(DefWindowProcW, 4),
-    {"GetModuleHandleW", 1, NULL, "kernel32.dll", NULL, user32_guest},
     IMPORTS(DESCRIBE)
     {"GetTickCount", 0, NULL, "kernel32.dll", "GetTickCount64", NULL},
     {"XInputGetState", 2, NULL, "xinput1_4.dll", "XInputGetState", NULL},
@@ -185,7 +189,9 @@ static void invoke(void *context, void *data)
     R_RAX = (uint32_t)result;
 }
 
-static uint32_t bind32(const char *dll, const char *name)
+uint32_t guest32_image(void) { return (uintptr_t)main_image; }
+
+uint32_t guest32_lookup(const char *dll, const char *name)
 {
     if (dll && (!strcasecmp(dll, "xinput1_3.dll") || !strcasecmp(dll, "xinput9_1_0.dll")))
         dll = "xinput1_4.dll";
@@ -217,9 +223,16 @@ static uint32_t bind32(const char *dll, const char *name)
     return 0;
 }
 
+static uint32_t bind32(const char *dll, const char *name)
+{
+    uint32_t result = guest32_lookup(dll, name);
+    if (result) guest32_imported(dll);
+    return result;
+}
+
 uint32_t guest32_gate(const char *name)
 {
-    return bind32(NULL, name);
+    return guest32_lookup(NULL, name);
 }
 
 void *guest32_low(uint32_t hint, size_t size)
@@ -288,7 +301,7 @@ static int enter32(uint8_t *image, const pe32_info *p)
     ((uint32_t *)main_peb)[2] = (uintptr_t)image;
     memcpy(&gates[COUNT], (void *)bx_exit_bridge(), sizeof *gates);
     for (size_t i = 0; i < COUNT; ++i)
-        if (!api[i].dll && !guest32_gate(api[i].name)) return 3;
+        if (!guest32_lookup(api[i].dll, api[i].name)) return 3;
     if (mprotect(gates, page, PROT_READ)) return 3;
     // Interpreter reads guest instructions as data. Never grant native execute.
     bx_register_code(gates, page, PROT_READ | PROT_EXEC);
@@ -323,9 +336,12 @@ int try_pe32(const char *path)
         return kind == 0 ? -1 : 3;
     }
     page = getpagesize();
+    if ((COUNT + 1) * sizeof *gates > page) return 3;
     uint8_t *image = guest32_low(p.preferred, p.size);
     stack = guest32_low(0x50000000, STACK_SIZE);
     gates = guest32_low(0x40000000, page);
+    if (image && (uintptr_t)image != p.preferred && !p.reloc_size)
+        fprintf(stderr, "[i386] fixed image base unavailable\n");
     int ok = image && stack && gates && pe32_map(file, st.st_size, image, p.size, bind32);
     munmap(file, st.st_size);
     if (!ok) { fprintf(stderr, "[i386] image rejected\n"); return 3; }

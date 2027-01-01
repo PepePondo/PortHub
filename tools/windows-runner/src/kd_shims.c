@@ -2209,10 +2209,6 @@ u32 user32_guest(const char *name, const u32 *a)
 {
     static u32 proc;
     const u32 hwnd = (uintptr_t)kd_hwnd;
-    if (!strcmp(name, "GetModuleHandleW")) {
-        if (a[0]) { set_last_error(126); return 0; }
-        return (uintptr_t)kd_image;
-    }
     if (!strcmp(name, "RegisterClassW")) {
         const u32 *cls = (void *)(uintptr_t)a[0];
         if (!cls || !cls[1]) return 0;
