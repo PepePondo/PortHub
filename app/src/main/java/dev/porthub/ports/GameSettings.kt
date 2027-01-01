@@ -15,14 +15,14 @@ data class SettingsSpec(val version: Int = 1, val options: List<OptionSpec> = em
     fun usable(recipe: Recipe): List<OptionSpec> = if (version != VERSION) emptyList() else options.filter { o ->
         // Of Unity's games only the Mono ones: the patcher that makes a game listen works on its C# code.
         o.valid && (o.choices.none { it.sharedPositions != null } || recipe.gameMakerRunner && !recipe.launch?.layout.isNullOrEmpty()) &&
-            if (o.runner.isEmpty()) recipe.launch != null else recipe.godot != null || recipe.unity != null && recipe.unity.il2cpp == null
+            if (o.runner.isEmpty()) recipe.launch != null || OwnApp.of(recipe)?.steamActivity != null else recipe.godot != null || recipe.unity != null && recipe.unity.il2cpp == null
     }
 
     companion object {
         const val VERSION = 1
         /** The extras a choice may set. A game's path, saves folder and Steam id aren't settings. */
         val EXTRAS = setOf("porthub_touch", "porthub_layout")
-        val FLAGS = setOf("porthub_pad_mouse")
+        val FLAGS = setOf("porthub_pad_mouse", "porthub_shadows", "porthub_fxaa")
         /** What the Unity and Godot runners keep for a game, over the bridge (BridgeProvider.SETTINGS). */
         val RUNNER = mapOf("height" to 360..4320, "fps" to 20..240)
     }

@@ -15,7 +15,7 @@ object EmbedProvider : PortProvider {
 
     override suspend fun prepare(host: SetupHost) {
         host.step(SetupStep.BUILD)
-        host.say("Adding ${host.game.name} to the port's app")
+        host.say("Preparing the app for ${host.game.name}")
         host.run(SetupPart.APP, "Building ${host.recipe.name}") { build(host) }
     }
 
@@ -35,7 +35,10 @@ object EmbedProvider : PortProvider {
                 check(answer) { "$name is still installed, so PortHub's build couldn't be installed" }
                 check(host.embed.uninstall()) { "$name wasn't uninstalled" }
             }
-            return "Installed $name with ${host.game.name} inside; it imports the game the first time it opens" + host.embed.install(apk)
+            val result = host.embed.install(apk)
+            if (dev.porthub.ports.OwnApp.of(host.recipe)?.retainedArchive != null)
+                return "Installed $name. Keep the Steam download to play."
+            return "Installed $name with ${host.game.name} inside; it imports the game the first time it opens" + result
         } finally {
             apk.delete()
         }

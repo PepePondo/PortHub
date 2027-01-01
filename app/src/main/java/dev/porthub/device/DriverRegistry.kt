@@ -76,7 +76,14 @@ class DriverRegistry(private val context: Context, private val device: DevicePro
         device.answers.update { it + 1 }
     }
 
-    /** What [recipe] should use now. Null: Android's own. */
+    internal val systemProfile: DeviceProfile get() = device.profile.value
+    /** Apps built with a driver cannot replace it through the live runner bridge. */
+    internal fun packagedDriver(recipe: Recipe): File? {
+        if (dev.porthub.ports.OwnApp.of(recipe)?.driver != true) return null
+        val selected = find(DriverPolicy.choose(::usable, perGame = forGame(recipe), global = global)) ?: return null
+        return File(folder(selected), selected.library).takeIf { it.isFile }
+    }
+
     fun chosen(recipe: Recipe): InstalledDriver? =
         if (!recipe.drivers) null else find(DriverPolicy.choose(::usable, perGame = forGame(recipe), global = global))
 

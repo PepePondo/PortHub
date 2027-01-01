@@ -1134,7 +1134,9 @@ private fun RecipeCard(
             if (privateEmbed) Step(
                 done = installed,
                 title = "2. Build and install the game",
-                detail = "The game copies your files into its own storage the first time it opens",
+                detail = if (dev.porthub.ports.OwnApp.of(recipe)?.retainedArchive != null)
+                    "Keep the download. The game reads the archive directly each time you play."
+                else "The game copies your files into its own storage the first time it opens",
                 job = apkJob,
                 button = "Set up",
                 enabled = setUpEnabled && s.installer.canInstall(),

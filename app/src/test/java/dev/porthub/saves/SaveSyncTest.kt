@@ -51,6 +51,25 @@ class SaveSyncTest {
 
     @Before fun folders() { root = tmp.newFolder("saves"); backups = File(tmp.root, "backups"); state = File(tmp.root, "state/a.json") }
 
+    @Test fun firstGameOnlyPullsItsOwnSteamSlots() = runBlocking {
+        val spec = requireNotNull(dev.porthub.ports.OwnApp.Ffx.entry.saves)
+        val base = "%WinMyDocuments%SQUARE ENIX/FINAL FANTASY X&X-2 HD Remaster/"
+        val slot = ByteArray(26880) { 6 }
+        cloud.files[base + "FINAL FANTASY X/ffx_000"] = slot to 1000L
+        cloud.files[base + "FINAL FANTASY X-2/ffx2_000"] = slot to 1000L
+        cloud.files[base + "GameSetting.ini"] = "settings".toByteArray() to 1000L
+        val engine = SaveSync(cloud, spec, root, backups, state, tmp.newFolder("stage"))
+        assertEquals(Side.CLOUD, engine.sync(Side.CLOUD, { null }, {}, {})!!.from)
+        assertEquals(listOf("ffx_000"), root.list()!!.toList())
+        val saved = root.resolve("ffx_000")
+        assertTrue(saved.readBytes().contentEquals(slot))
+        saved.writeBytes(ByteArray(26880) { 7 })
+        val result = runCatching { engine.sync(Side.DEVICE, { null }, {}, {}) }
+        assertTrue(result.exceptionOrNull() is IOException)
+        assertEquals(0, cloud.uploads)
+        assertTrue(saved.readBytes().contentEquals(ByteArray(26880) { 7 }))
+    }
+
     private fun engine(upload: Boolean = true) =
         SaveSync(cloud, SaveSpec("%Root%", "x", listOf("logs/"), upload), root, backups, state, File(tmp.root, "staging"))
 

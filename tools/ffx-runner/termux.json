@@ -1,0 +1,92 @@
+{
+  "capstone": {
+    "Filename": "pool/main/c/capstone/capstone_5.0.9_aarch64.deb",
+    "Version": "5.0.9",
+    "SHA256": "4f2c4123364d0084699ebd61c9c6789e37da7b8831039b27d89cd2d6b98ea991",
+    "Size": "1467276"
+  },
+  "libllvm": {
+    "Filename": "pool/main/libl/libllvm/libllvm_21.1.8-3_aarch64.deb",
+    "Version": "21.1.8-3",
+    "SHA256": "5056a73f2645fc9c0759e6f94a1bd6edcf36305acaef58dc685211ced9cc2a02",
+    "Size": "30733892"
+  },
+  "clang": {
+    "Filename": "pool/main/c/clang/clang_21.1.8-3_aarch64.deb",
+    "Version": "21.1.8-3",
+    "SHA256": "9fb565013b96ce10abd8f8f217aaebb48f72873f53acbf8886329bcea841a21c",
+    "Size": "30740228"
+  },
+  "lld": {
+    "Filename": "pool/main/l/lld/lld_21.1.8-3_aarch64.deb",
+    "Version": "21.1.8-3",
+    "SHA256": "6299c8fdff59dcff972f6b444805bcdb211c2bd797a64d2ddb3875e699f30630",
+    "Size": "2812212"
+  },
+  "python": {
+    "Filename": "pool/main/p/python/python_3.14.11_aarch64.deb",
+    "Version": "3.14.11",
+    "SHA256": "d04ae745668ec828ac98aa2761111dc98e3cb7d879a4d1cb13ef0d80022dc1a4",
+    "Size": "4901048"
+  },
+  "libxml2": {
+    "Filename": "pool/main/libx/libxml2/libxml2_2.15.4-1_aarch64.deb",
+    "Version": "2.15.4-1",
+    "SHA256": "d315861bbcf716cfb088f53cddab9fb6a96430cc66769f79774cc69c2f53bcff",
+    "Size": "442652"
+  },
+  "libc++": {
+    "Filename": "pool/main/libc/libc++/libc++_30_aarch64.deb",
+    "Version": "30",
+    "SHA256": "53d0b84a7ba7459024257cb94d5b136fe13ef858567f65a8064b35950799f2ca",
+    "Size": "341604"
+  },
+  "libffi": {
+    "Filename": "pool/main/libf/libffi/libffi_3.8.3_aarch64.deb",
+    "Version": "3.8.3",
+    "SHA256": "b02d4d1ce52c70c621f2c550d4b79b465b5ab4b89a0f29719657ccef946de73b",
+    "Size": "38160"
+  },
+  "zlib": {
+    "Filename": "pool/main/z/zlib/zlib_1.4_aarch64.deb",
+    "Version": "1.4",
+    "SHA256": "e3027565ae50bcd8ba5113c988b589754ae192c9cc3e6afbe3e4ed7c06b2598e",
+    "Size": "63780"
+  },
+  "zstd": {
+    "Filename": "pool/main/z/zstd/zstd_1.6.0_aarch64.deb",
+    "Version": "1.6.0",
+    "SHA256": "c487af7d68664585cc5187330acc7a7a054614cb742fcbb1d8a62e214bb3368a",
+    "Size": "321312"
+  },
+  "liblzma": {
+    "Filename": "pool/main/libl/liblzma/liblzma_5.8.5_aarch64.deb",
+    "Version": "5.8.5",
+    "SHA256": "941f2d822b81dd649ff921d14c024f7823ae55d9ddb085292634a9eb430b0de7",
+    "Size": "197984"
+  },
+  "libiconv": {
+    "Filename": "pool/main/libi/libiconv/libiconv_1.19.1_aarch64.deb",
+    "Version": "1.19.1",
+    "SHA256": "a1c6323eff4f660e16ae6f5832356444b3269c19a4f61146355a49e7c4be5ed1",
+    "Size": "562252"
+  },
+  "libandroid-support": {
+    "Filename": "pool/main/liba/libandroid-support/libandroid-support_29-1_aarch64.deb",
+    "Version": "29-1",
+    "SHA256": "f2f145d6135ad4843ac9670153be3e3944dc1e6f1736d46d2306c28f2b86f517",
+    "Size": "10880"
+  },
+  "libbz2": {
+    "Filename": "pool/main/libb/libbz2/libbz2_1.0.8-8_aarch64.deb",
+    "Version": "1.0.8-8",
+    "SHA256": "4335d7f060650b0aabef545d1334c2f9f280223d5962e13c24a00ec934b794ba",
+    "Size": "26116"
+  },
+  "libexpat": {
+    "Filename": "pool/main/libe/libexpat/libexpat_2.11.0_aarch64.deb",
+    "Version": "2.11.0",
+    "SHA256": "ac744cb7cd047997da4410ca11d356ca9c952aa474b14a0032414d5677e0fbf1",
+    "Size": "106144"
+  }
+}

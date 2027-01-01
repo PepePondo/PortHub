@@ -131,11 +131,12 @@ data class Recipe(
 
     /** The game's app, when PortHub builds it: those answer over the bridge ([PortBridge]). */
     val bridgePackage: String? get() = unity?.packageName ?: desktop?.packageName ?: godot?.packageName
-        ?: apk.packageName.takeIf { hadesAudio != null }
+        ?: apk.packageName.takeIf { hadesAudio != null || OwnApp.of(this)?.usesBridge == true }
 
     /** The game's number on Steam, when it only runs once Steam has confirmed that the player has it. */
     val steamCheck: Int? get() = steamAppIds.firstOrNull()?.takeIf {
-        godot?.needsSteam == true || unity?.needsSteam == true || unity?.il2cpp?.needsSteam == true || launch?.needsSteam == true
+        godot?.needsSteam == true || unity?.needsSteam == true || unity?.il2cpp?.needsSteam == true || launch?.needsSteam == true ||
+            (OwnApp.of(this)?.steamActivity != null && OwnApp.of(this)?.steamApp == it)
     }
 
     /** PortHub can reach the port's saves. Hades hands them over itself (HadesSaves), so it has no [saves] folder. */
@@ -150,7 +151,7 @@ data class Recipe(
 
     /** A standalone app can share layouts without becoming a runner with access to saves or other settings. */
     val touchPackage: String? get() = when {
-        desktop != null || hadesAudio != null || godot?.gamepad == true || unity != null && !ownTouch -> bridgePackage
+        OwnApp.of(this)?.usesBridge == true || desktop != null || hadesAudio != null || godot?.gamepad == true || unity != null && !ownTouch -> bridgePackage
         bridgePackage == null && apk.touchSignerSha256 != null -> apk.packageName
         else -> null
     }
@@ -712,6 +713,7 @@ val PortJson = Json { ignoreUnknownKeys = true; isLenient = true; coerceInputVal
 
 class RecipeRepository(val all: List<Recipe>) {
     constructor(context: Context) : this(buildList {
+        addAll(OwnApp.bundledEntries(context))
         addAll(context.assets.open("recipes.json").use { parse(it.readBytes().decodeToString()) })
         if (context.assets.list("hades")?.contains("runner.apk") == true) {
             val recipe = context.assets.open("hades/recipe.json").use { parse(it.readBytes().decodeToString()).single() }
@@ -752,7 +754,8 @@ class RecipeRepository(val all: List<Recipe>) {
 
     private fun matching(g: dev.porthub.store.LibraryGame): List<Recipe> = all.filter { r ->
         val appId = g.steamAppId
-        if (r.hadesAudio != null) g.store == dev.porthub.store.Store.STEAM && appId == 1145360
+        if (OwnApp.of(r)?.steamActivity != null) g.store == dev.porthub.store.Store.STEAM && appId in r.steamAppIds
+        else if (r.hadesAudio != null) g.store == dev.porthub.store.Store.STEAM && appId == 1145360
         else if (g.store == dev.porthub.store.Store.BACKUP) {
             // The scanner already matched the dump by hash / header id / title id.
             r.id in g.meta["recipes"].orEmpty().split(',')

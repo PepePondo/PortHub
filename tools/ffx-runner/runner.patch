@@ -1,0 +1,594 @@
+diff --git a/ACKNOWLEDGMENTS.md b/ACKNOWLEDGMENTS.md
+index 984eedb..56ec88f 100644
+--- a/ACKNOWLEDGMENTS.md
++++ b/ACKNOWLEDGMENTS.md
+@@ -33,0 +34,4 @@ This port stands on other people's work. Thank you to:
++- **[libadrenotools](https://github.com/bylaws/libadrenotools)** and
++  **[liblinkernsbypass](https://github.com/bylaws/liblinkernsbypass)** by Billy Laws
++  (BSD 2-Clause) provide the optional app-local Vulkan loader in PortHub QA builds.
++
+diff --git a/android/app/src/main/java/com/ffxthor/game/BuildService.java b/android/app/src/main/java/com/ffxthor/game/BuildService.java
+index 0380eca..a225963 100644
+--- a/android/app/src/main/java/com/ffxthor/game/BuildService.java
++++ b/android/app/src/main/java/com/ffxthor/game/BuildService.java
+@@ -6 +5,0 @@ import android.app.NotificationManager;
+-import android.app.PendingIntent;
+@@ -18 +17 @@ public class BuildService extends Service {
+-    static final String FOLDER = "folder", GAME = "game", PLAY = "play";   /* PLAY: a folder to play from */
++    static final String STEAM = "steam", GAME = "game";
+@@ -37,3 +36,3 @@ public class BuildService extends Service {
+-        PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, StartActivity.class), PendingIntent.FLAG_IMMUTABLE);
+-        return new Notification.Builder(this, "build").setSmallIcon(android.R.drawable.stat_sys_download).setContentTitle(title)
+-                .setContentText(text).setProgress(1000, thousandths, false).setOngoing(true).setOnlyAlertOnce(true).setContentIntent(open).build();
++        // Only the required foreground-service notice. Show progress inside the launcher.
++        return new Notification.Builder(this, "build").setSmallIcon(android.R.drawable.stat_sys_download)
++                .setContentTitle(title).setProgress(0, 0, true).setOngoing(true).build();
+@@ -46,2 +45 @@ public class BuildService extends Service {
+-        boolean play = in != null && in.getStringExtra(PLAY) != null;
+-        String from = in == null ? null : in.getStringExtra(play ? PLAY : FOLDER);
++        String from = in == null ? null : in.getStringExtra(STEAM);
+@@ -50 +48 @@ public class BuildService extends Service {
+-        title = g != null ? "Building " + g.title : play ? "Copying the small files" : "Copying your game files";
++        title = g != null ? "Building " + g.title : "Checking the Steam files";
+@@ -56 +53,0 @@ public class BuildService extends Service {
+-            long[] shown = { 0 };
+@@ -60,2 +56,0 @@ public class BuildService extends Service {
+-                long now = android.os.SystemClock.elapsedRealtime();
+-                if (now - shown[0] > 2000) { shown[0] = now; nm.notify(ID, note()); }
+@@ -64 +59 @@ public class BuildService extends Service {
+-                if (g != null) OnDevice.build(this, g, p); else OnDevice.copy(this, folder, play, p);
++                if (g != null) OnDevice.build(this, g, p); else OnDevice.importSteam(this, folder, p);
+diff --git a/android/app/src/main/java/com/ffxthor/game/GameActivity.java b/android/app/src/main/java/com/ffxthor/game/GameActivity.java
+index 871965d..f80df81 100644
+--- a/android/app/src/main/java/com/ffxthor/game/GameActivity.java
++++ b/android/app/src/main/java/com/ffxthor/game/GameActivity.java
+@@ -40,0 +41 @@ public class GameActivity extends SDLActivity {
++        if (overlay != null) overlay.show();
+@@ -75,0 +77 @@ public class GameActivity extends SDLActivity {
++        PortSaves.watch();
+@@ -76,0 +79,4 @@ public class GameActivity extends SDLActivity {
++        if (android.os.Build.VERSION.SDK_INT >= 33) {
++            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
++                    android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::askQuit);
++        }
+@@ -80,0 +87,22 @@ public class GameActivity extends SDLActivity {
++        overlay = new dev.porthub.touch.TouchOverlay(this,
++                dev.porthub.bridge.BridgeProvider.property(this, "host"),
++                new dev.porthub.touch.TouchOverlay.Backend() {
++            @Override public void pad(int buttons, float[] axes) { sendPad(buttons, axes); }
++            @Override public void touch(float x, float y, boolean down) {
++                if (editing) return;
++                long now = android.os.SystemClock.uptimeMillis();
++                int action = !down ? android.view.MotionEvent.ACTION_UP : pressed == 0
++                        ? android.view.MotionEvent.ACTION_DOWN : android.view.MotionEvent.ACTION_MOVE;
++                if (pressed == 0) pressed = now;
++                android.view.MotionEvent event = android.view.MotionEvent.obtain(pressed, now, action, x, y, 0);
++                try { dispatchTouchEvent(event); } finally { event.recycle(); }
++                if (!down) pressed = 0;
++            }
++            @Override public void suspend(boolean on) {
++                if (on && pressed != 0) touch(0, 0, false);
++                editing = on;
++                sendPad(0, null);
++            }
++            @Override public void exit() { askQuit(); }
++        });
++        getWindow().getDecorView().post(() -> { if (overlay != null && !isFinishing()) overlay.show(); });
+@@ -83,0 +112,6 @@ public class GameActivity extends SDLActivity {
++    private dev.porthub.touch.TouchOverlay overlay;
++    private boolean editing;
++    private long pressed;
++    private static native void nativeOverlay(int buttons, float[] axes, boolean blocked);
++    private void sendPad(int buttons, float[] axes) { nativeOverlay(buttons, axes, editing); }
++
+@@ -88,0 +123 @@ public class GameActivity extends SDLActivity {
++        if (overlay != null) overlay.resume();
+@@ -110,0 +146 @@ public class GameActivity extends SDLActivity {
++        if (overlay != null) { overlay.pause(); sendPad(0, null); }
+@@ -112,0 +149 @@ public class GameActivity extends SDLActivity {
++        PortSaves.flush();
+@@ -118,0 +156 @@ public class GameActivity extends SDLActivity {
++        if (overlay != null) { overlay.destroy(); overlay = null; }
+@@ -148 +185,0 @@ public class GameActivity extends SDLActivity {
+-            SteamLink.later(this);
+@@ -196 +233 @@ public class GameActivity extends SDLActivity {
+-        return super.dispatchKeyEvent(e);
++        return editing || super.dispatchKeyEvent(e);
+diff --git a/android/app/src/main/java/com/ffxthor/game/GameFiles.java b/android/app/src/main/java/com/ffxthor/game/GameFiles.java
+index 1eaea43..d0a4b39 100644
+--- a/android/app/src/main/java/com/ffxthor/game/GameFiles.java
++++ b/android/app/src/main/java/com/ffxthor/game/GameFiles.java
+@@ -4,0 +5,5 @@ import java.io.File;
++import java.io.OutputStream;
++import java.nio.file.Files;
++import java.nio.file.StandardCopyOption;
++import java.util.function.BooleanSupplier;
++import java.util.function.IntConsumer;
+@@ -70,0 +76,61 @@ final class GameFiles {
++    interface Source { InputStream open(String name) throws IOException; }
++
++    /** Only paths from the bundled, reviewed metadata. Never enumerate a provider or copy the VBF. */
++    private Map<String, Want> steamInputs() throws IOException {
++        Map<String, Want> small = new LinkedHashMap<>();
++        for (Release r : releases.values())
++            if ("Steam".equals(r.store) && built.equals(r.revision))
++                small.put("FFX.exe", r.exes.get("FFX.exe"));
++        for (String name : LIBS) small.put(name, files.get(name));
++        for (String name : files.keySet())
++            if (name.startsWith("magicFiles/FFX/")) small.put(name, files.get(name));
++        if (small.size() <= 1 + LIBS.length || small.containsValue(null) || !small.containsKey("FFX.exe"))
++            throw new IOException("Missing Steam release information.");
++        return small;
++    }
++
++    /** Use in both the space check and the host-side storage test. */
++    long steamBytes() throws IOException {
++        long total = 0;
++        for (Want w : steamInputs().values()) total += w.size;
++        return total;
++    }
++
++    void importSteam(File dir, Source source, BooleanSupplier stopped, IntConsumer progress) throws IOException {
++        Map<String, Want> small = steamInputs();
++        int count = 0;
++        byte[] buffer = new byte[65536];
++        for (Map.Entry<String, Want> item : small.entrySet()) {
++            if (stopped.getAsBoolean()) throw new IOException("Stopped.");
++            String name = item.getKey();
++            Want w = item.getValue();
++            File target = new File(dir, name);
++            if (!target.getCanonicalFile().equals(new File(dir.getCanonicalFile(), name)))
++                throw new IOException("Unexpected destination for " + name);
++            if (!target.isFile() || target.length() != w.size || !w.sha.equals(hex(sha().digest(read(target))))) {
++                Files.createDirectories(target.getParentFile().toPath());
++                File part = File.createTempFile("ffx-", ".part", target.getParentFile());
++                try {
++                    MessageDigest digest = sha();
++                    long written = 0;
++                    try (InputStream in = source.open(name); OutputStream out = Files.newOutputStream(part.toPath())) {
++                        if (in == null) throw new IOException("Cannot open " + name);
++                        for (int n; (n = in.read(buffer)) != -1;) {
++                            if (stopped.getAsBoolean()) throw new IOException("Stopped.");
++                            written += n;
++                            if (written > w.size) throw new IOException("Unexpected size for " + name);
++                            out.write(buffer, 0, n);
++                            digest.update(buffer, 0, n);
++                        }
++                    }
++                    if (written != w.size || !w.sha.equals(hex(digest.digest())))
++                        throw new IOException("Check the Steam download in PortHub. File mismatch for " + name);
++                    Files.move(part.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
++                } finally {
++                    Files.deleteIfExists(part.toPath());
++                }
++            }
++            progress.accept(++count * 1000 / small.size());
++        }
++    }
++
+diff --git a/android/app/src/main/java/com/ffxthor/game/Games.java b/android/app/src/main/java/com/ffxthor/game/Games.java
+index 7878468..5881c13 100644
+--- a/android/app/src/main/java/com/ffxthor/game/Games.java
++++ b/android/app/src/main/java/com/ffxthor/game/Games.java
+@@ -22 +22 @@ final class Games {
+-    static final Game[] ALL = { FFX, FFX2 };
++    static final Game[] ALL = { FFX };
+@@ -40 +40 @@ final class Games {
+-        for (String s : new String[] { "FINAL FANTASY X", "FINAL FANTASY X-2" })
++        for (String s : new String[] { "FINAL FANTASY X" })
+diff --git a/android/app/src/main/java/com/ffxthor/game/OnDevice.java b/android/app/src/main/java/com/ffxthor/game/OnDevice.java
+index 32954a9..f768a34 100644
+--- a/android/app/src/main/java/com/ffxthor/game/OnDevice.java
++++ b/android/app/src/main/java/com/ffxthor/game/OnDevice.java
+@@ -3 +2,0 @@ package com.ffxthor.game;
+-import android.content.ContentResolver;
+@@ -5 +3,0 @@ import android.content.Context;
+-import android.database.Cursor;
+@@ -8 +5,0 @@ import android.os.StatFs;
+-import android.provider.DocumentsContract;
+@@ -24 +20,0 @@ import java.util.Arrays;
+-import java.util.LinkedHashMap;
+@@ -41 +36,0 @@ final class OnDevice {
+-    private static final String[] SHARED = { "msvcr110.dll", "msvcp110.dll", "fmodex.dll", "fmod_event.dll", "iggy_w32.dll" };
+@@ -215,128 +210,14 @@ final class OnDevice {
+-    // ---------------------------------------------------------------- the user's game files
+-
+-    private static final class Doc {
+-        final String id, name; final boolean dir; final long size;
+-        Doc(String id, String name, boolean dir, long size) { this.id = id; this.name = name; this.dir = dir; this.size = size; }
+-    }
+-
+-    private static List<Doc> list(ContentResolver cr, Uri tree, String parent) {
+-        List<Doc> out = new ArrayList<>();
+-        String[] cols = { DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+-                DocumentsContract.Document.COLUMN_MIME_TYPE, DocumentsContract.Document.COLUMN_SIZE };
+-        try (Cursor q = cr.query(DocumentsContract.buildChildDocumentsUriUsingTree(tree, parent), cols, null, null, null)) {
+-            while (q != null && q.moveToNext())
+-                out.add(new Doc(q.getString(0), q.getString(1), DocumentsContract.Document.MIME_TYPE_DIR.equals(q.getString(2)), q.isNull(3) ? -1 : q.getLong(3)));
+-        }
+-        return out;
+-    }
+-
+-    private static Doc find(List<Doc> in, String name) {
+-        for (Doc d : in) if (name.equalsIgnoreCase(d.name)) return d;
+-        return null;
+-    }
+-
+-    private static boolean hasExe(List<Doc> in) {
+-        for (Games.Game g : Games.ALL) if (find(in, g.exe) != null) return true;
+-        return false;
+-    }
+-
+-    /** Copies what the games in the chosen folder need. The folder is only read. Files already
+-     *  copied whole are kept, so a copy that was stopped goes on. play: the archives stay where they
+-     *  are and are played from there (Picked); only the small files are copied. */
+-    static void copy(Context c, Uri tree, boolean play, Progress p) throws Exception {
+-        try { copyFrom(c, tree, play, p); }
+-        catch (SecurityException | IllegalArgumentException | IllegalStateException | java.io.FileNotFoundException e) {
+-            android.util.Log.w("ffx", "folder not readable", e);
+-            throw new Problem("The folder can't be read. Is the SD card or drive still connected? Then choose the folder again.");
+-        }
+-    }
+-
+-    private static void copyFrom(Context c, Uri tree, boolean play, Progress p) throws Exception {
+-        ContentResolver cr = c.getContentResolver();
+-        File to = Games.folder(c);
+-        p.at("Looking at the folder", 0);
+-        List<Doc> top = list(cr, tree, DocumentsContract.getTreeDocumentId(tree));
+-        if (!hasExe(top))
+-            for (Doc d : top) {   /* the folder above the game's */
+-                List<Doc> in = d.dir ? list(cr, tree, d.id) : List.of();
+-                if (hasExe(in)) { top = in; break; }
+-            }
+-        if (!hasExe(top))
+-            throw new Problem("FFX.exe is not in that folder. Choose the folder of your Steam or GOG copy: the one with FFX.exe, data and magicFiles in it.");
+-
+-        Map<String, Doc> all = new LinkedHashMap<>();
+-        for (String n : SHARED) all.put(n, find(top, n));
+-        Doc data = find(top, "data"), magic = find(top, "magicFiles");
+-        List<Doc> inData = data == null ? List.of() : list(cr, tree, data.id), inMagic = magic == null ? List.of() : list(cr, tree, magic.id);
+-        boolean any = false;
+-        Map<String, Doc> stay = new LinkedHashMap<>();
+-        List<Games.Game> brought = new ArrayList<>();
+-        for (Games.Game g : Games.ALL) {
+-            Doc exe = find(top, g.exe), vbf = find(inData, g.data.substring(g.data.indexOf('/') + 1)), spells = find(inMagic, g.magic.substring(g.magic.indexOf('/') + 1));
+-            if (exe == null || vbf == null || spells == null) continue;   /* this game was not brought along */
+-            any = true;
+-            all.put(g.exe, exe);
+-            for (Doc d : list(cr, tree, spells.id)) if (!d.dir) all.put(g.magic + "/" + d.name, d);
+-            brought.add(g);
+-            if (play) stay.put(vbfName(g), vbf); else all.put(g.data, vbf);
+-        }
+-        if (!any) throw new Problem("That copy is not complete: beside FFX.exe it needs data/FFX_Data.vbf and the magicFiles/FFX folder.");
+-        for (Map.Entry<String, Doc> e : all.entrySet())
+-            if (e.getValue() == null) throw new Problem("That copy is not complete: " + e.getKey() + " is missing.");
+-
+-        for (Doc d : stay.values()) {
+-            try { Picked.test(c, DocumentsContract.buildDocumentUriUsingTree(tree, d.id)); }
+-            catch (IOException e) { throw new Problem(d.name + " can't be played from there: " + e.getMessage() + ". You can still copy the files into the app."); }
+-        }
+-
+-        long total = 0, need = 0;
+-        for (Map.Entry<String, Doc> e : all.entrySet()) {
+-            long size = Math.max(0, e.getValue().size);
+-            total += size;
+-            if (!same(new File(to, e.getKey()), e.getValue())) need += size;
+-        }
+-        long free = new StatFs(to.getPath()).getAvailableBytes();
+-        if (free < need + BUILD_ROOM)
+-            throw new Problem("Not enough free space: " + gb(need) + " for the game files and " + gb(BUILD_ROOM) + " to build, " + gb(free) + " free.");
+-        long[] done = { 0 };
+-        final long sum = Math.max(1, total);
+-        for (Map.Entry<String, Doc> e : all.entrySet()) {
+-            File f = new File(to, e.getKey());
+-            Doc d = e.getValue();
+-            String text = "Copying " + (e.getKey().startsWith("magicFiles") ? "the spell files" : d.name);
+-            if (same(f, d)) done[0] += d.size;
+-            else copy(cr, tree, d, f, n -> p.at(text, (int) ((done[0] += n) * 1000 / sum)));
+-            p.at(text, (int) (done[0] * 1000 / sum));
+-        }
+-        for (Games.Game g : brought) {   /* last, when everything else is in place */
+-            if (play) Picked.keep(c, vbfName(g), DocumentsContract.buildDocumentUriUsingTree(tree, stay.get(vbfName(g)).id));
+-            else Picked.forget(c, vbfName(g));
+-        }
+-    }
+-
+-    private static String vbfName(Games.Game g) { return g.data.substring(g.data.indexOf('/') + 1); }
+-
+-    /** Copied before: the small files are copied again all the same (another store's exe may have
+-     *  the same size); GameFiles checks what is in them. */
+-    private static boolean same(File f, Doc d) { return d.size > (64 << 20) && f.length() == d.size; }
+-
+-    private interface Bytes { void copied(long n); }
+-
+-    private static void copy(ContentResolver cr, Uri tree, Doc d, File f, Bytes p) throws Exception {
+-        f.getParentFile().mkdirs();
+-        File part = new File(f.getPath() + ".part");
+-        try (InputStream in = cr.openInputStream(DocumentsContract.buildDocumentUriUsingTree(tree, d.id)); OutputStream out = new FileOutputStream(part)) {
+-            if (in == null) throw new IOException(d.name + " cannot be opened");
+-            byte[] b = new byte[1 << 20];
+-            for (;;) {
+-                int n;
+-                try { n = in.read(b); }
+-                catch (IOException e) {
+-                    android.util.Log.w("ffx", d.name + " not read", e);
+-                    part.delete();
+-                    throw new Problem("The folder stopped answering at " + d.name + ". Is the SD card or drive still connected? Files already copied are kept.");
+-                }
+-                if (n <= 0 || stop) break;
+-                out.write(b, 0, n);
+-                p.copied(n);
+-            }
++    /** A read grant for this game's download. While the game runs, PortHub owns the archive. */
++    static void importSteam(Context c, Uri root, Progress p) throws Exception {
++        File dir = Games.folder(c);
++        Uri archive = root.buildUpon().appendEncodedPath(Games.FFX.data).build();
++        Picked.test(c, archive);
++        try (InputStream in = c.getAssets().open("releases.txt")) {
++            GameFiles list = new GameFiles(in);
++            long need = list.steamBytes() + (begun(c, Games.FFX) ? 0 : BUILD_ROOM);
++            if (new StatFs(dir.getPath()).getAvailableBytes() < need)
++                throw new Problem("Preparing the game needs " + gb(need) + " free on internal storage.");
++            list.importSteam(dir, name -> c.getContentResolver().openInputStream(
++                    root.buildUpon().appendEncodedPath(name).build()), () -> stop,
++                    n -> p.at("Checking the Steam files", n));
++            Picked.keep(c, new File(Games.FFX.data).getName(), archive);
+@@ -344,3 +224,0 @@ final class OnDevice {
+-        if (stop) { part.delete(); throw new Problem("Stopped. Files already copied are kept."); }
+-        if (d.size >= 0 && part.length() != d.size) { part.delete(); throw new IOException(d.name + " was not copied completely"); }
+-        if (!part.renameTo(f)) throw new IOException(d.name + " could not be put in place");
+diff --git a/android/app/src/main/java/com/ffxthor/game/Picked.java b/android/app/src/main/java/com/ffxthor/game/Picked.java
+index 980402f..dded757 100644
+--- a/android/app/src/main/java/com/ffxthor/game/Picked.java
++++ b/android/app/src/main/java/com/ffxthor/game/Picked.java
+@@ -5 +4,0 @@ import android.content.SharedPreferences;
+-import android.database.Cursor;
+@@ -8 +6,0 @@ import android.os.ParcelFileDescriptor;
+-import android.provider.DocumentsContract;
+@@ -49,5 +47,7 @@ final class Picked implements BigFile.Place {
+-    private long ask(File f, String column) {
+-        try (Cursor q = c.getContentResolver().query(doc(f), new String[] { column }, null, null, null)) {
+-            if (q != null && q.moveToFirst()) return q.isNull(0) ? 0 : q.getLong(0);
+-        } catch (Exception e) {   /* the drive is away, the folder renamed or the permission gone */
+-            android.util.Log.i("ffx", f.getName() + " is not there: " + e);
++    // OwnAppFiles is a read-only file provider. Its open descriptor has a size, but it
++    // does not implement document metadata queries or expose a local filesystem path.
++    @Override public long length(File f) {
++        try (ParcelFileDescriptor descriptor = open(c, doc(f))) {
++            return descriptor.getStatSize();
++        } catch (IOException e) {
++            return -1;
+@@ -55 +54,0 @@ final class Picked implements BigFile.Place {
+-        return -1;
+@@ -58,2 +57 @@ final class Picked implements BigFile.Place {
+-    @Override public long length(File f) { return ask(f, DocumentsContract.Document.COLUMN_SIZE); }
+-    @Override public long modified(File f) { return ask(f, DocumentsContract.Document.COLUMN_LAST_MODIFIED); }
++    @Override public long modified(File f) { return 0; }
+diff --git a/android/build.gradle.kts b/android/build.gradle.kts
+index 77a3c8d..c80d6a9 100644
+--- a/android/build.gradle.kts
++++ b/android/build.gradle.kts
+@@ -2 +2 @@ plugins {
+-    id("com.android.application") version "9.5.3" apply false
++    id("com.android.application") version "8.13.0" apply false
+diff --git a/runtime/host/d3d11/vk.c b/runtime/host/d3d11/vk.c
+index 22b37d7..ff32efe 100644
+--- a/runtime/host/d3d11/vk.c
++++ b/runtime/host/d3d11/vk.c
+@@ -19,4 +19,2 @@ ffx_vk_t g_vk;
+-/* A test: another Vulkan driver for the game's own drawing. FFX_DRIVER names a driver file in the
+- * game folder (Turnip); it is copied beside the game's library, since Android runs no code from
+- * shared storage, and opened by libffxdriver.so (libadrenotools), which only test builds carry.
+- * Off unless asked for; if anything is missing the system's driver is used. */
++/* PortHub can include a tested driver in the signed package. Without
++ * the optional loader and driver, use SDL's system Vulkan path. */
+@@ -26,2 +23,0 @@ int ffx_vk_own_driver;
+-#include <sys/stat.h>
+-#include <unistd.h>
+@@ -31,20 +27,4 @@ static PFN_vkGetInstanceProcAddr own_driver(void) {
+-    const char *file = getenv("FFX_DRIVER");
+-    if (!file || !*file) return NULL;
+-    Dl_info me;
+-    if (!dladdr((void *)&own_driver, &me) || !me.dli_fname || !strrchr(me.dli_fname, '/')) return NULL;
+-    char dir[512], to[600], buf[65536];
+-    snprintf(dir, sizeof dir, "%.*s/driver/", (int)(strrchr(me.dli_fname, '/') - me.dli_fname), me.dli_fname);
+-    mkdir(dir, 0700);
+-    snprintf(to, sizeof to, "%svulkan.own.so", dir);
+-    FILE *in = fopen(file, "rb");
+-    unlink(to);
+-    FILE *out = in ? fopen(to, "wb") : NULL;
+-    int ok = in && out;
+-    for (size_t n; ok && (n = fread(buf, 1, sizeof buf, in)) > 0;) ok = fwrite(buf, 1, n, out) == n;
+-    if (out && fclose(out)) ok = 0;
+-    if (in) fclose(in);
+-    if (!ok) { fprintf(stderr, "[driver] %s: could not be copied\n", file); return NULL; }
+-    void *lib = dlopen("libffxdriver.so", RTLD_NOW);
+-    void *(*open_it)(const char *, const char *) = lib ? (void *(*)(const char *, const char *))dlsym(lib, "ffx_driver_open") : NULL;
+-    if (!open_it) { fprintf(stderr, "[driver] no loader: %s\n", dlerror()); return NULL; }
+-    void *vk = open_it(dir, "vulkan.own.so");
++    void *lib = dlopen("libffxdriver.so", RTLD_NOW | RTLD_LOCAL);
++    if (!lib) return NULL;
++    void *(*open_it)(void) = (void *(*)(void))dlsym(lib, "ffx_driver_open");
++    void *vk = open_it ? open_it() : NULL;
+@@ -52,2 +32,5 @@ static PFN_vkGetInstanceProcAddr own_driver(void) {
+-    if (!g) { const char *e = dlerror(); fprintf(stderr, "[driver] not opened: %s\n", e ? e : "-"); return NULL; }
+-    fprintf(stderr, "[driver] %s opened\n", file);
++    if (!g) {
++        if (vk) dlclose(vk);
++        dlclose(lib);
++        return NULL;
++    }
+diff --git a/runtime/host/ffx_dinput8.c b/runtime/host/ffx_dinput8.c
+index 6f894d0..ccaf896 100644
+--- a/runtime/host/ffx_dinput8.c
++++ b/runtime/host/ffx_dinput8.c
+@@ -35,0 +36 @@ static void di8_CreateDevice(void) {
++    fprintf(stderr, "[dinput8] CreateDevice result %08x\n", hr);
+@@ -56,0 +58 @@ static void di8_EnumDevices(void) {
++    fprintf(stderr, "[dinput8] requested class %u, flags %u\n", cls, A32(4));
+@@ -72 +74,3 @@ static void di8_EnumDevices(void) {
+-        if (!hle_call_guest(cb, 2, a)) break;                 /* DIENUM_STOP */
++        uint32_t keep = hle_call_guest(cb, 2, a);
++        fprintf(stderr, "[dinput8] offered class %u, callback returned %u\n", devs[i].cls, keep);
++        if (!keep) break;                 /* DIENUM_STOP */
+@@ -77,0 +82,3 @@ static void di8_EnumDevices(void) {
++/* win32hle resolves the first registered name. Its own DirectInput 8
++ * tables are already registered when DirectInputCreateA returns. Keep
++ * our adapter's slots distinct so enumeration includes the XInput pad. */
+@@ -81,9 +88,9 @@ static void vtables(void) {
+-        { "IDirectInput8A::CreateDevice", di8_CreateDevice },
+-        { "IDirectInput8A::EnumDevices", di8_EnumDevices },
+-        { "IDirectInput8A::EnumDevicesBySemantics", no_semantics },
+-        { "IDirectInput8A::ConfigureDevices", configure },
+-        { "IDirectInputDevice8A::EnumEffectsInFile", dev_unsupported5 },
+-        { "IDirectInputDevice8A::WriteEffectToFile", dev_unsupported5 },
+-        { "IDirectInputDevice8A::BuildActionMap", dev_unsupported4 },
+-        { "IDirectInputDevice8A::SetActionMap", dev_unsupported4 },
+-        { "IDirectInputDevice8A::GetImageInfo", dev_unsupported3 },
++        { "ffx.IDirectInput8A::CreateDevice", di8_CreateDevice },
++        { "ffx.IDirectInput8A::EnumDevices", di8_EnumDevices },
++        { "ffx.IDirectInput8A::EnumDevicesBySemantics", no_semantics },
++        { "ffx.IDirectInput8A::ConfigureDevices", configure },
++        { "ffx.IDirectInputDevice8A::EnumEffectsInFile", dev_unsupported5 },
++        { "ffx.IDirectInputDevice8A::WriteEffectToFile", dev_unsupported5 },
++        { "ffx.IDirectInputDevice8A::BuildActionMap", dev_unsupported4 },
++        { "ffx.IDirectInputDevice8A::SetActionMap", dev_unsupported4 },
++        { "ffx.IDirectInputDevice8A::GetImageInfo", dev_unsupported3 },
+@@ -93,4 +100,4 @@ static void vtables(void) {
+-        "IDirectInputA::QueryInterface", "IDirectInputA::AddRef", "IDirectInputA::Release", "IDirectInput8A::CreateDevice",
+-        "IDirectInput8A::EnumDevices", "IDirectInputA::GetDeviceStatus", "IDirectInputA::RunControlPanel",
+-        "IDirectInputA::Initialize", "IDirectInput2A::FindDevice", "IDirectInput8A::EnumDevicesBySemantics",
+-        "IDirectInput8A::ConfigureDevices", 0 };
++        "IDirectInputA::QueryInterface", "IDirectInputA::AddRef", "IDirectInputA::Release", "ffx.IDirectInput8A::CreateDevice",
++        "ffx.IDirectInput8A::EnumDevices", "IDirectInputA::GetDeviceStatus", "IDirectInputA::RunControlPanel",
++        "IDirectInputA::Initialize", "IDirectInput2A::FindDevice", "ffx.IDirectInput8A::EnumDevicesBySemantics",
++        "ffx.IDirectInput8A::ConfigureDevices", 0 };
+@@ -108,2 +115,2 @@ static void vtables(void) {
+-        "IDirectInputDevice8A::EnumEffectsInFile", "IDirectInputDevice8A::WriteEffectToFile",
+-        "IDirectInputDevice8A::BuildActionMap", "IDirectInputDevice8A::SetActionMap", "IDirectInputDevice8A::GetImageInfo", 0 };
++        "ffx.IDirectInputDevice8A::EnumEffectsInFile", "ffx.IDirectInputDevice8A::WriteEffectToFile",
++        "ffx.IDirectInputDevice8A::BuildActionMap", "ffx.IDirectInputDevice8A::SetActionMap", "ffx.IDirectInputDevice8A::GetImageInfo", 0 };
+diff --git a/runtime/host/ffx_xinput.c b/runtime/host/ffx_xinput.c
+index 6587f15..277ba7a 100644
+--- a/runtime/host/ffx_xinput.c
++++ b/runtime/host/ffx_xinput.c
+@@ -184,0 +185,40 @@ static SDL_SpinLock g_lock;
++#ifdef __ANDROID__
++#include <jni.h>
++static pad_t overlay;
++static int editing;
++static int16_t stick(float v) {
++    return v >= 1 ? 32767 : v <= -1 ? -32767 : v == v ? (int16_t)(v * 32767) : 0;
++}
++static uint8_t trigger(float v) { return v >= 1 ? 255 : v > 0 ? (uint8_t)(v * 255) : 0; }
++
++/* TouchControl's bits use SDL ordering. Merge at the same point as physical input. */
++JNIEXPORT void JNICALL Java_com_ffxthor_game_GameActivity_nativeOverlay(
++        JNIEnv *env, jclass cls, jint buttons, jfloatArray axes, jboolean blocked) {
++    static const uint16_t bits[] = { XI_A, XI_B, XI_X, XI_Y, XI_BACK, 0, XI_START,
++        XI_LTHUMB, XI_RTHUMB, XI_LSHOULDER, XI_RSHOULDER, XI_UP, XI_DOWN, XI_LEFT, XI_RIGHT };
++    pad_t p = {0};
++    if (!blocked && axes && (*env)->GetArrayLength(env, axes) >= 6) {
++        jfloat v[6];
++        (*env)->GetFloatArrayRegion(env, axes, 0, 6, v);
++        for (int i = 0; i < 15; ++i) if (buttons & (1 << i)) p.buttons |= bits[i];
++        p.lx = stick(v[0]); p.ly = stick(-v[1]); p.rx = stick(v[2]); p.ry = stick(-v[3]);
++        p.lt = trigger(v[4]); p.rt = trigger(v[5]);
++    }
++    SDL_AtomicLock(&g_lock);
++    overlay = p;
++    editing = blocked;
++    SDL_AtomicUnlock(&g_lock);
++}
++static void merge_overlay(pad_t *p) {
++    SDL_AtomicLock(&g_lock);
++    if (editing) memset(p, 0, sizeof *p);
++    else {
++        p->buttons |= overlay.buttons;
++        if (overlay.lx || overlay.ly) p->lx = overlay.lx, p->ly = overlay.ly;
++        if (overlay.rx || overlay.ry) p->rx = overlay.rx, p->ry = overlay.ry;
++        if (overlay.lt > p->lt) p->lt = overlay.lt;
++        if (overlay.rt > p->rt) p->rt = overlay.rt;
++    }
++    SDL_AtomicUnlock(&g_lock);
++}
++#endif
+@@ -191,0 +232,3 @@ static void poll_pad(void) {
++#ifdef __ANDROID__
++    merge_overlay(&p);
++#endif
+@@ -242,0 +286,2 @@ static void x_XInputGetCapabilities(void) {                /* (index, flags, &XI
++    static int first_query = 1;
++    if (first_query) first_query = 0, fprintf(stderr, "[xinput] capabilities requested for pad %u\n", A32(0));
+diff --git a/tools/build_android.py b/tools/build_android.py
+index 8366f1f..bfac229 100644
+--- a/tools/build_android.py
++++ b/tools/build_android.py
+@@ -52 +52,3 @@ def sdl2(share=False):
+-    out = os.path.join(B, 'sdl2_share' if share else 'sdl2')
++    # The Java layer uses Android gamepad events and omits the raw USB/BLE manager.
++    # Keep this build separate from cached SDL binaries that still call into it.
++    out = os.path.join(B, 'sdl2_share_android_input' if share else 'sdl2_android_input')
+@@ -59 +61,2 @@ def sdl2(share=False):
+-                        '-DSDL_SHARED=ON', '-DSDL_STATIC=OFF', '-DSDL_TEST=OFF', '-DSDL_VULKAN=ON'] + extra, check=True)
++                        '-DSDL_SHARED=ON', '-DSDL_STATIC=OFF', '-DSDL_TEST=OFF', '-DSDL_VULKAN=ON',
++                        '-DSDL_HIDAPI=OFF', '-DSDL_JOYSTICK=ON'] + extra, check=True)
+diff --git a/tools/build_vpx.sh b/tools/build_vpx.sh
+index 4474d54..1e50e52 100644
+--- a/tools/build_vpx.sh
++++ b/tools/build_vpx.sh
+@@ -12 +11,0 @@ NDK_BIN=$NDK/prebuilt/windows-x86_64/bin
+-MINGW=$(ls -d "$DEV_TOOLS"/llvm-mingw-* | tail -1)/bin
+@@ -19,0 +19,2 @@ PATH="$NDK_LLVM:$NDK_BIN:$PATH" CC=aarch64-linux-android30-clang CXX=aarch64-lin
++# Windows NDK make cannot resolve MSYS absolute paths in generated makefiles.
++sed -i "s|$HERE/third_party/libvpx|../../third_party/libvpx|g" libs-arm64-android-gcc.mk
+@@ -21,5 +21,0 @@ PATH="$NDK_LLVM:$NDK_BIN:$PATH" make -j6 libvpx.a
+-
+-mkdir -p "$HERE/build/vpx-win" && cd "$HERE/build/vpx-win"
+-PATH="$MINGW:$NDK_BIN:$PATH" CROSS=x86_64-w64-mingw32- \
+-    "$HERE/third_party/libvpx/configure" --target=x86_64-win64-gcc --as=yasm $COMMON
+-PATH="$MINGW:$NDK_BIN:$PATH" make -j6 libvpx.a
+diff --git a/tools/pack_ondevice.py b/tools/pack_ondevice.py
+index 48c45e6..55460ea 100644
+--- a/tools/pack_ondevice.py
++++ b/tools/pack_ondevice.py
+@@ -53 +53,5 @@ def licences(usr, pcrecomp):
+-    parts += [(n, [os.path.join(HERE, 'third_party', n, f)]) for n, f in (('libvpx', 'LICENSE'), ('ogg', 'COPYING'), ('vorbis', 'COPYING'))]
++    if os.environ.get('ADRENOTOOLS'):
++        root = os.environ['ADRENOTOOLS']
++        parts.extend([('AdrenoTools', [os.path.join(root, 'LICENSE')]),
++                      ('liblinkernsbypass', [os.path.join(root, 'lib', 'linkernsbypass', 'LICENSE')])])
++    parts.append(('libvpx', [os.path.join(HERE, 'third_party', 'libvpx', 'LICENSE')]))
+@@ -56,11 +60 @@ def licences(usr, pcrecomp):
+-    # the Java libraries (android/app/build.gradle.kts, and what they bring): texts in tools/licenses, from their projects
+-    lt = os.path.join(HERE, 'tools', 'licenses')
+-    parts += [(n, [os.path.join(lt, f) for f in fs]) for n, fs in (
+-        ('ffx-rust (the 60 fps test: how effects are shown again, runtime/host/ffx_effects.c)', ['ffx-rust.txt']),
+-        ('JavaSteam 1.8.0 (signing in to Steam, achievements)', ['javasteam.txt']),
+-        ('Protocol Buffers for Java 4.31.1', ['protobuf.txt']),
+-        ('Bouncy Castle 1.77', ['bouncycastle.txt']),
+-        ('SLF4J 2.0.17', ['slf4j.txt']),
+-        ('Under the Apache License 2.0, below: ZXing core 3.5.3; Kotlin standard library 2.2.21; kotlinx coroutines 1.10.2, io 0.8.0 and '
+-         'serialization 1.9.0; Ktor 3.3.3; OkHttp 5.3.2; Okio 3.16.4; Apache Commons Lang 3.20.0; AndroidX annotation, startup and tracing; '
+-         'JetBrains annotations 23.0.0', ['kotlin-notice.txt', 'commons-lang3-notice.txt', 'apache-2.0.txt']))]
++    parts.append(('ffx-rust (60 fps research)', [os.path.join(HERE, 'tools', 'licenses', 'ffx-rust.txt')]))
+@@ -77,2 +70,0 @@ def licences(usr, pcrecomp):
+-    out += ['PublicSuffixDatabase.list comes with OkHttp: the Public Suffix List, https://publicsuffix.org/list/, under the Mozilla Public License 2.0,',
+-            'https://mozilla.org/MPL/2.0/.', '']
+@@ -127,0 +120,2 @@ def main():
++    from porthub.sdl_java import prepare
++    prepare(ba.SDL2_SRC, os.path.join(OUT, "java"))
+@@ -136,4 +130,3 @@ def main():
+-    extra = os.environ.get('TEST_LIBS')                      # test builds only: a folder of more libraries
+-    if extra:
+-        for name in sorted(os.listdir(extra)):
+-            shutil.copy(os.path.join(extra, name), jni)
++    if os.environ.get('ADRENOTOOLS'):
++        from porthub import drivers
++        drivers.build(os.environ['ADRENOTOOLS'], ba.CLANG, jni, os.path.join(ba.B, 'driver'))
+@@ -153 +146,4 @@ def main():
+-    res = os.path.join(NDK_TC, 'lib', 'clang', '21')
++    resources = glob.glob(os.path.join(NDK_TC, 'lib', 'clang', '*', 'include', 'stddef.h'))
++    if len(resources) != 1:
++        sys.exit('Expected one NDK Clang resource directory')
++    res = os.path.dirname(os.path.dirname(resources[0]))
