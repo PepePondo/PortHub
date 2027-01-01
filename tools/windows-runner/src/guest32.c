@@ -57,11 +57,14 @@ static onebridge_t *gates;
 // A callback can re-enter a shim. Preserve the interrupted interpreter's
 // register state and put CREATESTRUCTW on the low guest stack when needed.
 static void run_guest32(x64emu_t *emu);
+static int transferring32(void);
+static void transfer32(x64emu_t *emu,uint32_t frame);
 static uint32_t callback32(uint32_t fn, const uint32_t *args, unsigned n,
                            const void *payload, unsigned bytes, unsigned which)
 {
     x64emu_t *emu = bx_current_emu();
     uintptr_t lo = (uintptr_t)stack, sp = R_ESP;
+    if (transferring32()) return 0;
     if (!fn || !stack || n>4 || sp<lo+bytes+128 || sp>lo+STACK_SIZE) return UINT32_MAX;
     unsigned char saved[offsetof(x64emu_t, context)];
     memcpy(saved,emu,sizeof saved);
@@ -81,7 +84,7 @@ static uint32_t callback32(uint32_t fn, const uint32_t *args, unsigned n,
     uint32_t result=R_EAX;
     emu->quit=0;
     memcpy(emu,saved,sizeof saved);
-    return result;
+    return transferring32() ? 0 : result;
 }
 
 uint32_t guest32_window_call(uint32_t fn, uint32_t hwnd, uint32_t msg,
@@ -176,6 +179,7 @@ static void invoke(void *context,void *data)
     int running=s && s->running;
     if (s) s->running=0;
     invoke_impl(context,data);
+    if (transferring32()) ((x64emu_t *)context)->quit=1;
     if (s) s->running=running;
 }
 

@@ -52,6 +52,9 @@ typedef struct active_frame {
     struct active_frame *outer;
 } active_frame;
 static _Thread_local active_frame *active;
+#ifdef SEH32_HOST
+static int transferring32(void) { return 0; }
+#endif
 
 static int valid_frame(word p,word low,word high)
 {
@@ -100,6 +103,7 @@ static int walk_frames(exception32 *e,word *head,word low,word high,int unwind,w
         active=&call;
         word disposition=collided ? 1 : guest32_handler(frame[1],args,4);
         active=call.outer;
+        if (transferring32()) return -1;
         if (current==nested_until) {
             e->record[1]&=~NESTED;
             nested_until=0;
@@ -140,8 +144,10 @@ static int dispatch_exception(exception32 *e,word *head,word low,word high)
     e->pointers[1]=LOW(e->context);
     word args[]={LOW(e->pointers)};
     int continuable=!(e->record[1]&NONCONTINUABLE);
-    for (unsigned i=0;i<n;i++)
+    for (unsigned i=0;i<n;i++) {
         if (guest32_handler(callbacks[i],args,1)==UINT32_MAX) return continuable;
+        if (transferring32()) return 0;
+    }
     int found=walk_frames(e,head,low,high,0,UINT32_MAX);
     if (found) return found>0 && continuable;
     return last && guest32_handler(last,args,1)==UINT32_MAX && continuable;
@@ -196,6 +202,7 @@ uint32_t guest32_exception(const char *name,const uint32_t *a)
     if (!unwind && strcmp(name,"RaiseException")) return registration(name,a);
     x64emu_t *emu=bx_current_emu();
     uintptr_t sp=R_ESP, low=(uintptr_t)stack;
+    uintptr_t bridge_ip=R_RIP;
     exception32 *e=capture32(emu,*(word *)sp,sp+20);
     word *c=e->context, *r=e->record;
     word *head=(word *)emu->segs_offs[_FS];
@@ -212,12 +219,22 @@ uint32_t guest32_exception(const char *name,const uint32_t *a)
         if (r[4]) memcpy(r+5,(void *)(uintptr_t)a[3],r[4]*4);
         ok=dispatch_exception(e,head,low,low+STACK_SIZE);
     }
+    if (transferring32()) return 0;
     if (!ok || c[49]<low+20 || c[49]>low+STACK_SIZE) {
         fprintf(stderr,"[i386] unhandled %s %08x at %08x\n",name,r[0],r[3]);
         _exit(14);
     }
     // The stdcall gate will execute ret 16 after the callback.
     restore32(emu,c);
+    if (unwind && a[0] && a[0]!=UINT32_MAX) {
+        // Resume after the stdcall in the scope owning the catch frame.
+        R_RIP=c[46];
+        R_RSP=c[49];
+        transfer32(emu,a[0]);
+        if (transferring32()) return 0;
+        // In-scope RtlUnwind still needs the bridge's original return PC.
+        R_RIP=bridge_ip;
+    }
     R_RSP=c[49]-20;
     *(word *)R_RSP=c[46];
     return R_EAX;
