@@ -249,6 +249,11 @@ void *guest32_low(uint32_t hint, size_t size)
     return NULL;
 }
 
+void guest32_unmap(void *address, size_t length)
+{
+    munmap(address, length);
+}
+
 // The native shim creates the emulator and its own TEB before this call.
 static uint32_t run32(uintptr_t entry, uint32_t argument, int child)
 {

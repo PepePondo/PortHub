@@ -46,6 +46,7 @@ try {
     Invoke-FixtureCommand $cc ($ui + @("$PSScriptRoot/tone.c", "-lxinput1_4", "-lwinmm", "-o", "tone.exe"))
     Invoke-FixtureCommand $cc ($ui + @("$PSScriptRoot/triangle11.c", "-ld3d11", "-ldxguid", "-o", "triangle11.exe"))
     Invoke-FixtureCommand $cc ($ui + @("$PSScriptRoot/triangle9.c", "-ld3d9", "-o", "triangle9.exe"))
+    Invoke-FixtureCommand $cc ($ui + @("-DTEXTURED", "$PSScriptRoot/triangle9.c", "-ld3d9", "-o", "texture9.exe"))
 } finally {
     Pop-Location
 }

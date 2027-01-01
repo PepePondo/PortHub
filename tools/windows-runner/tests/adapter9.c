@@ -10,6 +10,12 @@
 
 extern uint32_t guest32_dx(const char *, const uint32_t *);
 static IDirect3DDevice9 *device;
+static IDirect3DTexture9 *texture;
+void guest32_unmap(void *address, size_t size)
+{
+    (void)size;
+    assert(VirtualFree(address, 0, MEM_RELEASE));
+}
 static uint8_t *arena;
 static HWND window;
 uint32_t guest32_gate(const char *name) { (void)name; return 1; }
@@ -26,8 +32,8 @@ void *dxvk32_export(const char *name)
 
 uint64_t bx_call(void *fn, int n, ...)
 {
-    uint64_t v[7] = {0};
-    assert(n <= 7);
+    uint64_t v[9] = {0};
+    assert(n <= 9);
     va_list ap;
     va_start(ap, n);
     for (int i = 0; i < n; ++i) v[i] = va_arg(ap, uint64_t);
@@ -46,6 +52,14 @@ uint64_t bx_call(void *fn, int n, ...)
         memcpy(&depth, &v[5], 4);
         return IDirect3DDevice9_Clear(device, v[1], (void *)v[2], v[3], v[4], depth, v[6]);
     }
+    if (texture && v[0] == (uintptr_t)texture) {
+        if (fn == (void *)texture->lpVtbl->LockRect)
+            return IDirect3DTexture9_LockRect(texture,v[1],(void *)v[2],(void *)v[3],v[4]);
+        if (fn == (void *)texture->lpVtbl->UnlockRect)
+            return IDirect3DTexture9_UnlockRect(texture,v[1]);
+        assert(fn == (void *)texture->lpVtbl->Release);
+        return IDirect3DTexture9_Release(texture);
+    }
     if (n == 1 && (!device || v[0] != (uintptr_t)device)) {
         IDirect3D9 *api = (void *)v[0];
         assert(fn == (void *)api->lpVtbl->Release);
@@ -53,6 +67,12 @@ uint64_t bx_call(void *fn, int n, ...)
     }
     assert(device && v[0] == (uintptr_t)device);
 #define IS(method) (fn == (void *)device->lpVtbl->method)
+    if (IS(CreateTexture)) {
+        HRESULT hr = IDirect3DDevice9_CreateTexture(device,v[1],v[2],v[3],v[4],v[5],v[6],(void *)v[7],NULL);
+        texture = *(IDirect3DTexture9 **)v[7];
+        return hr;
+    }
+    if (IS(SetTexture)) return IDirect3DDevice9_SetTexture(device,v[1],(void *)v[2]);
     if (IS(SetFVF)) return IDirect3DDevice9_SetFVF(device,v[1]);
     if (IS(SetRenderState)) return IDirect3DDevice9_SetRenderState(device,v[1],v[2]);
     if (IS(BeginScene)) return IDirect3DDevice9_BeginScene(device);
@@ -107,6 +127,29 @@ int main(void)
     DWORD corner = pixel(read,0,0), center = pixel(read,160,120);
     printf("D3D9 background %06lx center %06lx\n",corner,center);
     assert(corner == 0x101020 && center != corner && center != 0);
+    assert(!DRAW(CreateTexture,d,2,2,1,0,D3DFMT_A8R8G8B8,D3DPOOL_MANAGED,base+68,0));
+    uint32_t tex = pp[17];
+    assert(tex && !CALL("IDirect3DTexture9.LockRect", tex,0,base+72,0,0));
+    assert(pp[18] == 8 && pp[19]);
+    uint32_t *pixels = (void *)(uintptr_t)pp[19];
+    for (unsigned i = 0; i < 4; ++i) pixels[i] = 0xff28b4cd;
+    assert(!CALL("IDirect3DTexture9.UnlockRect",tex,0));
+    assert(!DRAW(SetTexture,d,0,tex));
+    const struct { float x,y,z,w,u,v; } textured[] = {
+        {160,20,0,1,0,0},{300,220,0,1,1,1},{20,220,0,1,0,1}
+    };
+    memcpy(arena+128, textured, sizeof textured);
+    assert(!DRAW(SetFVF,d,D3DFVF_XYZRHW | D3DFVF_TEX1));
+    assert(!DRAW(BeginScene,d));
+    assert(!DRAW(DrawPrimitiveUP,d,D3DPT_TRIANGLELIST,1,base+128,sizeof textured[0]));
+    assert(!DRAW(EndScene,d));
+    assert(!IDirect3DDevice9_GetRenderTargetData(device,back,read));
+    center = pixel(read,160,120);
+    printf("D3D9 textured center %06lx\n",center);
+    assert(center == 0x28b4cd && pixel(read,0,0) == corner);
+    assert(!DRAW(SetTexture,d,0,0));
+    CALL("Release",tex);
+    texture = NULL;
     IDirect3DSurface9_Release(read);
     IDirect3DSurface9_Release(back);
     assert((int32_t)DRAW(Present,d,0,0,0,0) >= 0);

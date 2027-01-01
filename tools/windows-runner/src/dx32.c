@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <unistd.h>
 
-enum iface { IDirect3D9, IDirect3DDevice9, TYPES };
+enum iface { IDirect3D9, IDirect3DDevice9, IDirect3DTexture9, TYPES };
 typedef struct { enum iface type; const char *name; unsigned slot, words; } method;
 #define METHOD(type, name, slot, words) {type, #type "." #name, slot, words},
 static const method methods[] = {
@@ -21,6 +21,14 @@ typedef struct {
 } guest_tables;
 static guest_tables *guest;
 static struct { uint64_t ptr; enum iface type; unsigned refs; } objects[OBJECTS];
+// The first upload path covers one complete, managed BGRA mip level.
+// DXVK returns a full-width pointer and a driver-specific row pitch.
+static struct {
+    unsigned stride, rows;
+    uint8_t *staging, *pixels;
+    int pitch, read_only;
+} textures[OBJECTS];
+extern void guest32_unmap(void *, size_t);
 static int owner;
 extern uint32_t guest32_gate(const char *name);
 extern void *guest32_low(uint32_t hint, size_t size);
@@ -83,7 +91,7 @@ static unsigned index_of(uint32_t address)
 static uint64_t forward(uint64_t self, int slot, int words, const uint64_t *v)
 {
     void **table = *(void ***)(uintptr_t)self;
-    return bx_call(table[slot], words, self, v[1], v[2], v[3], v[4], v[5], v[6]);
+    return bx_call(table[slot], words, self, v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8]);
 }
 
 #define INVALID_CALL 0x8876086cu
@@ -97,9 +105,11 @@ uint32_t guest32_dx(const char *name, const uint32_t *a)
     }
     if (!guest || owner != gettid() || !strcmp(name, "Unsupported")) unsupported(name);
     unsigned i = index_of(a[0]);
-    uint64_t self = objects[i].ptr, v[7] = {0};
+    uint64_t self = objects[i].ptr, v[9] = {0};
     if (!strcmp(name, "Release") || !strcmp(name, "AddRef")) {
         int release = !strcmp(name, "Release");
+        if (release && objects[i].refs == 1 && textures[i].staging)
+            unsupported("release while locked");
         uint32_t refs = forward(self, release ? 2 : 1, 1, v);
         if (!release) objects[i].refs++;
         else if (!--objects[i].refs) {
@@ -114,7 +124,7 @@ uint32_t guest32_dx(const char *name, const uint32_t *a)
             m = &methods[j];
             break;
         }
-    if (!m || m->words > 7) unsupported(name);
+    if (!m || m->words > 9) unsupported(name);
     for (unsigned j = 1; j < m->words; ++j) v[j] = a[j];
     if (m->type == IDirect3D9 && m->slot == 16) {
         if (!a[5] || !a[6]) return INVALID_CALL;
@@ -128,6 +138,65 @@ uint32_t guest32_dx(const char *name, const uint32_t *a)
         present9_narrow(pp, wide);
         *out = (int32_t)hr < 0 ? 0 : wrap(IDirect3DDevice9, device);
         fprintf(stderr, "[i386] D3D9 CreateDevice %08x\n", hr);
+        return hr;
+    }
+    if (m->type == IDirect3DDevice9 && m->slot == 23) {
+        if (!a[7]) return INVALID_CALL;
+        uint32_t *out = (void *)(uintptr_t)a[7];
+        *out = 0;
+        // Reject shared handles, other formats, usage flags and mip chains.
+        if (!a[1] || !a[2] || a[1] > 8192 || a[2] > 8192 || a[3] != 1 ||
+            a[4] || (a[5] != 21 && a[5] != 22) || a[6] != 1 || a[8]) return INVALID_CALL;
+        uint64_t texture = 0;
+        v[7] = (uintptr_t)&texture;
+        uint32_t hr = forward(self, m->slot, m->words, v);
+        if ((int32_t)hr >= 0 && texture) {
+            *out = wrap(IDirect3DTexture9, texture);
+            unsigned k = index_of(*out);
+            textures[k].stride = a[1] * 4;
+            textures[k].rows = a[2];
+        }
+        return hr;
+    }
+    if (m->type == IDirect3DDevice9 && m->slot == 65 && a[2]) {
+        unsigned k = index_of(a[2]);
+        if (objects[k].type != IDirect3DTexture9) return INVALID_CALL;
+        v[2] = objects[k].ptr;
+    }
+    if (m->type == IDirect3DTexture9 && m->slot == 19) {
+        if (a[1] || !a[2] || a[3] || (a[4] & ~0x10u) || textures[i].staging) return INVALID_CALL;
+        unsigned stride = textures[i].stride, rows = textures[i].rows;
+        uint8_t *staging = guest32_low(0x20000000, stride * rows);
+        if (!staging) return 0x8007000e;
+        struct { int pitch; uint8_t *pixels; } locked = {0};
+        v[2] = (uintptr_t)&locked;
+        uint32_t hr = forward(self, m->slot, m->words, v);
+        if ((int32_t)hr < 0) {
+            guest32_unmap(staging, stride * rows);
+            return hr;
+        }
+        if (!locked.pixels || locked.pitch < (int)stride) unsupported("invalid texture pitch");
+        for (unsigned y = 0; y < rows; ++y)
+            memcpy(staging + y * stride, locked.pixels + (size_t)y * locked.pitch, stride);
+        textures[i].staging = staging;
+        textures[i].pixels = locked.pixels;
+        textures[i].pitch = locked.pitch;
+        textures[i].read_only = a[4] & 0x10;
+        uint32_t *out = (void *)(uintptr_t)a[2];
+        out[0] = stride;
+        out[1] = (uintptr_t)staging;
+        return hr;
+    }
+    if (m->type == IDirect3DTexture9 && m->slot == 20) {
+        if (a[1] || !textures[i].staging) return INVALID_CALL;
+        unsigned stride = textures[i].stride, rows = textures[i].rows;
+        if (!textures[i].read_only)
+            for (unsigned y = 0; y < rows; ++y)
+                memcpy(textures[i].pixels + (size_t)y * textures[i].pitch,
+                       textures[i].staging + y * stride, stride);
+        uint32_t hr = forward(self, m->slot, m->words, v);
+        guest32_unmap(textures[i].staging, stride * rows);
+        textures[i].staging = textures[i].pixels = NULL;
         return hr;
     }
     // Clear's float depth is argument six (on the stack in both ABIs).
