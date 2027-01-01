@@ -6,9 +6,15 @@ Use 64-bit Windows with x86 support, LLVM-MinGW (both targets) and the system sh
 ./build32.ps1 -Bin <llvm-mingw-bin> -Out <new-scratch-folder>
 ```
 
-The script runs hello, io_thread, dynamic and exception twice, first natively, then through the PE32 mapper at a different address using Windows imports. The second pass executes the input inside map32. Use only the self-built fixtures. It also checks truncated and malformed images, module lookup, hidden ANSI and Unicode windows, audio header transitions and SDK layouts on both architectures. process32 tests the module adapter with host allocation and UTF conversion. Expect three deliberate errors for an ordinal, loader options and a missing DLL. inspect32 maps an executable as non-executable data at its preferred base without running it. Missing relocations make that base mandatory.
+The script runs hello, rewrite, bench32, io_thread, dynamic and exception twice, first natively, then through the PE32 mapper at a different address using Windows imports. The second pass executes the input inside map32. Use only the self-built fixtures. It also checks truncated and malformed images, module lookup, hidden ANSI and Unicode windows, audio header transitions and SDK layouts on both architectures. process32 tests the module adapter with host allocation and UTF conversion. Expect three deliberate errors for an ordinal, loader options and a missing DLL. inspect32 maps an executable as non-executable data at its preferred base without running it. Missing relocations make that base mandatory.
 
 Add `-Graphics` to test the COM converters against native Windows D3D9 in a hidden window. This requires a hardware D3D9 device. The host test calls the converters directly and replaces the Box64 execution boundary with Windows calls. It reads back colored and textured triangles, including an indexed draw. input_state checks device callbacks and polled state against synthetic snapshots. sound_mix exercises the PCM mixer without opening a sound device. Occlusion is expected. Only the device tests below exercise Box64, DXVK and Android presentation.
+
+## Retroid execution modes
+
+For the opt-in build run each fixture in a fresh process with KD_I386_INTERPRETER=1, then with it unset. Check the actual mode in the entry and elapsed-time logs. Box64 must also have its dynarec enabled for the second run. Compare the same binary and device. Exit time includes waits for input. Use bench32 for a fixed workload.
+
+Run hello, rewrite and bench32 before io_thread. Expect exit 0 for all three. rewrite changes a guest function from 17 to 42, first using permission changes and then a writable guest code page. Codes 7 and 8 indicate a cache flush or second result failure. bench32 verifies five million integer rounds against 565410169 and writes elapsed milliseconds to stdout. The runner also logs total guest time to stderr. Record three runs per mode.
 
 ## Android build for maintainers
 

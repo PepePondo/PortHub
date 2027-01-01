@@ -1,4 +1,4 @@
-// Opt-in i386 interpreter probe. Keep the normal Box64 x64 bootstrap and bridge format.
+// Opt-in i386 runner. Keep the normal Box64 x64 bootstrap and bridge format.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -8,6 +8,8 @@
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include "core.h"
+#include "custommem.h"
+#include <time.h>
 #include "debug.h"
 #include "x64emu.h"
 #include "emu/x64emu_private.h"
@@ -26,6 +28,22 @@ static size_t main_length;
 static _Thread_local uintptr_t dx_stack;
 static uintptr_t main_peb;
 static size_t page;
+static int translate;
+static struct timespec started;
+static void log_elapsed(uint32_t code)
+{
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC,&now);
+    double ms=(now.tv_sec-started.tv_sec)*1000.0+(now.tv_nsec-started.tv_nsec)/1e6;
+    fprintf(stderr,"[i386] %s exit=%u elapsed=%.3f ms\n",translate ? "dynarec" : "interpreter",code,ms);
+}
+extern int guest32_track_image(void *, size_t);
+extern uint32_t guest32_memory(const char *,const uint32_t *);
+void guest32_invalidate(uintptr_t start, size_t n, int release)
+{
+    cleanDBFromAddressRange(start,n,release);
+    if (release) freeProtection(start,n);
+}
 extern void set_last_error(uint32_t);
 
 static onebridge_t *gates;
@@ -51,13 +69,12 @@ static onebridge_t *gates;
     X(CreateFileW, 7) \
     X(DeleteFileW, 1) \
     X(SetFilePointer, 4) \
-    X(VirtualAlloc, 4) \
-    X(VirtualFree, 3) \
     X(CreateThread, 6) \
     X(WaitForSingleObject, 2) \
     X(GetExitCodeThread, 2) \
     X(CloseHandle, 1) \
     X(GetCurrentThreadId, 0) \
+    X(GetCurrentProcess, 0) \
     X(GetCurrentProcessId, 0) \
     X(GetLastError, 0) \
     X(SetLastError, 1) \
@@ -87,6 +104,10 @@ extern uint32_t guest32_di(const char *, const uint32_t *);
 extern uint32_t guest32_ds(const char *, const uint32_t *);
 #define DS(type,fn,slot,n) {#type "." #fn, n, NULL, NULL, NULL, guest32_ds},
 static entry32 api[] = {
+    {"VirtualAlloc",4,NULL,"kernel32.dll",NULL,guest32_memory},
+    {"VirtualProtect",4,NULL,"kernel32.dll",NULL,guest32_memory},
+    {"VirtualFree",3,NULL,"kernel32.dll",NULL,guest32_memory},
+    {"FlushInstructionCache",3,NULL,"kernel32.dll",NULL,guest32_memory},
     {"DirectSoundCreate", 3, NULL, "dsound.dll", NULL, guest32_ds},
     {"DirectSoundCreate8", 3, NULL, "dsound.dll", NULL, guest32_ds},
 #include "ds32_methods.def"
@@ -145,7 +166,7 @@ static uint32_t callback32(uint32_t fn, const uint32_t *args, unsigned n,
     R_RSP=sp;
     R_RIP=fn;
     emu->df=d_none;
-    EmuRun(emu,0,0);
+    EmuRun(emu,translate,0);
     uint32_t result=R_EAX;
     emu->quit=0;
     memcpy(emu,saved,sizeof saved);
@@ -165,25 +186,8 @@ uint32_t guest32_enum_call(uint32_t fn, const void *info, unsigned bytes, uint32
     return callback32(fn,args,2,info,bytes,0);
 }
 
-// VirtualAlloc in shim_misc tracks blocks for VirtualFree and rejects any
-// mapping returned at an address other than the requested hint.
 typedef uint64_t u;
 typedef u (*four_args)(u,u,u,u);
-static u allocate32(four_args fn, const uint32_t *a)
-{
-    uint32_t n = a[1], flags = a[2];
-    if (!n || n > 0x20000000 || !(flags & 0x3000)) { set_last_error(87); return 0; }
-    if (a[0]) {
-        if (a[0] > 0x80000000u - n) { set_last_error(487); return 0; }
-        return fn(a[0], n, flags, a[3]);
-    }
-    for (uintptr_t hint = 0x10000000; hint <= 0x80000000u - n; hint += 0x100000) {
-        u address = fn(hint, n, flags, a[3]);
-        if (address) return address;
-    }
-    set_last_error(8);
-    return 0;
-}
 
 static void invoke(void *context, void *data)
 {
@@ -222,6 +226,7 @@ static void invoke(void *context, void *data)
         return;
     }
     if (call->adapter) { R_RAX = call->adapter(call->name, a); return; }
+    if (!strcmp(call->name,"ExitProcess")) log_elapsed(a[0]);
     u result;
     switch (call->words) {
     case 0: result = ((u (*)(void))call->fn)(); break;
@@ -229,9 +234,7 @@ static void invoke(void *context, void *data)
     case 2: result = ((u (*)(u,u))call->fn)(a[0],a[1]); break;
     case 3: result = ((u (*)(u,u,u))call->fn)(a[0],a[1],a[2]); break;
     case 4:
-        result = !strcmp(call->name, "VirtualAlloc")
-            ? allocate32((four_args)call->fn, a)
-            : ((four_args)call->fn)(a[0],a[1],a[2],a[3]);
+        result = ((four_args)call->fn)(a[0],a[1],a[2],a[3]);
         break;
     case 6: result = ((u (*)(u,u,u,u,u,u))call->fn)(a[0],a[1],a[2],a[3],a[4],a[5]); break;
     case 7: result = ((u (*)(u,u,u,u,u,u,u))call->fn)(a[0],a[1],a[2],a[3],a[4],a[5],a[6]); break;
@@ -338,8 +341,8 @@ static uint32_t run32(uintptr_t entry, uint32_t argument, int child)
     R_RIP = entry;
     emu->quit = 0;
     emu->df = d_none;
-    fprintf(stderr, "[i386] entering PE32 interpreter\n");
-    EmuRun(emu, 0, 0);
+    fprintf(stderr, "[i386] entering PE32 %s\n",translate ? "dynarec" : "interpreter");
+    EmuRun(emu, translate, 0);
     R_CS = cs;
     R_RSP = dx_stack;
     munmap(teb, page);
@@ -367,9 +370,11 @@ static int enter32(uint8_t *image, const pe32_info *p, const char *path)
     for (size_t i = 0; i < COUNT; ++i)
         if (!guest32_lookup(api[i].dll, api[i].name)) return 3;
     if (mprotect(gates, GATE_BYTES, PROT_READ)) return 3;
-    // Interpreter reads guest instructions as data. Never grant native execute.
+    const char *mode=getenv("KD_I386_INTERPRETER");
+    translate=(!mode || strcmp(mode,"1")) && BOX64ENV(dynarec);
+    // Both execution modes read guest instructions as data.
     bx_register_code(gates, GATE_BYTES, PROT_READ | PROT_EXEC);
-    bx_register_code(image, p->size, PROT_READ | PROT_WRITE | PROT_EXEC);
+    if (!guest32_track_image(image,p->size)) return 3;
     extern void kd_set_image(uint8_t *, size_t);
     kd_set_image(image, p->size);
     shim_set_image(image, p->size, 0);
@@ -380,7 +385,10 @@ static int enter32(uint8_t *image, const pe32_info *p, const char *path)
     }
     main_length = p->size;
     main_image = image;
-    return (int)run32((uintptr_t)image + p->entry, 0, 0);
+    clock_gettime(CLOCK_MONOTONIC,&started);
+    uint32_t result=run32((uintptr_t)image + p->entry, 0, 0);
+    log_elapsed(result);
+    return (int)result;
 }
 
 // -1 delegates an AMD64 image to the unmodified PE32+ loader.

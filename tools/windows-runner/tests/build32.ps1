@@ -36,7 +36,7 @@ try {
     Invoke-FixtureCommand "./process32.exe"
     $guest = $flags + @("-nostdlib", "-Wl,--entry,_start")
     Invoke-FixtureCommand $cc ($flags + @("$PSScriptRoot/map32.c", "$PSScriptRoot/../src/pe32.c", "-o", "map32.exe"))
-    foreach ($name in "hello", "io_thread", "exception", "dynamic") {
+    foreach ($name in "hello", "io_thread", "exception", "dynamic", "rewrite", "bench32") {
         Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/$name.c", "-lkernel32", "-o", "$name.exe"))
         Invoke-FixtureCommand "./inspect32.exe" @("$name.exe")
         Invoke-FixtureCommand "./$name.exe"
