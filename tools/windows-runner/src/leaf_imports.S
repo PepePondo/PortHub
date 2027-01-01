@@ -66,18 +66,18 @@
 .Lsmall:
     cmp r8, 8
     jb .Lunder8
-    mov r9, [rdx]
-    mov r10, [rdx + r8 - 8]
-    mov [rcx], r9
-    mov [rcx + r8 - 8], r10
+    movq xmm0, [rdx]
+    movq xmm1, [rdx + r8 - 8]
+    movq [rcx], xmm0
+    movq [rcx + r8 - 8], xmm1
     ret
 .Lunder8:
     cmp r8, 4
     jb .Lunder4
-    mov r9d, [rdx]
-    mov r10d, [rdx + r8 - 4]
-    mov [rcx], r9d
-    mov [rcx + r8 - 4], r10d
+    movd xmm0, [rdx]
+    movd xmm1, [rdx + r8 - 4]
+    movd [rcx], xmm0
+    movd [rcx + r8 - 4], xmm1
     ret
 .Lunder4:
     cmp r8, 2
