@@ -1,0 +1,10 @@
+// Interface, method, vtable slot, stdcall DWORDs including this.
+// Included by the gate builder, dispatcher and MinGW layout check.
+METHOD(IDirect3D9, CreateDevice, 16, 7)
+METHOD(IDirect3DDevice9, Present, 17, 5)
+METHOD(IDirect3DDevice9, BeginScene, 41, 1)
+METHOD(IDirect3DDevice9, EndScene, 42, 1)
+METHOD(IDirect3DDevice9, Clear, 43, 7)
+METHOD(IDirect3DDevice9, SetRenderState, 57, 3)
+METHOD(IDirect3DDevice9, DrawPrimitiveUP, 83, 5)
+METHOD(IDirect3DDevice9, SetFVF, 89, 2)

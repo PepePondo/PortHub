@@ -1,5 +1,5 @@
 # Supply a fresh scratch directory outside the repository. No visible windows or audio.
-param([Parameter(Mandatory)][string]$Bin, [Parameter(Mandatory)][string]$Out)
+param([Parameter(Mandatory)][string]$Bin, [Parameter(Mandatory)][string]$Out, [switch]$Graphics)
 $ErrorActionPreference = "Stop"
 $cc = Join-Path (Resolve-Path $Bin) "i686-w64-mingw32-clang.exe"
 $hostcc = Join-Path (Resolve-Path $Bin) "x86_64-w64-mingw32-clang.exe"
@@ -17,6 +17,16 @@ try {
     $flags = @("-Wall", "-Werror", "-Os")
     Invoke-FixtureCommand $cc ($flags + @("$PSScriptRoot/wave_flags.c", "-o", "wave_flags.exe"))
     Invoke-FixtureCommand "./wave_flags.exe"
+    foreach ($compiler in $cc, $hostcc) {
+        Invoke-FixtureCommand $compiler ($flags + @("$PSScriptRoot/dx_layout.c", "-o", "dx_layout.exe"))
+        Invoke-FixtureCommand "./dx_layout.exe"
+    }
+    if ($Graphics) {
+        Invoke-FixtureCommand $hostcc ($flags + @("-I$PSScriptRoot/../../unity-runner/il2cpp/src",
+            "-Dgettid=GetCurrentThreadId", "-include", "windows.h", "$PSScriptRoot/adapter9.c",
+            "$PSScriptRoot/../src/dx32.c", "-ld3d9", "-luser32", "-o", "adapter9.exe"))
+        Invoke-FixtureCommand "./adapter9.exe"
+    }
     $guest = $flags + @("-nostdlib", "-Wl,--entry,_start")
     Invoke-FixtureCommand $cc ($flags + @("$PSScriptRoot/map32.c", "$PSScriptRoot/../src/pe32.c", "-o", "map32.exe"))
     foreach ($name in "hello", "io_thread", "exception") {

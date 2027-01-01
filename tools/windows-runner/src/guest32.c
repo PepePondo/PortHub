@@ -22,6 +22,8 @@
 #define STACK_SIZE (2u << 20)
 static _Thread_local uint8_t *stack;
 static uint8_t *main_image;
+static size_t main_length;
+static _Thread_local uintptr_t dx_stack;
 static uintptr_t main_peb;
 static size_t page;
 extern void set_last_error(uint32_t);
@@ -63,7 +65,14 @@ extern uint32_t user32_guest(const char *, const uint32_t *);
 #define USER(fn,n) {#fn, n, NULL, "user32.dll", NULL, user32_guest}
 extern uint32_t guest32_wave(const char *, const uint32_t *);
 #define WAVE(fn,n) {#fn, n, NULL, "winmm.dll", NULL, guest32_wave}
+extern uint32_t guest32_dx(const char *, const uint32_t *);
+#define COM32(fn,n) {fn, n, NULL, NULL, NULL, guest32_dx}
+#define METHOD(type, name, slot, words) COM32(#type "." #name, words),
 static entry32 api[] = {
+    {"Direct3DCreate9", 1, NULL, "d3d9.dll", NULL, guest32_dx},
+    COM32("Unsupported", 1), COM32("AddRef", 1), COM32("Release", 1),
+#include "dx32_methods.def"
+#undef METHOD
     WAVE(waveOutOpen, 6), WAVE(waveOutClose, 1), WAVE(waveOutWrite, 3),
     WAVE(waveOutPrepareHeader, 3), WAVE(waveOutUnprepareHeader, 3),
     USER(RegisterClassW, 1), USER(CreateWindowExW, 12), USER(SetWindowTextW, 2),
@@ -144,6 +153,18 @@ static void invoke(void *context, void *data)
     uint32_t a[12] = {0};
     memcpy(a, (void *)(sp + 4), bytes - 4);
 
+    if (call->adapter == guest32_dx) {
+        // Re-enter Box64 using this thread's original x64 stack and GS.
+        // Restore all integer, SIMD, flag and segment state on return.
+        unsigned char saved[offsetof(x64emu_t, context)];
+        memcpy(saved, emu, sizeof saved);
+        R_CS = 0x33;
+        R_RSP = dx_stack;
+        uint32_t hr = guest32_dx(call->name, a);
+        memcpy(emu, saved, sizeof saved);
+        R_RAX = hr;
+        return;
+    }
     if (call->adapter) { R_RAX = call->adapter(call->name, a); return; }
     u result;
     switch (call->words) {
@@ -166,11 +187,12 @@ static void invoke(void *context, void *data)
 
 static uint32_t bind32(const char *dll, const char *name)
 {
-    if (!strcasecmp(dll, "xinput1_3.dll") || !strcasecmp(dll, "xinput9_1_0.dll"))
+    if (dll && (!strcasecmp(dll, "xinput1_3.dll") || !strcasecmp(dll, "xinput9_1_0.dll")))
         dll = "xinput1_4.dll";
     for (size_t i = 0; i < COUNT; i++) {
         entry32 *call = &api[i];
-        if (strcasecmp(call->dll, dll) || strcmp(call->name, name)) continue;
+        if (dll ? (!call->dll || strcasecmp(call->dll, dll)) : call->dll != NULL) continue;
+        if (strcmp(call->name, name)) continue;
         if (!gates[i].CC) {
             if (call->words > 12) break;
             if (!call->adapter) {
@@ -190,11 +212,17 @@ static uint32_t bind32(const char *dll, const char *name)
         }
         return (uint32_t)(uintptr_t)&gates[i];
     }
+    if (!dll) abort();
     fprintf(stderr, "[i386] unsupported %.64s!%.96s\n", dll, name);
     return 0;
 }
 
-static void *low(uint32_t hint, size_t size)
+uint32_t guest32_gate(const char *name)
+{
+    return bind32(NULL, name);
+}
+
+void *guest32_low(uint32_t hint, size_t size)
 {
     // No MAP_FIXED. Reject a high mapping even if the kernel accepted the hint.
     for (unsigned i = 0; i < 64; ++i) {
@@ -211,7 +239,7 @@ static void *low(uint32_t hint, size_t size)
 // The native shim creates the emulator and its own TEB before this call.
 static uint32_t run32(uintptr_t entry, uint32_t argument, int child)
 {
-    uint8_t *teb = low(0x60000000, page);
+    uint8_t *teb = guest32_low(0x60000000, page);
     if (!teb) return 8;
     x64emu_t *emu = bx_current_emu();
     uint32_t *t = (uint32_t *)teb;
@@ -223,6 +251,8 @@ static uint32_t run32(uintptr_t entry, uint32_t argument, int child)
     t[8] = getpid();
     t[9] = gettid();
     t[12] = main_peb;
+    dx_stack = R_RSP;
+    uint16_t cs = R_CS;
     emu->segs[_FS] = 0;
     emu->segs_offs[_FS] = (uintptr_t)teb;
     R_CS = 0x23;
@@ -234,14 +264,17 @@ static uint32_t run32(uintptr_t entry, uint32_t argument, int child)
     emu->df = d_none;
     fprintf(stderr, "[i386] entering PE32 interpreter\n");
     EmuRun(emu, 0, 0);
+    R_CS = cs;
+    R_RSP = dx_stack;
     munmap(teb, page);
     return R_EAX;
 }
 
 int guest32_thread(uintptr_t entry, uintptr_t arg, uint32_t *code)
 {
-    if (!main_image) return 0;
-    stack = low(0x50000000, STACK_SIZE);
+    // DXVK creates x64 guest threads in the same process.
+    if (!main_image || entry - (uintptr_t)main_image >= main_length) return 0;
+    stack = guest32_low(0x50000000, STACK_SIZE);
     *code = stack ? run32(entry, arg, 1) : 8;
     if (stack) munmap(stack, STACK_SIZE);
     return 1;
@@ -250,10 +283,12 @@ int guest32_thread(uintptr_t entry, uintptr_t arg, uint32_t *code)
 static int enter32(uint8_t *image, const pe32_info *p)
 {
     if ((COUNT + 1) * sizeof *gates > page) return 3;
-    main_peb = (uintptr_t)low(0x60000000, page);
+    main_peb = (uintptr_t)guest32_low(0x60000000, page);
     if (!main_peb) return 3;
     ((uint32_t *)main_peb)[2] = (uintptr_t)image;
     memcpy(&gates[COUNT], (void *)bx_exit_bridge(), sizeof *gates);
+    for (size_t i = 0; i < COUNT; ++i)
+        if (!api[i].dll && !guest32_gate(api[i].name)) return 3;
     if (mprotect(gates, page, PROT_READ)) return 3;
     // Interpreter reads guest instructions as data. Never grant native execute.
     bx_register_code(gates, page, PROT_READ | PROT_EXEC);
@@ -266,6 +301,7 @@ static int enter32(uint8_t *image, const pe32_info *p)
         extern void kd_pad_mark_connected(void);
         kd_pad_mark_connected();
     }
+    main_length = p->size;
     main_image = image;
     return (int)run32((uintptr_t)image + p->entry, 0, 0);
 }
@@ -287,9 +323,9 @@ int try_pe32(const char *path)
         return kind == 0 ? -1 : 3;
     }
     page = getpagesize();
-    uint8_t *image = low(p.preferred, p.size);
-    stack = low(0x50000000, STACK_SIZE);
-    gates = low(0x40000000, page);
+    uint8_t *image = guest32_low(p.preferred, p.size);
+    stack = guest32_low(0x50000000, STACK_SIZE);
+    gates = guest32_low(0x40000000, page);
     int ok = image && stack && gates && pe32_map(file, st.st_size, image, p.size, bind32);
     munmap(file, st.st_size);
     if (!ok) { fprintf(stderr, "[i386] image rejected\n"); return 3; }
