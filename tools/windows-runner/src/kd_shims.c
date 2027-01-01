@@ -1271,7 +1271,6 @@ static u32 kd_hold[256];
 static _Atomic int kd_mouse_x, kd_mouse_y;
 static pthread_mutex_t mouse_lock = PTHREAD_MUTEX_INITIALIZER;
 static pointer_button left_button;
-static int press_x, press_y, motion_x, motion_y, have_motion;
 
 static void kd_push_msg(u32 msg, u64 wp, u64 lp)
 {
@@ -1332,23 +1331,14 @@ void kd_input_key_tap(u32 vk)
 void kd_input_mouse_move(int x, int y)
 {
     pthread_mutex_lock(&mouse_lock);
-    motion_x = x;
-    motion_y = y;
-    have_motion = 1;
+    pointer_move(&left_button, x, y);
     pthread_mutex_unlock(&mouse_lock);
 }
 
 void kd_input_mouse_button(int down, int x, int y)
 {
     pthread_mutex_lock(&mouse_lock);
-    if (down && !left_button.press) {
-        press_x = x;
-        press_y = y;
-    }
-    motion_x = x;
-    motion_y = y;
-    have_motion = 1;
-    pointer_request(&left_button, down, x != kd_mouse_x || y != kd_mouse_y);
+    pointer_request(&left_button, down, x, y);
     pthread_mutex_unlock(&mouse_lock);
 }
 
@@ -1356,7 +1346,6 @@ void kd_cancel_mouse(void)
 {
     pthread_mutex_lock(&mouse_lock);
     pointer_cancel(&left_button);
-    have_motion = 0;
     pthread_mutex_unlock(&mouse_lock);
 }
 
@@ -1367,19 +1356,14 @@ static void kd_input_frame(void)
         if (kd_hold[vk] && !--kd_hold[vk]) kd_release_key((u32)vk);
     }
     pthread_mutex_lock(&mouse_lock);
-    // Keep the original target through button-down, even if a drag or hover
-    // arrives before the next present. Publish mouse messages on one thread.
-    if (left_button.press || have_motion) {
-        int x = left_button.press ? press_x : motion_x;
-        int y = left_button.press ? press_y : motion_y;
-        if (x != kd_mouse_x || y != kd_mouse_y) {
-            kd_mouse_x = x;
-            kd_mouse_y = y;
-            kd_push_msg(0x0200 /* WM_MOUSEMOVE */, left_button.held, ((u64)(u16)y << 16) | (u16)x);
-        }
-        if (!left_button.press) have_motion = 0;
+    int x = kd_mouse_x, y = kd_mouse_y;
+    int was_held = left_button.held;
+    int change = pointer_frame(&left_button, &x, &y);
+    if (x != kd_mouse_x || y != kd_mouse_y) {
+        kd_mouse_x = x;
+        kd_mouse_y = y;
+        kd_push_msg(0x0200 /* WM_MOUSEMOVE */, was_held, ((u64)(u16)y << 16) | (u16)x);
     }
-    int change = pointer_frame(&left_button);
     if (change) {
         kd_keystate[0x01 /* VK_LBUTTON */] = left_button.held;
         kd_push_msg(change > 0 ? 0x0201 : 0x0202, left_button.held, ((u64)(u16)kd_mouse_y << 16) | (u16)kd_mouse_x);
