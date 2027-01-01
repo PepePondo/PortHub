@@ -2249,7 +2249,7 @@ u32 user32_guest(const char *name, const u32 *a)
     // One guest class and one top-level window. Retain values, not pointers
     // to the caller's temporary WNDCLASS or CREATESTRUCT.
     static u32 cls[11],style,extended,instance,owner,menu,user_data,iconic;
-    static u16 class_name[256];
+    static u16 class_name[256],caption[1024];
     static _Thread_local int cursor_count;
     static _Thread_local u32 cursor;
     static u32 mode_w,mode_h;
@@ -2280,12 +2280,71 @@ u32 user32_guest(const char *name, const u32 *a)
             case -16: return cls[4];
             case -18: return cls[3];
             case -20: return cls[2];
-            case -24: return proc;
+            case -24: return cls[1];
             case -26: return cls[0];
             case -32: return 1;
             case -34: return cls[10];
             default: return 0;
         }
+    }
+    if (!strncmp(name,"SetWindowLong",13)) {
+        if (!live || a[0]!=hwnd) return 0;
+        u32 *field;
+        switch ((int32_t)a[1]) {
+            case -4: if (a[2]<65536) return 0; field=&proc; break;
+            case -6: field=&instance; break;
+            case -16: field=&style; break;
+            case -20: field=&extended; break;
+            case -21: field=&user_data; break;
+            default: return 0;
+        }
+        u32 old=*field;
+        *field=a[2];
+        return old;
+    }
+    if (!strncmp(name,"CallWindowProc",14))
+        return a[0]>=65536 ? guest32_window_call(a[0],a[1],a[2],a[3],a[4],NULL) : 0;
+    if (!strcmp(name,"IsWindowEnabled")) return live && a[0]==hwnd && !(style&0x08000000);
+    if (!strcmp(name,"EnableWindow")) {
+        if (!live || a[0]!=hwnd) return 0;
+        u32 disabled=!!(style&0x08000000);
+        if (disabled==!!a[1]) {
+            style^=0x08000000;
+            guest32_window_call(proc,hwnd,10,!!a[1],0,NULL);
+        }
+        return disabled;
+    }
+    if (!strncmp(name,"SetWindowText",13)) {
+        if (!live || a[0]!=hwnd || (a[1] && a[1]<65536)) return 0;
+        memset(caption,0,sizeof caption);
+        if (a[1] && name[13]=='A') u2w((const char *)(uintptr_t)a[1],caption,1023);
+        else if (a[1]) {
+            const u16 *p=(void *)(uintptr_t)a[1];
+            for (unsigned i=0;i<1023 && p[i];i++) caption[i]=p[i];
+        }
+        return 1;
+    }
+    if (!strncmp(name,"GetWindowText",13) || !strncmp(name,"GetClassName",12)) {
+        if (!live || a[0]!=hwnd || !a[1] || (int32_t)a[2]<=0) return 0;
+        const u16 *p=name[3]=='W' ? caption : class_name;
+        u32 n=0;
+        if (name[strlen(name)-1]=='A') {
+            char *s=w2u(p,-1);
+            if (!s) return 0;
+            n=strlen(s);
+            if (n>=a[2]) {
+                n=a[2]-1;
+                while (n && (s[n]&0xc0)==0x80) --n;
+            }
+            memcpy((void *)(uintptr_t)a[1],s,n);
+            ((char *)(uintptr_t)a[1])[n]=0;
+            free(s);
+        } else {
+            u16 *dst=(void *)(uintptr_t)a[1];
+            while (n+1<a[2] && p[n]) { dst[n]=p[n]; n++; }
+            dst[n]=0;
+        }
+        return n;
     }
     if (!strncmp(name,"GetWindowLong",13)) {
         if (!live || a[0]!=hwnd) return 0;
@@ -2425,6 +2484,7 @@ u32 user32_guest(const char *name, const u32 *a)
         guest32_window_call(proc,hwnd,2,0,0,NULL);
         guest32_window_call(proc,hwnd,0x82,0,0,NULL);
         guest32_gdi_hide();
+        proc=cls[1];
         live=destroying=0;
         return 1;
     }
@@ -2518,6 +2578,7 @@ u32 user32_guest(const char *name, const u32 *a)
         style=a[3]; extended=a[0]; instance=a[10]; menu=a[9];
         owner=cur_teb()->tid;
         user_data=0;
+        user32_guest(name[14]=='A' ? "SetWindowTextA" : "SetWindowTextW",(u32[]){hwnd,a[2]});
         visible=!!(style&0x10000000);
         iconic=!!(style&0x20000000);
         display_client((int)width, (int)height);
@@ -2530,8 +2591,6 @@ u32 user32_guest(const char *name, const u32 *a)
         return hwnd;
     }
     if (!strcmp(name, "PostQuitMessage")) { kd_push_msg(0x12, a[0], 0); return 0; }
-    if (!strcmp(name, "SetWindowTextW"))
-        return kd_SetWindowTextW(a[0], (const WCHAR16 *)(uintptr_t)a[1]);
     if ((!strcmp(name, "DefWindowProcW") || !strcmp(name, "DefWindowProcA"))) return kd_DefWindowProcW(a[0],a[1],a[2],a[3]);
     u32 *msg = (u32 *)(uintptr_t)a[0];
     if (!msg) return 0;

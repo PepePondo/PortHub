@@ -37,6 +37,18 @@ void start(void)
     HWND w = CreateWindowEx(0,wc.lpszClassName,TEXT("Test"),WS_POPUP,17,23,320,240,
                              NULL,NULL,wc.hInstance,(void *)42);
     if (!w || !created) ExitProcess(2);
+#ifdef TEST_ansi
+    char text[20];
+#else
+    WCHAR text[20];
+#endif
+    if (GetClassName(w,text,20)!=12 || text[0]!='G' ||
+        GetWindowText(w,text,20)!=4 || text[0]!='T' || !SetWindowText(w,TEXT("Changed")) ||
+        GetWindowText(w,text,4)!=3 || text[2]!='a' || text[3]) ExitProcess(19);
+    if (!IsWindowEnabled(w) || EnableWindow(w,FALSE) || IsWindowEnabled(w) ||
+        !EnableWindow(w,TRUE) || !IsWindowEnabled(w)) ExitProcess(20);
+    if (SetWindowLong(w,GWL_USERDATA,456) || GetWindowLong(w,GWL_USERDATA)!=456 ||
+        CallWindowProc(receive,w,WM_APP,31,11)!=42) ExitProcess(21);
     DWORD pid=0;
     if (GetWindowThreadProcessId(w,&pid)!=GetCurrentThreadId() || pid!=GetCurrentProcessId() ||
         GetClassLong(w,GCL_STYLE)!=CS_HREDRAW || !(GetWindowLong(w,GWL_STYLE)&WS_POPUP) ||
