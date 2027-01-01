@@ -59,6 +59,8 @@ int32_t *guest32_raster(const uint16_t *text,int n,int height,int flags,int draw
 #define GetTextMetricsW(d,p) G(GetTextMetricsW,P(d),P(p))
 #define GetTextExtentPoint32A(d,s,n,p) G(GetTextExtentPoint32A,P(d),P(s),n,P(p))
 #define GetTextExtentPoint32W(d,s,n,p) G(GetTextExtentPoint32W,P(d),P(s),n,P(p))
+#define TabbedTextOutA(d,x,y,s,n,k,b,o) G(TabbedTextOutA,P(d),x,y,P(s),n,k,P(b),o)
+#define GrayStringA(d,b,fn,s,n,x,y,w,h) G(GrayStringA,P(d),P(b),P(fn),P(s),n,x,y,w,h)
 #define DrawTextA(d,s,n,r,f) G(DrawTextA,P(d),P(s),n,P(r),f)
 #define SetBkColor(d,c) G(SetBkColor,P(d),c)
 #define SetTextColor(d,c) G(SetTextColor,P(d),c)
@@ -176,6 +178,11 @@ void start(void)
         COLORREF c=GetPixel(dc,x,y);
         if (GetRValue(c)>128 && GetGValue(c)<64) { ink=1; break; }
     }
+    int stop=80;
+    SIZE tail;
+    DWORD span=TabbedTextOutA(dc,0,0,"M\tx",3,1,&stop,0);
+    if (!GetTextExtentPoint32A(dc,"x",1,&tail) || LOWORD(span)!=80+tail.cx ||
+        HIWORD(span)!=tail.cy || !GrayStringA(dc,NULL,NULL,(LPARAM)"Test",4,0,32,0,0)) ExitProcess(37);
     if (!ink || !TextOutA(dc,-4,32,"Text",4) ||
         SelectObject(dc,prev)!=canvas || !DeleteObject(canvas)) ExitProcess(22);
     if (SelectObject(dc,saved)!=font || !DeleteObject(font)) ExitProcess(19);
@@ -226,6 +233,9 @@ void start(void)
     assert(StretchBlt(screen,0,0,12,8,dc,0,0,3,2,SRCCOPY));
     assert(GetPixel(screen,5,5)==RGB(10,20,30));
     assert(SetPixel(screen,0,0,RGB(42,90,47))==RGB(42,90,47));
+    extern uint32_t guest32_scroll(const uint32_t *);
+    assert(guest32_scroll((uint32_t[]){0,1,1,0,0}));
+    assert(GetPixel(screen,1,1)==RGB(42,90,47));
     guest32_gdi_context(P(screen),0,0,1);
     assert(guest32_gdi_visible());
     guest32_gdi_after_present();

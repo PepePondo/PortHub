@@ -2379,6 +2379,13 @@ u32 user32_guest(const char *name, const u32 *a)
         if (invalid) guest32_window_call(proc,hwnd,15,0,0,NULL);
         return 1;
     }
+    if (!strcmp(name,"ScrollWindow")) {
+        extern u32 guest32_scroll(const u32 *);
+        if (!live || a[0]!=hwnd) return 0;
+        if (!a[1] && !a[2]) return 1;
+        invalid=erase=1;
+        return guest32_scroll(a);
+    }
     if (!strncmp(name,"GetScroll",9) || !strncmp(name,"SetScroll",9) || !strcmp(name,"ShowScrollBar"))
         return live && a[0]==hwnd ? scroll_request32(name,a,&style) : 0;
     if (!strcmp(name,"GetMenu")) return live && a[0]==hwnd ? menu : 0;

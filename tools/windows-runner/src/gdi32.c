@@ -301,6 +301,34 @@ static word fill_rect32(const word *a)
     return 1;
 }
 
+// Scroll only the overlap. Reverse the row traversal for a downward
+// move and use memmove within rows. USER32 invalidates exposed pixels.
+word guest32_scroll(const word *a)
+{
+    pthread_mutex_lock(&graphics_lock);
+    bitmap *b=&screen;
+    int64_t dx=(int32_t)a[1],dy=(int32_t)a[2];
+    int64_t l=0,t=0,r=b->width,bottom=b->height;
+    for (int i=3;i<=4;i++) if (a[i]) {
+        const int32_t *rect=(void *)(uintptr_t)a[i];
+        if (l<rect[0]) l=rect[0];
+        if (t<rect[1]) t=rect[1];
+        if (r>rect[2]) r=rect[2];
+        if (bottom>rect[3]) bottom=rect[3];
+    }
+    if (dx>0) l+=dx; else r+=dx;
+    if (dy>0) t+=dy; else bottom+=dy;
+    if (b->bits && r>l && bottom>t) {
+        for (int64_t row=0;row<bottom-t;row++) {
+            int y=dy>0 ? bottom-1-row : t+row;
+            memmove(pixel(b,l,y),pixel(b,l-dx,y-dy),(r-l)*4);
+        }
+        dirty=!present_screen();
+    }
+    pthread_mutex_unlock(&graphics_lock);
+    return 1;
+}
+
 static word graphics_request(const char *name,const word *a)
 {
     if (!strcmp(name,"GetSysColor")) return color_index32(a[0]) ? colors32[a[0]] : 0;
@@ -369,7 +397,7 @@ static word graphics_request(const char *name,const word *a)
             return old;
         }
         if (!strcmp(name,"GetCurrentObject") && a[1]==6) return t->font;
-        if (!strcmp(name,"GetFontLanguageInfo") || !strncmp(name,"GetGlyphOutline",15) || !strncmp(name,"GetCharacterPlacement",21) ||
+        if (!strcmp(name,"GrayStringA") || !strcmp(name,"GetFontLanguageInfo") || !strncmp(name,"GetGlyphOutline",15) || !strncmp(name,"GetCharacterPlacement",21) ||
             strstr(name,"Text") || !strncmp(name,"SetBk",5) ||
             !strcmp(name,"MoveToEx") || !strcmp(name,"SetMapMode")) return text_request32(name,a,t);
     }
