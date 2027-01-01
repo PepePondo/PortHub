@@ -29,7 +29,10 @@ static int ntls_images;
 
 static void thread_gone(void* p);
 static void mk_key(void) { pthread_key_create(&teb_key, thread_gone); }
-teb_t* cur_teb(void) { pthread_once(&teb_once, mk_key); return pthread_getspecific(teb_key); }
+// Import handlers use the current thread environment on every TLS or lock
+// access. Keep the pthread key for its destructor, off the lookup path.
+static _Thread_local teb_t* current_teb;
+teb_t* cur_teb(void) { return current_teb; }
 void set_last_error(u32 e) { teb_t* t = cur_teb(); if (t) t->last_error = e; }
 
 static int register_tls_image(uint8_t* base, uint32_t rva)
@@ -225,6 +228,7 @@ static teb_t* make_teb(thread_obj_t* th, void* lo, void* hi)
     th->teb = t; th->emu = t->emu;
     pthread_once(&teb_once, mk_key);
     pthread_setspecific(teb_key, t);
+    current_teb = t;
     bx_set_gs(t);
     remember_teb(t);
     // Publish the ID before taking the loader lock. DllMain can create a
@@ -246,6 +250,7 @@ static void thread_gone(void* p)
 {
     teb_t* t = p; thread_obj_t* th = t->thr;
     if (th->gone++ < 2) { pthread_setspecific(teb_key, t); return; }
+    current_teb = NULL;
     u64 *slots = (u64*)t->tls_pointer;
     if (slots) {
         for (int i = 0; i < MAX_TLS_IMAGES; ++i) free((void*)slots[i]);
