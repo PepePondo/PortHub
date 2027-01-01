@@ -2200,3 +2200,56 @@ bx_import_t kd_imports[] = {
     {"dbghelp.dll", "MiniDumpWriteDump", (void *)kd_wsa_noop, 0},
     {0}
 };
+
+#ifdef PORT_HUB_I386
+// Keep x86 procedures separate from the x64 window callback. Messages in
+// the Android queue use the existing 48-byte layout. MSG32 is 28 bytes.
+extern u32 guest32_window_call(u32, u32, u32, u32, u32, const u32 *);
+u32 user32_guest(const char *name, const u32 *a)
+{
+    static u32 proc;
+    const u32 hwnd = (uintptr_t)kd_hwnd;
+    if (!strcmp(name, "GetModuleHandleW")) {
+        if (a[0]) { set_last_error(126); return 0; }
+        return (uintptr_t)kd_image;
+    }
+    if (!strcmp(name, "RegisterClassW")) {
+        const u32 *cls = (void *)(uintptr_t)a[0];
+        if (!cls || !cls[1]) return 0;
+        proc = cls[1];
+        return 1;
+    }
+    if (!strcmp(name, "CreateWindowExW")) {
+        if (!proc || a[8]) return 0;
+        display_client((int)a[6], (int)a[7]);
+        const u32 create[] = {a[11],a[10],a[9],a[8],a[7],a[6],a[5],a[4],a[3],a[2],a[1],a[0]};
+        if (guest32_window_call(proc, hwnd, 1, 0, 0, create) == UINT32_MAX) return 0;
+        kd_push_msg(0x1c, 1, 0);
+        kd_push_msg(6, 1, 0);
+        kd_push_msg(5, 0, (a[6] & 65535) | (a[7] << 16));
+        kd_push_msg(7, 0, 0);
+        return hwnd;
+    }
+    if (!strcmp(name, "PostQuitMessage")) { kd_push_msg(0x12, a[0], 0); return 0; }
+    if (!strcmp(name, "SetWindowTextW"))
+        return kd_SetWindowTextW(a[0], (const WCHAR16 *)(uintptr_t)a[1]);
+    if (!strcmp(name, "DefWindowProcW")) return kd_DefWindowProcW(a[0],a[1],a[2],a[3]);
+    u32 *msg = (u32 *)(uintptr_t)a[0];
+    if (!msg) return 0;
+    u64 wide[6] = {0};
+    if (!strcmp(name, "PeekMessageW")) {
+        if (!kd_PeekMessageW((u64)wide,a[1],a[2],a[3],a[4] & 1)) return 0;
+        msg[0] = wide[1] == 0x12 ? 0 : (u32)wide[0];
+        msg[1] = wide[1]; msg[2] = wide[2]; msg[3] = wide[3];
+        memcpy(msg + 4, wide + 4, 12);
+        return 1;
+    }
+    if (!strcmp(name, "TranslateMessage")) {
+        for (int i = 0; i < 4; i++) wide[i] = msg[i];
+        return kd_TranslateMessage((u64)wide);
+    }
+    if (!strcmp(name, "DispatchMessageW") && msg[0] == hwnd && proc)
+        return guest32_window_call(proc, hwnd, msg[1], msg[2], msg[3], NULL);
+    return 0;
+}
+#endif

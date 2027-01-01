@@ -56,15 +56,54 @@ typedef struct {
     void *fn;
     const char *dll;
     const char *target;
-    uint32_t (*adapter)(const uint32_t *);
+    uint32_t (*adapter)(const char *, const uint32_t *);
 } entry32;
 #define DESCRIBE(name, n) {#name, n, NULL, "kernel32.dll", #name, NULL},
+extern uint32_t user32_guest(const char *, const uint32_t *);
+#define USER(fn,n) {#fn, n, NULL, "user32.dll", NULL, user32_guest}
 static entry32 api[] = {
+    USER(RegisterClassW, 1), USER(CreateWindowExW, 12), USER(SetWindowTextW, 2),
+    USER(PeekMessageW, 5), USER(TranslateMessage, 1), USER(DispatchMessageW, 1),
+    USER(PostQuitMessage, 1), USER(DefWindowProcW, 4),
+    {"GetModuleHandleW", 1, NULL, "kernel32.dll", NULL, user32_guest},
     IMPORTS(DESCRIBE)
     {"GetTickCount", 0, NULL, "kernel32.dll", "GetTickCount64", NULL},
     {"XInputGetState", 2, NULL, "xinput1_4.dll", "XInputGetState", NULL},
 };
 #define COUNT (sizeof api / sizeof api[0])
+
+// A callback can re-enter a shim. Preserve the interrupted interpreter's
+// register state and put CREATESTRUCTW on the low guest stack when needed.
+uint32_t guest32_window_call(uint32_t fn, uint32_t hwnd, uint32_t msg,
+                             uint32_t wp, uint32_t lp, const uint32_t *create)
+{
+    x64emu_t *emu = bx_current_emu();
+    uintptr_t lo = (uintptr_t)stack, sp = R_ESP;
+    if (!fn || !stack || sp < lo + 128 || sp > lo + STACK_SIZE) return UINT32_MAX;
+    reg64_t saved[16];
+    memcpy(saved, emu->regs, sizeof saved);
+    const uint64_t ip = R_RIP;
+    x64flags_t flags = emu->eflags;
+    if (create) {
+        sp -= 48;
+        memcpy((void *)sp, create, 48);
+        lp = sp;
+    }
+    sp = ((sp - 16) & ~(uintptr_t)15) - 4;
+    uint32_t frame[] = {(uintptr_t)&gates[COUNT], hwnd, msg, wp, lp};
+    memcpy((void *)sp, frame, sizeof frame);
+    R_RSP = sp;
+    R_RIP = fn;
+    emu->df = d_none;
+    EmuRun(emu, 0, 0);
+    uint32_t result = R_EAX;
+    emu->quit = 0;
+    emu->df = d_none;
+    emu->eflags = flags;
+    memcpy(emu->regs, saved, sizeof saved);
+    R_RIP = ip;
+    return result;
+}
 
 // VirtualAlloc in shim_misc tracks blocks for VirtualFree and rejects any
 // mapping returned at an address other than the requested hint.
@@ -101,7 +140,7 @@ static void invoke(void *context, void *data)
     uint32_t a[12] = {0};
     memcpy(a, (void *)(sp + 4), bytes - 4);
 
-    if (call->adapter) { R_RAX = call->adapter(a); return; }
+    if (call->adapter) { R_RAX = call->adapter(call->name, a); return; }
     u result;
     switch (call->words) {
     case 0: result = ((u (*)(void))call->fn)(); break;
