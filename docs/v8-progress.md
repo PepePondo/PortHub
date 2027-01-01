@@ -1205,3 +1205,10 @@ Full Set up from Steam on a Retroid Pocket 5, then played with the built-in cont
 - **Touch and mouse on the Windows runner**, on a Retroid Pocket 5: HoloCure's menus work by touch and with a simulated USB mouse; before, a tap or click did nothing. In OTXO both aim and fire, but its main menu takes only keys or a controller. With a mouse, Android's arrow shows beside the game's own cursor.
 - **The keyboard above the touch controls** was tried in Fields of Mistria, whose own build 7 has it since today. Games PortHub builds need Rebuild game.
 - Not reproduced: the failed file move of Hades II and the converter that was stopped after 3 minutes in Risk of Rain 2. Their fixes come from reading the code.
+
+### PortHub 0.6.2 (prepared 2027-01-01)
+
+- Everything on `main` since 0.6.1: 64-bit versions of Card Survival, Crow Country and Monster Train (PepePondo/PortHub#173), controllers in Rewired and InControl games and Risk of Rain 2 on its 64-bit player (PepePondo/PortHub#172), touch in Godot 4.2 games and Ballionaire's white pictures on Mali (PepePondo/PortHub#171), and HDR textures on Mali for the Windows, Hades and Mac runners (PepePondo/PortHub#164).
+- **Checked with the release build on a Retroid Pocket 5,** each game rebuilt by PortHub: Ballionaire opens a saved run, drops a ball and finishes the round by touch alone. Enter the Gungeon, 64-bit, loads its saves and plays at 60 fps with a made-up DualSense: Cross and the stick do what they should, and the hints show Xbox buttons.
+- HoloCure starts at 59 fps on the rebuilt Windows runner. The Hades runner isn't in the repository: this release holds the one built for PepePondo/PortHub#164.
+- **Not tested:** a real PlayStation controller, a phone that only runs 64-bit apps, Ballionaire's whole Set up on a Mali phone, Risk of Rain 2 since its default changed, and sound.
