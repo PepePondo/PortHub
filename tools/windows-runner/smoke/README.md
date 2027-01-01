@@ -6,6 +6,8 @@ The probe checks memory reporting, 64 KiB reservation alignment, page commit, de
 
 Checks 260–263 exercise the basic and extended process memory counters, working set and private usage peaks, invalid handles, short buffers and a sentinel after the basic structure.
 
+Checks 264–269 poll an empty queue repeatedly, post a message and verify that a sent-only check and a non-removing peek leave it queued. A removing peek must retrieve it exactly once. Look for `smoke message polling OK`.
+
 The number checks call the imported MS x64 functions for UTF-16 parsing, splitting and truncation. Checks 170–178 exercise `_wtoi64` and `_wtoi` with signed decimal prefixes, Unicode digits, invalid input, exact limits and range errors.
 
 The file checks reopen the synthetic executable and read its header and tail with synchronous and overlapped handles. They verify a 64-bit offset beyond EOF, a short read, cursor position, event signaling and completion counts. The runner completes requests inline. Look for `smoke numbers OK`, `smoke synchronous reads OK` and `smoke overlapped reads OK`.

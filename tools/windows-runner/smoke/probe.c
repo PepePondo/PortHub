@@ -718,12 +718,28 @@ static int controller_test(void)
     return 0;
 }
 
+static int message_test(void)
+{
+    MSG msg;
+    for (int i = 0; i < 16; ++i)
+        CHECK(!PeekMessageW(&msg, NULL, 0, 0, PM_REMOVE), 264);
+    CHECK(PostMessageW(NULL, WM_APP, 17, 42), 265);
+    CHECK(!PeekMessageW(&msg, NULL, 0, 0, PM_QS_SENDMESSAGE | PM_REMOVE), 266);
+    CHECK(PeekMessageW(&msg, NULL, 0, 0, PM_NOYIELD | PM_NOREMOVE) &&
+          msg.message == WM_APP && msg.wParam == 17 && msg.lParam == 42, 267);
+    CHECK(PeekMessageW(&msg, NULL, 0, 0, PM_REMOVE) && msg.message == WM_APP, 268);
+    CHECK(!PeekMessageW(&msg, NULL, 0, 0, PM_REMOVE), 269);
+    OutputDebugStringA("smoke message polling OK");
+    return 0;
+}
+
 int mainCRTStartup(void)
 {
     OutputDebugStringA("smoke entered");
     int result = memory_test();
     if (!result) result = copy_test();
     if (!result) result = controller_test();
+    if (!result) result = message_test();
     if (!result) result = wide_test();
     if (!result) result = locale_test();
     if (!result) result = number_test();

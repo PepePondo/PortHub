@@ -1509,8 +1509,11 @@ static u64 kd_now_ns(void)
     clock_gettime(CLOCK_MONOTONIC, &t);
     return (u64)t.tv_sec * 1000000000ull + (u64)t.tv_nsec;
 }
-static u64 kd_PeekMessageW(u64 msg, u64 hwnd, u32 min, u32 max, u32 remove)
+static u64 kd_PeekMessageW(u64 msg, u64 hwnd, u32 min, u32 max, u32 flags)
 {
+    enum { PM_REMOVE = 1, PM_QS_SENDMESSAGE = 0x00400000 };
+    static __thread u64 last_empty;
+    static __thread unsigned empty_polls;
     (void)hwnd;
     if (!kd_injected && kd_wndproc) {
         kd_injected = 1;
@@ -1519,20 +1522,30 @@ static u64 kd_PeekMessageW(u64 msg, u64 hwnd, u32 min, u32 max, u32 remove)
         bx_call(kd_wndproc, 4, (u64)kd_hwnd, 5 /* WM_SIZE */, 0, 0);
         bx_call(kd_wndproc, 4, (u64)kd_hwnd, 7 /* WM_SETFOCUS */, 0, 0);
     }
+    // SendMessage calls the window procedure synchronously. A sent-only check
+    // during other work has nothing to drain and must leave posted input alone.
+    if ((flags & 0xffff0000u) == PM_QS_SENDMESSAGE) return 0;
+
     u32 tail = __atomic_load_n(&kd_q_tail, __ATOMIC_RELAXED);
     if (tail == __atomic_load_n(&kd_q_head, __ATOMIC_ACQUIRE)) {
-        // GameMaker waits for the next frame by asking for messages and the time over and over, which keeps a
-        // core at full load. A second empty answer within a moment is that wait: let the core rest a little.
-        static __thread u64 last;
+        // Allow short bursts. Back off a sustained idle pump, measuring the
+        // gap from the end of our own sleep so it doesn't reset the streak.
+        static const unsigned delay_us[] = {0, 0, 0, 0, 25, 50, 100};
         u64 now = kd_now_ns();
-        if (now - last < 60000) { usleep(100); now = kd_now_ns(); }
-        last = now;
-        return 0;
+        if (now - last_empty >= 60000) empty_polls = 0;
+        unsigned delay = delay_us[empty_polls];
+        if (empty_polls + 1 < sizeof(delay_us) / sizeof(delay_us[0])) ++empty_polls;
+        last_empty = now;
+        if (!delay) return 0;
+        usleep(delay);
+        last_empty = kd_now_ns();
+        if (tail == __atomic_load_n(&kd_q_head, __ATOMIC_ACQUIRE)) return 0;
     }
+    empty_polls = 0;
     kd_msg_t m = kd_queue[tail];
     u32 lo = min == 0 && max == 0 ? 0 : min, hi = min == 0 && max == 0 ? 0xffff : max;
     if (m.msg < lo || m.msg > hi) return 0;
-    if (remove) {
+    if (flags & PM_REMOVE) {
         __atomic_store_n(&kd_q_tail, (tail + 1) & (KD_QN - 1), __ATOMIC_RELEASE);
     }
     if (msg) {

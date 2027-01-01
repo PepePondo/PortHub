@@ -12,7 +12,7 @@ try {
     # Exercise the PE ordinal path even when the installed SDK links by name.
     & lib.exe /nologo /machine:x64 "/def:$PSScriptRoot/xinput.def" /out:pad.lib
     if ($LASTEXITCODE) { throw 'Cannot generate XInput ordinal imports' }
-    $libs = @('pad.lib')
+    $libs = @('pad.lib', 'user32.lib')
     if ($Audio) { $defines += '/DPROBE_AUDIO' }
     if ($Graphics) {
         $defines += '/DPROBE_GRAPHICS'

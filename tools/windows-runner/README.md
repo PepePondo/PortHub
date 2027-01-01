@@ -22,6 +22,12 @@ The game must not sit at the root of a drive: GameMaker cuts "working directory 
 
 Steam's functions are left out, so a game sees what it would when Steam isn't running. The runner never claims that a game or an extra is owned.
 
+## Message polling
+
+`PeekMessageW` handles sent-only checks (`PM_QS_SENDMESSAGE`) immediately. The runner calls the window procedure synchronously for `SendMessageW`, so these checks leave posted input in the queue. Only `PM_REMOVE` consumes a matching message.
+
+For an empty queue, each thread gets four immediate checks. Further checks less than 60 microseconds apart request sleeps of 25, 50 and then 100 microseconds. The runner checks for new input after waking. A nonempty queue or a longer gap resets the delay. This keeps brief polls cheap while allowing a frame loop to rest between frames.
+
 ## XAudio2 streaming
 
 The shared runner handles `XAudio2Create` on XAudio2 2.8, 2.9 and the 2.9 redistributable. The redistributable also accepts ordinal 1. WASAPI and XAudio2 use the same AAudio stream setup with separate output streams. No audio DLL download or player configuration is needed.
