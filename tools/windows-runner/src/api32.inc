@@ -157,6 +157,8 @@ static entry32 api[] = {
     USER(ChangeDisplaySettingsA,2), USER(ChangeDisplaySettingsW,2),
     USER(BeginPaint,2), USER(EndPaint,2),
     USER(ShowWindow,2), USER(DestroyWindow,1), USER(IsWindow,1), USER(IsWindowVisible,1),
+    USER(MapWindowPoints,4), USER(CopyRect,2), USER(SetRectEmpty,1), USER(EqualRect,2),
+    USER(PtInRect,3), USER(SetWindowPos,7), USER(WindowFromPoint,2),
     USER(GetSystemMetrics,1), USER(ClientToScreen,2), USER(ScreenToClient,2),
     USER(GetDC,1), USER(ReleaseDC,2),
     {"GetDeviceCaps",2,NULL,"gdi32.dll",NULL,user32_guest},

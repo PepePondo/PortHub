@@ -2398,6 +2398,7 @@ u32 user32_guest(const char *name, const u32 *a)
         if (slot>=32 ? !guest32_gdi_memory_dc(a[0]) : !(contexts & (1u<<slot))) return 0;
         int w,h;
         display_size(&w,&h);
+        if (mode_w) { w=mode_w; h=mode_h; }
         switch (a[1]) {
             case 8: return w;
             case 10: return h;
@@ -2425,6 +2426,51 @@ u32 user32_guest(const char *name, const u32 *a)
         guest32_window_call(proc,hwnd,0x82,0,0,NULL);
         guest32_gdi_hide();
         live=destroying=0;
+        return 1;
+    }
+    if (!strcmp(name,"SetRectEmpty")) {
+        if (!a[0]) return 0;
+        memset((void *)(uintptr_t)a[0],0,16);
+        return 1;
+    }
+    if (!strcmp(name,"CopyRect") || !strcmp(name,"EqualRect")) {
+        if (!a[0] || !a[1]) return 0;
+        void *dst=(void *)(uintptr_t)a[0],*src=(void *)(uintptr_t)a[1];
+        if (name[0]=='E') return !memcmp(dst,src,16);
+        memmove(dst,src,16);
+        return 1;
+    }
+    if (!strcmp(name,"PtInRect")) {
+        const int32_t *r=(void *)(uintptr_t)a[0];
+        int32_t px=a[1],py=a[2];
+        return r && r[0]<=px && px<r[2] && r[1]<=py && py<r[3];
+    }
+    if (!strcmp(name,"WindowFromPoint"))
+        return live && visible && !iconic && !(style&0x08000000) &&
+            a[0]-x<width && a[1]-y<height ? hwnd : 0;
+    if (!strcmp(name,"MapWindowPoints")) {
+        if ((a[0] && (!live || a[0]!=hwnd)) || (a[1] && (!live || a[1]!=hwnd))) return 0;
+        u32 *pt=(void *)(uintptr_t)a[2];
+        if (!pt || !a[3] || a[3]>(UINT32_MAX-a[2])/8 || a[0]==a[1]) return 0;
+        u32 dx=a[0] ? x : -x,dy=a[0] ? y : -y;
+        for (u32 i=0;i<a[3];i++,pt+=2) { pt[0]+=dx; pt[1]+=dy; }
+        return (dx&65535)|(dy<<16);
+    }
+    if (!strcmp(name,"SetWindowPos")) {
+        // Single borderless guest window. Z-order has no siblings to update.
+        if (!live || destroying || a[0]!=hwnd) return 0;
+        u32 flags=a[6];
+        int move=!(flags&2) && (x!=a[2] || y!=a[3]);
+        int resize=!(flags&1) && (width!=a[4] || height!=a[5]);
+        if (resize && (a[4]>65535 || a[5]>65535)) return 0;
+        if (move) { x=a[2]; y=a[3]; }
+        if (resize) {
+            width=a[4]; height=a[5];
+            if (width && height) display_client(width,height);
+        }
+        if (flags&0xc0) user32_guest("ShowWindow",(u32[]){hwnd,(flags&0x80) ? 0 : 5});
+        if (live && move) guest32_window_call(proc,hwnd,3,0,(x&65535)|(y<<16),NULL);
+        if (live && resize) guest32_window_call(proc,hwnd,5,iconic,width|(height<<16),NULL);
         return 1;
     }
     if (!strcmp(name,"ClientToScreen") || !strcmp(name,"ScreenToClient")) {

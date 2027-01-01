@@ -52,6 +52,17 @@ void start(void)
     if (SendMessage(w, WM_APP, 10, 32) != 42 || !PostMessage(w, WM_APP+1, 0, 0)) ExitProcess(8);
     POINT pt={3,5};
     if (!ClientToScreen(w,&pt) || !ScreenToClient(w,&pt) || pt.x!=3 || pt.y!=5) ExitProcess(9);
+    RECT mapped,client;
+    if (!SetWindowPos(w,NULL,-8,40,160,120,SWP_NOACTIVATE|SWP_NOZORDER) ||
+        !GetClientRect(w,&client) || client.right!=160 || client.bottom!=120 ||
+        !CopyRect(&mapped,&client) || !EqualRect(&mapped,&client)) ExitProcess(16);
+    if ((DWORD)MapWindowPoints(w,NULL,(POINT *)&mapped,2)!=MAKELONG(-8,40) ||
+        !GetWindowRect(w,&r) || !EqualRect(&mapped,&r) ||
+        !PtInRect(&r,(POINT){-8,40}) || PtInRect(&r,(POINT){152,40})) ExitProcess(17);
+    if (!MapWindowPoints(NULL,w,(POINT *)&mapped,2) || !EqualRect(&mapped,&client) ||
+        !SetRectEmpty(&mapped) || mapped.left || mapped.top || mapped.right || mapped.bottom ||
+        !SetWindowPos(w,NULL,0,0,320,240,SWP_NOMOVE|SWP_NOACTIVATE|SWP_NOZORDER) ||
+        !GetWindowRect(w,&r) || r.left!=-8 || r.top!=40 || r.right!=312) ExitProcess(18);
     HDC dc=GetDC(w);
     if (!dc || !GetDeviceCaps(dc,HORZRES) || !ReleaseDC(w,dc) || !GetSystemMetrics(SM_CXSCREEN)) ExitProcess(10);
     if (!IsWindow(w) || ShowWindow(w,SW_HIDE) || IsWindowVisible(w)) ExitProcess(11);
