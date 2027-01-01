@@ -32,6 +32,8 @@ try {
     Invoke-FixtureCommand "./input_state.exe"
     Invoke-FixtureCommand $cc ($flags + @("$PSScriptRoot/sound_mix.c", "$PSScriptRoot/../src/ds32.c", "-pthread", "-ldxguid", "-o", "sound_mix.exe"))
     Invoke-FixtureCommand "./sound_mix.exe"
+    Invoke-FixtureCommand $cc ($flags + @("$PSScriptRoot/dispatch32.c", "-pthread", "-o", "dispatch32.exe"))
+    Invoke-FixtureCommand "./dispatch32.exe"
     $guest = $flags + @("-nostdlib", "-Wl,--entry,_start")
     Invoke-FixtureCommand $cc ($flags + @("$PSScriptRoot/map32.c", "$PSScriptRoot/../src/pe32.c", "-o", "map32.exe"))
     foreach ($name in "hello", "io_thread", "exception", "dynamic", "rewrite", "bench32") {

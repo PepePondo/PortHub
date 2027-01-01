@@ -8,6 +8,7 @@
 // Use exactly the runner's declarations without linking Android code.
 // Never call any adapter, load a library or dereference an IAT address.
 #define user32_guest unused_adapter
+#define guest32_exception unused_adapter
 #define guest32_memory unused_adapter
 #define guest32_module unused_adapter
 #define guest32_di unused_adapter

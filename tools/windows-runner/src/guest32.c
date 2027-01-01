@@ -102,6 +102,8 @@ uint32_t guest32_enum_call(uint32_t fn, const void *info, unsigned bytes, uint32
     return callback32(fn,args,2,info,bytes,0);
 }
 
+#include "exception32.inc"
+
 typedef uint64_t u;
 
 static void invoke(void *context, void *data)

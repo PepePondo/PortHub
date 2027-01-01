@@ -55,7 +55,11 @@ extern uint32_t guest32_di(const char *, const uint32_t *);
 #define DI(type,fn,slot,n) {#type "." #fn, n, NULL, NULL, NULL, guest32_di},
 extern uint32_t guest32_ds(const char *, const uint32_t *);
 #define DS(type,fn,slot,n) {#type "." #fn, n, NULL, NULL, NULL, guest32_ds},
+extern uint32_t guest32_exception(const char *,const uint32_t *);
+#define SEH32(fn,n) {#fn,n,NULL,"kernel32.dll",NULL,guest32_exception}
 static entry32 api[] = {
+    SEH32(AddVectoredExceptionHandler,2), SEH32(RemoveVectoredExceptionHandler,1),
+    SEH32(RaiseException,4), SEH32(RtlUnwind,4), SEH32(SetUnhandledExceptionFilter,1),
     {"SetFilePointerEx",5,NULL,"kernel32.dll","SetFilePointerEx",NULL,STDCALL32,1u<<1},
     {"VirtualAlloc",4,NULL,"kernel32.dll",NULL,guest32_memory},
     {"VirtualProtect",4,NULL,"kernel32.dll",NULL,guest32_memory},
