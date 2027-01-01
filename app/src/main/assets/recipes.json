@@ -6007,6 +6007,36 @@
             "Variations/il2cpp/Release/Classes/classes.jar"
           ]
         },
+        "others": [
+          {
+            "id": "arm64",
+            "name": "Unity 2022.3.62f2, 64-bit",
+            "verified": true,
+            "experimental": false,
+            "player": {
+              "version": "2022.3.62f2",
+              "url": "https://download.unity3d.com/download_unity/7670c08855a9/MacEditorTargetInstaller/UnitySetup-Android-Support-for-Editor-2022.3.62f2.pkg",
+              "sha256": "f51e939720664aa13c7be50571babc4c3523cb4a13887e219be9c964e7f42bd0",
+              "size": 677451775,
+              "libs": [
+                "Variations/il2cpp/Release/Libs/arm64-v8a/libmain.so",
+                "Variations/il2cpp/Release/Libs/arm64-v8a/libunity.so"
+              ],
+              "patchLibunity": false,
+              "classes": "Variations/il2cpp/Release/Classes/classes.jar",
+              "abi": "arm64-v8a",
+              "mono64": true,
+              "alsoKeep": [
+                "Variations/mono/Release/Libs/armeabi-v7a/libmain.so",
+                "Variations/mono/Release/Libs/armeabi-v7a/libunity.so",
+                "Variations/mono/Release/MonoLibs/armeabi-v7a/libmonobdwgc-2.0.so",
+                "Variations/mono/Release/MonoLibs/armeabi-v7a/libmono-native.so",
+                "Variations/mono/Release/MonoLibs/armeabi-v7a/libMonoPosixHelper.so",
+                "Variations/mono/Release/Classes/classes.jar"
+              ]
+            }
+          }
+        ],
         "dataDir": "Card Survival - Tropical Island_Data",
         "frameRate": 60,
         "packageName": "dev.porthub.cardsurvival",
@@ -6192,6 +6222,36 @@
             "Variations/il2cpp/Release/Classes/classes.jar"
           ]
         },
+        "others": [
+          {
+            "id": "arm64",
+            "name": "Unity 2022.3.49f1, 64-bit",
+            "verified": true,
+            "experimental": false,
+            "player": {
+              "version": "2022.3.49f1",
+              "url": "https://download.unity3d.com/download_unity/4dae1bb8668d/MacEditorTargetInstaller/UnitySetup-Android-Support-for-Editor-2022.3.49f1.pkg",
+              "sha256": "731ec029ad37a91d81c608c80f9181b8e78b9fdceb40ae8a392117df719444fc",
+              "size": 674396163,
+              "libs": [
+                "Variations/il2cpp/Release/Libs/arm64-v8a/libmain.so",
+                "Variations/il2cpp/Release/Libs/arm64-v8a/libunity.so"
+              ],
+              "patchLibunity": false,
+              "classes": "Variations/il2cpp/Release/Classes/classes.jar",
+              "abi": "arm64-v8a",
+              "mono64": true,
+              "alsoKeep": [
+                "Variations/mono/Release/Libs/armeabi-v7a/libmain.so",
+                "Variations/mono/Release/Libs/armeabi-v7a/libunity.so",
+                "Variations/mono/Release/MonoLibs/armeabi-v7a/libmonobdwgc-2.0.so",
+                "Variations/mono/Release/MonoLibs/armeabi-v7a/libmono-native.so",
+                "Variations/mono/Release/MonoLibs/armeabi-v7a/libMonoPosixHelper.so",
+                "Variations/mono/Release/Classes/classes.jar"
+              ]
+            }
+          }
+        ],
         "dataDir": "Crow Country_Data",
         "frameRate": 60,
         "packageName": "dev.porthub.crowcountry",
@@ -6915,8 +6975,49 @@
             "Variations/mono/Release/MonoLibs/armeabi-v7a/libmonobdwgc-2.0.so",
             "Variations/mono/Release/MonoLibs/armeabi-v7a/libMonoPosixHelper.so"
           ],
-          "patchLibunity": false
+          "patchLibunity": false,
+          "alsoKeep": [
+            "Variations/il2cpp/Release/Libs/arm64-v8a/libmain.so",
+            "Variations/il2cpp/Release/Libs/arm64-v8a/libunity.so",
+            "Variations/il2cpp/Release/Classes/classes.jar"
+          ]
         },
+        "others": [
+          {
+            "id": "arm64",
+            "name": "Unity 2019.4.4f1, 64-bit",
+            "verified": true,
+            "experimental": false,
+            "classLibs": {
+              "version": "2021.3.20f1",
+              "url": "https://download.unity3d.com/download_unity/577897200b8b/LinuxEditorInstaller/Unity.tar.xz",
+              "folder": "Editor/Data/MonoBleedingEdge/lib/mono/unityjit-linux/",
+              "digest": "685d4b3a974876c7ba5141c81abecf4252937820591de5ade8f215b8ab052013",
+              "download": 258146304
+            },
+            "player": {
+              "version": "2019.4.4f1",
+              "url": "https://download.unity3d.com/download_unity/1f1dac67805b/MacEditorTargetInstaller/UnitySetup-Android-Support-for-Editor-2019.4.4f1.pkg",
+              "sha256": "7319da72677755b5f17c16f466393a5b2394d309cd8feceee858fae4d9689527",
+              "size": 328464411,
+              "libs": [
+                "Variations/il2cpp/Release/Libs/arm64-v8a/libmain.so",
+                "Variations/il2cpp/Release/Libs/arm64-v8a/libunity.so"
+              ],
+              "patchLibunity": false,
+              "classes": "Variations/il2cpp/Release/Classes/classes.jar",
+              "abi": "arm64-v8a",
+              "mono64": true,
+              "alsoKeep": [
+                "Variations/mono/Release/Libs/armeabi-v7a/libmain.so",
+                "Variations/mono/Release/Libs/armeabi-v7a/libunity.so",
+                "Variations/mono/Release/MonoLibs/armeabi-v7a/libmonobdwgc-2.0.so",
+                "Variations/mono/Release/MonoLibs/armeabi-v7a/libMonoPosixHelper.so",
+                "Variations/mono/Release/Classes/classes.jar"
+              ]
+            }
+          }
+        ],
         "dataDir": "MonsterTrain_Data",
         "androidVideo": true,
         "packageName": "dev.porthub.monstertrain",
@@ -6953,7 +7054,7 @@
         "unityArgs": "-force-gles30",
         "frameRate": 60
       },
-      "notes": "Runs your Windows copy on Unity’s Android player. Requires 32-bit ARM support and OpenGL ES 3. The first setup downloads about 328 MB for the player and reads about 640 MB of Unity’s Linux editor for Mono. Allow storage access for the game files and saves. Steam copies need ownership confirmation through PortHub. Cloud saves are download only. The run history comes from the developer's online service, so it doesn't load. DLC, achievements, online play and Workshop mods are unsupported. The developer also sells a separate Android edition."
+      "notes": "Runs your Windows copy on Unity’s Android player. Requires OpenGL ES 3. The first setup downloads about 328 MB for the player and reads about 640 MB of Unity’s Linux editor for Mono. Allow storage access for the game files and saves. Steam copies need ownership confirmation through PortHub. Cloud saves are download only. The run history comes from the developer's online service, so it doesn't load. DLC, achievements, online play and Workshop mods are unsupported. The developer also sells a separate Android edition."
     },
     {
       "id": "slime-rancher-unity",

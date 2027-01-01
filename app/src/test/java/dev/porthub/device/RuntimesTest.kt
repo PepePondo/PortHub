@@ -82,7 +82,8 @@ class RuntimesTest {
 
     @Test fun `other players PortHub offers are 64-bit, for the same game and from the same download`() {
         val offering = games.filter { it.unity!!.others.isNotEmpty() }
-        assertEquals(setOf("bomb-rush-cyberfunk-unity", "darkwood-unity", "etg-unity", "risk-of-rain-2-unity", "slime-rancher-unity", "stacklands-unity"), offering.map { it.id }.toSet())
+        // Ori's Unity 5.3 has no 64-bit player.
+        assertEquals(games.map { it.id }.toSet() - "ori-de-unity", offering.map { it.id }.toSet())
         for (r in offering) for (o in r.unity!!.others) {
             val own = r.unity.player
             assertEquals(listOf("arm64-v8a", own.version, own.url, own.sha256), listOf(o.player.abi, o.player.version, o.player.url, o.player.sha256))
