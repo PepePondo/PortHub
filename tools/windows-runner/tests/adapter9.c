@@ -63,6 +63,7 @@ uint64_t bx_call(void *fn, int n, ...)
         return IDirect3DDevice9_Clear(device, v[1], (void *)v[2], v[3], v[4], depth, v[6]);
     }
     if (texture && v[0] == (uintptr_t)texture) {
+        if (fn == (void *)texture->lpVtbl->GetLevelCount) return IDirect3DTexture9_GetLevelCount(texture);
         if (fn == (void *)texture->lpVtbl->LockRect)
             return IDirect3DTexture9_LockRect(texture,v[1],(void *)v[2],(void *)v[3],v[4]);
         if (fn == (void *)texture->lpVtbl->UnlockRect)
@@ -226,6 +227,26 @@ int main(void)
     assert(!DRAW(SetTexture,d,0,0));
     CALL("Release",tex);
     texture = NULL;
+    for (int kind=0;kind<3;kind++) {
+        unsigned format=kind==0 ? D3DFMT_DXT1 : kind==1 ? D3DFMT_DXT3 : D3DFMT_DXT5;
+        assert(!DRAW(CreateTexture,d,8,8,0,0,format,D3DPOOL_MANAGED,base+68,0));
+        tex=pp[17];
+        assert(CALL("IDirect3DTexture9.GetLevelCount",tex)==4);
+        for (unsigned level=0;level<4;level++) {
+            assert(!CALL("IDirect3DTexture9.LockRect",tex,level,base+72,0,0));
+            unsigned pitch=(level ? 1 : 2)*(kind ? 16 : 8);
+            assert(pp[18]==pitch);
+            memset((void *)(uintptr_t)pp[19],level+31,pitch*(level ? 1 : 2));
+            assert(CALL("IDirect3DTexture9.UnlockRect",tex,level+1)==(uint32_t)D3DERR_INVALIDCALL);
+            assert(!CALL("IDirect3DTexture9.UnlockRect",tex,level));
+            assert(!CALL("IDirect3DTexture9.LockRect",tex,level,base+72,0,D3DLOCK_READONLY));
+            assert(*(BYTE *)(uintptr_t)pp[19]==level+31);
+            assert(!CALL("IDirect3DTexture9.UnlockRect",tex,level));
+        }
+        CALL("Release",tex);
+        texture=NULL;
+    }
+    puts("D3D9 DXT1/3/5 four-level round trips passed");
     IDirect3DSurface9_Release(read);
     IDirect3DSurface9_Release(back);
     assert((int32_t)DRAW(Present,d,0,0,0,0) >= 0);
