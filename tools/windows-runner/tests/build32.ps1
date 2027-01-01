@@ -111,6 +111,8 @@ try {
     Invoke-FixtureCommand "./menu32.exe"
     Invoke-FixtureCommand $cc ($flags + @("-DHOST_MENU", "$PSScriptRoot/menu32.c", "resources32.o", "-lgdi32", "-o", "menu_adapter.exe"))
     Invoke-FixtureCommand "./menu_adapter.exe"
+    Invoke-FixtureCommand $cc ($flags + @("$PSScriptRoot/dialog_template32.c", "resources32.o", "-o", "dialog_template32.exe"))
+    Invoke-FixtureCommand "./dialog_template32.exe"
     Invoke-FixtureCommand $cc ($ui + @("$PSScriptRoot/format32.c", "-o", "format32.exe"))
     Invoke-FixtureCommand "./format32.exe"
     Invoke-FixtureCommand $cc ($flags + @("-DHOST_FORMAT", "$PSScriptRoot/format32.c", "-o", "format_adapter.exe"))

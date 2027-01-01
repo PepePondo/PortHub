@@ -11,6 +11,18 @@ END
 BEGIN
     0, 2, 1, 16, 32, 1, 1, 180L, 104
 END
+201 DIALOG 0, 0, 210, 112
+STYLE 0x80c800c0
+CAPTION "Runner dialog"
+FONT 8, "MS Shell Dlg"
+BEGIN
+    LTEXT "Choose a color", -1, 6, 6, 190, 10
+    LISTBOX 100, 6, 20, 198, 55, 0x50a10001
+    DEFPUSHBUTTON "Use", 1, 6, 84, 60, 14
+    PUSHBUTTON "Cancel", 2, 74, 84, 60, 14
+    PUSHBUTTON "Info", 42, 142, 84, 60, 14
+END
+
 102 MENU
 BEGIN
     POPUP "File"
