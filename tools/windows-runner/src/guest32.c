@@ -56,6 +56,7 @@ static onebridge_t *gates;
 
 // A callback can re-enter a shim. Preserve the interrupted interpreter's
 // register state and put CREATESTRUCTW on the low guest stack when needed.
+static void run_guest32(x64emu_t *emu);
 static uint32_t callback32(uint32_t fn, const uint32_t *args, unsigned n,
                            const void *payload, unsigned bytes, unsigned which)
 {
@@ -76,7 +77,7 @@ static uint32_t callback32(uint32_t fn, const uint32_t *args, unsigned n,
     R_RSP=sp;
     R_RIP=fn;
     emu->df=d_none;
-    EmuRun(emu,translate,0);
+    run_guest32(emu);
     uint32_t result=R_EAX;
     emu->quit=0;
     memcpy(emu,saved,sizeof saved);
@@ -103,10 +104,11 @@ uint32_t guest32_enum_call(uint32_t fn, const void *info, unsigned bytes, uint32
 }
 
 #include "exception32.inc"
+#include "fault32.inc"
 
 typedef uint64_t u;
 
-static void invoke(void *context, void *data)
+static void invoke_impl(void *context, void *data)
 {
     x64emu_t *emu = context;
     entry32 *call = data;
@@ -166,6 +168,15 @@ static void invoke(void *context, void *data)
     default: abort();
     }
     R_RAX = (uint32_t)result;
+}
+
+static void invoke(void *context,void *data)
+{
+    fault_scope *s=current_scope;
+    int running=s && s->running;
+    if (s) s->running=0;
+    invoke_impl(context,data);
+    if (s) s->running=running;
 }
 
 uint32_t guest32_image(void) { return (uintptr_t)main_image; }
@@ -259,7 +270,7 @@ static uint32_t run32(uintptr_t entry, uint32_t argument, int child)
     fprintf(stderr, "[i386] entering PE32 %s\n",translate ? "dynarec" : "interpreter");
     uint32_t result=3;
     if (guest32_start_tls((uint32_t *)(teb+0x100),child)) {
-        EmuRun(emu, translate, 0);
+        run_guest32(emu);
         result=R_EAX;
         emu->quit=0;
     }
