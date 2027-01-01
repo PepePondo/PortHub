@@ -290,6 +290,60 @@ static int list_test(void)
     return 0;
 }
 
+// A blocked worker must observe ownership, wake the creator and hand the
+// lock back. Every wait has a deadline so a missed wake fails the probe.
+static CRITICAL_SECTION section;
+static SRWLOCK rw;
+static CONDITION_VARIABLE changed;
+static int published;
+static DWORD WINAPI publish_worker(void *arg)
+{
+    if (TryEnterCriticalSection(&section)) return 1;
+    SetEvent((HANDLE)arg);
+    EnterCriticalSection(&section);
+    published = 1;
+    WakeConditionVariable(&changed);
+    LeaveCriticalSection(&section);
+
+    AcquireSRWLockExclusive(&rw);
+    published = 2;
+    WakeAllConditionVariable(&changed);
+    ReleaseSRWLockExclusive(&rw);
+    return GetCurrentThreadId();
+}
+static int lock_test(void)
+{
+    DWORD tid, code;
+    InitializeCriticalSection(&section);
+    InitializeSRWLock(&rw);
+    InitializeConditionVariable(&changed);
+    HANDLE tried = CreateEventW(NULL, FALSE, FALSE, NULL);
+    CHECK(tried, 190);
+    EnterCriticalSection(&section);
+    CHECK(TryEnterCriticalSection(&section), 191);
+    LeaveCriticalSection(&section);
+    AcquireSRWLockShared(&rw);
+    HANDLE thread = CreateThread(NULL, 0, publish_worker, tried, 0, &tid);
+    CHECK(thread && tid && WaitForSingleObject(tried, 5000) == WAIT_OBJECT_0, 192);
+    while (!published) CHECK(SleepConditionVariableCS(&changed, &section, 5000), 193);
+    LeaveCriticalSection(&section);
+    while (published != 2)
+        CHECK(SleepConditionVariableSRW(&changed, &rw, 5000, CONDITION_VARIABLE_LOCKMODE_SHARED), 194);
+    CHECK(!TryAcquireSRWLockExclusive(&rw), 195);
+    ReleaseSRWLockShared(&rw);
+    CHECK(WaitForSingleObject(thread, 5000) == WAIT_OBJECT_0 &&
+          GetExitCodeThread(thread, &code) && code == tid, 196);
+    CHECK(TryAcquireSRWLockExclusive(&rw), 197);
+    CHECK(!SleepConditionVariableSRW(&changed, &rw, 1, 0) && GetLastError() == ERROR_TIMEOUT, 198);
+    CHECK(!TryAcquireSRWLockExclusive(&rw), 199);
+    ReleaseSRWLockExclusive(&rw);
+    CloseHandle(thread);
+    CloseHandle(tried);
+    DeleteCriticalSection(&section);
+    OutputDebugStringA("smoke worker locks OK");
+    return 0;
+}
+
 // x86 keeps every thread's writes in order. A reader that sees the flag has
 // to see the data written before it, without a lock or fence. ARM doesn't
 // promise that, so Box64 has to. Unreal's queues depend on it.
@@ -609,6 +663,7 @@ int mainCRTStartup(void)
     if (!result) result = list_test();
     if (!result) result = tls_test();
     if (!result) result = event_test();
+    if (!result) result = lock_test();
     if (!result) result = processor_test();
     if (!result) result = order_test();
     if (!result) result = read_test(0);

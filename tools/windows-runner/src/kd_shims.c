@@ -16,9 +16,7 @@
 #include <stdatomic.h>
 #include <sys/random.h>
 #include <sys/stat.h>
-#include <sys/syscall.h>
 #include <sys/mman.h>
-#include <linux/futex.h>
 
 extern bx_import_t kd_imports[];
 extern bx_import_t kd_crt_table[], win_mf_imports[], win_dxgi_imports[], win_xaudio_imports[];
@@ -363,132 +361,6 @@ static u64 kd_CreateSymbolicLinkW(u64 a, u64 b, u64 c)
 { (void)a; (void)b; (void)c; set_last_error(1); return 0; }
 static u64 kd_GetCurrentPackageId(u64 len, u64 buf)
 { (void)buf; if (len) *(u32 *)len = 0; return 15700; /* APPMODEL_ERROR_NO_PACKAGE */ }
-
-static u64 kd_TryAcquireSRWLockExclusive(u64 p)
-{
-    int32_t z = 0;
-    return atomic_compare_exchange_strong((_Atomic int32_t *)p, &z, -1);
-}
-
-// ---------- fast synchronization primitives (hot in DXVK/GameMaker) ----------
-// Same lock word encoding as shim_core/shim_extra: 0 free, -1 writer, >0 readers.
-// Releases only issue a futex wake when some thread is actually sleeping.
-static long kd_futex_ts(void *addr, int op, int val, const struct timespec *ts)
-{
-    return syscall(SYS_futex, addr, op, val, ts, NULL, 0);
-}
-static int kd_srw_waiters, kd_cv_waiters;
-
-static u64 kd_InitializeSRWLock(u64 p) { __atomic_store_n((int32_t *)p, 0, __ATOMIC_RELAXED); return 0; }
-static u64 kd_AcquireSRWLockExclusive(u64 p)
-{
-    int32_t *s = (int32_t *)p, z = 0;
-    if (__atomic_compare_exchange_n(s, &z, -1, 0, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) return 0;
-    for (;;) {
-        __atomic_add_fetch(&kd_srw_waiters, 1, __ATOMIC_SEQ_CST);
-        int32_t v = __atomic_load_n(s, __ATOMIC_SEQ_CST);
-        if (v != 0) kd_futex_ts(s, FUTEX_WAIT_PRIVATE, v, NULL);
-        __atomic_sub_fetch(&kd_srw_waiters, 1, __ATOMIC_SEQ_CST);
-        z = 0;
-        if (__atomic_compare_exchange_n(s, &z, -1, 0, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) return 0;
-    }
-}
-static void kd_srw_store_release(int32_t *s)
-{
-    __atomic_store_n(s, 0, __ATOMIC_SEQ_CST);
-    if (__atomic_load_n(&kd_srw_waiters, __ATOMIC_SEQ_CST) > 0)
-        kd_futex_ts(s, FUTEX_WAKE_PRIVATE, 0x7fffffff, NULL);
-}
-static u64 kd_ReleaseSRWLockExclusive(u64 p) { kd_srw_store_release((int32_t *)p); return 0; }
-static u64 kd_AcquireSRWLockShared(u64 p)
-{
-    int32_t *s = (int32_t *)p;
-    for (;;) {
-        int32_t v = __atomic_load_n(s, __ATOMIC_SEQ_CST);
-        if (v >= 0) {
-            if (__atomic_compare_exchange_n(s, &v, v + 1, 0, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) return 0;
-        } else {
-            __atomic_add_fetch(&kd_srw_waiters, 1, __ATOMIC_SEQ_CST);
-            v = __atomic_load_n(s, __ATOMIC_SEQ_CST);
-            if (v < 0) kd_futex_ts(s, FUTEX_WAIT_PRIVATE, v, NULL);
-            __atomic_sub_fetch(&kd_srw_waiters, 1, __ATOMIC_SEQ_CST);
-        }
-    }
-}
-static u64 kd_ReleaseSRWLockShared(u64 p)
-{
-    int32_t *s = (int32_t *)p;
-    int32_t old = __atomic_fetch_sub(s, 1, __ATOMIC_SEQ_CST);
-    if (old == 1 && __atomic_load_n(&kd_srw_waiters, __ATOMIC_SEQ_CST) > 0)
-        kd_futex_ts(s, FUTEX_WAKE_PRIVATE, 0x7fffffff, NULL);
-    return 0;
-}
-
-typedef struct { u64 dbg; int32_t lock, rec; u64 owner, sem, spin; } kd_cs_t;
-static void kd_cs_lock(kd_cs_t *c)
-{
-    int32_t *l = &c->lock;
-    int32_t z = 0;
-    if (__atomic_compare_exchange_n(l, &z, 1, 0, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) return;
-    while (__atomic_exchange_n(l, 2, __ATOMIC_ACQUIRE) != 0)
-        kd_futex_ts(l, FUTEX_WAIT_PRIVATE, 2, NULL);
-}
-static void kd_cs_unlock(kd_cs_t *c)
-{
-    int32_t *l = &c->lock;
-    if (__atomic_exchange_n(l, 0, __ATOMIC_RELEASE) == 2)
-        kd_futex_ts(l, FUTEX_WAKE_PRIVATE, 1, NULL);
-}
-static u64 kd_InitializeConditionVariable(u64 p) { __atomic_store_n((int32_t *)p, 0, __ATOMIC_RELAXED); __atomic_store_n((int32_t *)p + 1, 0, __ATOMIC_RELAXED); return 0; }
-static u64 kd_WakeConditionVariable(u64 p)
-{
-    __atomic_fetch_add((int32_t *)p, 1, __ATOMIC_SEQ_CST);
-    if (__atomic_load_n(&kd_cv_waiters, __ATOMIC_SEQ_CST) > 0)
-        kd_futex_ts((void *)p, FUTEX_WAKE_PRIVATE, 1, NULL);
-    return 0;
-}
-static u64 kd_WakeAllConditionVariable(u64 p)
-{
-    __atomic_fetch_add((int32_t *)p, 1, __ATOMIC_SEQ_CST);
-    if (__atomic_load_n(&kd_cv_waiters, __ATOMIC_SEQ_CST) > 0)
-        kd_futex_ts((void *)p, FUTEX_WAKE_PRIVATE, 0x7fffffff, NULL);
-    return 0;
-}
-static u64 kd_SleepConditionVariableCS(u64 cv, u64 csp, u64 ms)
-{
-    kd_cs_t *c = (kd_cs_t *)csp;
-    int32_t seq = __atomic_load_n((int32_t *)cv, __ATOMIC_SEQ_CST);
-    int32_t rec = c->rec; u64 owner = c->owner;
-    c->rec = 0; c->owner = 0; kd_cs_unlock(c);
-    __atomic_add_fetch(&kd_cv_waiters, 1, __ATOMIC_SEQ_CST);
-    struct timespec ts = {(u32)ms / 1000, ((u32)ms % 1000) * 1000000L};
-    long r = kd_futex_ts((void *)cv, FUTEX_WAIT_PRIVATE, seq, (u32)ms == 0xffffffffu ? NULL : &ts);
-    int e = errno;
-    __atomic_sub_fetch(&kd_cv_waiters, 1, __ATOMIC_SEQ_CST);
-    kd_cs_lock(c); c->owner = owner; c->rec = rec;
-    if (r < 0 && e == ETIMEDOUT) { set_last_error(1460); return 0; }
-    return 1;
-}
-static u64 kd_SleepConditionVariableSRW(u64 cv, u64 lockp, u64 ms, u64 flags)
-{
-    int shared = (u32)flags & 1;
-    int32_t *s = (int32_t *)lockp;
-    int32_t seq = __atomic_load_n((int32_t *)cv, __ATOMIC_SEQ_CST);
-    if (shared) {
-        int32_t old = __atomic_fetch_sub(s, 1, __ATOMIC_SEQ_CST);
-        if (old == 1 && __atomic_load_n(&kd_srw_waiters, __ATOMIC_SEQ_CST) > 0)
-            kd_futex_ts(s, FUTEX_WAKE_PRIVATE, 0x7fffffff, NULL);
-    } else kd_srw_store_release(s);
-    __atomic_add_fetch(&kd_cv_waiters, 1, __ATOMIC_SEQ_CST);
-    struct timespec ts = {(u32)ms / 1000, ((u32)ms % 1000) * 1000000L};
-    long r = kd_futex_ts((void *)cv, FUTEX_WAIT_PRIVATE, seq, (u32)ms == 0xffffffffu ? NULL : &ts);
-    int e = errno;
-    __atomic_sub_fetch(&kd_cv_waiters, 1, __ATOMIC_SEQ_CST);
-    if (shared) kd_AcquireSRWLockShared(lockp);
-    else kd_AcquireSRWLockExclusive(lockp);
-    if (r < 0 && e == ETIMEDOUT) { set_last_error(1460); return 0; }
-    return 1;
-}
 
 static u64 kd_QueryPerformanceCounter(u64 out)
 {
@@ -2036,16 +1908,6 @@ static u64 kd_GlobalLock(u64 mem) { return mem; }
 static u64 kd_GlobalUnlock(u64 mem) { (void)mem; return 1; }
 static u64 kd_CreateProcessW(u64 app, u64 cmd, u64 pa, u64 ta, u64 inherit, u64 flags, u64 env, u64 dir, u64 si, u64 pi)
 { (void)app; (void)cmd; (void)pa; (void)ta; (void)inherit; (void)flags; (void)env; (void)dir; (void)si; (void)pi; return 0; }
-static u64 kd_TryEnterCriticalSection(u64 p)
-{
-    // cs_t layout matches shim_core.c: dbg, lock, rec, owner, sem, spin.
-    typedef struct { u64 dbg; int32_t lock; int32_t rec; u64 owner; u64 sem; u64 spin; } cs_t;
-    cs_t *c = (cs_t *)p;
-    int32_t z = 0;
-    if (atomic_compare_exchange_strong((_Atomic int32_t *)&c->lock, &z, 1)) { c->rec = 1; c->owner = (u64)syscall(SYS_gettid); return 1; }
-    if (c->owner == (u64)syscall(SYS_gettid)) { c->rec++; return 1; }
-    return 0;
-}
 static u64 kd_GetProcessAffinityMask(u64 h, u64 proc, u64 sys)
 { (void)h; if (proc) *(u64 *)proc = ~0ull; if (sys) *(u64 *)sys = ~0ull; return 1; }
 static u64 kd_SetProcessAffinityMask(u64 h, u64 mask) { (void)h; (void)mask; return 1; }
@@ -2054,11 +1916,6 @@ static u64 kd_ProcessIdToSessionId(u32 pid, u32 *out) { (void)pid; if (out) *out
 static u64 kd_SetThreadContext(u64 h, const void *ctx) { (void)h; (void)ctx; return 0; }
 static u64 kd_DeviceIoControl(u64 h, u32 code, u64 in, u32 inlen, u64 out, u32 outlen, u64 bytes, u64 ov)
 { (void)h; (void)code; (void)in; (void)inlen; (void)out; (void)outlen; (void)bytes; (void)ov; set_last_error(1); return 0; }
-static u64 kd_WaitForMultipleObjects(u32 n, u64 hs, u64 all, u32 ms)
-{
-    u64 (*fn)(u64, u64, u64, u64, u64) = (void *)find_fn("KERNEL32.dll", "WaitForMultipleObjectsEx");
-    return fn ? fn(n, hs, all, ms, 0) : 0xFFFFFFFF;
-}
 static u64 kd_CreateEventA(u64 sa, u64 manual, u64 initial, const char *name)
 {
     u64 flags = (manual ? 1 : 0) | (initial ? 2 : 0);
@@ -2245,8 +2102,8 @@ bx_import_t kd_imports[] = {
     K(DeviceIoControl, kd_DeviceIoControl), K(GetProcessAffinityMask, kd_GetProcessAffinityMask),
     K(SetProcessAffinityMask, kd_SetProcessAffinityMask), K(GetSystemDirectoryA, kd_GetSystemDirectoryA),
     K(OpenProcess, kd_OpenProcess), K(ProcessIdToSessionId, kd_ProcessIdToSessionId),
-    K(SetThreadContext, kd_SetThreadContext), K(TryEnterCriticalSection, kd_TryEnterCriticalSection),
-    K(WaitForMultipleObjects, kd_WaitForMultipleObjects), K(GetTempFileNameW, kd_GetTempFileNameW),
+    K(SetThreadContext, kd_SetThreadContext),
+    K(GetTempFileNameW, kd_GetTempFileNameW),
     K(GetTempPathA, kd_GetTempPathA), K(GetEnvironmentVariableA, kd_GetEnvironmentVariableA),
     K(GetEnvironmentVariableW, kd_GetEnvironmentVariableW),
     K(CreateFileW, kd_CreateFileW), K(CreateDirectoryW, kd_CreateDirectoryW_log),
@@ -2273,17 +2130,6 @@ bx_import_t kd_imports[] = {
     K(FlushProcessWriteBuffers, kd_FlushProcessWriteBuffers),
     K(GetCurrentProcessorNumber, kd_GetCurrentProcessorNumber),
     K(CreateSymbolicLinkW, kd_CreateSymbolicLinkW), K(GetCurrentPackageId, kd_GetCurrentPackageId),
-    K(TryAcquireSRWLockExclusive, kd_TryAcquireSRWLockExclusive),
-    K(InitializeSRWLock, kd_InitializeSRWLock),
-    K(AcquireSRWLockExclusive, kd_AcquireSRWLockExclusive),
-    K(ReleaseSRWLockExclusive, kd_ReleaseSRWLockExclusive),
-    K(AcquireSRWLockShared, kd_AcquireSRWLockShared),
-    K(ReleaseSRWLockShared, kd_ReleaseSRWLockShared),
-    K(InitializeConditionVariable, kd_InitializeConditionVariable),
-    K(WakeConditionVariable, kd_WakeConditionVariable),
-    K(WakeAllConditionVariable, kd_WakeAllConditionVariable),
-    K(SleepConditionVariableCS, kd_SleepConditionVariableCS),
-    K(SleepConditionVariableSRW, kd_SleepConditionVariableSRW),
     K(QueryPerformanceCounter, kd_QueryPerformanceCounter),
     K(QueryPerformanceFrequency, kd_QueryPerformanceFrequency),
     K(InitOnceExecuteOnce, kd_InitOnceExecuteOnce),

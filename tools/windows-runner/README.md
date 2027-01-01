@@ -59,6 +59,11 @@ existing safe-start logic also keeps the failed driver off until the player retr
 happens when the driver stops working during play (`VK_ERROR_DEVICE_LOST`): the game closes, because
 DXVK can't go on. OTXO does this with Mesa Turnip 26.0.0 R1 on an Adreno 650; HoloCure doesn't.
 
+For a launch failure, keep `PortHub/<game>/Logs/game.log` before starting again. Look for the
+driver, the GPU features before the BC workaround, the D3D11 result and the first presentation.
+Compare with a safe start on the same game files. Passing the driver test alone doesn't tell us
+whether DXVK can draw the game.
+
 Mesa Turnip starts with `TU_DEBUG=sysmem`, as [DroidDeck](https://github.com/The412Banner/DroidDeck)
 does for its games. Turnip then draws straight to memory instead of tile by tile. Without it,
 Queen's Domain lost the device during startup on the Adreno 650. With it, the first beach runs at
@@ -85,11 +90,6 @@ compares equal-sized snapshots in 64 KiB chunks and skips byte-identical writes.
 for the writer on teardown. A failed write leaves the previous file usable. The cache and its
 temporary file are each limited to 64 MiB. The writer can hold one snapshot of that size in RAM.
 The filename includes the GPU and driver version, and the runner checks the cache UUID on load.
-
-For a launch failure, keep `PortHub/<game>/Logs/game.log` before starting again. Look for the
-driver, the GPU features before the BC workaround, the D3D11 result and the first presentation.
-Compare with a safe start on the same game files. Passing the driver test alone doesn't tell us
-whether DXVK can draw the game.
 
 ### What limits Queen's Domain
 
@@ -126,6 +126,15 @@ anything from 16 to 38 for the same settings.
 A Mali-G68 (Android 13, with the BC6H textures of `../hades-runner/textures.c`) draws everything right
 but reaches only 7 to 9 FPS, limited by its GPU.
 
+### Worker waits
+
+The Windows runner uses Android threads. A creator waits on a private condition
+until the new thread publishes its ID, before it enters the DLL loader. Each
+contended SRW lock or condition variable registers a waiter in a bucket derived
+from its address. An empty bucket lets an unlock skip the kernel wake. The actual
+wait and wake still use the original address. The smoke test checks thread IDs,
+recursive critical sections, and shared and exclusive lock handoff and timeout.
+
 ### Memory
 
 At the beach *Queen's Domain* holds about 3.7 GB of its own and 1.8 GB for graphics. An 8 GB device then
@@ -138,9 +147,12 @@ of the RAM as graphics memory (`dxgi.maxDeviceMemory`, 1810 instead of 1856 MB) 
 
 Mali's drivers, for one, can't read PC textures and lack features that DXVK insists on. The runner fills in for them:
 
-- **PC textures** (BC1 to BC5 and BC7; not BC6H): `../hades-runner/bc_layer.c` stands between DXVK and the driver and converts each texture when it's uploaded, to plain pixels while a sixteenth of the device's memory lasts and then to ETC2, which every phone reads. Unreal games (`*-Shipping.exe`) get ETC2 from the start: with the sixteenth, Android closed *Queen's Domain* on an 8 GB phone as its first beach loaded.
+- **PC textures** (BC1 to BC5 and BC7; not BC6H): `../hades-runner/bc_layer.c` stands between DXVK and the driver and converts each texture when it's uploaded, to plain pixels while a sixteenth of the device's memory lasts and then to ETC2, which every phone reads.
 - **Features** (`src/vk_gaps.c`): wireframe is drawn solid, only the first viewport is used, dual-source blending becomes single-source, and a multi-draw becomes several draws. A shader that names clip or cull distances without using them loses the name.
 - **Shaders:** Mali gives wrong results for a composite constant made of specialization constants, so it becomes a specialization constant itself. Found by [leegao](https://leegao.github.io/winlator-internals/2025/08/10/OpCompositeConstant.html) for Winlator.
+
+Unreal games (`*-Shipping.exe`) get ETC2 from the start. With the sixteenth,
+Android closed *Queen's Domain* on an 8 GB phone as its first beach loaded.
 
 The log names each stand-in a game really uses (`[gaps]`, `[bc]`). To try them on a device that needs none:
 

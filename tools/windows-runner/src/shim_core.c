@@ -318,13 +318,20 @@ static void attach_shared(thread_obj_t* th)
     make_teb(th, th->stack_lo, th->stack_lo + th->total_size);
 }
 
+// The creator can hold the loader lock. Hand off the TID before worker_attach,
+// using a private condition so other threads waiting on handles stay asleep.
+struct thread_start { thread_obj_t* th; pthread_cond_t ready; int attached; };
+
 static void* thread_tramp(void* arg)
 {
-    thread_obj_t* th = arg;
+    struct thread_start* start = arg;
+    thread_obj_t* th = start->th;
     attach_shared(th);
     fprintf(stderr, "[shim] guest thread tid=%llx start=%llx\n",
             (unsigned long long)gettid_(), (unsigned long long)th->start);
     pthread_mutex_lock(&hlock);
+    start->attached = 1;
+    pthread_cond_signal(&start->ready);
     while (th->suspended) pthread_cond_wait(&hcond, &hlock);
     pthread_mutex_unlock(&hlock);
     worker_attach();
@@ -341,9 +348,11 @@ W(CreateThread)(u64 sa, u64 stack, u64 start, u64 param, u64 flags, u64 tidp)
     h_get(th->handle)->refs++;        // one ref for the running thread
     pthread_t pt; pthread_attr_t at; pthread_attr_init(&at);
     pthread_attr_setdetachstate(&at, PTHREAD_CREATE_DETACHED);
-    int error = shared_stack(th, &at) || pthread_create(&pt, &at, thread_tramp, th);
+    struct thread_start handoff = {th, PTHREAD_COND_INITIALIZER, 0};
+    int error = shared_stack(th, &at) || pthread_create(&pt, &at, thread_tramp, &handoff);
     pthread_attr_destroy(&at);
     if (error) {
+        pthread_cond_destroy(&handoff.ready);
         if (th->stack_lo) munmap(th->stack_lo, th->total_size);
         h_close(th->handle);
         h_close(th->handle);
@@ -351,7 +360,10 @@ W(CreateThread)(u64 sa, u64 stack, u64 start, u64 param, u64 flags, u64 tidp)
         set_last_error(8);
         return 0;
     }
-    while (!__atomic_load_n(&th->tid, __ATOMIC_ACQUIRE)) sched_yield();
+    pthread_mutex_lock(&hlock);
+    while (!handoff.attached) pthread_cond_wait(&handoff.ready, &hlock);
+    pthread_mutex_unlock(&hlock);
+    pthread_cond_destroy(&handoff.ready);
     if (tidp) *(u32*)tidp = (u32)th->tid;
     return th->handle;
 }
@@ -509,7 +521,7 @@ W(GetExitCodeThread)(u64 h, u64 out)
 }
 W(GetCurrentThread)(void) { return (u64)-2; }
 W(GetCurrentProcess)(void) { return (u64)-1; }
-W(GetCurrentThreadId)(void) { return cur_teb() ? cur_teb()->tid : gettid_(); }
+W(GetCurrentThreadId)(void) { teb_t* t = cur_teb(); return t ? t->tid : gettid_(); }
 W(GetCurrentProcessId)(void) { return getpid(); }
 W(SetThreadPriority)(u64 h, u64 p) { return 1; }
 W(GetThreadPriority)(u64 h) { return 0; }
@@ -732,11 +744,17 @@ static u64 wait_multi(u32 n, const u64* hs, int all, u32 ms, int alertable)
 {
     teb_t* t = cur_teb(); u64 me = t ? t->tid : gettid_();
     thread_obj_t* th = t ? t->thr : NULL;
-    struct timespec ts; if (ms != INFINITE) deadline(&ts, ms);
+    struct timespec ts; if (ms && ms != INFINITE) deadline(&ts, ms);
+    pthread_mutex_lock(&hlock);
     for (;;)
     {
-        if (alertable && th && run_apcs(th)) return WAIT_IO_COMPLETION;
-        pthread_mutex_lock(&hlock);
+        if (alertable && th && th->apcs)
+        {
+            pthread_mutex_unlock(&hlock);
+            if (run_apcs(th)) return WAIT_IO_COMPLETION;
+            pthread_mutex_lock(&hlock);
+            continue;
+        }
         int ready = all ? 1 : 0, which = -1;
         for (u32 i = 0; i < n; i++)
         {
@@ -752,19 +770,18 @@ static u64 wait_multi(u32 n, const u64* hs, int all, u32 ms, int alertable)
             pthread_mutex_unlock(&hlock);
             return WAIT_OBJECT_0 + which;
         }
-        if (alertable && th && th->apcs) { pthread_mutex_unlock(&hlock); continue; }
         if (!ms) { pthread_mutex_unlock(&hlock); return WAIT_TIMEOUT; }
         hobj_t *one = n == 1 && !alertable ? h_get(hs[0]) : NULL;
         pthread_cond_t *ready_cond = one && one->type == H_EVENT ? &event_ready[one - htab] : &hcond;
         if (ready_cond == &hcond) ++group_waiters;
         int rc = (ms == INFINITE) ? pthread_cond_wait(ready_cond, &hlock) : pthread_cond_timedwait(ready_cond, &hlock, &ts);
         if (ready_cond == &hcond) --group_waiters;
-        pthread_mutex_unlock(&hlock);
-        if (rc == ETIMEDOUT) return WAIT_TIMEOUT;
+        if (rc == ETIMEDOUT) { pthread_mutex_unlock(&hlock); return WAIT_TIMEOUT; }
     }
 }
 W(WaitForSingleObjectEx)(u64 h, u64 ms, u64 alertable) { return wait_multi(1, &h, 0, (u32)ms, (int)alertable); }
 u64 kd_WaitForSingleObject(u64 h, u64 ms) { return wait_multi(1, &h, 0, (u32)ms, 0); }
+W(WaitForMultipleObjects)(u64 n, u64 hs, u64 all, u64 ms) { return wait_multi((u32)n, (const u64*)hs, (int)all, (u32)ms, 0); }
 W(WaitForMultipleObjectsEx)(u64 n, u64 hs, u64 all, u64 ms, u64 alertable) { return wait_multi((u32)n, (const u64*)hs, (int)all, (u32)ms, (int)alertable); }
 W(SleepEx)(u64 ms, u64 alertable)
 {
@@ -786,22 +803,70 @@ W(QueueUserAPC)(u64 fn, u64 h, u64 data)
 }
 
 // ---------------- SRW locks (in-place: 0 free, -1 writer, >0 readers) ----------------
-W(InitializeSRWLock)(u64 p) { *(int32_t*)p = 0; return 0; }
+// Register before rechecking the futex word. The matching release changes
+// the word before checking the bucket (both operations seq_cst). A collision
+// costs a redundant wake on the original address but cannot wake another lock.
+// Keep counters outside guest memory so release need not read a freed lock.
+static _Atomic unsigned sleepers[1024];
+static _Atomic unsigned* wait_bucket(u64 p)
+{
+    return &sleepers[((p >> 3) ^ (p >> 13)) & 1023];
+}
+static int wait_word(u64 p, int32_t expected, u32 ms)
+{
+    _Atomic unsigned* bucket = wait_bucket(p);
+    atomic_fetch_add(bucket, 1);
+    int timed_out = 0;
+    if (atomic_load((_Atomic int32_t*)p) == expected) {
+        struct timespec ts = {ms / 1000, (ms % 1000) * 1000000L};
+        timed_out = futex((void*)p, FUTEX_WAIT_PRIVATE, expected, ms == INFINITE ? NULL : &ts) < 0
+                    && errno == ETIMEDOUT;
+    }
+    atomic_fetch_sub(bucket, 1);
+    return timed_out;
+}
+static void wake_word(u64 p, int count)
+{
+    if (atomic_load(wait_bucket(p))) futex((void*)p, FUTEX_WAKE_PRIVATE, count, NULL);
+}
+
+W(InitializeSRWLock)(u64 p) { *(u64*)p = 0; return 0; }
+W(TryAcquireSRWLockExclusive)(u64 p)
+{
+    int32_t z = 0;
+    return atomic_compare_exchange_strong((_Atomic int32_t*)p, &z, -1);
+}
 W(AcquireSRWLockExclusive)(u64 p)
 {
-    _Atomic int32_t* s = (_Atomic int32_t*)p;
-    for (;;) { int32_t z = 0; if (atomic_compare_exchange_weak(s, &z, -1)) return 0; futex((void*)s, FUTEX_WAIT_PRIVATE, z, NULL); }
+    for (;;) {
+        int32_t z = 0;
+        if (atomic_compare_exchange_strong((_Atomic int32_t*)p, &z, -1)) return 0;
+        wait_word(p, z, INFINITE);
+    }
 }
-W(ReleaseSRWLockExclusive)(u64 p) { atomic_store((_Atomic int32_t*)p, 0); futex((void*)p, FUTEX_WAKE_PRIVATE, INT_MAX, NULL); return 0; }
+W(ReleaseSRWLockExclusive)(u64 p)
+{
+    atomic_store((_Atomic int32_t*)p, 0);
+    wake_word(p, INT_MAX);
+    return 0;
+}
 W(AcquireSRWLockShared)(u64 p)
 {
     _Atomic int32_t* s = (_Atomic int32_t*)p;
-    for (;;) { int32_t v = atomic_load(s); if (v >= 0) { if (atomic_compare_exchange_weak(s, &v, v + 1)) return 0; } else futex((void*)s, FUTEX_WAIT_PRIVATE, v, NULL); }
+    for (;;) {
+        int32_t v = atomic_load(s);
+        if (v < 0) wait_word(p, v, INFINITE);
+        else if (atomic_compare_exchange_weak(s, &v, v + 1)) return 0;
+    }
 }
-W(ReleaseSRWLockShared)(u64 p) { if (atomic_fetch_sub((_Atomic int32_t*)p, 1) == 1) futex((void*)p, FUTEX_WAKE_PRIVATE, INT_MAX, NULL); return 0; }
+W(ReleaseSRWLockShared)(u64 p)
+{
+    if (atomic_fetch_sub((_Atomic int32_t*)p, 1) == 1) wake_word(p, INT_MAX);
+    return 0;
+}
 
 // ---------------- critical sections (40 bytes: dbg, lock, rec, owner, sem, spin) ----------------
-typedef struct { u64 dbg; int32_t lock; int32_t rec; u64 owner; u64 sem; u64 spin; } cs_t;
+typedef struct { u64 dbg; int32_t lock; int32_t rec; _Atomic u64 owner; u64 sem; u64 spin; } cs_t;
 W(InitializeCriticalSection)(u64 p) { memset((void*)p, 0, sizeof(cs_t)); return 1; }
 // Preserve the requested hint and return the old value. The futex lock still
 // chooses when to sleep rather than busy-waiting on a handheld CPU.
@@ -831,9 +896,17 @@ static void cs_unlock(cs_t* c)
 }
 W(EnterCriticalSection)(u64 p)
 {
-    cs_t* c = (cs_t*)p; u64 me = cur_teb()->tid;
+    cs_t* c = (cs_t*)p; u64 me = GetCurrentThreadId();
     if (c->owner == me) { c->rec++; return 0; }
     cs_lock(c); c->owner = me; c->rec = 1; return 0;
+}
+W(TryEnterCriticalSection)(u64 p)
+{
+    cs_t* c = (cs_t*)p; u64 me = GetCurrentThreadId();
+    if (c->owner == me) { c->rec++; return 1; }
+    int32_t z = 0;
+    if (!atomic_compare_exchange_strong((_Atomic int32_t*)&c->lock, &z, 1)) return 0;
+    c->owner = me; c->rec = 1; return 1;
 }
 W(LeaveCriticalSection)(u64 p)
 {
@@ -844,19 +917,29 @@ W(LeaveCriticalSection)(u64 p)
 
 // ---------------- condition variables (32-bit sequence) ----------------
 W(InitializeConditionVariable)(u64 p) { *(u64*)p = 0; return 0; }
-W(WakeConditionVariable)(u64 p) { atomic_fetch_add((_Atomic int32_t*)p, 1); futex((void*)p, FUTEX_WAKE_PRIVATE, 1, NULL); return 0; }
-W(WakeAllConditionVariable)(u64 p) { atomic_fetch_add((_Atomic int32_t*)p, 1); futex((void*)p, FUTEX_WAKE_PRIVATE, INT_MAX, NULL); return 0; }
+W(WakeConditionVariable)(u64 p) { atomic_fetch_add((_Atomic int32_t*)p, 1); wake_word(p, 1); return 0; }
+W(WakeAllConditionVariable)(u64 p) { atomic_fetch_add((_Atomic int32_t*)p, 1); wake_word(p, INT_MAX); return 0; }
 W(SleepConditionVariableCS)(u64 cv, u64 csp, u64 ms)
 {
     cs_t* c = (cs_t*)csp;
     int32_t seq = atomic_load((_Atomic int32_t*)cv);
     int32_t rec = c->rec; u64 owner = c->owner;
     c->rec = 0; c->owner = 0; cs_unlock(c);
-    struct timespec ts = {(u32)ms / 1000, ((u32)ms % 1000) * 1000000L};
-    long r = futex((void*)cv, FUTEX_WAIT_PRIVATE, seq, (u32)ms == INFINITE ? NULL : &ts);
-    int e = errno;
+    int timed_out = wait_word(cv, seq, (u32)ms);
     cs_lock(c); c->owner = owner; c->rec = rec;
-    if (r < 0 && e == ETIMEDOUT) { set_last_error(ERROR_TIMEOUT); return 0; }
+    if (timed_out) { set_last_error(ERROR_TIMEOUT); return 0; }
+    return 1;
+}
+W(SleepConditionVariableSRW)(u64 cv, u64 lock, u64 ms, u64 flags)
+{
+    int32_t seq = atomic_load((_Atomic int32_t*)cv);
+    int shared = flags & 1;
+    if (shared) ReleaseSRWLockShared(lock);
+    else ReleaseSRWLockExclusive(lock);
+    int timed_out = wait_word(cv, seq, (u32)ms);
+    if (shared) AcquireSRWLockShared(lock);
+    else AcquireSRWLockExclusive(lock);
+    if (timed_out) { set_last_error(ERROR_TIMEOUT); return 0; }
     return 1;
 }
 
@@ -895,13 +978,13 @@ bx_import_t shim_core_table[] = {
     E(SetThreadPriority), E(GetThreadPriority), E(SwitchToThread), E(DuplicateHandle), E(CloseHandle),
     E(TlsAlloc), E(TlsFree), E(TlsGetValue), E(TlsSetValue), E(GetLastError), E(SetLastError),
     E(CreateEventW), E(SetEvent), E(ResetEvent), E(CreateMutexW), E(ReleaseMutex), E(CreateSemaphoreW), E(ReleaseSemaphore),
-    E(WaitForSingleObjectEx), E(WaitForMultipleObjectsEx), E(SleepEx), E(Sleep), E(QueueUserAPC),
-    E(InitializeSRWLock), E(AcquireSRWLockExclusive), E(ReleaseSRWLockExclusive), E(AcquireSRWLockShared), E(ReleaseSRWLockShared),
+    E(WaitForSingleObjectEx), E(WaitForMultipleObjects), E(WaitForMultipleObjectsEx), E(SleepEx), E(Sleep), E(QueueUserAPC),
+    E(InitializeSRWLock), E(TryAcquireSRWLockExclusive), E(AcquireSRWLockExclusive), E(ReleaseSRWLockExclusive), E(AcquireSRWLockShared), E(ReleaseSRWLockShared),
     E(InitializeCriticalSection), E(InitializeCriticalSectionEx), E(InitializeCriticalSectionAndSpinCount), E(DeleteCriticalSection),
     {"VCRUNTIME140.dll", "__vcrt_InitializeCriticalSectionEx", (void*)InitializeCriticalSectionEx, 0},
     E(SetCriticalSectionSpinCount),
-    E(EnterCriticalSection), E(LeaveCriticalSection),
-    E(InitializeConditionVariable), E(WakeConditionVariable), E(WakeAllConditionVariable), E(SleepConditionVariableCS),
+    E(EnterCriticalSection), E(TryEnterCriticalSection), E(LeaveCriticalSection),
+    E(InitializeConditionVariable), E(WakeConditionVariable), E(WakeAllConditionVariable), E(SleepConditionVariableCS), E(SleepConditionVariableSRW),
     B(Baselib_SystemSemaphore_Create, "?Baselib_SystemSemaphore_Create@il2cpp_baselib@@YA?AUBaselib_SystemSemaphore_Handle@1@XZ"),
     B(Baselib_SystemSemaphore_Free, "?Baselib_SystemSemaphore_Free@il2cpp_baselib@@YAXUBaselib_SystemSemaphore_Handle@1@@Z"),
     B(Baselib_SystemSemaphore_Release, "?Baselib_SystemSemaphore_Release@il2cpp_baselib@@YAXUBaselib_SystemSemaphore_Handle@1@I@Z"),
