@@ -1,0 +1,196 @@
+// Software GDI for the PE32 runner. Handles index native metadata, while
+// only DIB sections expose pixel storage to the guest.
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#include <pthread.h>
+
+typedef uint32_t word;
+extern void *guest32_low(word,size_t);
+extern void guest32_unmap(void *,size_t);
+extern word user32_guest(const char *,const word *);
+
+enum { DC_BASE=0x8100, BITMAP_BASE=0x9000, STOCK=0x8000, MAX_DC=128, MAX_BITMAP=512 };
+typedef struct {
+    int32_t width,height;
+    unsigned stride,bytes;
+    int top_down,dib,selected;
+    uint8_t *bits;
+} bitmap;
+typedef struct {
+    word selected,mode;
+    bitmap single;
+    uint8_t pixel[4];
+} memory_dc;
+static bitmap images[MAX_BITMAP];
+static memory_dc dcs[MAX_DC];
+static pthread_mutex_t graphics_lock=PTHREAD_MUTEX_INITIALIZER;
+
+static memory_dc *find_dc(word id)
+{
+    unsigned i=id-DC_BASE;
+    return i<MAX_DC && dcs[i].selected ? dcs+i : NULL;
+}
+
+static bitmap *find_image(word id)
+{
+    unsigned i=id-BITMAP_BASE;
+    return i<MAX_BITMAP && images[i].bits ? images+i : NULL;
+}
+
+static int display_dc(word id)
+{
+    return id>=0x4100 && id<0x4120 && user32_guest("GetDeviceCaps",(word[]){id,12});
+}
+
+static bitmap *selected_image(word id)
+{
+    memory_dc *dc=find_dc(id);
+    if (!dc) return NULL;
+    return dc->selected==STOCK ? &dc->single : find_image(dc->selected);
+}
+
+static word new_image(int32_t width,int32_t height,unsigned bytes,int dib)
+{
+    if (width<1 || width>8192 || !height || height < -8192 || height>8192) return 0;
+    unsigned i=0;
+    while (i<MAX_BITMAP && images[i].bits) ++i;
+    if (i==MAX_BITMAP) return 0;
+    int rows=height<0 ? -height : height;
+    unsigned stride=(width*bytes+3u)&~3u;
+    size_t size=(size_t)stride*rows;
+    void *bits=dib ? guest32_low(0x38000000,size) : calloc(1,size);
+    if (!bits) return 0;
+    images[i]=(bitmap){width,rows,stride,bytes,height<0,dib,0,bits};
+    return BITMAP_BASE+i;
+}
+
+static uint8_t *pixel(bitmap *b,int x,int y)
+{
+    return b->bits+(b->top_down ? y : b->height-1-y)*b->stride+x*b->bytes;
+}
+
+// COLORREF stores red in the low byte. RGB DIB rows are BGR or BGRX.
+static word read_color(const uint8_t *p)
+{
+    return p[2]|((word)p[1]<<8)|((word)p[0]<<16);
+}
+
+static void write_color(uint8_t *p,unsigned bytes,word c)
+{
+    p[0]=c>>16; p[1]=c>>8; p[2]=c;
+    if (bytes==4) p[3]=0;
+}
+
+typedef struct {
+    word size;
+    int32_t width,height;
+    uint16_t planes,bpp;
+    word compression,length,xppm,yppm,colors,important;
+} info32;
+_Static_assert(sizeof(info32)==40,"BITMAPINFOHEADER");
+
+static word get_dib(const word *a)
+{
+    bitmap *b=find_image(a[1]);
+    info32 *out=(void *)(uintptr_t)a[5];
+    if (!b || !out || out->size<40 || a[6] || (!find_dc(a[0]) && !display_dc(a[0]))) return 0;
+    if (!a[4]) {
+        *out=(info32){.size=40,.width=b->width,.height=b->height,.planes=1,
+            .bpp=b->bytes*8,.length=b->stride*b->height};
+        return 1;
+    }
+    if (out->width!=b->width || (out->height!=b->height && out->height!=-b->height) ||
+        (out->bpp!=24 && out->bpp!=32) || out->compression || out->planes!=1 ||
+        a[2]>=(word)b->height) return 0;
+    unsigned count=b->height-a[2];
+    if (count>a[3]) count=a[3];
+    unsigned bytes=out->bpp/8,stride=(b->width*bytes+3u)&~3u;
+    uint8_t *dst=(void *)(uintptr_t)a[4];
+    for (unsigned j=0;j<count;j++,dst+=stride) {
+        int y=out->height<0 ? a[2]+j : b->height-1-a[2]-j;
+        const uint8_t *src=pixel(b,0,y);
+        for (int x=0;x<b->width;x++)
+            write_color(dst+x*bytes,bytes,read_color(src+x*b->bytes));
+        memset(dst+b->width*bytes,0,stride-b->width*bytes);
+    }
+    out->length=stride*b->height;
+    return count;
+}
+
+static word graphics_request(const char *name,const word *a)
+{
+    if (!strcmp(name,"CreateCompatibleDC")) {
+        if (a[0] && !find_dc(a[0]) && !display_dc(a[0])) return 0;
+        for (unsigned i=0;i<MAX_DC;i++) if (!dcs[i].selected) {
+            memory_dc *dc=dcs+i;
+            *dc=(memory_dc){.selected=STOCK,.mode=1};
+            dc->single=(bitmap){1,1,4,4,1,0,1,dc->pixel};
+            return DC_BASE+i;
+        }
+        return 0;
+    }
+    if (!strcmp(name,"DeleteObject")) {
+        bitmap *b=find_image(a[0]);
+        if (!b || b->selected) return 0;
+        if (b->dib) guest32_unmap(b->bits,b->height*b->stride);
+        else free(b->bits);
+        *b=(bitmap){0};
+        return 1;
+    }
+    memory_dc *dc=find_dc(a[0]);
+    if (!strcmp(name,"DeleteDC")) {
+        if (!dc) return 0;
+        bitmap *b=find_image(dc->selected);
+        if (b) b->selected=0;
+        dc->selected=0;
+        return 1;
+    }
+    if (!strcmp(name,"CreateDIBSection")) {
+        const info32 *info=(void *)(uintptr_t)a[1];
+        word *out=(void *)(uintptr_t)a[3];
+        if (!out) return 0;
+        *out=0;
+        if (!info || info->size<40 || info->compression || info->planes!=1 ||
+            (info->bpp!=24 && info->bpp!=32) || a[2] || a[4] || a[5] ||
+            (a[0] && !dc && !display_dc(a[0]))) return 0;
+        word id=new_image(info->width,info->height,info->bpp/8,1);
+        if (id) *out=(uintptr_t)find_image(id)->bits;
+        return id;
+    }
+    if (!strcmp(name,"CreateCompatibleBitmap")) {
+        if ((!dc && !display_dc(a[0])) || a[2]>8192) return 0;
+        bitmap *source=selected_image(a[0]);
+        return new_image(a[1],a[2],source ? source->bytes : 4,0);
+    }
+    if (!strcmp(name,"GetDIBits")) return get_dib(a);
+    if (!strcmp(name,"SelectObject")) {
+        bitmap *b=find_image(a[1]);
+        if (!dc || (a[1]!=STOCK && (!b || (b->selected && dc->selected!=a[1])))) return 0;
+        word prior=dc->selected;
+        bitmap *old=find_image(prior);
+        if (old) old->selected=0;
+        dc->selected=a[1];
+        if (b) b->selected=1;
+        return prior;
+    }
+    if (!strcmp(name,"SetStretchBltMode")) {
+        if (!dc || !a[1] || a[1]>4) return 0;
+        word prior=dc->mode;
+        dc->mode=a[1];
+        return prior;
+    }
+    bitmap *b=selected_image(a[0]);
+    if (!b || a[1]>=(word)b->width || a[2]>=(word)b->height) return UINT32_MAX;
+    uint8_t *p=pixel(b,a[1],a[2]);
+    if (!strcmp(name,"SetPixel")) write_color(p,b->bytes,a[3]);
+    return read_color(p);
+}
+
+word guest32_gdi(const char *name,const word *a)
+{
+    pthread_mutex_lock(&graphics_lock);
+    word result=graphics_request(name,a);
+    pthread_mutex_unlock(&graphics_lock);
+    return result;
+}

@@ -100,6 +100,11 @@ try {
     Invoke-FixtureCommand "./window32.exe"
     Invoke-FixtureCommand $cc ($ui + @("-DTEST_ansi", "$PSScriptRoot/window32.c", "-lgdi32", "-o", "ansi32.exe"))
     Invoke-FixtureCommand "./ansi32.exe"
+    Invoke-FixtureCommand $cc ($ui + @("$PSScriptRoot/gdi32.c", "-lgdi32", "-o", "gdi32.exe"))
+    Invoke-FixtureCommand "./gdi32.exe"
+    Invoke-FixtureCommand $cc ($flags + @("-DHOST_GDI", "$PSScriptRoot/gdi32.c",
+        "$PSScriptRoot/../src/gdi32.c", "-pthread", "-o", "gdi_adapter.exe"))
+    Invoke-FixtureCommand "./gdi_adapter.exe"
     Invoke-FixtureCommand $cc ($ui + @("$PSScriptRoot/directsound.c", "-ldsound", "-o", "directsound.exe"))
     Invoke-FixtureCommand $cc ($ui + @("$PSScriptRoot/directinput.c", "-ldinput8", "-ldxguid", "-o", "directinput.exe"))
     Invoke-FixtureCommand $cc ($ui + @("$PSScriptRoot/tone.c", "-lxinput1_4", "-lwinmm", "-o", "tone.exe"))
