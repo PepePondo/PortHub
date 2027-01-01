@@ -178,6 +178,16 @@ recursive critical sections, and shared and exclusive lock handoff and timeout.
 
 ### Memory
 
+The Windows runner tracks virtual reservations in address order. A lookup first finds a
+block and then a reservation within it. Each block holds up to 128 ranges. Splitting full
+blocks and combining sparse neighbors keeps most changes local while the memory lock is held.
+The backing mappings, alignment, page protections and release behavior stay the same.
+
+Replaying 116,645 reservation changes from two Queen's Domain trips on the Thor reduced
+explicit copies of index entries and pointers from 24,628 MiB to 91 MiB. The first level
+load accounted for 5,715 MiB before and 28 MiB after. This measures work in the index.
+It excludes allocator internals and says nothing about how much game memory stays live.
+
 The Windows runner releases temporary pipeline buffers with `munmap` after each load or
 snapshot. Before allocating a snapshot it checks whether Android would have less than
 one eighth of RAM available, with that reserve bounded to 640–2048 MiB. This uses

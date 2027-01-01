@@ -164,6 +164,22 @@ static int memory_test(void)
           mbi.State == MEM_COMMIT && mbi.RegionSize == page, 58);
     CHECK(!VirtualFree(p + page, 0, MEM_RELEASE) && !VirtualFree(p, 1, MEM_RELEASE) &&
           VirtualFree(p, 0, MEM_RELEASE) && !VirtualFree(p, 0, MEM_RELEASE), 59);
+    // Cross multiple reservation blocks, then leave holes on both sides
+    // of live allocations before committing and querying their last page.
+    static BYTE *ranges[512];
+    for (int i = 0; i < 512; ++i) {
+        ranges[i] = VirtualAlloc(NULL, 2 * page, MEM_RESERVE, PAGE_READWRITE);
+        CHECK(ranges[i], 270);
+    }
+    for (int i = 0; i < 512; ++i)
+        if (i % 17) CHECK(VirtualFree(ranges[i], 0, MEM_RELEASE), 271);
+    for (int i = 0; i < 512; i += 17) {
+        BYTE *last = ranges[i] + page;
+        CHECK(VirtualAlloc(last, page, MEM_COMMIT, PAGE_READWRITE) == last, 272);
+        CHECK(VirtualQuery(last, &mbi, sizeof mbi) && mbi.AllocationBase == ranges[i] &&
+              mbi.State == MEM_COMMIT && mbi.RegionSize == page, 273);
+        CHECK(VirtualFree(ranges[i], 0, MEM_RELEASE), 274);
+    }
     PROCESS_MEMORY_COUNTERS_EX process;
     PROCESS_MEMORY_COUNTERS *basic = (PROCESS_MEMORY_COUNTERS *)&process;
     HANDLE self = GetCurrentProcess();

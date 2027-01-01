@@ -5,6 +5,7 @@ This developer fixture runs an original x64 EXE and two DLLs through PortHub's W
 The probe checks memory reporting, 64 KiB reservation alignment, page commit, decommit, zeroing, release, local time and UTF-16 formatting, copying, search and argument parsing. It also exercises TLS, workers, timers and exception handling across DLLs. Look for `smoke memory OK` and `smoke wide and time OK` before the thread tests.
 
 Checks 260–263 exercise the basic and extended process memory counters, working set and private usage peaks, invalid handles, short buffers and a sentinel after the basic structure.
+Checks 270–274 reserve 512 ranges, release all but every seventeenth range, then commit, query and release each survivor.
 
 Checks 264–269 poll an empty queue repeatedly, post a message and verify that a sent-only check and a non-removing peek leave it queued. A removing peek must retrieve it exactly once. Look for `smoke message polling OK`.
 

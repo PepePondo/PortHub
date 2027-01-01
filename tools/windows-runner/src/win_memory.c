@@ -1,6 +1,7 @@
 // Win64 reservations start on 64 KiB boundaries. Protect, discard and
 // recommit in host pages, including on Android devices with 16 KiB pages.
 #include "win_memory.h"
+#include "reservations.h"
 #include <pthread.h>
 #include <sys/mman.h>
 #include <sys/resource.h>
@@ -9,34 +10,20 @@
 
 enum { COMMIT = 0x1000, RESERVE = 0x2000, DECOMMIT = 0x4000, RELEASE = 0x8000 };
 enum { GRANULARITY = 65536, NO_MEMORY = 8, INVALID_PARAMETER = 87, INVALID_ADDRESS = 487 };
-typedef struct { u64 base, end; } region;
-static region *regions;
-static size_t count, capacity;
+static reservations regions;
 static pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
 
 static u64 fail(u32 e) { set_last_error(e); return 0; }
-
-// First reservation with an end above addr. Also the insertion point in a gap.
-static size_t search(u64 addr)
-{
-    size_t lo = 0, hi = count;
-    while (lo < hi) {
-        size_t mid = lo + (hi - lo) / 2;
-        if (regions[mid].end <= addr) lo = mid + 1;
-        else hi = mid;
-    }
-    return lo;
-}
 
 void win_query_reservation(u64 addr, u64 *base, u64 *end)
 {
     // VirtualQuery may be running while other threads are suspended. Fall
     // back to the kernel mapping if the reservation list is being updated.
     if (pthread_mutex_trylock(&mutex)) return;
-    size_t i = search(addr);
-    if (i < count && regions[i].base <= addr) {
-        *base = regions[i].base;
-        if (*end > regions[i].end) *end = regions[i].end;
+    const region *r = reservation_at(&regions, addr);
+    if (r) {
+        *base = r->base;
+        if (*end > r->end) *end = r->end;
     }
     pthread_mutex_unlock(&mutex);
 }
@@ -69,20 +56,10 @@ static u64 reserve(region r, int prot, u64 page)
     r.end = r.base + size;
     if (extra > prefix) munmap((void *)r.end, extra - prefix);
 
-    if (count == capacity) {
-        size_t next = capacity ? capacity * 2 : 256;
-        region *p = realloc(regions, next * sizeof *p);
-        if (!p) {
-            munmap((void *)r.base, size);
-            return fail(NO_MEMORY);
-        }
-        regions = p;
-        capacity = next;
+    if (!insert_region(&regions, r)) {
+        munmap((void *)r.base, size);
+        return fail(NO_MEMORY);
     }
-    size_t i = search(r.base);
-    memmove(regions + i + 1, regions + i, (count - i) * sizeof r);
-    regions[i] = r;
-    ++count;
     return r.base;
 }
 
@@ -100,8 +77,8 @@ u64 win_alloc(u64 addr, u64 size, u32 type, int prot)
     u64 base = 0;
     if (fresh) base = reserve(r, prot, page);
     else {
-        size_t i = search(r.base);
-        if (i < count && regions[i].base <= r.base && regions[i].end >= r.end &&
+        const region *existing = reservation_at(&regions, r.base);
+        if (existing && existing->end >= r.end &&
             !mprotect((void *)r.base, r.end - r.base, prot)) base = r.base;
         else set_last_error(INVALID_ADDRESS);
     }
@@ -117,17 +94,16 @@ u64 win_free(u64 addr, u64 size, u32 type)
     u64 page = sysconf(_SC_PAGESIZE);
     int ok = 0;
     pthread_mutex_lock(&mutex);
-    size_t i = search(addr);
-    if (i < count && regions[i].base <= addr) {
-        region r = regions[i];
+    const region *existing = reservation_at(&regions, addr);
+    if (existing) {
+        region r = *existing;
         if (type == RELEASE) {
             if (addr == r.base && !munmap((void *)addr, r.end - addr)) {
-                --count;
-                memmove(regions + i, regions + i + 1, (count - i) * sizeof r);
+                erase_region(&regions, addr);
                 ok = 1;
             }
         } else if ((!size && addr == r.base) ||
-                   (span(addr, size, page, page, &r) && r.end <= regions[i].end)) {
+                   (span(addr, size, page, page, &r) && r.end <= existing->end)) {
             ok = !madvise((void *)r.base, r.end - r.base, MADV_DONTNEED) &&
                  !mprotect((void *)r.base, r.end - r.base, PROT_NONE);
         }
