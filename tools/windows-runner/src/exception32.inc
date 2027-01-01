@@ -17,6 +17,18 @@ static unsigned used;
 static word serial,filter;
 #define LOW(p) ((word)(uintptr_t)(p))
 
+static word top_level32(const word *args)
+{
+    pthread_mutex_lock(&guard);
+    word fn=filter;
+    pthread_mutex_unlock(&guard);
+    // A CRT can invoke this API directly with its own EXCEPTION_POINTERS.
+    // Do not rerun vectored handlers or walk FS a second time.
+    if (fn && args[0] && guest32_handler(fn,args,1)==UINT32_MAX)
+        return UINT32_MAX; // EXCEPTION_CONTINUE_EXECUTION
+    return 1; // EXCEPTION_EXECUTE_HANDLER, without a native error dialog
+}
+
 static word registration(const char *name,const word *a)
 {
     word result=0;
@@ -198,6 +210,7 @@ static void restore32(x64emu_t *emu,word *c)
 
 uint32_t guest32_exception(const char *name,const uint32_t *a)
 {
+    if (!strcmp(name,"UnhandledExceptionFilter")) return top_level32(a);
     int unwind=!strcmp(name,"RtlUnwind");
     if (!unwind && strcmp(name,"RaiseException")) return registration(name,a);
     x64emu_t *emu=bx_current_emu();

@@ -108,6 +108,7 @@ static entry32 api[] = {
     SERVICE(winmm,timeBeginPeriod,1), SERVICE(winmm,timeEndPeriod,1), SERVICE(winmm,timeGetTime,0),
     SEH32(AddVectoredExceptionHandler,2), SEH32(RemoveVectoredExceptionHandler,1),
     {"RtlUnwind",4,NULL,"ntdll.dll",NULL,guest32_exception},
+    SEH32(UnhandledExceptionFilter,1), SERVICE(kernel32,TerminateProcess,2),
     SEH32(RaiseException,4), SEH32(RtlUnwind,4), SEH32(SetUnhandledExceptionFilter,1),
     {"SetFilePointerEx",5,NULL,"kernel32.dll","SetFilePointerEx",NULL,STDCALL32,1u<<1},
     {"GetSystemInfo",1,NULL,"kernel32.dll",NULL,guest32_memory},

@@ -68,6 +68,11 @@ int main(void)
     head=UINT32_MAX;
     assert(!registration("SetUnhandledExceptionFilter",(word[]){2}));
     assert(dispatch_exception(&e,&head,low,high));
+    calls=0;
+    assert(top_level32((word[]){LOW(e.pointers)})==UINT32_MAX && calls==2);
+    assert(registration("SetUnhandledExceptionFilter",(word[]){0})==2);
+    assert(top_level32((word[]){LOW(e.pointers)})==1 && calls==2);
+    assert(!registration("SetUnhandledExceptionFilter",(word[]){2}));
     e.record[1]=EXCEPTION_NONCONTINUABLE;
     assert(!dispatch_exception(&e,&head,low,high));
     return 0;

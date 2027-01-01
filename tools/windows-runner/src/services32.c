@@ -2,6 +2,7 @@
 #include "shim.h"
 #include <pthread.h>
 #include <time.h>
+#include <unistd.h>
 #include <stdatomic.h>
 #include <sys/resource.h>
 
@@ -48,6 +49,12 @@ static _Thread_local unsigned depth,model;
 static _Atomic unsigned periods[1001];
 u32 guest32_services(const char *name,const u32 *a)
 {
+    if (!strcmp(name,"TerminateProcess")) {
+        // Only the guest process pseudo-handle is valid here. A forced
+        // exit must not dispatch DLL detach or guest cleanup callbacks.
+        if (a[0]!=UINT32_MAX) { set_last_error(6); return 0; }
+        _exit((int)a[1]);
+    }
     if (strstr(name,"CriticalSection")) return section(name,a);
     if (!strcmp(name,"SetThreadPriority")) {
         hobj_t *h=h_get(a[0]==0xfffffffeu ? (u64)-2 : a[0]);
