@@ -2288,6 +2288,10 @@ u32 user32_guest(const char *name, const u32 *a)
     static u32 mode_w,mode_h,invalid,erase;
     static u32 active,focus,capture;
     const u32 desktop=0x1002;
+    if (!strcmp(name,"ShowOwnedPopups")) {
+        if (!live || a[0]!=hwnd) return 0;
+        return guest32_popup_visibility(hwnd,!!a[1]);
+    }
     if (!strcmp(name,"GetDesktopWindow")) return desktop;
     if (!strcmp(name,"GetForegroundWindow")) return active;
     if (!strcmp(name,"GetActiveWindow")) return live && owner==cur_teb()->tid ? active : 0;

@@ -31,6 +31,7 @@ static u32 invoke(const char *name,const u32 *args)
 }
 #define A(n,...) invoke(#n,(u32[]){__VA_ARGS__})
 #define P(p) ((u32)(uintptr_t)(p))
+#define ShowOwnedPopups(w,b) A(ShowOwnedPopups,P(w),b)
 #define GetDlgItem(w,i) ((HWND)A(GetDlgItem,P(w),i))
 #define GetDlgCtrlID(w) A(GetDlgCtrlID,P(w))
 #define GetNextDlgTabItem(w,h,b) ((HWND)A(GetNextDlgTabItem,P(w),P(h),b))
@@ -68,6 +69,10 @@ static INT_PTR CALLBACK receive(HWND w,UINT msg,WPARAM wp,LPARAM lp)
             SendMessageA(list,LB_ADDSTRING,0,(LPARAM)"Blue")!=1 ||
             SendMessageA(list,LB_GETCOUNT,0,0)!=2 ||
             SendMessageA(list,LB_SETCURSEL,0,0)!=0) ExitProcess(4);
+#ifdef HOST_MODAL
+        if (!ShowOwnedPopups(NULL,FALSE) || !current_dialog32->hidden ||
+            !ShowOwnedPopups(NULL,TRUE) || current_dialog32->hidden) ExitProcess(8);
+#endif
         if (lp==73 && !EndDialog(w,0x1234)) ExitProcess(5);
         return TRUE;
     }

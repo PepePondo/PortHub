@@ -1,6 +1,7 @@
 #include "dialog_template32.inc"
 
 extern int guest32_modal(const dialog32 *,int *);
+extern int guest32_popup_visibility(u32,int);
 static _Thread_local dialog32 *current_dialog32;
 static _Atomic u32 dialog_serial32;
 
@@ -102,7 +103,8 @@ static int dialog_request32(const char *name,const u32 *a,u32 *result)
         return 1;
     }
     if (!strcmp(name,"ShowOwnedPopups")) {
-        if (d && d->owner==a[0] && d->hidden==!!a[1]) {
+        if (!d) return 0; // Visible prompt may belong to a different guest thread.
+        if (d->owner==a[0] && d->hidden==!!a[1]) {
             d->hidden=!a[1];
             guest32_window_call(d->proc,d->handle,0x18,!!a[1],a[1] ? 3 : 1,NULL);
         }

@@ -98,7 +98,7 @@ static int modal_ui32(JNIEnv *env,const dialog32 *d)
     jclass cls=(*env)->GetObjectClass(env,dialog_activity);
     if (!cls) return 0;
     jmethodID method=(*env)->GetMethodID(env,cls,"guestModal",
-        "(Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;[I[Ljava/lang/String;III)I");
+        "(Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;[I[Ljava/lang/String;IIII)I");
     if (!method) return 0;
     jclass string=(*env)->FindClass(env,"java/lang/String");
     if (!string) return 0;
@@ -139,7 +139,27 @@ static int modal_ui32(JNIEnv *env,const dialog32 *d)
         (*env)->DeleteLocalRef(env,s);
         if ((*env)->ExceptionCheck(env)) return 0;
     }
-    return (*env)->CallIntMethod(env,dialog_activity,method,title,message,texts,values,rows,d->selection,focus,list);
+    return (*env)->CallIntMethod(env,dialog_activity,method,title,message,texts,values,rows,d->selection,focus,list,d->owner);
+}
+
+// The owner can be on a different guest thread while a modal worker
+// waits for Android. Only the UI thread may show or hide an AlertDialog.
+int guest32_popup_visibility(uint32_t owner,int visible)
+{
+    if (!dialog_vm || !dialog_activity) return 1; // Shell has no Android popups.
+    JNIEnv *env=NULL;
+    jint state=(*dialog_vm)->GetEnv(dialog_vm,(void **)&env,JNI_VERSION_1_6);
+    if (state==JNI_EDETACHED) {
+        if ((*dialog_vm)->AttachCurrentThread(dialog_vm,&env,NULL)!=JNI_OK) return 0;
+    } else if (state!=JNI_OK) return 0;
+    jclass cls=(*env)->GetObjectClass(env,dialog_activity);
+    jmethodID method=cls ? (*env)->GetMethodID(env,cls,"guestOwnedPopups","(IZ)V") : NULL;
+    if (method) (*env)->CallVoidMethod(env,dialog_activity,method,owner,(jboolean)visible);
+    int ok=!(*env)->ExceptionCheck(env);
+    if (!ok) (*env)->ExceptionClear(env);
+    if (cls) (*env)->DeleteLocalRef(env,cls);
+    if (state==JNI_EDETACHED) (*dialog_vm)->DetachCurrentThread(dialog_vm);
+    return ok && method!=NULL;
 }
 
 int guest32_modal(const dialog32 *d,int *selected)

@@ -168,10 +168,24 @@ public class GameActivity extends NativeActivity {
         return result;
     }
 
+    // UI-thread-only ownership map, including dialogs from guest workers.
+    private java.util.Map<android.app.AlertDialog,Integer> guestDialogs;
+
+    public void guestOwnedPopups(int owner, boolean visible) {
+        runOnUiThread(() -> {
+            if (guestDialogs == null || isFinishing() || isDestroyed()) return;
+            for (java.util.Map.Entry<android.app.AlertDialog,Integer> e : guestDialogs.entrySet()) {
+                if (e.getValue() != owner) continue;
+                if (visible) e.getKey().show();
+                else e.getKey().hide();
+            }
+        });
+    }
+
     // A PE32 dialog belongs to the game. Button IDs are returned to its
     // worker, which alone calls the guest window procedure.
     public int guestModal(String title, String body, String[] labels, int[] ids,
-                          String[] rows, int selected, int focus, int listId) {
+                          String[] rows, int selected, int focus, int listId, int owner) {
         if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) return 0;
         int[] answer = {0}, choice = {selected};
         java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
@@ -180,7 +194,10 @@ public class GameActivity extends NativeActivity {
             try {
                 android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(this)
                         .setTitle(title.isEmpty() ? "Game dialog" : "Game dialog · " + title)
-                        .setOnDismissListener(d -> done.countDown())
+                        .setOnDismissListener(d -> {
+                            if (guestDialogs != null) guestDialogs.remove(d);
+                            done.countDown();
+                        })
                         .setOnCancelListener(d -> answer[0] = 2);
                 android.widget.ListView list = null;
                 if (listId >= 0) {
@@ -213,6 +230,8 @@ public class GameActivity extends NativeActivity {
                     if (i == 2) builder.setNeutralButton(labels[i], click);
                 }
                 android.app.AlertDialog dialog = builder.show();
+                if (guestDialogs == null) guestDialogs = new java.util.HashMap<>();
+                guestDialogs.put(dialog, owner);
                 for (int i = 0; i < labels.length; i++) {
                     android.widget.Button button = dialog.getButton(-1-i);
                     button.setEnabled((ids[i] & 65536) == 0);
