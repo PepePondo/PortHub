@@ -41,6 +41,7 @@ uint32_t guest32_missing(const char *dll,const char *name)
     if (!m->gate) return 0;
     memcpy(m->gate,bridge,sizeof *m->gate);
     if (mprotect(m->gate,page,PROT_READ)) return 0;
+    guest32_update_internal(m->gate,32);
     bx_register_code(m->gate,page,PROT_READ|PROT_EXEC);
     ++missing_count;
     fprintf(stderr,"[i386] missing import %s\n",symbol);

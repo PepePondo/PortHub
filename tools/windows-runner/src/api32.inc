@@ -82,6 +82,8 @@ static entry32 api[] = {
     {"RtlUnwind",4,NULL,"ntdll.dll",NULL,guest32_exception},
     SEH32(RaiseException,4), SEH32(RtlUnwind,4), SEH32(SetUnhandledExceptionFilter,1),
     {"SetFilePointerEx",5,NULL,"kernel32.dll","SetFilePointerEx",NULL,STDCALL32,1u<<1},
+    {"GetSystemInfo",1,NULL,"kernel32.dll",NULL,guest32_memory},
+    {"VirtualQuery",3,NULL,"kernel32.dll",NULL,guest32_memory},
     {"VirtualAlloc",4,NULL,"kernel32.dll",NULL,guest32_memory},
     {"VirtualProtect",4,NULL,"kernel32.dll",NULL,guest32_memory},
     {"VirtualFree",3,NULL,"kernel32.dll",NULL,guest32_memory},
