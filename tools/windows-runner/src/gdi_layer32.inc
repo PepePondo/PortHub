@@ -7,7 +7,6 @@
 
 static ANativeWindow *parent;
 static ASurfaceControl *layer;
-static int showing;
 
 static void remove_layer(void)
 {

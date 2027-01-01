@@ -20,7 +20,8 @@ void guest32_unmap(void *address, size_t size)
     assert(VirtualFree(address, 0, MEM_RELEASE));
 }
 static uint8_t *arena;
-void guest32_gdi_hide(void) {}
+static unsigned presents;
+void guest32_gdi_after_present(void) { ++presents; }
 static HWND window;
 #include "../src/dx32_layout.h"
 uint32_t guest32_dx_stop(unsigned slot) { return 0x10000+slot; }
@@ -368,6 +369,8 @@ int main(void)
     IDirect3DSurface9_Release(read);
     IDirect3DSurface9_Release(back);
     assert((int32_t)DRAW(Present,d,0,0,0,0) >= 0);
+    assert(presents==1);
+    assert((int32_t)DRAW(Present,d,0,0,0,0) >= 0 && presents==2);
     CALL("Release",d);
     device = NULL;
     CALL("Release",api);

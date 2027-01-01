@@ -4,7 +4,7 @@
 #include <assert.h>
 extern uint32_t guest32_gdi(const char *,const uint32_t *);
 extern void guest32_gdi_context(uint32_t,uint32_t,uint32_t,int);
-extern void guest32_gdi_hide(void);
+extern void guest32_gdi_after_present(void);
 extern int guest32_gdi_visible(void);
 static unsigned mappings;
 void *guest32_low(uint32_t hint,size_t n)
@@ -96,8 +96,15 @@ void start(void)
     assert(SetPixel(screen,0,0,RGB(42,90,47))==RGB(42,90,47));
     guest32_gdi_context(P(screen),0,0,1);
     assert(guest32_gdi_visible());
-    guest32_gdi_hide();
+    guest32_gdi_after_present();
     assert(!guest32_gdi_visible());
+    guest32_gdi_after_present();
+    guest32_gdi_context(P(screen),12,8,0);
+    assert(StretchBlt(screen,0,0,12,8,dc,0,0,3,2,SRCCOPY));
+    assert(guest32_gdi_visible());
+    guest32_gdi_after_present();
+    assert(!guest32_gdi_visible());
+    guest32_gdi_context(P(screen),0,0,1);
 #endif
     if (SelectObject(dest,old)!=other || !DeleteDC(dest)) ExitProcess(13);
     if (SelectObject(dc,original)!=dib) ExitProcess(7);

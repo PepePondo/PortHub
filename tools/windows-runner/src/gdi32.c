@@ -151,8 +151,8 @@ static word get_dib(const word *a)
 static bitmap screen;
 static struct { word width,height,mode; } output[32];
 static int dirty;
+static _Atomic int showing;
 #ifdef _WIN32
-static int showing;
 int guest32_gdi_visible(void) { return showing; }
 static int present_screen(void) { showing=1; return 1; }
 static void remove_layer(void) {}
@@ -168,6 +168,13 @@ void guest32_gdi_hide(void)
     free(screen.bits);
     screen=(bitmap){0};
     pthread_mutex_unlock(&graphics_lock);
+}
+
+// A video can begin after D3D has already presented a splash screen.
+// Avoid taking the GDI mutex on ordinary 3D frames.
+void guest32_gdi_after_present(void)
+{
+    if (showing) guest32_gdi_hide();
 }
 
 void guest32_gdi_context(word id,word width,word height,int release)
