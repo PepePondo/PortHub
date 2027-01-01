@@ -34,6 +34,9 @@ const uint8_t *guest32_resource(uint32_t h,uint32_t type,uint32_t id,uint32_t *l
     assert(!resource32(image,size,size-1,dir.Size,type,id,length));
     return resource32(image,size,dir.VirtualAddress,dir.Size,type,id,length);
 }
+#define GetSysColor(i) G(GetSysColor,i)
+#define GetSysColorBrush(i) ((HBRUSH)G(GetSysColorBrush,i))
+#define FillRect(d,r,b) G(FillRect,P(d),P(r),P(b))
 #define LoadBitmapA(h,i) ((HBITMAP)G(LoadBitmapA,P(h),P(i)))
 #define CreateBitmap(w,h,p,b,s) ((HBITMAP)G(CreateBitmap,w,h,p,b,P(s)))
 #define LoadStringA(h,i,b,n) G(LoadStringA,P(h),i,P(b),n)
@@ -261,6 +264,10 @@ void start(void)
     if (!SaveDC(dest) || SelectObject(dest,old)!=other || !RestoreDC(dest,-1) ||
         GetCurrentObject(dest,OBJ_BITMAP)!=other || !RestoreDC(dest,level) ||
         GetPixel(dest,0,0)!=RGB(5,7,9)) ExitProcess(32);
+    RECT fill={1,1,3,3};
+    HBRUSH brush=GetSysColorBrush(COLOR_HIGHLIGHT);
+    if (!brush || !FillRect(dest,&fill,brush) || GetPixel(dest,2,2)!=GetSysColor(COLOR_HIGHLIGHT) ||
+        GetPixel(dest,0,0)!=RGB(5,7,9)) ExitProcess(36);
     if (SelectObject(dest,old)!=other || !DeleteDC(dest)) ExitProcess(13);
     if (SelectObject(dc,original)!=dib) ExitProcess(7);
     DWORD pixels[7]={0};

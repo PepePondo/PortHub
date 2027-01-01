@@ -268,9 +268,44 @@ static int stretch(const word *a)
 }
 
 #include "bitmap32.inc"
+// Classic guest palette in COLORREF order. System brush handles borrow
+// these entries for the lifetime of the process and are never heap objects.
+enum { SYS_BRUSH32=0xc100 };
+static const word colors32[]={
+    0xc8c8c8,0x000000,0x800000,0x808080,0xf0f0f0,0xffffff,0x646464,0x000000,
+    0x000000,0xffffff,0xb4b4b4,0xf4f7fc,0xababab,0xd77800,0xffffff,0xf0f0f0,
+    0xa0a0a0,0x6d6d6d,0x000000,0xd8e4f8,0xffffff,0x696969,0xe3e3e3,0x000000,
+    0xe1ffff,0x000000,0xcc6600,0xe4b98b,0xf2e4d7,0xd77800,0xf0f0f0
+};
+static int color_index32(word index)
+{
+    return index<sizeof colors32/sizeof colors32[0] && index!=25;
+}
+
+static word fill_rect32(const word *a)
+{
+    word index=a[2]-(a[2]>=SYS_BRUSH32 ? SYS_BRUSH32 : 1);
+    const int32_t *rect=(void *)(uintptr_t)a[1];
+    if (!rect || !color_index32(index)) return 0;
+    bitmap *b=drawing_target(a[0]);
+    if (!b) return 0;
+    text_dc32 fill=*text_state(a[0]);
+    fill.bg=colors32[index];
+    int32_t mapped[4];
+    for (int i=0;i<4;i++) {
+        int64_t value=(int64_t)rect[i]+((i&1) ? fill.vy : fill.vx);
+        mapped[i]=value<0 ? 0 : value>8192 ? 8192 : value;
+    }
+    paint_run32(b,NULL,0,0,mapped,&fill,1);
+    if (b==&screen) dirty=1;
+    return 1;
+}
 
 static word graphics_request(const char *name,const word *a)
 {
+    if (!strcmp(name,"GetSysColor")) return color_index32(a[0]) ? colors32[a[0]] : 0;
+    if (!strcmp(name,"GetSysColorBrush")) return color_index32(a[0]) ? SYS_BRUSH32+a[0] : 0;
+    if (!strcmp(name,"FillRect")) return fill_rect32(a);
     if (!strcmp(name,"CreateBitmap")) return create_bitmap32(a);
     if (!strcmp(name,"Escape")) {
         // No printer or display driver escape codes on an Android surface.
@@ -295,6 +330,7 @@ static word graphics_request(const char *name,const word *a)
     if (!strcmp(name,"GetStockObject"))
         return (a[0]>=10 && a[0]<=14) || a[0]==16 || a[0]==17 ? DEFAULT_FONT32 : 0;
     if (!strcmp(name,"DeleteObject")) {
+        if (color_index32(a[0]-SYS_BRUSH32)) return 1;
         if (a[0] && saved_object32(a[0],0)) return 0;
         logical_font32 *f=font32(a[0]);
         if (f) {
@@ -313,6 +349,12 @@ static word graphics_request(const char *name,const word *a)
     memory_dc *dc=find_dc(a[0]);
     if (!strcmp(name,"GetObjectA") || !strcmp(name,"GetObjectW")) {
         logical_font32 *f=font32(a[0]);
+        if (color_index32(a[0]-SYS_BRUSH32)) {
+            if (!a[2]) return 12;
+            if ((int32_t)a[1]<12) return 0;
+            memcpy((void *)(uintptr_t)a[2],(word[]){0,colors32[a[0]-SYS_BRUSH32],0},12);
+            return 12;
+        }
         return f ? font_object32(f,a,name[9]=='W') : bitmap_object(a);
     }
     text_dc32 *t=text_state(a[0]);

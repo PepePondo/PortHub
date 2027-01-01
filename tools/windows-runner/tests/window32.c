@@ -118,6 +118,11 @@ void start(void)
     if (GetCapture()!=w || !ReleaseCapture() || GetCapture()) ExitProcess(31);
     SetFocus(w);
     if (GetFocus()!=w || SetFocus(NULL)!=w || GetFocus()) ExitProcess(32);
+    RECT work;
+    DWORD marks=GetMenuCheckMarkDimensions();
+    if (!SystemParametersInfoA(SPI_GETWORKAREA,0,&work,0) || work.right<=work.left ||
+        work.bottom<=work.top || !LOWORD(marks) || !HIWORD(marks) ||
+        !AdjustWindowRectEx(&work,WS_POPUP,FALSE,0)) ExitProcess(33);
     PostQuitMessage(17);
     for (int i = 0; i < 100; ++i) {
         if (!PeekMessage(&slot.msg,NULL,0,0,PM_REMOVE)) continue;

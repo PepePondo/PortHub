@@ -2558,6 +2558,26 @@ u32 user32_guest(const char *name, const u32 *a)
         u32 args[]={hwnd,*(u32 *)(uintptr_t)a[1]};
         return user32_guest("ReleaseDC",args);
     }
+    if (!strncmp(name,"SystemParametersInfo",20)) {
+        // Read-only settings of the virtual desktop. Never forward writes.
+        u32 *out=(void *)(uintptr_t)a[2];
+        if (!out) return 0;
+        switch (a[0]) {
+            case 48: return user32_guest("GetWindowRect",(u32[]){desktop,a[2]}); // SPI_GETWORKAREA
+            case 16: *out=0; return 1; // SPI_GETSCREENSAVEACTIVE
+            case 72: // SPI_GETANIMATION
+                if (out[0]!=8) return 0;
+                out[1]=0;
+                return 1;
+            case 104: *out=3; return 1; // SPI_GETWHEELSCROLLLINES
+            default: return 0;
+        }
+    }
+    if (!strcmp(name,"GetMenuCheckMarkDimensions")) return 13|(13u<<16);
+    if (!strcmp(name,"AdjustWindowRectEx") || !strcmp(name,"AdjustWindowRect")) {
+        // Borderless Android surface: client and outer bounds coincide.
+        return a[0]!=0;
+    }
     if (!strcmp(name,"GetSystemMetrics")) {
         int w,h;
         display_size(&w,&h);
@@ -2565,6 +2585,7 @@ u32 user32_guest(const char *name, const u32 *a)
         switch (a[0]) {
             case 0: case 16: case 78: return w;
             case 1: case 17: case 79: return h;
+            case 71: case 72: return 13; // SM_CXMENUCHECK, SM_CYMENUCHECK
             case 80: return 1;
             default: return 0;
         }
