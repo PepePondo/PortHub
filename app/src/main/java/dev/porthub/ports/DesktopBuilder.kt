@@ -47,7 +47,7 @@ class DesktopBuilder(
         val unsigned = File(work, "${recipe.id}-unsigned.apk")
         val signed = File(work, "${recipe.id}.apk")
         try {
-            val props = "root=${root.path}\nexe=${spec.exe}\nhome=${home.path}\nlog=${File(root.parentFile, "Logs/game.log").path}\n${kind.properties}" + PortBridge.saveProperty(recipe, placer.savesDir(recipe)) + hostProperties()
+            val props = "root=${root.path}\nexe=${spec.exe}\nhome=${home.path}\nlog=${GameLogs.desktopLog(root).path}\n${kind.properties}" + PortBridge.saveProperty(recipe, placer.savesDir(recipe)) + hostProperties()
             RunnerApk(kind.template, kind.templatePackage, kind.templateTitle).build(
                 context, unity, unsigned, spec.packageName, recipe.game ?: recipe.name, icon, props, libs,
                 assets = kind.assets.mapValues { (_, from) -> context.assets.open(from).use { it.readBytes() } },

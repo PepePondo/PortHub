@@ -1358,7 +1358,7 @@ class Actions(private val ctx: Context) {
             // The run that crashed may not be the last one: players open the game again to see if it works.
             val before = runs?.crashed == 1
             val target = recipe.data.target?.let { java.io.File(s.placer.sharedRoot(), it) }
-            val log = dev.porthub.ports.GameLogs.find(listOfNotNull(dir, target).distinct(), before)
+            val log = dev.porthub.ports.GameLogs.find(listOfNotNull(dir, target).distinct(), before, recipe.desktop?.let(s.desktopBuilder::rootDir))
                 ?: if (recipe.hadesAudio != null && pkg != null) hadesSaves().log() else null
             val about = listOfNotNull(
                 "PortHub ${BuildConfig.VERSION_NAME}, Android ${android.os.Build.VERSION.RELEASE}",

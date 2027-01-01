@@ -31,4 +31,22 @@ class GameLogsTest {
         put("Saves/logs/godot.log", 9_000_000); put("last-run.log", 1_000_000); put("previous-run.log", 500_000)
         assertEquals("last-run.log", found()); assertEquals("previous-run.log", found(true))
     }
+
+    @Test fun desktopLogIsBesideTheGameFolderEvenWhenTheStoreTitleDiffers() {
+        val root = File(tmp.root, "PortHub/ShortName/Game")
+        val dirs = listOf(File(tmp.root, "PortHub/Long Store Title"), root)
+        val last = put("PortHub/ShortName/Logs/game.log", 3_000_000)
+        val previous = put("PortHub/ShortName/Logs/game.prev.log", 2_000_000)
+        assertNull(GameLogs.find(dirs))
+        put("PortHub/ShortName/Logs/unrelated.log", 4_000_000)
+        assertEquals(last, GameLogs.desktopLog(root))
+        assertEquals(last, GameLogs.find(dirs, desktopRoot = root))
+        assertEquals(previous, GameLogs.find(dirs, before = true, desktopRoot = root))
+        last.writeText("")
+        assertEquals(previous, GameLogs.find(dirs, desktopRoot = root))
+        previous.writeText("")
+        assertNull(GameLogs.find(dirs, desktopRoot = root))
+        val other = put("PortHub/ShortName/Game/crash.log", 5_000_000)
+        assertEquals(other, GameLogs.find(dirs, desktopRoot = root))
+    }
 }
