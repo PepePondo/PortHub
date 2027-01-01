@@ -32,6 +32,14 @@ static memory_dc *find_dc(word id)
     return i<MAX_DC && dcs[i].selected ? dcs+i : NULL;
 }
 
+int guest32_gdi_memory_dc(word id)
+{
+    pthread_mutex_lock(&graphics_lock);
+    int valid=find_dc(id)!=NULL;
+    pthread_mutex_unlock(&graphics_lock);
+    return valid;
+}
+
 static bitmap *find_image(word id)
 {
     unsigned i=id-BITMAP_BASE;
@@ -89,6 +97,28 @@ typedef struct {
     word compression,length,xppm,yppm,colors,important;
 } info32;
 _Static_assert(sizeof(info32)==40,"BITMAPINFOHEADER");
+
+// The guest ABI has 32-bit pointers even on arm64. Only a DIB section
+// exposes its pixels. A device-dependent bitmap stays private to the host.
+static word bitmap_object(const word *a)
+{
+    bitmap *b=find_image(a[0]);
+    if (!b) return 0;
+    if (!a[2]) return 24;
+    if ((int32_t)a[1]<24) return 0;
+    word data[21]={0,b->width,b->height,b->stride,1u|(b->bytes*8u<<16),0};
+    word size=24;
+    if (b->dib) {
+        data[5]=(word)(uintptr_t)b->bits;
+        if (a[1]>=sizeof data) {
+            info32 info={sizeof info,b->width,b->height,1,b->bytes*8,0,b->stride*b->height};
+            memcpy(data+6,&info,sizeof info);
+            size=sizeof data;
+        }
+    }
+    memcpy((void *)(uintptr_t)a[2],data,size);
+    return size;
+}
 
 static word get_dib(const word *a)
 {
@@ -243,6 +273,8 @@ static word graphics_request(const char *name,const word *a)
         return 1;
     }
     memory_dc *dc=find_dc(a[0]);
+    if (!strcmp(name,"GetObjectA") || !strcmp(name,"GetObjectW")) return bitmap_object(a);
+    if (!strcmp(name,"GetCurrentObject")) return dc && a[1]==7 ? dc->selected : 0;
     if (!strcmp(name,"DeleteDC")) {
         if (!dc) return 0;
         bitmap *b=find_image(dc->selected);

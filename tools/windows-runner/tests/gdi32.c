@@ -31,6 +31,10 @@ uint32_t user32_guest(const char *n,const uint32_t *a) { return a[0]==0x4100 ? 3
 #define SetStretchBltMode(d,m) G(SetStretchBltMode,P(d),m)
 #define DeleteObject(b) G(DeleteObject,P(b))
 #define StretchBlt(d,x,y,w,h,s,u,v,m,n,r) G(StretchBlt,P(d),x,y,w,h,P(s),u,v,m,n,r)
+extern int guest32_gdi_memory_dc(uint32_t);
+#define GetCurrentObject(d,k) ((HGDIOBJ)G(GetCurrentObject,P(d),k))
+#define GetObjectA(b,n,p) G(GetObjectA,P(b),n,P(p))
+#define GetObjectW(b,n,p) G(GetObjectW,P(b),n,P(p))
 #define DeleteDC(d) G(DeleteDC,P(d))
 int main(void)
 {
@@ -54,6 +58,23 @@ void start(void)
     if (!dib || !out.bits || out.guard!=0xbadf00d) ExitProcess(2);
     HGDIOBJ original=SelectObject(dc,dib);
     if (!original || !SetStretchBltMode(dc,COLORONCOLOR)) ExitProcess(3);
+    static struct { DIBSECTION section; DWORD guard; } obj;
+    obj.guard=0xfeed1234;
+    if (GetCurrentObject(dc,OBJ_BITMAP)!=dib ||
+        GetObjectA(dib,0,NULL)!=sizeof(BITMAP) ||
+        GetObjectW(dib,sizeof(DIBSECTION),&obj.section)!=sizeof(DIBSECTION) ||
+        obj.section.dsBm.bmBits!=out.bits || obj.section.dsBm.bmWidthBytes!=12 ||
+        obj.section.dsBmih.biWidth!=3 || obj.section.dsBmih.biHeight!=2 ||
+        obj.section.dsBmih.biBitCount!=24 || obj.guard!=0xfeed1234) ExitProcess(14);
+    if (GetObjectA(other,sizeof(BITMAP),&obj.section)!=sizeof(BITMAP) ||
+        obj.section.dsBm.bmBits || obj.section.dsBm.bmWidth!=6 ||
+        obj.section.dsBmih.biWidth!=3) ExitProcess(15);
+#ifdef HOST_GDI
+    assert(guest32_gdi_memory_dc(P(dc)) && !guest32_gdi_memory_dc(P(screen)));
+#else
+    if (!GetDeviceCaps(dc,HORZRES) || GetDeviceCaps(dc,HORZRES)!=GetDeviceCaps(screen,HORZRES))
+        ExitProcess(16);
+#endif
     if (SetPixel(dc,1,1,RGB(10,20,30))!=RGB(10,20,30) ||
         GetPixel(dc,1,1)!=RGB(10,20,30) || GetPixel(dc,-1,0)!=CLR_INVALID) ExitProcess(4);
     BYTE *raw=out.bits;
@@ -89,7 +110,7 @@ void start(void)
         pixels[6]!=0x12345678) ExitProcess(8);
     if (!DeleteObject(dib) || !DeleteObject(other) || !DeleteDC(dc)) ExitProcess(9);
 #ifdef HOST_GDI
-    assert(!mappings && !DeleteDC(dc) && !DeleteObject(dib));
+    assert(!guest32_gdi_memory_dc(P(dc)) && !mappings && !DeleteDC(dc) && !DeleteObject(dib));
 #else
     ReleaseDC(NULL,screen);
 #endif

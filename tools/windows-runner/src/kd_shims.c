@@ -2394,7 +2394,8 @@ u32 user32_guest(const char *name, const u32 *a)
     }
     if (!strcmp(name,"GetDeviceCaps")) {
         unsigned slot=a[0]-0x4100;
-        if (slot>=32 || !(contexts & (1u<<slot))) return 0;
+        extern int guest32_gdi_memory_dc(u32);
+        if (slot>=32 ? !guest32_gdi_memory_dc(a[0]) : !(contexts & (1u<<slot))) return 0;
         int w,h;
         display_size(&w,&h);
         switch (a[1]) {
