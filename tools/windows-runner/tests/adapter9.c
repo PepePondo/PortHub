@@ -3,6 +3,7 @@
 #define COBJMACROS
 #include <windows.h>
 #include <d3d9.h>
+#include "shaders.h"
 #include <assert.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -90,8 +91,26 @@ uint64_t bx_call(void *fn, int n, ...)
         assert(fn == (void *)api->lpVtbl->Release);
         return IDirect3D9_Release(api);
     }
+    if (device && v[0]!=(uintptr_t)device) {
+        IUnknown *obj=(void *)v[0];
+        if (fn==(void *)obj->lpVtbl->Release) return obj->lpVtbl->Release(obj);
+        IDirect3DSurface9 *surface=(void *)v[0];
+        assert(fn==(void *)surface->lpVtbl->GetDesc);
+        return IDirect3DSurface9_GetDesc(surface,(void *)v[1]);
+    }
     assert(device && v[0] == (uintptr_t)device);
 #define IS(method) (fn == (void *)device->lpVtbl->method)
+    if (IS(CreateVertexShader)) return IDirect3DDevice9_CreateVertexShader(device,(void *)v[1],(void *)v[2]);
+    if (IS(CreatePixelShader)) return IDirect3DDevice9_CreatePixelShader(device,(void *)v[1],(void *)v[2]);
+    if (IS(CreateVertexDeclaration)) return IDirect3DDevice9_CreateVertexDeclaration(device,(void *)v[1],(void *)v[2]);
+    if (IS(SetVertexDeclaration)) return IDirect3DDevice9_SetVertexDeclaration(device,(void *)v[1]);
+    if (IS(SetVertexShader)) return IDirect3DDevice9_SetVertexShader(device,(void *)v[1]);
+    if (IS(SetPixelShader)) return IDirect3DDevice9_SetPixelShader(device,(void *)v[1]);
+    if (IS(SetPixelShaderConstantF)) return IDirect3DDevice9_SetPixelShaderConstantF(device,v[1],(void *)v[2],v[3]);
+    if (IS(GetRenderTarget)) return IDirect3DDevice9_GetRenderTarget(device,v[1],(void *)v[2]);
+    if (IS(SetRenderTarget)) return IDirect3DDevice9_SetRenderTarget(device,v[1],(void *)v[2]);
+    if (IS(CreateRenderTarget)) return IDirect3DDevice9_CreateRenderTarget(device,v[1],v[2],v[3],v[4],v[5],v[6],(void *)v[7],NULL);
+    if (IS(StretchRect)) return IDirect3DDevice9_StretchRect(device,(void *)v[1],NULL,(void *)v[3],NULL,v[5]);
     if (IS(GetCreationParameters)) return IDirect3DDevice9_GetCreationParameters(device,(void *)v[1]);
     if (IS(GetViewport)) return IDirect3DDevice9_GetViewport(device,(void *)v[1]);
     if (IS(Reset)) return IDirect3DDevice9_Reset(device,(void *)v[1]);
@@ -247,6 +266,45 @@ int main(void)
         texture=NULL;
     }
     puts("D3D9 DXT1/3/5 four-level round trips passed");
+    vb=NULL;
+    ib=NULL;
+    static const D3DVERTEXELEMENT9 layout[]={
+        {0,0,D3DDECLTYPE_FLOAT4,D3DDECLMETHOD_DEFAULT,D3DDECLUSAGE_POSITION,0},D3DDECL_END()
+    };
+    const float points[][4]={{0,0.8f,0,1},{0.8f,-0.8f,0,1},{-0.8f,-0.8f,0,1}};
+    const float tint[]={1,0.5f,0,1};
+    assert(sizeof vs9<1024 && sizeof ps9<1024);
+    memcpy(arena+2048,vs9,sizeof vs9);
+    memcpy(arena+3072,ps9,sizeof ps9);
+    memcpy(arena+512,layout,sizeof layout);
+    memcpy(arena+640,points,sizeof points);
+    memcpy(arena+768,tint,sizeof tint);
+    pp[105]=0xabcdef01;
+    assert(!DRAW(CreateVertexDeclaration,d,base+512,base+400));
+    assert(!DRAW(CreateVertexShader,d,base+2048,base+404));
+    assert(!DRAW(CreatePixelShader,d,base+3072,base+408));
+    assert(!DRAW(SetVertexDeclaration,d,pp[100]));
+    assert(!DRAW(SetVertexShader,d,pp[101]));
+    assert(!DRAW(SetPixelShader,d,pp[102]));
+    assert(!DRAW(SetPixelShaderConstantF,d,0,base+768,1));
+    assert(!DRAW(GetRenderTarget,d,0,base+412));
+    assert(!CALL("IDirect3DSurface9.GetDesc",pp[103],base+800));
+    D3DSURFACE_DESC *desc=(void *)(arena+800);
+    assert(desc->Width==320 && desc->Height==240);
+    assert(!DRAW(CreateRenderTarget,d,320,240,desc->Format,0,0,FALSE,base+416,0));
+    assert(pp[105]==0xabcdef01);
+    assert(!DRAW(SetRenderTarget,d,0,pp[104]));
+    assert(!DRAW(Clear,d,0,0,D3DCLEAR_TARGET,0xff101020,0x3f800000,0));
+    assert(!DRAW(BeginScene,d));
+    assert(!DRAW(DrawPrimitiveUP,d,D3DPT_TRIANGLELIST,1,base+640,16));
+    assert(!DRAW(EndScene,d));
+    assert(!DRAW(SetRenderTarget,d,0,pp[103]));
+    assert(!DRAW(StretchRect,d,pp[104],0,pp[103],0,D3DTEXF_NONE));
+    assert(!IDirect3DDevice9_GetRenderTargetData(device,back,read));
+    center=pixel(read,160,120);
+    printf("D3D9 shader target center %06lx\n",center);
+    assert((center==0xff8000 || center==0xff7f00) && pixel(read,0,0)==corner);
+    for (int k=100;k<=104;k++) CALL("Release",pp[k]);
     IDirect3DSurface9_Release(read);
     IDirect3DSurface9_Release(back);
     assert((int32_t)DRAW(Present,d,0,0,0,0) >= 0);

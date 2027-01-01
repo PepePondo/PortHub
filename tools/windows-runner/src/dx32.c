@@ -6,7 +6,8 @@
 #include <stdlib.h>
 #include <unistd.h>
 
-enum iface { IDirect3D9, IDirect3DDevice9, IDirect3DTexture9, IDirect3DVertexBuffer9, IDirect3DIndexBuffer9, TYPES };
+enum iface { IDirect3D9, IDirect3DDevice9, IDirect3DTexture9, IDirect3DVertexBuffer9, IDirect3DIndexBuffer9,
+    IDirect3DVertexDeclaration9, IDirect3DVertexShader9, IDirect3DPixelShader9, IDirect3DSurface9, TYPES };
 typedef struct { enum iface type; const char *name; unsigned slot, words; } method;
 #define METHOD(type, name, slot, words) {type, #type "." #name, slot, words},
 static const method methods[] = {
@@ -14,7 +15,7 @@ static const method methods[] = {
 };
 #undef METHOD
 
-enum { SLOTS = 128, OBJECTS = 256 };
+enum { SLOTS = 128, OBJECTS = 2048 };
 typedef struct {
     uint32_t tables[TYPES][SLOTS];
     uint32_t objects[OBJECTS];
@@ -100,6 +101,28 @@ static uint64_t forward(uint64_t self, int slot, int words, const uint64_t *v)
 }
 
 #define INVALID_CALL 0x8876086cu
+
+// Output interfaces need an eight-byte temporary, even on failure.
+static uint32_t output_object(uint64_t self,const method *m,uint64_t *v,unsigned pos,enum iface type)
+{
+    uint32_t *out=(void *)(uintptr_t)v[pos];
+    if (!out) return INVALID_CALL;
+    uint64_t native=0;
+    v[pos]=(uintptr_t)&native;
+    uint32_t hr=forward(self,m->slot,m->words,v);
+    *out=(int32_t)hr<0 ? 0 : wrap(type,native);
+    return hr;
+}
+
+static int input_object(uint64_t *v,unsigned pos,enum iface type)
+{
+    if (!v[pos]) return 1;
+    unsigned i=index_of(v[pos]);
+    if (objects[i].type!=type) return 0;
+    v[pos]=objects[i].ptr;
+    return 1;
+}
+
 uint32_t guest32_dx(const char *name, const uint32_t *a)
 {
     if (!strcmp(name, "Direct3DCreate9")) {
@@ -131,6 +154,31 @@ uint32_t guest32_dx(const char *name, const uint32_t *a)
         }
     if (!m || m->words > 9) unsupported(name);
     for (unsigned j = 1; j < m->words; ++j) v[j] = a[j];
+    if (m->type==IDirect3DTexture9 && m->slot==18)
+        return output_object(self,m,v,2,IDirect3DSurface9);
+    if (m->type==IDirect3DDevice9) {
+        unsigned slot=m->slot;
+        if ((slot>=86 && slot<=88) || (slot>=91 && slot<=93) || (slot>=106 && slot<=108)) {
+            enum iface type=slot<91 ? IDirect3DVertexDeclaration9 :
+                slot<106 ? IDirect3DVertexShader9 : IDirect3DPixelShader9;
+            unsigned op=slot-(slot<91 ? 86 : slot<106 ? 91 : 106);
+            if (op!=1) return output_object(self,m,v,op==0 ? 2 : 1,type);
+            if (!input_object(v,1,type)) return INVALID_CALL;
+        }
+        switch (slot) {
+            case 18: return output_object(self,m,v,4,IDirect3DSurface9);
+            case 28: case 29: case 36:
+                if (a[m->words-1]) return INVALID_CALL;
+                return output_object(self,m,v,m->words-2,IDirect3DSurface9);
+            case 38: case 40: return output_object(self,m,v,m->words-1,IDirect3DSurface9);
+            case 30: case 32: case 34:
+                if (!input_object(v,slot==32 ? 2 : 3,IDirect3DSurface9)) return INVALID_CALL;
+                // fall through to unwrap the source
+            case 35: case 37: case 39:
+                if (!input_object(v,slot==37 ? 2 : 1,IDirect3DSurface9)) return INVALID_CALL;
+                break;
+        }
+    }
     if (m->type == IDirect3D9 && m->slot == 5) {
         // WHQLLevel ends at byte 1100 in both ABIs. Don't copy x64 tail padding.
         if (!a[3]) return INVALID_CALL;

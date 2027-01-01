@@ -22,9 +22,11 @@ try {
         Invoke-FixtureCommand $compiler ($flags + @("$PSScriptRoot/dx_layout.c", "-o", "dx_layout.exe"))
         Invoke-FixtureCommand "./dx_layout.exe"
     }
+    Invoke-FixtureCommand $hostcc ($flags + @("$PSScriptRoot/shaders.c", "-ld3dcompiler_47", "-o", "shaders.exe"))
+    Invoke-FixtureCommand "./shaders.exe" @("shaders.h")
     if ($Graphics) {
         Invoke-FixtureCommand $hostcc ($flags + @("-I$PSScriptRoot/../../unity-runner/il2cpp/src",
-            "-Dgettid=GetCurrentThreadId", "-include", "windows.h", "$PSScriptRoot/adapter9.c",
+            "-I.", "-Dgettid=GetCurrentThreadId", "-include", "windows.h", "$PSScriptRoot/adapter9.c",
             "$PSScriptRoot/../src/dx32.c", "-ld3d9", "-luser32", "-o", "adapter9.exe"))
         Invoke-FixtureCommand "./adapter9.exe"
     }
@@ -43,8 +45,6 @@ try {
         Invoke-FixtureCommand "./map32.exe" @("$name.exe")
         Write-Output "$name passed both ways"
     }
-    Invoke-FixtureCommand $hostcc ($flags + @("$PSScriptRoot/shaders.c", "-ld3dcompiler_47", "-o", "shaders.exe"))
-    Invoke-FixtureCommand "./shaders.exe" @("shaders.h")
     Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/controller.c", "-lkernel32", "-lxinput1_4", "-o", "controller.exe"))
     # Deliberately unresolved imports. Map offline only on Windows.
     Invoke-FixtureCommand (Join-Path $Bin "i686-w64-mingw32-dlltool.exe") @("-d", "$PSScriptRoot/absent32.def", "-l", "absent32.a")
@@ -73,6 +73,7 @@ try {
     Invoke-FixtureCommand $cc ($ui + @("$PSScriptRoot/triangle9.c", "-ld3d9", "-o", "triangle9.exe"))
     Invoke-FixtureCommand $cc ($ui + @("-DTEXTURED", "$PSScriptRoot/triangle9.c", "-ld3d9", "-o", "texture9.exe"))
     Invoke-FixtureCommand $cc ($ui + @("-DPROBE_CAPS", "$PSScriptRoot/triangle9.c", "-ld3d9", "-o", "caps9.exe"))
+    Invoke-FixtureCommand $cc ($ui + @("$PSScriptRoot/shader9.c", "-ld3d9", "-o", "shader9.exe"))
     Invoke-FixtureCommand $cc ($ui + @("-DCOMPRESSED", "-DTEXTURED", "$PSScriptRoot/triangle9.c", "-ld3d9", "-o", "mip9.exe"))
     Invoke-FixtureCommand $cc ($ui + @("-DINDEXED", "-DTEXTURED", "$PSScriptRoot/triangle9.c", "-ld3d9", "-o", "indexed9.exe"))
 } finally {

@@ -10,10 +10,14 @@ static const char shader[] =
     "v.color=float3(id==0,id==1,id==2); return v; }"
     "float4 ps(V v):SV_Target{return float4(v.color,1);}";
 
+static const char legacy[] =
+    "float4 vs9(float4 p:POSITION):POSITION{return p;}"
+    "float4 tint:register(c0); float4 ps9():COLOR0{return tint;}";
+
 static int emit(FILE *out, const char *entry, const char *profile)
 {
     ID3DBlob *code = NULL, *error = NULL;
-    if (FAILED(D3DCompile(shader, sizeof shader - 1, NULL, NULL, NULL, entry, profile,
+    if (FAILED(D3DCompile(entry[2] ? legacy : shader, entry[2] ? sizeof legacy-1 : sizeof shader-1, NULL, NULL, NULL, entry, profile,
             0, 0, &code, &error))) {
         if (error) fputs(ID3D10Blob_GetBufferPointer(error), stderr);
         return 1;
@@ -30,6 +34,7 @@ int main(int argc, char **argv)
 {
     FILE *f = argc == 2 ? fopen(argv[1], "w") : NULL;
     if (!f) return 1;
-    int failed = emit(f, "vs", "vs_4_0") || emit(f, "ps", "ps_4_0");
+    int failed = emit(f, "vs", "vs_4_0") || emit(f, "ps", "ps_4_0") ||
+        emit(f,"vs9","vs_2_0") || emit(f,"ps9","ps_2_0");
     return fclose(f) || failed;
 }
