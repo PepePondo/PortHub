@@ -65,6 +65,11 @@ try {
     Invoke-FixtureCommand "./unwind32.exe"
     Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/access32.c", "-lkernel32", "-o", "access32.exe"))
     Invoke-FixtureCommand "./access32.exe"
+    foreach ($case in @("1","2000","20000","thread")) {
+        $define = if ($case -eq "thread") { "-DTHREAD_ONLY" } else { "-DROUNDS=$case" }
+        Invoke-FixtureCommand $cc ($guest + @($define, "$PSScriptRoot/catch32.c", "-lkernel32", "-lntdll", "-o", "catch$case.exe"))
+        Invoke-FixtureCommand "./catch$case.exe"
+    }
     $ui = $guest + @("-I.", "-luser32", "-lkernel32")
     Invoke-FixtureCommand $cc ($ui + @("$PSScriptRoot/window32.c", "-lgdi32", "-o", "window32.exe"))
     Invoke-FixtureCommand "./window32.exe"
