@@ -9,6 +9,13 @@ void start(void)
     if (!pid || pid() != GetCurrentProcessId()) ExitProcess(2);
     if (GetProcAddress(mod, "PortHubAbsentExport") || GetLastError() != ERROR_PROC_NOT_FOUND)
         ExitProcess(3);
+    LARGE_INTEGER freq, begin, end;
+    FILETIME utc = {0};
+    GetSystemTimeAsFileTime(&utc);
+    if (!utc.dwHighDateTime || !QueryPerformanceFrequency(&freq) || freq.QuadPart <= 0) ExitProcess(5);
+    if (!QueryPerformanceCounter(&begin)) ExitProcess(6);
+    Sleep(2);
+    if (!QueryPerformanceCounter(&end) || end.QuadPart <= begin.QuadPart) ExitProcess(7);
     if (!FreeLibrary(mod)) ExitProcess(4);
     ExitProcess(0);
 }

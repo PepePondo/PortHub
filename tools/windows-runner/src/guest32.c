@@ -33,6 +33,12 @@ static onebridge_t *gates;
 // Each listed function accepts only DWORDs, guest buffers or small handle
 // table indices. A native pointer or a 64-bit result needs its own adapter.
 #define IMPORTS(X) \
+    X(QueryPerformanceCounter, 1) \
+    X(QueryPerformanceFrequency, 1) \
+    X(TlsAlloc, 0) \
+    X(TlsSetValue, 2) \
+    X(TlsGetValue, 1) \
+    X(TlsFree, 1) \
     X(Sleep, 1) \
     X(GetStdHandle, 1) \
     X(WriteFile, 5) \
@@ -106,6 +112,7 @@ static entry32 api[] = {
     USER(PeekMessageW, 5), USER(TranslateMessage, 1), USER(DispatchMessageW, 1),
     USER(PostQuitMessage, 1), USER(DefWindowProcW, 4),
     IMPORTS(DESCRIBE)
+    {"GetSystemTimeAsFileTime", 1, NULL, "kernel32.dll", "GetSystemTimePreciseAsFileTime", NULL},
     {"GetTickCount", 0, NULL, "kernel32.dll", "GetTickCount64", NULL},
     {"XInputGetState", 2, NULL, "xinput1_4.dll", "XInputGetState", NULL},
 };

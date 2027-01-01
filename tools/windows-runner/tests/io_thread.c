@@ -2,8 +2,11 @@
 #include <windows.h>
 #define CHECK(x,n) do { if (!(x)) ExitProcess(n); } while (0)
 
+static DWORD tls;
 static DWORD WINAPI worker(void *arg)
 {
+    if (TlsGetValue(tls) || GetLastError() || !TlsSetValue(tls,arg) || TlsGetValue(tls) != arg)
+        return 1;
     *(volatile DWORD *)arg = 0x12345678;
     return 42;
 }
@@ -12,10 +15,13 @@ void start(void)
 {
     DWORD *p = VirtualAlloc(NULL, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
     CHECK(p && !*p, 1);
+    tls = TlsAlloc();
+    CHECK(tls != TLS_OUT_OF_INDEXES && TlsSetValue(tls,p+1), 16);
     HANDLE thread = CreateThread(NULL, 0, worker, p, 0, NULL);
     CHECK(thread && WaitForSingleObject(thread, 5000) == WAIT_OBJECT_0, 2);
     DWORD rc, n;
     CHECK(GetExitCodeThread(thread, &rc) && rc == 42 && *p == 0x12345678, 3);
+    CHECK(TlsGetValue(tls) == p+1 && TlsFree(tls), 17);
     CHECK(CloseHandle(thread), 4);
     HANDLE file = CreateFileW(L"ph-i386-test.tmp", GENERIC_READ | GENERIC_WRITE, 0, NULL,
         CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
