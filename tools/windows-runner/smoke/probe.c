@@ -230,17 +230,24 @@ static int number_test(void)
     return 0;
 }
 
+// Check both bounds directly. Importing fabs through the guest CRT to
+// validate the CRT itself can let negative errors pass on a missing import.
+static int small_error(float delta)
+{
+    return -1e-6f < delta && delta < 1e-6f;
+}
+
 // The compiler replaces most of these with instructions, so call through
 // pointers. Every one has its argument or its result in XMM0.
 static int math_test(void)
 {
     float (*volatile f[])(float) = {acosf, asinf, sinhf, log10f};
     const float in[] = {-1, 0.5f, 1, 1000}, out[] = {3.1415927f, 0.5235988f, 1.1752012f, 3};
-    for (int i = 0; i < 4; ++i) CHECK(fabsf(f[i](in[i]) - out[i]) < 1e-6f, 130 + i);
+    for (int i = 0; i < 4; ++i) CHECK(small_error(f[i](in[i]) - out[i]), 130 + i);
     float (*volatile raise)(float, float) = powf;
     float (*volatile larger)(float, float) = fmaxf, (*volatile smaller)(float, float) = fminf;
     float (*volatile nearest)(float) = roundf;
-    CHECK(fabsf(raise(10, -0.3f) - 0.5011872f) < 1e-6f && nearest(-2.5f) == -3 &&
+    CHECK(small_error(raise(10, -0.3f) - 0.5011872f) && nearest(-2.5f) == -3 &&
           larger(-1, 2) == 2 && smaller(-1, 2) == -1, 128);
     double (*volatile power)(double) = exp2;
     double (*volatile split)(double, int *) = frexp;
