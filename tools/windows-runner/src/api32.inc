@@ -74,7 +74,18 @@ extern uint32_t guest32_sync(const char *,const uint32_t *);
 #define SYNC32(fn,n) {#fn,n,NULL,"kernel32.dll",NULL,guest32_sync}
 extern uint32_t guest32_gdi(const char *,const uint32_t *);
 #define GDI32(fn,n) {#fn,n,NULL,"gdi32.dll",NULL,guest32_gdi}
+extern uint32_t guest32_basic(const char *,const uint32_t *);
 static entry32 api[] = {
+    {"lstrlenA",1,NULL,"kernel32.dll",NULL,guest32_basic},
+    {"lstrcpynA",3,NULL,"kernel32.dll",NULL,guest32_basic},
+    {"lstrcpyA",2,NULL,"kernel32.dll",NULL,guest32_basic},
+    {"lstrcatA",2,NULL,"kernel32.dll",NULL,guest32_basic},
+    {"lstrcmpiA",2,NULL,"kernel32.dll",NULL,guest32_basic},
+    {"lstrcmpA",2,NULL,"kernel32.dll",NULL,guest32_basic},
+    {"MulDiv",3,NULL,"kernel32.dll",NULL,guest32_basic},
+    {"GlobalAddAtomA",1,NULL,"kernel32.dll",NULL,guest32_basic},
+    {"GlobalDeleteAtom",1,NULL,"kernel32.dll",NULL,guest32_basic},
+    {"GlobalGetAtomNameA",3,NULL,"kernel32.dll",NULL,guest32_basic},
     {"LoadStringA",4,NULL,"user32.dll",NULL,guest32_gdi},
     {"LoadStringW",4,NULL,"user32.dll",NULL,guest32_gdi},
     {"LoadBitmapA",2,NULL,"user32.dll",NULL,guest32_gdi},
