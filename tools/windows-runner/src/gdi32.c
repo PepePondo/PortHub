@@ -261,6 +261,7 @@ static int stretch(const word *a)
 
 static word graphics_request(const char *name,const word *a)
 {
+    if (!strcmp(name,"TranslateCharsetInfo")) return charset32(a);
     if (!strcmp(name,"StretchBlt")) return stretch(a);
     if (!strcmp(name,"CreateCompatibleDC")) {
         if (a[0] && !find_dc(a[0]) && !display_dc(a[0])) return 0;
@@ -305,7 +306,7 @@ static word graphics_request(const char *name,const word *a)
             return old;
         }
         if (!strcmp(name,"GetCurrentObject") && a[1]==6) return t->font;
-        if (!strncmp(name,"GetGlyphOutline",15) || !strncmp(name,"GetCharacterPlacement",21) ||
+        if (!strcmp(name,"GetFontLanguageInfo") || !strncmp(name,"GetGlyphOutline",15) || !strncmp(name,"GetCharacterPlacement",21) ||
             strstr(name,"Text") || !strncmp(name,"SetBk",5) ||
             !strcmp(name,"MoveToEx") || !strcmp(name,"SetMapMode")) return text_request32(name,a,t);
     }

@@ -59,6 +59,9 @@ int32_t *guest32_raster(const uint16_t *text,int n,int height,int flags,int draw
 #define TextOutA(d,x,y,s,n) G(TextOutA,P(d),x,y,P(s),n)
 #define GetCharacterPlacementW(d,s,n,w,g,f) G(GetCharacterPlacementW,P(d),P(s),n,w,P(g),f)
 #define GetGlyphOutlineW(d,i,f,m,n,b,t) G(GetGlyphOutlineW,P(d),i,f,P(m),n,P(b),P(t))
+#define GetFontLanguageInfo(d) G(GetFontLanguageInfo,P(d))
+#define TranslateCharsetInfo(s,p,f) G(TranslateCharsetInfo,P(s),P(p),f)
+#define GetOutlineTextMetricsA(d,n,p) G(GetOutlineTextMetricsA,P(d),n,P(p))
 #define DeleteDC(d) G(DeleteDC,P(d))
 int main(void)
 {
@@ -85,6 +88,17 @@ void start(void)
     if (!GetTextExtentPoint32A(dc,"Menu",4,&narrow) ||
         !GetTextExtentPoint32W(dc,L"Menu",4,&wide) || narrow.cx<=0 ||
         narrow.cx!=wide.cx || wide.cy!=metrics.tm.tmHeight) ExitProcess(18);
+    static union { OUTLINETEXTMETRICA otm; BYTE bytes[1024]; } outline;
+    CHARSETINFO charset;
+    UINT need=GetOutlineTextMetricsA(dc,0,NULL);
+    if (need<sizeof outline.otm || need>=sizeof outline.bytes) ExitProcess(27);
+    outline.bytes[need]=77;
+    if (GetOutlineTextMetricsA(dc,need,&outline.otm)!=need || outline.bytes[need]!=77 ||
+        outline.otm.otmTextMetrics.tmHeight!=wide.cy || !outline.otm.otmEMSquare ||
+        (UINT_PTR)outline.otm.otmpFamilyName<sizeof outline.otm ||
+        (UINT_PTR)outline.otm.otmpFamilyName>=need) ExitProcess(28);
+    if (!TranslateCharsetInfo((DWORD *)1252,&charset,TCI_SRCCODEPAGE) ||
+        charset.ciCharset!=ANSI_CHARSET || GetFontLanguageInfo(dc)==GDI_ERROR) ExitProcess(29);
     static GCP_RESULTSW place;
     WCHAR ids[5]={0};
     int advances[4];

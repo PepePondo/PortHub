@@ -65,13 +65,41 @@ static word font_object32(logical_font32 *f,const word *a,int wide)
     return len;
 }
 
+// Windows-1252 is the supported single-byte charset. The signature
+// records Basic Latin and the Latin-1 code page only.
+static word charset32(const word *a)
+{
+    if (!a[1]) return 0;
+    if (a[2]==1) {
+        if (a[0]!=0) return 0;
+    } else if (a[2]==2) {
+        if (a[0]!=1252) return 0;
+    } else if (a[2]==3) {
+        if (!a[0] || !(*(const word *)(uintptr_t)a[0]&1)) return 0;
+    } else return 0;
+    word out[8]={0,1252,1,0,0,0,1,0};
+    memcpy((void *)(uintptr_t)a[1],out,sizeof out);
+    return 1;
+}
+
+static uint16_t ansi32(uint8_t c)
+{
+    static const uint16_t high[32]={
+        0x20ac,129,0x201a,0x192,0x201e,0x2026,0x2020,0x2021,
+        0x2c6,0x2030,0x160,0x2039,0x152,141,0x17d,143,
+        144,0x2018,0x2019,0x201c,0x201d,0x2022,0x2013,0x2014,
+        0x2dc,0x2122,0x161,0x203a,0x153,157,0x17e,0x178
+    };
+    return c>=128 && c<160 ? high[c-128] : c;
+}
+
 static int32_t *raster32(logical_font32 *f,const void *str,int count,int wide,int draw)
 {
     if (count<0 || count>16384 || (!str && count)) return NULL;
     uint16_t *text=calloc(count+1,sizeof *text);
     if (!text) return NULL;
     if (wide && count) memcpy(text,str,count*2);
-    else for (int i=0;i<count;i++) text[i]=((const uint8_t *)str)[i];
+    else for (int i=0;i<count;i++) text[i]=ansi32(((const uint8_t *)str)[i]);
     int flags=(f->weight>=600) | (!!f->italic<<1) | (!!f->underline<<2) | (!!f->strike<<3);
     if ((f->pitch&3)==1 || (f->pitch&0xf0)==0x30) flags|=16;
     else if ((f->pitch&0xf0)==0x10) flags|=32;
@@ -93,7 +121,7 @@ static word placement32(logical_font32 *f,const word *a,int wide)
     uint16_t *s=calloc(n,sizeof *s);
     if (!s) return 0;
     for (int i=0;i<n;i++) {
-        s[i]=wide ? ((const uint16_t *)(uintptr_t)a[1])[i] : ((const uint8_t *)(uintptr_t)a[1])[i];
+        s[i]=wide ? ((const uint16_t *)(uintptr_t)a[1])[i] : ansi32(((const uint8_t *)(uintptr_t)a[1])[i]);
         if (s[i]>=0xd800 && s[i]<=0xdfff) { free(s); return 0; }
     }
     int32_t *r=raster32(f,s,n,1,2);
@@ -125,7 +153,7 @@ static word outline32(logical_font32 *f,const word *a,int wide)
     if (!a[3] || !matrix || matrix[0]!=65536 || matrix[1] || matrix[2] || matrix[3]!=65536 ||
         (fmt!=0 && fmt!=1 && (fmt<4 || fmt>6)) || a[1]>65535 ||
         (!wide && !(a[2]&128) && a[1]>255)) return UINT32_MAX;
-    uint16_t c=a[1];
+    uint16_t c=wide || (a[2]&128) ? a[1] : ansi32(a[1]);
     int32_t *r=raster32(f,&c,1,1,1);
     if (!r) return UINT32_MAX;
     int left=r[0],top=r[1],right=0,bottom=0;
@@ -172,6 +200,58 @@ static word metrics32(logical_font32 *f,void *out,int wide)
     p[3]=(f->pitch&0xf0)|4|((f->pitch&3)!=1); p[4]=f->charset;
     memcpy(out,data,wide ? 60 : 56);
     return 1;
+}
+
+// OUTLINETEXTMETRICA uses four byte offsets into the caller's buffer.
+// Report a synthetic 1000-unit em for the Android logical face. Vertical
+// and ink heights use the selected size, not the font's design units.
+static word outline_metrics32(logical_font32 *f,const word *a)
+{
+    word data[96]={0};
+    char *bytes=(char *)data;
+    const char *family=(f->pitch&3)==1 || (f->pitch&0xf0)==0x30 ? "monospace" :
+                       (f->pitch&0xf0)==0x10 ? "serif" : "sans-serif";
+    const char *style=f->weight>=600 ? (f->italic ? "Bold Italic" : "Bold") :
+                                      (f->italic ? "Italic" : "Regular");
+    const char *names[]={family,family,style,family};
+    word len=212;
+    for (unsigned i=0;i<4;i++) {
+        data[49+i]=len;
+        size_t n=strlen(names[i])+1;
+        memcpy(bytes+len,names[i],n);
+        len+=n;
+    }
+    if (!a[2]) return len;
+    if (!a[1] || !metrics32(f,data+1,0)) return 0;
+    data[18]=(f->italic ? 1 : 0)|(f->weight>=600 ? 32 : 0);
+    data[20]=1;
+    data[23]=1000;
+    data[24]=data[30]=data[33]=data[2];
+    data[25]=data[32]=data[34]=-data[3];
+    data[31]=data[7];
+    data[36]=data[45]=data[47]=1;
+    data[46]=data[2]/3;
+    data[48]=-1;
+    for (int i=0;i<2;i++) {
+        int32_t *r=raster32(f,i ? "x" : "H",1,0,1);
+        if (!r) return 0;
+        int first=r[1],end=0;
+        for (int y=0;y<r[1];y++) for (int x=0;x<r[0];x++)
+            if ((word)r[5+y*r[0]+x]>>24) {
+                if (y<first) first=y;
+                end=y+1;
+                break;
+            }
+        data[27+i]=end ? end-first : 0;
+        free(r);
+    }
+    if (a[1]<len) {
+        len=a[1]<212 ? a[1] : 212;
+        memset(data+49,0,16);
+    }
+    data[0]=len;
+    memcpy((void *)(uintptr_t)a[2],data,len);
+    return len;
 }
 
 static bitmap *drawing_target(word);
@@ -272,6 +352,9 @@ static word text_request32(const char *name,const word *a,text_dc32 *t)
     logical_font32 *f=font32(t->font);
     if (!f) return 0;
     int wide=name[strlen(name)-1]=='W';
+    if (!strcmp(name,"GetOutlineTextMetricsA")) return outline_metrics32(f,a);
+    // Only the kerning request is supported for proportional Latin runs.
+    if (!strcmp(name,"GetFontLanguageInfo")) return (f->pitch&3)==1 || (f->pitch&0xf0)==0x30 ? 0 : 8;
     if (!strncmp(name,"GetGlyphOutline",15)) return outline32(f,a,wide);
     if (!strncmp(name,"GetCharacterPlacement",21)) return placement32(f,a,wide);
     if (strstr(name,"TextOut") || !strncmp(name,"DrawText",8)) return draw_run32(name,a,t,f,wide);
