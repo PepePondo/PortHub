@@ -53,6 +53,7 @@ extern void set_last_error(uint32_t);
 static onebridge_t *gates;
 
 #include "api32.inc"
+#include "format32.inc"
 #define GATE_BYTES ((COUNT + 1 + DX32_SLOTS) * sizeof *gates)
 
 // A callback can re-enter a shim. Preserve the interrupted interpreter's
@@ -127,6 +128,13 @@ static void invoke_impl(void *context, void *data)
     uint32_t a[12] = {0};
     memcpy(a, (void *)(sp + 4), bytes - 4);
 
+    if (call->convention==CDECL32 && !strcmp(call->name,"wsprintfA")) {
+        size_t remaining=(uintptr_t)stack+STACK_SIZE-sp-bytes;
+        R_RAX=format32((char *)(uintptr_t)a[0],(const char *)(uintptr_t)a[1],
+                       (const uint32_t *)(sp+bytes),remaining/4);
+        return;
+    }
+    if (!strcmp(call->name,"CharUpperA")) { R_RAX=upper32(a[0]); return; }
     if (call->adapter == guest32_dx) {
         if (!strncmp(call->name, "Unsupported", 11)) {
             // An unknown stdcall signature cannot safely pop the caller's arguments.

@@ -196,6 +196,8 @@ static entry32 api[] = {
     USER(SetScrollPos,4), USER(GetScrollPos,2), USER(ShowScrollBar,3),
     USER(GetMessageA,4), USER(GetMessageW,4), USER(GetMessageTime,0), USER(GetMessagePos,0),
     USER(GetKeyState,1), USER(InvalidateRect,3), USER(ValidateRect,2), USER(UpdateWindow,1),
+    {"wsprintfA",2,NULL,"user32.dll",NULL,user32_guest,CDECL32},
+    USER(CharUpperA,1),
     USER(LoadMenuA,2), USER(LoadMenuW,2), USER(LoadAcceleratorsA,2), USER(LoadAcceleratorsW,2),
     USER(TranslateAcceleratorA,3), USER(TranslateAcceleratorW,3),
     USER(CreateMenu,0), USER(CreatePopupMenu,0), USER(AppendMenuA,4), USER(AppendMenuW,4),
