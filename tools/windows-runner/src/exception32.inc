@@ -45,22 +45,87 @@ static word registration(const char *name,const word *a)
     return result;
 }
 
-static int walk_frames(exception32 *e,word *head,word low,word high,int unwind,word target)
+enum { NONCONTINUABLE=1, UNWINDING=2, EXIT_UNWIND=4, BAD_STACK=8, NESTED=16 };
+typedef struct active_frame {
+    word address;
+    int unwind;
+    struct active_frame *outer;
+} active_frame;
+static _Thread_local active_frame *active;
+
+static int valid_frame(word p,word low,word high)
 {
-    word current=*head;
-    while (current!=UINT32_MAX && current!=target) {
-        if (current<low || current>high-8 || (current&3)) return -1;
-        const word *frame=(const word *)(uintptr_t)current;
-        word next=frame[0];
-        if (next<=current || !frame[1]) return -1;
-        word args[]={LOW(e->record),current,LOW(e->context),LOW(&e->dispatcher)};
-        word disposition=guest32_handler(frame[1],args,4);
-        if (!unwind && disposition==0) return 1; // ExceptionContinueExecution
-        if (disposition!=1) return -1; // nested and collided unwinds need more state
-        if (unwind) *head=next;
+    return p>=low && p<high && high-p>=8 && !(p&3);
+}
+
+// Validate a destination before discarding any registration. A handler
+// cannot nominate an arbitrary address inside the stack as a restart point.
+static int reachable(word current,word target,word low,word high)
+{
+    for (;;) {
+        if (current==UINT32_MAX) return target==UINT32_MAX;
+        if (!valid_frame(current,low,high)) return 0;
+        if (current==target) return 1;
+        word next=*(word *)(uintptr_t)current;
+        if (next<=current || next>target) return 0;
         current=next;
     }
-    return unwind && target && current!=target ? -1 : 0;
+}
+
+static int walk_frames(exception32 *e,word *head,word low,word high,int unwind,word target)
+{
+    word current=*head, nested_until=0;
+    if (unwind && !target) target=UINT32_MAX;
+    if (unwind && !reachable(current,target,low,high)) return -1;
+    while (current!=UINT32_MAX && current!=target) {
+        if (!valid_frame(current,low,high)) { e->record[1]|=BAD_STACK; return -1; }
+        const word *frame=(const word *)(uintptr_t)current;
+        word next=frame[0];
+        if (next<=current || !frame[1]) { e->record[1]|=BAD_STACK; return -1; }
+
+        // A second exception can reach a handler which is still running.
+        // Mark the nested dispatch, or skip cleanup already in progress.
+        int collided=0;
+        for (active_frame *f=active;f;f=f->outer) {
+            if (f->address!=current) continue;
+            if (unwind && f->unwind) collided=1;
+            if (!unwind && !f->unwind) {
+                e->record[1]|=NESTED;
+                if (nested_until<current) nested_until=current;
+            }
+        }
+        e->dispatcher=0;
+        word args[]={LOW(e->record),current,LOW(e->context),LOW(&e->dispatcher)};
+        active_frame call={current,unwind,active};
+        active=&call;
+        word disposition=collided ? 1 : guest32_handler(frame[1],args,4);
+        active=call.outer;
+        if (current==nested_until) {
+            e->record[1]&=~NESTED;
+            nested_until=0;
+        }
+        if (!unwind && disposition==0) return 1;
+        if (!unwind && disposition==2) {
+            if (!reachable(next,e->dispatcher,low,high) || e->dispatcher==UINT32_MAX) return -1;
+            e->record[1]|=NESTED;
+            if (nested_until<e->dispatcher) nested_until=e->dispatcher;
+        } else if (unwind && disposition==3) {
+            word restart=e->dispatcher;
+            if (restart>=target || !reachable(current,restart,low,high)) return -1;
+            next=*(word *)(uintptr_t)restart;
+            if (next<=restart || next>target) return -1;
+        } else if (disposition!=1) return -1;
+        if (unwind) {
+            // An inner unwind may already have released this and later frames.
+            if (*head!=current) {
+                if (*head<=current || *head>target || !reachable(next,*head,low,high)) return -1;
+                next=*head;
+            }
+            *head=next;
+        }
+        current=next;
+    }
+    return unwind && current!=target ? -1 : 0;
 }
 
 static int dispatch_exception(exception32 *e,word *head,word low,word high)
@@ -74,7 +139,7 @@ static int dispatch_exception(exception32 *e,word *head,word low,word high)
     e->pointers[0]=LOW(e->record);
     e->pointers[1]=LOW(e->context);
     word args[]={LOW(e->pointers)};
-    int continuable=!(e->record[1]&1);
+    int continuable=!(e->record[1]&NONCONTINUABLE);
     for (unsigned i=0;i<n;i++)
         if (guest32_handler(callbacks[i],args,1)==UINT32_MAX) return continuable;
     int found=walk_frames(e,head,low,high,0,UINT32_MAX);
@@ -109,7 +174,7 @@ uint32_t guest32_exception(const char *name,const uint32_t *a)
     if (unwind) {
         if (a[2]) memcpy(r,(void *)(uintptr_t)a[2],sizeof e->record);
         else r[0]=0xc0000027;
-        r[1]|=a[0] ? 2 : 6;
+        r[1]|=UNWINDING | (a[0] ? 0 : EXIT_UNWIND);
         c[44]=a[3];
         ok=walk_frames(e,head,low,low+STACK_SIZE,1,a[0])==0;
     } else {
