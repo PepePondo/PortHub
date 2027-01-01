@@ -45,7 +45,75 @@ public class GameActivity extends NativeActivity {
             if (tx == null) return null;
             tx.setLayer(layer, 1).setVisibility(layer, true).apply();
         }
+        windowWidth = width;
+        windowHeight = height;
+        if (gdiLayer != null && !attachGdi(root))
+            android.util.Log.e("PortHub", "Could not reattach GDI layer");
         return surface;
+    }
+
+    // UI thread only. This surface is a sibling of the Vulkan layer.
+    // No View, input channel or focus change is needed for CPU frames.
+    private SurfaceControl gdiLayer;
+    private Surface gdiSurface;
+    private int gdiWidth, gdiHeight, windowWidth, windowHeight;
+
+    private boolean attachGdi(AttachedSurfaceControl root) {
+        try (SurfaceControl.Transaction tx = root.buildReparentTransaction(gdiLayer)) {
+            if (tx == null) return false;
+            tx.setGeometry(gdiLayer, new android.graphics.Rect(0, 0, gdiWidth, gdiHeight),
+                    new android.graphics.Rect(0, 0, windowWidth, windowHeight), 0);
+            tx.setLayer(gdiLayer, 2).setVisibility(gdiLayer, true).apply();
+            return true;
+        }
+    }
+
+    private void dropGdi() {
+        if (gdiSurface != null) gdiSurface.release();
+        gdiSurface = null;
+        if (gdiLayer != null) {
+            try (SurfaceControl.Transaction tx = new SurfaceControl.Transaction()) {
+                tx.setVisibility(gdiLayer, false).reparent(gdiLayer, null).apply();
+            } finally {
+                gdiLayer.release();
+                gdiLayer = null;
+            }
+        }
+    }
+
+    // Called on first use, resize and retirement only. Native drawing
+    // holds its own reference and never waits for the UI on each frame.
+    public Surface guestGdiSurface(int width, int height) {
+        java.util.concurrent.FutureTask<Surface> task = new java.util.concurrent.FutureTask<>(() -> {
+            dropGdi();
+            if (width <= 0 || height <= 0 || isFinishing() || isDestroyed()) return null;
+            AttachedSurfaceControl root = getWindow().getDecorView().getRootSurfaceControl();
+            if (root == null) return null;
+            gdiWidth = width;
+            gdiHeight = height;
+            gdiLayer = new SurfaceControl.Builder().setName("Windows GDI")
+                    .setBufferSize(width, height).setFormat(android.graphics.PixelFormat.RGBA_8888).build();
+            try {
+                gdiSurface = new Surface(gdiLayer);
+                if (attachGdi(root)) return gdiSurface;
+            } catch (RuntimeException e) {
+                dropGdi();
+                throw e;
+            }
+            dropGdi();
+            return null;
+        });
+        runOnUiThread(task);
+        try {
+            return task.get(3, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException e) {
+            android.util.Log.e("PortHub", "GDI surface transaction failed", e);
+        }
+        task.cancel(false);
+        runOnUiThread(this::dropGdi);
+        return null;
     }
 
     // Called synchronously by a PE32 guest worker. Only Android's UI thread
@@ -180,6 +248,7 @@ public class GameActivity extends NativeActivity {
     }
 
     @Override protected void onDestroy() {
+        dropGdi();
         touch.destroy();
         super.onDestroy();
         // The game's own thread can't be taken down with the activity.
