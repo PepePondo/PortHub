@@ -8,7 +8,6 @@
     X(TlsGetValue, 1) \
     X(TlsFree, 1) \
     X(Sleep, 1) \
-    X(GetStdHandle, 1) \
     X(WriteFile, 5) \
     X(ReadFile, 5) \
     X(CreateFileA, 7) \
@@ -77,7 +76,16 @@ extern uint32_t guest32_gdi(const char *,const uint32_t *);
 extern uint32_t guest32_basic(const char *,const uint32_t *);
 extern uint32_t guest32_registry(const char *,const uint32_t *);
 extern uint32_t guest32_common(const char *,const uint32_t *);
+extern uint32_t guest32_files(const char *,const uint32_t *);
 static entry32 api[] = {
+    {"GetStdHandle",1,NULL,"kernel32.dll",NULL,guest32_files},
+    {"SetStdHandle",2,NULL,"kernel32.dll",NULL,guest32_files},
+    {"FlushFileBuffers",1,NULL,"kernel32.dll",NULL,guest32_files},
+    {"FindFirstFileA",2,NULL,"kernel32.dll",NULL,guest32_files},
+    {"FindNextFileA",2,NULL,"kernel32.dll",NULL,guest32_files},
+    {"FindClose",1,NULL,"kernel32.dll",NULL,guest32_files},
+    {"GetVolumeInformationA",8,NULL,"kernel32.dll",NULL,guest32_files},
+    {"GetFullPathNameA",4,NULL,"kernel32.dll",NULL,guest32_files},
     {"#17",0,NULL,"comctl32.dll",NULL,guest32_common},
     {"InitCommonControls",0,NULL,"comctl32.dll",NULL,guest32_common},
     {"ImageList_Create",5,NULL,"comctl32.dll",NULL,guest32_common},

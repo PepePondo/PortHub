@@ -16,6 +16,7 @@
 #define guest32_basic unused_adapter
 #define guest32_registry unused_adapter
 #define guest32_common unused_adapter
+#define guest32_files unused_adapter
 #define guest32_heap unused_adapter
 #define guest32_startup unused_adapter
 #define guest32_environment unused_adapter
