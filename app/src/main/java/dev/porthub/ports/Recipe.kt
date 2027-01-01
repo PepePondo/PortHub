@@ -595,6 +595,12 @@ data class UnitySpec(
      */
     val playerPrefs: Map<String, Int> = emptyMap(),
     /**
+     * The same for games that keep their settings in a text file: lines written before the game first starts, by file
+     * in the saves folder ("save/01/settings.ini"). A file that's already there, such as one from Steam Cloud, is
+     * never changed.
+     */
+    val firstSettings: Map<String, List<String>> = emptyMap(),
+    /**
      * Environment variables set before Unity's player starts, as "NAME=value". Risk of Rain 2 sets
      * GC_FREE_SPACE_DIVISOR=1: Mono's collector (incremental mode crashes it) then pauses the game a third as often.
      */
@@ -636,21 +642,31 @@ data class UnityRuntime(
  */
 @Serializable
 data class Il2cppSpec(
-    /** Gamepad face buttons: "gamepad" (A is buttonSouth) or "incontrol" (rotated for games that read InControl's actions). */
+    /** Include references held by the ARM64 player when the Windows collector scans its stack. */
+    val nativeStackRoots: Boolean = false,
+    /** Use forward GLES clip depth for fog in converted Unity 2020 shaders. */
+    val clipFog: Boolean = false,
+    /** Unity 2020 games writing under Application.dataPath need a writable folder instead of the Android APK path. */
+    val writableDataPath: Boolean = false,
+    /** Studio 2.01.09 integration with the pinned Android Studio 2.02.12 libraries. */
+    val fmod201To202: Boolean = false,
+    /** Input System layouts "gamepad" or "incontrol", or "legacyDualShock" for Unity joystick polling. */
     val pad: String = "gamepad",
     /** The Retroid's D-pad reports a hat axis: also send it as D-pad keys (GameActivity hatDpad=on). */
     val hatDpad: Boolean = true,
     /** FMOD's arm64 libraries, for games that use FMOD (fetched on the device, pinned). */
     val fmod: LibsSpec? = null,
     /**
-     * Give the Steam stand-in the signed-in account's SteamID64 (loader steamid=), for games that name their save folder
-     * after it, so Steam Cloud downloads land where the game looks.
+     * Give the Steam stand-in the signed-in account's SteamID64 (loader steamid=) for account-specific
+     * saves or games that query Steam achievements during chapter transitions. Ownership still uses needsSteam.
      */
     val steamId: Boolean = false,
     /** The game closes unless Steam is running: as [GodotSpec.needsSteam]. A copy from another store is told that Steam isn't there. */
     val needsSteam: Boolean = false,
     /** Loader computeBuffers=: "cpu" keeps ComputeBuffers in memory and draws indirect instancing from a texture (GLES 3.0). */
     val computeBuffers: String? = null,
+    /** Loader renderTargets=: "rgb10a2" swaps 16-bit-per-channel render targets for 10-bit ones, which Adreno blends much faster. */
+    val renderTargets: String? = null,
     /** Loader patch=: byte patches to GameAssembly.dll ("rva:old hex:new hex;..."), applied only where the old bytes match. */
     val patch: String? = null,
     /**

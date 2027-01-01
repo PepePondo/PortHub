@@ -185,7 +185,7 @@ class UnityBuilder(
             }
             val envLine = if (spec.env.isNotEmpty()) "env=${spec.env.joinToString(";")}\n" else ""
             val steam = steamProperty(recipe, fromSteam)
-            assemble(unsigned, recipe, spec, assets, dex, icon, "saves=${saves.path}\nargs=${spec.unityArgs}\nsettings=${settings.joinToString(",")}\n$steam$data$pad$envLine${prefsLine(spec)}", engine)
+            assemble(unsigned, recipe, spec, assets, dex, icon, "saves=${saves.path}\nargs=${spec.unityArgs}\nsettings=${settings.joinToString(",")}\n$steam$data$pad$envLine${prefsLine(spec)}${firstSettingsLine(spec)}", engine)
             progress(null, "Signing the game's app")
             val signed = File(context.workFiles, "unitybuild/${recipe.id}.apk")
             sign(unsigned, signed)
@@ -228,11 +228,21 @@ class UnityBuilder(
                 val saves = savesDir(folder)
 
                 progress(null, "Preparing the game for Android")
-                run("prepare-il2cpp", game.path, player.path, assets.path)
+                // Local PC installs can have player saves alongside Unity assets. Keep them out of the APK and data zips.
+                val saveFolder = dataSaveFolder(spec.dataDir, recipe.saves?.cloud)
+                run("prepare-il2cpp", game.path, player.path, assets.path,
+                    env = if (saveFolder == null) emptyMap() else mapOf("PREP_SAVE_FOLDER" to saveFolder))
+                // Older patchers ignore PREP_SAVE_FOLDER.
+                check(saveFolder == null || data.listFiles()?.none { it.isDirectory && it.name.equals(saveFolder, true) } == true) {
+                    "Update PortHub before importing a copy with saved games"
+                }
                 if (spec.settings.isNotEmpty()) run("settings", File(data, "globalgamemanagers").path, *spec.settings.toTypedArray())
                 // "aa/..." patterns name Addressables bundles, which go to the APK's assets/aa
                 val (inAa, inData) = spec.gles3.partition { it.startsWith("aa/") }
-                if (spec.gles3.isNotEmpty()) convertShaders(gles3Files(data, inData) + gles3Files(assets, inAa), File(work, "shaders"), "Converting the game's shaders", progress)
+                if (spec.gles3.isNotEmpty()) convertShaders(
+                    gles3Files(data, inData) + gles3Files(assets, inAa), File(work, "shaders"),
+                    "Converting the game's shaders", progress, clipFog = il.clipFog
+                )
 
                 if (spec.convertTextures && desktopTextures() != true) convertTextures(data, progress)
 
@@ -254,8 +264,12 @@ class UnityBuilder(
                     append("banks=${streaming.path}\n")
                     if (zips.isNotEmpty()) append("zips=${zips.joinToString("|") { it.path }}\n")
                     append("persistent=${saves.path}\n")
+                    if (il.nativeStackRoots) append("nativeStackRoots=1\n")
+                    if (il.writableDataPath) append("writableDataPath=1\n")
+                    if (il.fmod201To202 && fmodLibs.isNotEmpty()) append("fmod201To202=1\n")
                     if (il.steamId && fromSteam) steamId()?.let { append("steamid=$it\n") }
                     il.computeBuffers?.let { append("computeBuffers=$it\n") }
+                    il.renderTargets?.let { append("renderTargets=$it\n") }
                     il.patch?.let { append("patch=$it\n") }
                 })
 
@@ -269,8 +283,8 @@ class UnityBuilder(
                 for (f in fmodLibs) engine[f.name] = f
                 val env = if (spec.env.isNotEmpty()) "env=${spec.env.joinToString(";")}\n" else ""
                 val props = "saves=${saves.path}\nargs=${spec.unityArgs}\nil2cppRoot=${gameDir.path}\n$env" +
-                    (if (fmodLibs.isNotEmpty()) "fmod=on\n" else "") + (if (il.hatDpad) "hatDpad=on\n" else "") +
-                    (if (spec.noPadFallbackKeys) "padFallback=off\n" else "") + prefsLine(spec) +
+                    (if (fmodLibs.isNotEmpty()) "fmod=on\n" else "") + padProperty(il) +
+                    (if (spec.noPadFallbackKeys) "padFallback=off\n" else "") + prefsLine(spec) + firstSettingsLine(spec) +
                     steamProperty(recipe, fromSteam)
                 val unsigned = File(work, "unsigned.apk")
                 assemble(unsigned, recipe, spec, assets, dex, icon, props, engine)
@@ -321,7 +335,10 @@ class UnityBuilder(
      * so programs shared between files are translated once; its "file i of n" and "translated d of t" lines give the
      * progress.
      */
-    private suspend fun convertShaders(files: List<File>, work: File, label: String, progress: (Float?, String) -> Unit, video: File? = null) {
+    private suspend fun convertShaders(
+        files: List<File>, work: File, label: String, progress: (Float?, String) -> Unit,
+        video: File? = null, clipFog: Boolean = false
+    ) {
         if (files.isEmpty()) return
         work.deleteRecursively()
         val fileLine = Regex("""^file (\d+) of (\d+)""")
@@ -329,7 +346,10 @@ class UnityBuilder(
         var index = 0
         var count = files.size
         progress(0f, label)
-        val env = video?.let { mapOf("PATCH_ANDROID_VIDEO" to it.path) }.orEmpty()
+        val env = buildMap {
+            video?.let { put("PATCH_ANDROID_VIDEO", it.path) }
+            if (clipFog) put("PATCH_CLIP_FOG", "1")
+        }
         run("gles3", shaderTool.path, work.path, *files.map { it.path }.toTypedArray(), env = env) { line ->
             fileLine.find(line)?.let { m ->
                 index = m.groupValues[1].toInt() - 1; count = m.groupValues[2].toInt()
@@ -758,6 +778,30 @@ class UnityBuilder(
         /** The template APK's placeholder package name and title (tools/unity-runner/template). */
         const val TEMPLATE_PACKAGE = "dev.porthub.unity.template"
         const val TEMPLATE_TITLE = "PortHub game title placeholder"
+
+        /** Only an entire save folder directly under the data directory can be omitted safely. */
+        internal fun dataSaveFolder(dataDir: String, cloud: String?): String? {
+            val path = cloud?.replace('\\', '/')?.trimEnd('/') ?: return null
+            val prefix = "%GameInstall%$dataDir/"
+            if (!path.startsWith(prefix, ignoreCase = true)) return null
+            return path.substring(prefix.length).takeIf { it.isNotBlank() && it != "." && it != ".." && '/' !in it }
+        }
+
+        internal fun padProperty(il: Il2cppSpec): String = when {
+            il.pad == "legacyDualShock" -> "xinput=legacy\n"
+            il.hatDpad -> "hatDpad=on\n"
+            else -> ""
+        }
+
+        /** GameActivity's "firstSettings=<file>|<line>|<line>;<file>|..." line. */
+        internal fun firstSettingsLine(spec: UnitySpec): String {
+            if (spec.firstSettings.isEmpty()) return ""
+            for ((file, lines) in spec.firstSettings) {
+                require(file.split('/').none { it.isEmpty() || it == "." || it == ".." }) { "Not a file in the saves folder: $file" }
+                require((lines + file).none { text -> text.any { it == '|' || it == ';' || it == '\n' || it == '\r' } }) { "Can't be passed on: $file" }
+            }
+            return "firstSettings=" + spec.firstSettings.entries.joinToString(";") { (file, lines) -> (listOf(file) + lines).joinToString("|") } + "\n"
+        }
 
         /** Both Unity players check this property in GameActivity before starting the engine. */
         internal fun steamProperty(recipe: Recipe, fromSteam: Boolean): String {

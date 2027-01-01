@@ -113,7 +113,9 @@ class AnyStoreTest {
     }
 
     @Test fun gamesThatCloseWithoutSteamGetItsRealAnswer() {
-        val asks = recipes.filter { it.steamCheck != null }.map { it.id }
+        val (il2cpp, other) = recipes.filter { it.steamCheck != null }.partition { it.unity?.il2cpp != null }
+        assertEquals(setOf("signalis-unity"), il2cpp.map { it.id }.toSet())
+        val asks = other.map { it.id }
         // Only those that don't run without it, or only as a demo: the others are told that Steam isn't there, and never ask again after 30 days.
         assertEquals(setOf("terraria-tmodloader", "solar-2-ral", "monomoon-godot", "digseum-godot", "nodebuster-godot", "monster-train-unity"), asks.toSet())
     }

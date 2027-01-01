@@ -27,6 +27,7 @@ typedef uint64_t u64; typedef uint32_t u32;
 #define LOG_TAG "porthub-il2cpp"
 
 void shim_note_image(uint8_t* b, size_t s);
+void glformat_install(void);   // glformat.c
 void* cur_teb(void);
 extern int bx_trace_imports;
 
@@ -83,11 +84,12 @@ static void find_root(void)
 
 // il2cpp.properties in the game folder, written by PortHub at set-up. Keys:
 //   data=Game_Data          the game's data folder (default: the folder in the game root ending in _Data)
-//   pad=gamepad|incontrol   gamepad layout for the Unity Input System (see gamepad.inc)
+//   pad=gamepad|incontrol   Unity Input System layout, or legacyDualShock for polling (see legacy_pad.inc)
 //   banks=/path             FMOD banks folder (default: <root>/<data>/StreamingAssets)
 //   zips=/a.zip|/b.zip      the game's data as zips (entries assets/bin/Data/...), mounted in place of OBB files
 //   obbVersion=1            the version code in the OBB file names
 //   persistent=/path        Application.persistentDataPath (where the game keeps its saves)
+//   writableDataPath=1      also return persistent for Application.dataPath (Unity 2020)
 //   trace=icalls[:filter],api,input,fmod,mb   debug logging
 static struct { char key[32], val[480]; } cfg[16]; static int ncfg;
 const char* loader_root(void) { return root; }
@@ -329,6 +331,7 @@ static void do_init(void)
     load_config();
     mount_obbs();
     patch_libunity();
+    glformat_install();
     redirect_stderr();
     bx_trace_imports = 0;
     plugins_install();
@@ -351,7 +354,8 @@ static void do_init(void)
     setenv("BOX64_SHOWSEGV", "1", 0);
     env_pin();
     LOG("bx_init(%s)", stub);
-    if (bx_init(stub)) { LOG("Box64 init failed"); abort(); }
+    const char* roots = loader_cfg("nativeStackRoots");
+    if (bx_init(stub, roots && !strcmp(roots, "1"))) { LOG("Box64 init failed"); abort(); }
     env_check("after Box64 init");
     // Box64's SIGSEGV/SIGBUS handler runs on the faulting stack; on a stack overflow that kills the process silently.
     // A fault in native library code (libc, libunity) also gets its ARM caller logged first: Box64's report only shows x86.
@@ -696,6 +700,7 @@ typedef struct icall {
     int nargs; argd_t a[MAX_ICALL_ARGS]; argd_t ret;
     int clamp0;     // float result clamped at 0 (see il2cpp_add_internal_call)
     int morres;     // Screen.resolutions: add scaled-down modes (see more_resolutions)
+    int joy;        // legacy Unity joystick query, if selected by the recipe
     int persist;    // Application.persistentDataPath: persistent= from il2cpp.properties
 } icall_t;
 
@@ -1015,6 +1020,7 @@ static u64 more_resolutions(u64 arr)
     return out;
 }
 
+#include "legacy_pad.inc"
 static void icall_handler(void* emu, void* data)
 {
     icall_t* ic = data;
@@ -1100,6 +1106,7 @@ static void icall_handler(void* emu, void* data)
     icall_top = fr.prev;
     if (TRACE_IC(ic)) LOG("  -> x0 %llx d0 %g", (unsigned long long)ret[0], *(double*)&ret[2]);
     if (ic->morres) ret[0] = more_resolutions(ret[0]);
+    if (ic->joy) legacy_pad_read(ic->joy, g[1], ret);
     if (ic->persist) ret[0] = C(il2cpp_string_new, 1, (u64)loader_cfg("persistent"));
     argd_t* r = &ic->ret;
     u64* G = bx_emu_gpr(emu); uint8_t* X = bx_emu_xmm(emu);
@@ -1349,7 +1356,12 @@ EXPORT void il2cpp_add_internal_call(const char* name, void* fn)
     // LinearColor.Convert then throws for every light with a black channel, and scenes lose their lights for GI.
     ic->clamp0 = !strcmp(name, "UnityEngine.Mathf::GammaToLinearSpace");
     ic->morres = !strcmp(name, "UnityEngine.Screen::get_resolutions");
-    ic->persist = !strcmp(name, "UnityEngine.Application::get_persistentDataPath") && loader_cfg("persistent");
+    const char* pad = loader_cfg("pad");
+    if (pad && !strcmp(pad, "legacyDualShock")) ic->joy = legacy_pad_query(name);
+    const char* writable = loader_cfg("writableDataPath");
+    ic->persist = loader_cfg("persistent") &&
+        (!strcmp(name, "UnityEngine.Application::get_persistentDataPath") ||
+         (writable && !strcmp(writable, "1") && !strcmp(name, "UnityEngine.Application::get_dataPath")));
     void* br = bx_bridge_cb(icall_handler, ic, ic->name);
     pthread_mutex_lock(&icall_lock); n_icalls++; pthread_mutex_unlock(&icall_lock);
     fwd(I_il2cpp_add_internal_call, (u64)name, (u64)br, 0, 0, 0, 0, 0, 0);

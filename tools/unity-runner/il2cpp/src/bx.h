@@ -9,7 +9,7 @@ typedef struct bx_import {
     int calls;
 } bx_import_t;
 
-int bx_init(const char* stub_path);
+int bx_init(const char* stub_path, int native_roots);
 void bx_register_code(void* p, size_t len, int prot);
 uint64_t bx_call(void* fn, int nargs, ...);
 void* bx_import_bridge(bx_import_t* im);

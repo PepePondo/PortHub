@@ -30,14 +30,19 @@ PortHub writes `il2cpp.properties` into the game folder (`Android/data/<package>
 ```
 data=Game_Data          the game's data folder (default: the folder ending in _Data that holds il2cpp_data)
 pad=gamepad             gamepad face buttons: gamepad (A = buttonSouth) or incontrol (rotated for InControl games)
+pad=legacyDualShock          one DualShock-style joystick with separate triggers for games polling Joy1Axis1–8 and GetKey (Rewired Unity fallback)
 banks=/path             FMOD banks folder (default: <game folder>/<data>/StreamingAssets)
 obbVersion=1            version code in the OBB names (main.<v>.<package>.obb, patch.<v>.<package>.obb)
 fmodVersion=0x00020203  FMOD version the silent stand-in reports
+fmod201To202=1          use the native Studio 2.02.12 create call with 2.01.09 games tested against that library pair
 trace=icalls[:Name],api,input,fmod,mb   debug logging (logcat tag porthub-il2cpp)
 steamid=7656119...      SteamID64 the Steam stand-in reports (games name save folders after it)
 persistent=/path        Application.persistentDataPath
+writableDataPath=1      Unity 2020 games writing beside their data use persistent for Application.dataPath too
+nativeStackRoots=1      include live ARM64 stack frames and saved registers in the guest GC scan during native-to-guest calls
 patch=<rva>:<old hex>:<new hex>[;...]   byte patches to GameAssembly.dll, applied only where the old bytes match
 computeBuffers=cpu      keep ComputeBuffers in memory and draw DrawMeshInstancedIndirect as a procedural draw
+renderTargets=rgb10a2   turn 16-bit-per-channel (ARGB64) render targets into 10-bit ones, which Adreno blends much faster
 ```
 
 `computeBuffers=cpu` is for GLES 3.0, which has no storage or indirect-argument buffers. At each indirect draw the
@@ -45,11 +50,16 @@ buffer bound to the material is copied into `_InstanceTex` (RGBA32F, 1024 texels
 DrawMeshInstancedProcedural; the shader needs a GLES program that reads its instances from there (the patcher's
 `GlesOverrides.cs`).
 
+`renderTargets=rgb10a2` is for games that light their scene in ARGB64 targets (GL_RGBA16). SIGNALIS's first room with
+fog went from 34 to 59 FPS on an Adreno 650. Colours keep 10 bits and alpha only 2, so compare pictures before using it.
+It also catches ARGB64 textures loaded from files, whose upload would then fail: don't use it for games that have those.
+
 The game folder also holds `GameAssembly.dll`, `<data>/il2cpp_data` and `stub-x64`. The engine's data goes in the
 OBB files.
 
-Two switches in the APK's `porthub.properties` are for these games: `fmod=on`, which loads FMOD's arm64 libraries
-before the player starts, and `hatDpad=on`, which sends hat-axis D-pads as D-pad keys.
+In the APK's `porthub.properties`, `fmod=on` loads FMOD's arm64 libraries before the player starts.
+`hatDpad=on` sends hat-axis D-pads as D-pad keys. For `pad=legacyDualShock`, the builder instead sets
+`xinput=legacy` to route the handheld and touch controls through XboxPad without synthesizing keyboard events.
 
 `GameActivity` tells the loader two things through files in the app's private `files` folder: `il2cpp_root` (the game
 folder) and `il2cpp_steam` (the app Steam confirmed, or 0). Don't use `setenv` from Java for this: it made about one

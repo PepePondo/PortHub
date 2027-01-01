@@ -134,7 +134,7 @@ int kd_probe(int argc, char **argv)
     if (!saved) return 2;
     for (size_t i = 0; i < count; ++i)
         if (!(saved[i] = strdup(environ[i]))) return 2;
-    int status = bx_init(stub);
+    int status = bx_init(stub, 0);
     environ = saved;
     if (status) {
         fprintf(stderr, "[kd] bx_init failed: %d\n", status);

@@ -18,6 +18,7 @@ using L = System.Collections.Generic.List<object?>;
 static partial class Gles3
 {
     const int VERSION_2020 = 201806140;
+    static readonly bool UseClipFog = Environment.GetEnvironmentVariable("PATCH_CLIP_FOG") == "1";
 
     interface IShaderJob
     {
@@ -189,6 +190,8 @@ static partial class Gles3
                         if (pairStages) glsl = FlipYFix(glsl);
                     }
                     if (FlipY.IsMatch(name)) glsl = FlipYFix(glsl);
+                    glsl = MeshGrab.CorrectOrigin(name, glsl);
+                    if (UseClipFog) glsl = ClipFog.CorrectDepth(glsl);
                     glsl = FixShadowCaster(glsl);
                     glsl = MatchInterpolation(glsl);
                     if (name == COLLECTOR) glsl = FixShadowCollector(glsl);
