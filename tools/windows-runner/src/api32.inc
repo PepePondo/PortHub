@@ -137,6 +137,7 @@ static entry32 api[] = {
     COM32("Unsupported", 1), COM32("AddRef", 1), COM32("Release", 1),
 #include "dx32_methods.def"
 #undef METHOD
+    WAVE(waveOutSetVolume,2), WAVE(waveOutGetVolume,2),
     WAVE(waveOutOpen, 6), WAVE(waveOutClose, 1), WAVE(waveOutWrite, 3),
     WAVE(waveOutPrepareHeader, 3), WAVE(waveOutUnprepareHeader, 3),
     USER(ShowWindow,2), USER(DestroyWindow,1), USER(IsWindow,1), USER(IsWindowVisible,1),

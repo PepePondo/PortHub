@@ -12,6 +12,7 @@ static pthread_cond_t changed = PTHREAD_COND_INITIALIZER;
 static pthread_t worker;
 static AAudioStream *stream;
 static unsigned block, token;
+static uint32_t volume;
 static int closing, failed;
 static wave_queue32 queue;
 
@@ -25,6 +26,7 @@ static void *play(void *unused)
         while (!closing && !queue.count) pthread_cond_wait(&changed, &lock);
         if (closing) break;
         wave_header32 *h = wave_pending(&queue);
+        uint32_t gain=volume;
         pthread_mutex_unlock(&lock);
 
         // Check completions even during partial writes of a long buffer.
@@ -33,7 +35,14 @@ static void *play(void *unused)
         if (h) {
             unsigned frames = (h->length - offset) / block;
             uint8_t *data = (void *)(uintptr_t)h->data;
-            n = AAudioStream_write(stream, data + offset, frames > 1024 ? 1024 : frames, 10000000);
+            if (frames>1024) frames=1024;
+            const void *source=data+offset;
+            int16_t scaled[2048];
+            if (gain!=UINT32_MAX) {
+                wave_scale32(scaled,source,frames,block,gain);
+                source=scaled;
+            }
+            n = AAudioStream_write(stream, source, frames, 10000000);
             if (n > 0) {
                 offset += n * block;
                 if (offset == h->length) end = AAudioStream_getFramesWritten(stream);
@@ -79,6 +88,7 @@ static unsigned open_stream(const uint32_t *a)
     AAudioStreamBuilder_delete(builder);
     if (result != AAUDIO_OK) { stream = NULL; return 1; }
     block = fmt[6];
+    volume=UINT32_MAX;
     queue = (wave_queue32){0};
     closing = failed = 0;
     if (AAudioStream_requestStart(stream) != AAUDIO_OK || pthread_create(&worker, NULL, play, NULL)) {
@@ -98,6 +108,11 @@ uint32_t guest32_wave(const char *name, const uint32_t *a)
     unsigned result = 0;
     if (!strcmp(name, "waveOutOpen")) result = open_stream(a);
     else if (!stream || closing || a[0] != token) result = 5;
+    else if (!strcmp(name,"waveOutSetVolume")) volume=a[1];
+    else if (!strcmp(name,"waveOutGetVolume")) {
+        if (!a[1]) result=INVALID32;
+        else memcpy((void *)(uintptr_t)a[1],&volume,sizeof volume);
+    }
     else if (!strcmp(name, "waveOutClose")) {
         if (queue.count) result = STILL_PLAYING32;
         else {
