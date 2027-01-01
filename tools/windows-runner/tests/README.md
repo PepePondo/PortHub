@@ -45,7 +45,7 @@ Run in order and capture the revision, Android version, GPU, exit status and san
 | services32.exe | Expect exit 0. Codes 1-4 cover recursive locking, event wakeup, contention and the guard word. Codes 5-6 cover clock periods and COM apartment state. |
 | dialog32.exe | With the rebuilt Android template, choose No in the harmless Yes/No/Cancel prompt. Expect exit 0. Exit 1 means no dialog result and 2 means another choice. |
 | fontscreen32.exe | With the updated Android template, expect white bold “PortHub 32” centered on a dark background for three seconds. Exit 0. Codes 3-6 indicate setup, text drawing, cleanup or window closure. |
-| gdiscreen32.exe | With a window, expect red and green above blue and white for about three seconds, then exit 0. No DXVK required. Codes 3-5 setup, 6-7 display, 8 cleanup. |
+| gdiscreen32.exe | Rebuild GameActivity and the library together. Check the log for `GDI posted`. With a window, expect red and green above blue and white for about three seconds, then exit 0. No DXVK required. Codes 3-5 setup, 6-7 display, 8 cleanup. |
 | msgfilter32.exe | Host-only simulation of the guest message callback chain. Checks forwarding order, self-removal and rejection of foreign threads. |
 | dde32.exe | Local parameter packing and reuse, 256 iterations without sending messages. Expect 0. |
 | format32.exe | Check cdecl wsprintfA with mixed strings and DWORDs, and both CharUpperA forms. Expect 0. |

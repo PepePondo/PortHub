@@ -545,9 +545,6 @@ static u64 wait_multi(u32 n, const u64* hs, int all, u32 ms, int alertable)
     }
 }
 W(WaitForSingleObjectEx)(u64 h, u64 ms, u64 alertable) { return wait_multi(1, &h, 0, (u32)ms, (int)alertable); }
-#ifdef PORT_HUB_I386
-#include "wait32.inc"
-#endif
 W(WaitForMultipleObjectsEx)(u64 n, u64 hs, u64 all, u64 ms, u64 alertable) { return wait_multi((u32)n, (const u64*)hs, (int)all, (u32)ms, (int)alertable); }
 W(SleepEx)(u64 ms, u64 alertable)
 {
@@ -557,6 +554,9 @@ W(SleepEx)(u64 ms, u64 alertable)
     return 0;
 }
 W(Sleep)(u64 ms) { if ((u32)ms == 0) sched_yield(); else SleepEx(ms, 0); return 0; }
+#ifdef PORT_HUB_I386
+#include "wait32.inc"
+#endif
 W(QueueUserAPC)(u64 fn, u64 h, u64 data)
 {
     hobj_t* o = h_get(h); if (!o || !o->thr) return 0;

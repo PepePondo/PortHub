@@ -129,8 +129,9 @@ static unsigned control_wave(const char *name)
     controlling=1;
     while (writing) pthread_cond_wait(&changed,&lock);
     if (!failed && !paused) {
-        if (!reached(AAUDIO_STREAM_STATE_STARTED) ||
-            AAudioStream_requestPause(stream)!=AAUDIO_OK || !reached(AAUDIO_STREAM_STATE_PAUSED))
+        // A just-reset stream may remain STARTING until its first write.
+        // Pause it directly while the writer is quiescent.
+        if (AAudioStream_requestPause(stream)!=AAUDIO_OK || !reached(AAUDIO_STREAM_STATE_PAUSED))
             failed=1;
     }
     if (reset && !failed && (AAudioStream_requestFlush(stream)!=AAUDIO_OK ||
