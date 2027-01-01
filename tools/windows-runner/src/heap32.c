@@ -268,10 +268,48 @@ static uint32_t heap_request(const char *name,const uint32_t *a)
 
 #include "blocks32.inc"
 
+// DROPFILES uses a 20-byte header followed by a double-NUL list.
+// Stay inside the original HGLOBAL even for an unterminated filename.
+static uint32_t drop_request(const char *op,const uint32_t *a)
+{
+    if (!strcmp(op,"DragFinish")) return block_request("GlobalFree",a);
+    unsigned size=block_request("GlobalSize",a);
+    if (size<21) return 0;
+    const uint8_t *p=(void *)(uintptr_t)block_request("GlobalLock",a);
+    if (!p) return 0;
+    uint32_t pos,wide,result=0,count=0;
+    memcpy(&pos,p,4);
+    memcpy(&wide,p+16,4);
+    unsigned step=wide ? 2 : 1;
+    while (pos>=20 && pos<=size-step) {
+        unsigned start=pos;
+        while (pos<=size-step && (p[pos] || (wide && p[pos+1]))) pos+=step;
+        if (pos>size-step) break;
+        if (pos==start) {
+            if (a[1]==UINT32_MAX) result=count;
+            break;
+        }
+        if (count++==a[1]) {
+            result=(pos-start)/step;
+            if (a[2] && a[3]) {
+                char *out=(void *)(uintptr_t)a[2];
+                if (result>=a[3]) result=a[3]-1;
+                for (unsigned i=0;i<result;i++,start+=step)
+                    out[i]=wide && p[start+1] ? '?' : p[start];
+                out[result]=0;
+            }
+            break;
+        }
+        pos+=step;
+    }
+    block_request("GlobalUnlock",a);
+    return result;
+}
+
 uint32_t guest32_heap(const char *name,const uint32_t *args)
 {
     pthread_mutex_lock(&heap_lock);
-    uint32_t result=(*name=='L' || !strncmp(name,"Global",6)) ?
+    uint32_t result=*name=='D' ? drop_request(name,args) : (*name=='L' || !strncmp(name,"Global",6)) ?
         block_request(name,args) : heap_request(name,args);
     pthread_mutex_unlock(&heap_lock);
     return result;

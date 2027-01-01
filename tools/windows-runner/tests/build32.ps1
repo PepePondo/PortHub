@@ -69,7 +69,7 @@ try {
     Invoke-FixtureCommand "./unwind32.exe"
     Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/access32.c", "-lkernel32", "-o", "access32.exe"))
     Invoke-FixtureCommand "./access32.exe"
-    Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/heap32.c", "-lkernel32", "-o", "heap32.exe"))
+    Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/heap32.c", "-lshell32", "-lkernel32", "-o", "heap32.exe"))
     Invoke-FixtureCommand "./heap32.exe"
     Invoke-FixtureCommand $cc ($flags + @("-DHOST_HEAP", "$PSScriptRoot/heap32.c",
         "$PSScriptRoot/../src/heap32.c", "-pthread", "-o", "heap_adapter.exe"))

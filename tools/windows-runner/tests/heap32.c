@@ -1,5 +1,6 @@
 // Same sequence against the Windows heap and the runner's PE32 adapter.
 #include <windows.h>
+#include <shellapi.h>
 #include <stdint.h>
 #include <stddef.h>
 #ifdef HOST_HEAP
@@ -120,5 +121,27 @@ void start(void)
     DWORD discarded=BA(GlobalAlloc,GMEM_MOVEABLE,0);
     if (!discarded || !(BA(GlobalFlags,(HANDLE)discarded)&GMEM_DISCARDED) ||
         BA(GlobalLock,(HANDLE)discarded) || BA(GlobalFree,(HANDLE)discarded)) ExitProcess(21);
+#ifdef HOST_HEAP
+#define QUERY_DROP(d,b) BA(DragQueryFileA,d,1,(DWORD)b,6)
+#else
+#define QUERY_DROP(d,b) DragQueryFileA(d,1,b,6)
+#endif
+    for (unsigned wide=0;wide<=1;wide++) {
+        HDROP drop=(HDROP)BA(GlobalAlloc,GHND,48);
+        DWORD *data=(DWORD *)BA(GlobalLock,drop);
+        if (!data) ExitProcess(22);
+        data[0]=20;
+        data[4]=wide;
+        for (unsigned i=0;i<6;i++) ((char *)data)[20+(i<<wide)]="a\0test"[i];
+        BA(GlobalUnlock,drop);
+        char buf[6];
+        if (BA(DragQueryFileA,drop,~0u,0,0)!=2 || BA(DragQueryFileA,drop,1,0,0)!=4 ||
+            QUERY_DROP(drop,buf)!=4 || buf[0]!='t' || buf[4]) ExitProcess(23);
+#ifdef HOST_HEAP
+        BA(DragFinish,drop);
+#else
+        DragFinish(drop);
+#endif
+    }
     ExitProcess(0);
 }

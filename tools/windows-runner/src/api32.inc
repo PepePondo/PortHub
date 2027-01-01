@@ -76,6 +76,8 @@ extern uint32_t guest32_gdi(const char *,const uint32_t *);
 #define GDI32(fn,n) {#fn,n,NULL,"gdi32.dll",NULL,guest32_gdi}
 extern uint32_t guest32_basic(const char *,const uint32_t *);
 static entry32 api[] = {
+    {"DragFinish",1,NULL,"shell32.dll",NULL,guest32_heap},
+    {"DragQueryFileA",4,NULL,"shell32.dll",NULL,guest32_heap},
     {"lstrlenA",1,NULL,"kernel32.dll",NULL,guest32_basic},
     {"lstrcpynA",3,NULL,"kernel32.dll",NULL,guest32_basic},
     {"lstrcpyA",2,NULL,"kernel32.dll",NULL,guest32_basic},
