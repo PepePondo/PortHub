@@ -10,6 +10,8 @@
 
 No game files are part of the runner. PortHub downloads the player's own copy from Steam and builds a small app for it on the device (`template/`, `DesktopBuilder.kt`).
 
+An [experimental PE32 path](docs/32-bit.md) is off by default. See the [maintainer fixtures](tests/README.md) for opt-in builds and coverage. The optional x64 d3d9.dll comes from the same DXVK release under the [zlib license](DXVK-LICENSE.txt).
+
 ## What a game sees
 
 | Windows | On the device |

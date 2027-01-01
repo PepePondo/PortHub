@@ -12,6 +12,8 @@ Box64 0.4.4's src/emu/x64run.c selects i386 instructions with CS 0x23. Its wine/
 
 Each thread needs its own FS-based TEB, exception chain and saved emulator context. Restore nonvolatile registers and the caller's stack after nested guest callbacks. Port the x86 exception chain independently of the x64 unwind tables in dispatch.c.
 
-## Test order
+## Graphics and test order
 
-Start with a CRT-free console fixture. Compare file, memory, callback, thread and exception results against Windows. Then check window messages, controller input and a tone. For graphics, load matching x86 DXVK DLLs as PE32 modules. Convert pointer-bearing Vulkan structures and dispatch handles before calling the Android driver. Verify D3D11 and D3D9 triangles before selecting assets in DesktopBuilder. Preserve x64 HoloCure and OTXO. Require a fresh store setup, gameplay, sound, controller and save reload before claiming game support.
+The first D3D9 implementation uses the existing x64 DXVK path. Low COM proxies hold guest vtable addresses. The full-width interfaces stay in a private table. Each supported method declares its vtable slot and stdcall width in dx32_methods.def. Switch to the thread's x64 Box64 stack for the call, convert presentation parameters, interface outputs and locked texture pointers, then restore the i386 CPU state. This avoids another Vulkan structure converter. It also requires explicit support for each Direct3D method.
+
+See the [test sequence](../tests/README.md) for coverage. Keep the interpreter and extra DXVK asset opt-in until Android testing establishes correctness. Verify the console, files, thread callbacks, window, controller, tone and D3D9 tests before gameplay. Preserve x64 HoloCure and OTXO. Require a fresh store setup, gameplay, sound, controller and save reload before claiming game support.

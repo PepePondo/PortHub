@@ -6,16 +6,31 @@ Use 64-bit Windows with x86 support, LLVM-MinGW (both targets) and the system sh
 ./build32.ps1 -Bin <llvm-mingw-bin> -Out <new-scratch-folder>
 ```
 
-The script runs hello, io_thread and exception twice. The first pass uses Windows. The second maps the executable at a different address using src/pe32.c in a native i386 harness. Both use Windows kernel32. Only use map32 on these self-built fixtures. It executes the input in the test process. The script also builds three interactive tests. The D3D11 shaders compile on the build machine. No generated files belong in the repository.
+The script runs hello, io_thread, dynamic and exception twice, first natively, then through the PE32 mapper at a different address using Windows imports. The second pass executes the input inside map32. Use only the self-built fixtures. It also checks truncated and malformed images, module lookup, a hidden Win32 window, audio header transitions and SDK layouts on both architectures. inspect32 maps an executable as non-executable data at its preferred base without running it. Missing relocations make that base mandatory.
 
-## Android handoff
+Add `-Graphics` to test the COM converters against native Windows D3D9 in a hidden window. This requires a hardware D3D9 device. The host test calls the converters directly and replaces the Box64 execution boundary with Windows calls. It reads back a colored triangle and a texture sample before Present. Occlusion is expected. Only the device tests below exercise Box64, DXVK and Android presentation.
 
-For an isolated test build, add `-DPORT_HUB_I386=ON` to the Windows runner CMake configure command. Rebuild libporthub_windows.so. Use a separate empty test root and home for each fixture, with only that executable in the root. Launch via the existing Windows runner template, selecting that file as the desktop executable. Keep logging local. This is an interpreter experiment. Production builds keep the option off.
+## Android build for maintainers
 
-1. Run hello.exe. Expect the i386 entry marker, a console line if stdout is captured and ExitProcess(0). Check stdout is open if it exits 1.
-2. Run io_thread.exe. Expect a guest thread, a four-byte file round trip and exit 0. A nonzero exit maps to a numbered check in the source. It uses CREATE_NEW and deletes its own scratch file after success.
-3. Exception handling still needs x86 contexts. Expect rejection at an unsupported import for exception.exe. Do not report a pass unless the handler ran once and the process exited 0.
-4. The remaining tests are Windows reference workloads until their guest APIs exist. For tone.exe press A on controller slot 0 within 30 seconds. Listen for a quiet quarter-second 480 Hz tone. For triangle11.exe and triangle9.exe look for a red, green and blue triangle for 300 presentations. Test D3D11 first. The current x64 DXVK DLLs cannot be loaded by these fixtures.
-5. Retest x64 HoloCure and OTXO separately. Record the revision, runner option, Android version, GPU, complete sanitized failure log and exit status. Cover Retroid, Thor and Mali. Check touch and controller separately and verify save reload after exit, Home and rebuild. Keep cloud uploads disabled.
+1. Use the dependencies and build in the [runner README](../README.md). Set `PORT_HUB_I386=ON` when running build.sh, or pass `-DPORT_HUB_I386=ON` to CMake. The default is OFF. Rebuild libporthub_windows.so. Gradle alone uses the packaged library.
+2. For triangle9 and texture9, supply the **x64** d3d9.dll from the [DXVK 1.10.3 release](https://github.com/doitsujin/dxvk/releases/tag/v1.10.3) as `-PwindowsDxvk9=/absolute/path/to/x64/d3d9.dll` on the same Gradle invocation that builds PortHub. The template stage checks its SHA-256. The game app extracts the asset to private storage at startup. Keep generated libraries and APKs out of Git. The normal build omits the extra DLL. No DLL is needed from the player.
+3. Use the existing Windows runner template with a separate empty test root, log and home for each fixture. Select just that executable as the desktop executable. Rebuild the test game after changing either the library or the template. Keep cloud uploads disabled.
 
-No game recipe is enabled. A fixture pass does not establish gameplay or a fresh PortHub Set up.
+## Device sequence
+
+Run in order and capture the revision, Android version, GPU, exit status and sanitized log. Stop at the first failure in each independent path.
+
+| Fixture | Expected result |
+| --- | --- |
+| hello.exe | i386 entry marker and ExitProcess(0). The console line depends on stdout capture. |
+| io_thread.exe | Guest thread and four-byte file round trip. Uses CREATE_NEW and deletes its own file on success. |
+| dynamic.exe | Resolve a process ID function, call it and reject an absent export. Exit 0. |
+| window32.exe | Hidden window receives create and size messages. Guard words survive. Quit code 17 is consumed and the program exits 0. |
+| controller.exe | Press and release A, then move the left stick horizontally above half travel. After 30 seconds codes 10, 11, 12 identify the pending step. |
+| tone.exe | Press A within 30 seconds. Listen for a quiet quarter-second 480 Hz tone. Codes 4 to 7 indicate open, submit, drain or close failure. |
+| triangle9.exe | Red, green and blue triangle on a dark background for 300 presents. Log CreateDevice and the first Present result. |
+| texture9.exe | Teal and purple checkerboard triangle. Codes 8 to 10 indicate creation, lock or upload failure. |
+
+A D3D9 adapter failure can terminate the runner with code 12. The first path supports one rendering thread, transformed vertices and full locks of single-level managed BGRA or BGRX textures. Audio supports one callback-free mono or stereo PCM16 stream. XInput covers polling in slot zero. The window adapter supports a single top-level Unicode class. Exception handling, arbitrary DLLs, DirectInput, DirectSound and the D3D11 adapter remain open. exception.exe and triangle11.exe are Windows reference tests only.
+
+Retest x64 HoloCure and OTXO separately on Retroid, Thor and Mali. Check touch and controller separately and verify save reload after exit, Home and rebuild. No retail game recipe is enabled by these fixtures. A fixture pass does not establish a fresh PortHub Set up or gameplay.
