@@ -356,13 +356,12 @@ int guest32_thread(uintptr_t entry, uintptr_t arg, uint32_t *code)
     return 1;
 }
 
-static int enter32(uint8_t *image, const pe32_info *p)
+static int enter32(uint8_t *image, const pe32_info *p, const char *path)
 {
     main_peb = (uintptr_t)guest32_low(0x60000000, page);
     if (!main_peb) return 3;
     extern int guest32_init_process(const char *);
-    extern const char *kd_exe(void);
-    if (!guest32_init_process(kd_exe())) return 3;
+    if (!guest32_init_process(path)) return 3;
     ((uint32_t *)main_peb)[2] = (uintptr_t)image;
     memcpy(&gates[COUNT], (void *)bx_exit_bridge(), sizeof *gates);
     for (size_t i = 0; i < COUNT; ++i)
@@ -409,6 +408,6 @@ int try_pe32(const char *path)
     int ok = image && stack && gates && pe32_map(file, st.st_size, image, p.size, bind32);
     munmap(file, st.st_size);
     if (!ok) { fprintf(stderr, "[i386] image rejected\n"); return 3; }
-    int status = enter32(image, &p);
+    int status = enter32(image, &p, path);
     return status == -1 ? 255 : status;
 }
