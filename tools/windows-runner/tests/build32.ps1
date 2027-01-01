@@ -74,6 +74,11 @@ try {
     Invoke-FixtureCommand "./query32.exe"
     Invoke-FixtureCommand $cc ($flags + @("-DHOST_QUERY", "$PSScriptRoot/query32.c", "-o", "query_adapter.exe"))
     Invoke-FixtureCommand "./query_adapter.exe"
+    Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/startup32.c", "-lkernel32", "-o", "startup32.exe"))
+    Invoke-FixtureCommand "./startup32.exe"
+    Invoke-FixtureCommand $cc ($flags + @("-DHOST_STARTUP", "$PSScriptRoot/startup32.c",
+        "$PSScriptRoot/../src/startup32.c", "-o", "startup_adapter.exe"))
+    Invoke-FixtureCommand "./startup_adapter.exe"
     foreach ($case in @("1","2000","20000","thread")) {
         $define = if ($case -eq "thread") { "-DTHREAD_ONLY" } else { "-DROUNDS=$case" }
         Invoke-FixtureCommand $cc ($guest + @($define, "$PSScriptRoot/catch32.c", "-lkernel32", "-lntdll", "-o", "catch$case.exe"))

@@ -1,0 +1,42 @@
+// PE32 runtime startup. Keep the guest Windows version consistent with the
+// runner's x64 shims, including when the caller uses the extended layout.
+#include <stdint.h>
+#include <string.h>
+extern void set_last_error(uint32_t);
+
+static uint32_t version_info(uint32_t address,int wide)
+{
+    uint32_t *out=(void *)(uintptr_t)address;
+    unsigned basic=wide ? 276 : 148;
+    if (!out || (*out!=basic && *out!=basic+8)) {
+        set_last_error(87);
+        return 0;
+    }
+    memset(out+1,0,*out-4);
+    out[1]=10;
+    out[3]=19041;
+    out[4]=2; // VER_PLATFORM_WIN32_NT
+    if (*out>basic) ((uint8_t *)out)[basic+6]=1; // VER_NT_WORKSTATION
+    return 1;
+}
+
+uint32_t guest32_startup(const char *name,const uint32_t *a)
+{
+    if (!strcmp(name,"GetVersion")) return (19041u<<16)|10;
+    if (!strcmp(name,"GetVersionExA")) return version_info(a[0],0);
+    if (!strcmp(name,"GetVersionExW")) return version_info(a[0],1);
+
+    // Operate on the guest LONG itself, so translated instructions and
+    // imported interlocked functions synchronize on the same four bytes.
+    uint32_t *p=(void *)(uintptr_t)a[0];
+    if (!strcmp(name,"InterlockedIncrement")) return __atomic_add_fetch(p,1,__ATOMIC_SEQ_CST);
+    if (!strcmp(name,"InterlockedDecrement")) return __atomic_sub_fetch(p,1,__ATOMIC_SEQ_CST);
+    if (!strcmp(name,"InterlockedExchange")) return __atomic_exchange_n(p,a[1],__ATOMIC_SEQ_CST);
+    if (!strcmp(name,"InterlockedExchangeAdd")) return __atomic_fetch_add(p,a[1],__ATOMIC_SEQ_CST);
+    if (!strcmp(name,"InterlockedCompareExchange")) {
+        uint32_t old=a[2];
+        __atomic_compare_exchange_n(p,&old,a[1],0,__ATOMIC_SEQ_CST,__ATOMIC_SEQ_CST);
+        return old;
+    }
+    return 0;
+}

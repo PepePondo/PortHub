@@ -66,7 +66,14 @@ extern uint32_t guest32_services(const char *,const uint32_t *);
 #define SERVICE(lib,fn,n) {#fn,n,NULL,#lib ".dll",NULL,guest32_services}
 extern uint32_t guest32_heap(const char *,const uint32_t *);
 #define HEAP32(fn,n) {#fn,n,NULL,"kernel32.dll",NULL,guest32_heap}
+extern uint32_t guest32_startup(const char *,const uint32_t *);
+#define START32(fn,n) {#fn,n,NULL,"kernel32.dll",NULL,guest32_startup}
 static entry32 api[] = {
+    START32(GetVersion,0), START32(GetVersionExA,1), START32(GetVersionExW,1),
+    START32(InterlockedIncrement,1), START32(InterlockedDecrement,1),
+    START32(InterlockedExchange,2), START32(InterlockedExchangeAdd,2),
+    START32(InterlockedCompareExchange,3),
+#undef START32
     HEAP32(GetProcessHeap,0), HEAP32(HeapCreate,3), HEAP32(HeapDestroy,1),
     HEAP32(HeapAlloc,3), HEAP32(HeapReAlloc,4), HEAP32(HeapSize,3), HEAP32(HeapFree,3),
     HEAP32(HeapValidate,3), HEAP32(HeapCompact,2), HEAP32(HeapWalk,2),
