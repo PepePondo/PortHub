@@ -6,7 +6,7 @@ Use 64-bit Windows with x86 support, LLVM-MinGW (both targets) and the system sh
 ./build32.ps1 -Bin <llvm-mingw-bin> -Out <new-scratch-folder>
 ```
 
-The script runs hello, io_thread, dynamic and exception twice, first natively, then through the PE32 mapper at a different address using Windows imports. The second pass executes the input inside map32. Use only the self-built fixtures. It also checks truncated and malformed images, module lookup, a hidden Win32 window, audio header transitions and SDK layouts on both architectures. inspect32 maps an executable as non-executable data at its preferred base without running it. Missing relocations make that base mandatory.
+The script runs hello, io_thread, dynamic and exception twice, first natively, then through the PE32 mapper at a different address using Windows imports. The second pass executes the input inside map32. Use only the self-built fixtures. It also checks truncated and malformed images, module lookup, hidden ANSI and Unicode windows, audio header transitions and SDK layouts on both architectures. process32 tests the module adapter with host allocation and UTF conversion. Expect three deliberate errors for an ordinal, loader options and a missing DLL. inspect32 maps an executable as non-executable data at its preferred base without running it. Missing relocations make that base mandatory.
 
 Add `-Graphics` to test the COM converters against native Windows D3D9 in a hidden window. This requires a hardware D3D9 device. The host test calls the converters directly and replaces the Box64 execution boundary with Windows calls. It reads back colored and textured triangles, including an indexed draw. input_state checks device callbacks and polled state against synthetic snapshots. sound_mix exercises the PCM mixer without opening a sound device. Occlusion is expected. Only the device tests below exercise Box64, DXVK and Android presentation.
 
@@ -23,9 +23,10 @@ Run in order and capture the revision, Android version, GPU, exit status and san
 | Fixture | Expected result |
 | --- | --- |
 | hello.exe | i386 entry marker and ExitProcess(0). The console line depends on stdout capture. |
-| io_thread.exe | Guest thread and four-byte file round trip. Uses CREATE_NEW and deletes its own file on success. |
-| dynamic.exe | Resolve a process ID function, call it and reject an absent export. Exit 0. |
-| window32.exe | Hidden window receives create and size messages. Guard words survive. Quit code 17 is consumed and the program exits 0. |
+| io_thread.exe | Guest thread and four-byte file round trip. Uses CREATE_NEW and deletes its own file on success. Codes 11-15 cover ANSI reopen, size, negative seek and partial read. Codes 16-17 check thread-local storage. |
+| dynamic.exe | Resolve a process ID function and reject an absent export. Codes 5-7 check clocks, 8-9 startup data and paths, 10 LoadLibraryExA. Exit 0. |
+| window32.exe | Unicode window receives create, size, sent and posted messages. Guards survive. Quit code 17 is consumed and the program exits 0. Codes 6-8 cover geometry and messaging. |
+| ansi32.exe | Same checks with RegisterClassExA and ANSI messages. Expect exit 0. |
 | controller.exe | Press and release A, then move the left stick horizontally above half travel. After 30 seconds codes 10, 11, 12 identify the pending step. |
 | tone.exe | Press A within 30 seconds. Listen for a quiet quarter-second 480 Hz tone. Codes 4 to 7 indicate open, submit, drain or close failure. |
 | directinput.exe | Press D-pad Down, A, B in order within 30 seconds. Codes 10 through 15 cover setup and polling, 16 checks keyboard and mouse enumeration, 20 through 22 identify the pending press. |
@@ -35,8 +36,8 @@ Run in order and capture the revision, Android version, GPU, exit status and san
 | caps9.exe | Colored triangle after device reset. Capture adapter and capability failures (11 through 15). |
 | indexed9.exe | Teal and purple checkerboard triangle using vertex and index buffers. Capture buffer and draw failures (16 through 19). |
 
-For exit 12 include the first failing log line. An unsupported COM method stops the runner and logs the interface and guest return address. A fixture can also return 12 independently.
+For retail startup, capture the first unavailable module, unsupported export or dynamic ordinal and the following exit or next milestone. Optional probes can fail during healthy startup. Redact personal paths. For exit 12 include the first failing log line. An unsupported COM method stops the runner and logs the interface and guest return address. A fixture can also return 12 independently.
 
-D3D9 supports a single rendering thread and full locks of single-level managed BGRA or BGRX textures. DirectInput 8 supports immediate keyboard and relative mouse state. Test physical input and touch separately. DirectSound mixes mono or stereo PCM8/16 to stereo 48 kHz without hardware acceleration, notifications, effects or 3D sound. WinMM supports one callback-free PCM16 stream. XInput polls slot zero. The window adapter supports a single top-level Unicode class. Guest exceptions, arbitrary DLLs and D3D11 remain open. exception.exe and triangle11.exe are Windows reference tests only.
+D3D9 supports a single rendering thread and full locks of single-level managed BGRA or BGRX textures. DirectInput 8 supports immediate keyboard and relative mouse state. Test physical input and touch separately. DirectSound mixes mono or stereo PCM8/16 to stereo 48 kHz without hardware acceleration, notifications, effects or 3D sound. WinMM supports one callback-free PCM16 stream. XInput polls slot zero. The window adapter supports a single top-level ANSI or Unicode class. Guest exceptions, arbitrary DLLs and D3D11 remain open. exception.exe and triangle11.exe are Windows reference tests only.
 
 Retest x64 HoloCure and OTXO separately on Retroid, Thor and Mali. Check touch and controller separately and verify save reload after exit, Home and rebuild. No retail game recipe is enabled by these fixtures. A fixture pass does not establish a fresh PortHub Set up or gameplay.
