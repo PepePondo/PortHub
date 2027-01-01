@@ -44,6 +44,7 @@ Run in order and capture the revision, Android version, GPU, exit status and san
 | access32.exe | Retry a protected read then write via a vectored handler. Expect 0 in both modes. Codes 1-3 indicate setup/protection errors, 4-5 incorrect resumption and 6 cleanup failure. |
 | services32.exe | Expect exit 0. Codes 1-4 cover recursive locking, event wakeup, contention and the guard word. Codes 5-6 cover clock periods and COM apartment state. |
 | dialog32.exe | With the rebuilt Android template, choose No in the harmless Yes/No/Cancel prompt. Expect exit 0. Exit 1 means no dialog result and 2 means another choice. |
+| fontscreen32.exe | With the updated Android template, expect white bold “PortHub 32” centered on a dark background for three seconds. Exit 0. Codes 3-6 indicate setup, text drawing, cleanup or window closure. |
 | gdiscreen32.exe | With a window, expect red and green above blue and white for about three seconds, then exit 0. No DXVK required. Codes 3-5 setup, 6-7 display, 8 cleanup. |
 | menu32.exe | Nested menus, command lookup, check and enable flags, label changes and destruction. Expect 0. No visual menu test. |
 | gdi32.exe | Memory DC, padded top-down BGR24 DIB, bottom-up 32-bit readback and cleanup. Expect 0. Codes 1-3 indicate setup, 4-8 pixels, 9 cleanup, 10-13 scaled or clipped SRCCOPY, 14-15 bitmap metadata and 16 memory DC capabilities. Codes 17-19 cover font selection, metrics and ANSI/Unicode widths. Codes 20-22 check DrawText bounds, clipping and visible ink. Run in the activity with the updated Java template. |
