@@ -1,3 +1,16 @@
+// Original 16x16 monochrome cursor with XOR and AND planes.
+104 1
+BEGIN
+    0, 0, 40L, 16L, 32L, 1, 1, 0L, 128L, 0L, 0L, 2L, 0L,
+    0L, 0x00ffffffL,
+    0x80L,0x40L,0x20L,0x10L,8L,4L,2L,1L,
+    0x8000L,0x4000L,0x2000L,0x1000L,0x800L,0x400L,0x200L,0x100L,
+    0L,0L,0L,0L,0L,0L,0L,0L,0L,0L,0L,0L,0L,0L,0L,0L
+END
+105 12
+BEGIN
+    0, 2, 1, 16, 32, 1, 1, 180L, 104
+END
 102 MENU
 BEGIN
     POPUP "File"

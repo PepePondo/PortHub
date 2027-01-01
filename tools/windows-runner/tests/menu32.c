@@ -12,6 +12,10 @@ typedef uint32_t u32;
 #define CreateMenu() ((HMENU)M(CreateMenu,0))
 #define CreatePopupMenu() ((HMENU)M(CreatePopupMenu,0))
 #define AppendMenuA(h,f,i,t) M(AppendMenuA,P(h),f,P(i),P(t))
+#define LoadIconA(h,i) ((HICON)M(LoadIconA,P(h),P(i)))
+#define LoadCursorA(h,i) ((HCURSOR)M(LoadCursorA,P(h),P(i)))
+#define GetMenuItemInfoA(h,i,f,o) M(GetMenuItemInfoA,P(h),i,f,P(o))
+#define SetMenuItemBitmaps(h,i,f,u,c) M(SetMenuItemBitmaps,P(h),i,f,P(u),P(c))
 #define GetMenuItemCount(h) M(GetMenuItemCount,P(h))
 #define GetSubMenu(h,i) ((HMENU)M(GetSubMenu,P(h),i))
 #define GetMenuItemID(h,i) M(GetMenuItemID,P(h),i)
@@ -27,6 +31,11 @@ int main(void)
 void start(void)
 #endif
 {
+    HICON icon=LoadIconA(NULL,MAKEINTRESOURCEA(32512));
+    HCURSOR arrow=LoadCursorA(NULL,MAKEINTRESOURCEA(32512));
+    if (!icon || !arrow || arrow!=LoadCursorA(NULL,MAKEINTRESOURCEA(32512))) ExitProcess(9);
+    if (!LoadCursorA(GetModuleHandleW(NULL),MAKEINTRESOURCEA(105)) ||
+        LoadCursorA(GetModuleHandleW(NULL),MAKEINTRESOURCEA(106))) ExitProcess(9);
     HMENU loaded=LoadMenuA(GetModuleHandleW(NULL),MAKEINTRESOURCEA(102));
     if (!loaded || GetMenuItemID(GetSubMenu(loaded,0),1)!=43 || !DestroyMenu(loaded) ||
         !LOWORD(GetMenuCheckMarkDimensions())) ExitProcess(7);
@@ -48,6 +57,12 @@ void start(void)
         GetMenuItemID(root,0)!=UINT_MAX || GetMenuItemID(sub,0)!=12) ExitProcess(2);
     if (CheckMenuItem(root,12,MF_CHECKED) || EnableMenuItem(sub,0,MF_BYPOSITION|MF_GRAYED) ||
         (GetMenuState(sub,12,0)&9)!=9) ExitProcess(3);
+    HBITMAP check=CreateBitmap(8,8,1,1,NULL);
+    MENUITEMINFOA item={sizeof item,MIIM_CHECKMARKS|MIIM_ID};
+    if (!check || !SetMenuItemBitmaps(sub,12,MF_BYCOMMAND,NULL,check) ||
+        !GetMenuItemInfoA(sub,0,TRUE,&item) || item.hbmpChecked!=check ||
+        item.hbmpUnchecked || item.wID!=12 ||
+        !SetMenuItemBitmaps(sub,12,MF_BYCOMMAND,NULL,NULL) || !DeleteObject(check)) ExitProcess(10);
     WCHAR label[8];
     if (!ModifyMenuA(sub,0,MF_BYPOSITION,23,"Exit") ||
         GetMenuStringW(sub,23,label,8,0)!=4 || label[3]!='t' || label[4]) ExitProcess(4);

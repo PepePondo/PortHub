@@ -2399,7 +2399,9 @@ u32 user32_guest(const char *name, const u32 *a)
         menu=a[1];
         return 1;
     }
-    if (strstr(name,"Menu")) return menu_request32(name,a);
+    if (!strncmp(name,"LoadCursor",10) || !strncmp(name,"LoadIcon",8) || strstr(name,"Menu"))
+        return menu_request32(name,a);
+    if (!strcmp(name,"GetCursor")) return cursor;
     if (!strncmp(name,"LoadAccelerators",16)) return load_accel32(a[0],a[1]);
     if (!strncmp(name,"TranslateAccelerator",20)) {
         if (!live || a[0]!=hwnd || (style&0x08000000)) return 0;

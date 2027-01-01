@@ -107,9 +107,9 @@ try {
     Invoke-FixtureCommand $cc ($flags + @("-DHOST_GDI", "$PSScriptRoot/gdi32.c",
         "$PSScriptRoot/../src/gdi32.c", "resources32.o", "-pthread", "-o", "gdi_adapter.exe"))
     Invoke-FixtureCommand "./gdi_adapter.exe"
-    Invoke-FixtureCommand $cc ($ui + @("$PSScriptRoot/menu32.c", "resources32.o", "-o", "menu32.exe"))
+    Invoke-FixtureCommand $cc ($ui + @("$PSScriptRoot/menu32.c", "resources32.o", "-lgdi32", "-o", "menu32.exe"))
     Invoke-FixtureCommand "./menu32.exe"
-    Invoke-FixtureCommand $cc ($flags + @("-DHOST_MENU", "$PSScriptRoot/menu32.c", "resources32.o", "-o", "menu_adapter.exe"))
+    Invoke-FixtureCommand $cc ($flags + @("-DHOST_MENU", "$PSScriptRoot/menu32.c", "resources32.o", "-lgdi32", "-o", "menu_adapter.exe"))
     Invoke-FixtureCommand "./menu_adapter.exe"
     Invoke-FixtureCommand $cc ($ui + @("$PSScriptRoot/format32.c", "-o", "format32.exe"))
     Invoke-FixtureCommand "./format32.exe"

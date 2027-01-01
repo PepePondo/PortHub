@@ -2,7 +2,7 @@
 // retain guest string pointers after AppendMenu or ModifyMenu returns.
 enum { MENU_BASE32=0xa100, MENU_LIMIT32=32, ITEM_LIMIT32=64 };
 typedef struct {
-    u32 id,flags;
+    u32 id,flags,unchecked,checked;
     uint16_t label[128];
 } item32;
 typedef struct {
@@ -128,8 +128,61 @@ static u32 shortcut32(u32 table,const u32 *msg,unsigned modifiers)
     return 0;
 }
 
+// Logical USER handles. Keep the chosen resource mapped for the lifetime
+// of its module. Cursor selection is guest state, not an Android overlay.
+typedef struct {
+    u32 module,group,kind,size;
+    const uint8_t *data;
+} picture32;
+static picture32 pictures32[128];
+
+static u32 picture_handle32(u32 module,u32 id,u32 kind)
+{
+    if (!id || id>65535) return 0;
+    for (unsigned i=0;i<128;i++) {
+        picture32 *p=pictures32+i;
+        if (p->kind) {
+            if (p->module==module && p->group==id && p->kind==kind) return 0xd200+i;
+            continue;
+        }
+        picture32 next={.module=module,.group=id,.kind=kind};
+        if (!module) {
+            // Shared IDI_* and IDC_* identities have no guest bitmap.
+            int known=kind==1 ? (id>=32512 && id<=32516) || (id>=32640 && id<=32646) ||
+                (id>=32648 && id<=32651) : id>=32512 && id<=32518;
+            if (!known) return 0;
+        } else {
+            u32 len;
+            const uint8_t *group=guest32_resource(module,kind==1 ? 12 : 14,id,&len);
+            if (!group || len<6 || read16_menu32(group) ||
+                read16_menu32(group+2)!=(kind==1 ? 2 : 1)) return 0;
+            unsigned count=read16_menu32(group+4);
+            if (!count || count>(len-6)/14) return 0;
+            unsigned best=UINT32_MAX;
+            for (unsigned j=0;j<count;j++) {
+                const uint8_t *entry=group+6+j*14;
+                unsigned width=kind==1 ? read16_menu32(entry) : entry[0] ? entry[0] : 256;
+                unsigned delta=width>32 ? width-32 : 32-width;
+                if (!width || delta>=best) continue;
+                u32 bytes=0,declared=read16_menu32(entry+8)|((u32)read16_menu32(entry+10)<<16);
+                const uint8_t *data=guest32_resource(module,kind,read16_menu32(entry+12),&bytes);
+                if (!data || bytes<declared || declared<(kind==1 ? 16u : 12u)) continue;
+                next.data=data;
+                next.size=declared;
+                best=delta;
+            }
+            if (!next.data) return 0;
+        }
+        *p=next;
+        return 0xd200+i;
+    }
+    return 0;
+}
+
 static u32 menu_request32(const char *name,const u32 *a)
 {
+    if (!strncmp(name,"LoadIcon",8) || !strncmp(name,"LoadCursor",10))
+        return picture_handle32(a[0],a[1],name[4]=='C' ? 1 : 3);
     if (!strcmp(name,"GetMenuCheckMarkDimensions")) return 13|(13u<<16);
     if (!strncmp(name,"LoadMenu",8)) return load_menu32(a[0],a[1]);
     if (!strcmp(name,"CreateMenu") || !strcmp(name,"CreatePopupMenu")) {
@@ -178,6 +231,23 @@ static u32 menu_request32(const char *name,const u32 *a)
         }
         *it=next;
         if (append) m->count++;
+        return 1;
+    }
+    if (!strcmp(name,"SetMenuItemBitmaps")) {
+        item32 *it=m ? find_item32(m,a[1],a[2]) : NULL;
+        if (!it) return 0;
+        it->unchecked=a[3];
+        it->checked=a[4];
+        return 1;
+    }
+    if (!strncmp(name,"GetMenuItemInfo",15)) {
+        item32 *it=m ? find_item32(m,a[1],a[2] ? 0x400 : 0) : NULL;
+        u32 *out=(void *)(uintptr_t)a[3];
+        if (!it || !out || (out[0]!=44 && out[0]!=48) || (out[1]&~15u)) return 0;
+        if (out[1]&1) out[3]=it->flags&0x100b;
+        if (out[1]&2) out[4]=it->id;
+        if (out[1]&4) out[5]=(it->flags&16) ? it->id : 0;
+        if (out[1]&8) { out[6]=it->checked; out[7]=it->unchecked; }
         return 1;
     }
     if (!strncmp(name,"GetMenuString",13)) {
