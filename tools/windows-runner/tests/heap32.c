@@ -1,5 +1,6 @@
 // Same sequence against the Windows heap and the runner's PE32 adapter.
 #include <windows.h>
+#include <shellapi.h>
 #include <stdint.h>
 #include <stddef.h>
 #ifdef HOST_HEAP
@@ -98,5 +99,49 @@ void start(void)
     assert(VALID(h,0) && !VALID(h,p+1) && COMPACT(h)==0);
     assert(DESTROY(h) && !mappings && !ALLOC(h,0,8));
 #endif
+#ifdef HOST_HEAP
+#define BA(fn,first,...) H(fn,(DWORD)(first),##__VA_ARGS__)
+#else
+#define BA(fn,...) ((DWORD)fn(__VA_ARGS__))
+#endif
+    DWORD fixed=BA(LocalAlloc,LPTR,32);
+    if (!fixed || *(volatile DWORD *)fixed || BA(LocalSize,(HANDLE)fixed)<32) ExitProcess(15);
+    *(volatile DWORD *)fixed=42;
+    DWORD expanded=BA(LocalReAlloc,(HANDLE)fixed,128,LMEM_MOVEABLE|LMEM_ZEROINIT);
+    if (!expanded || *(volatile DWORD *)expanded!=42 || BA(LocalFree,(HANDLE)expanded)) ExitProcess(16);
+    DWORD block=BA(GlobalAlloc,GHND,32),ptr=BA(GlobalLock,(HANDLE)block);
+    if (!ptr || *(volatile DWORD *)ptr || BA(GlobalHandle,(HANDLE)ptr)!=block ||
+        BA(GlobalLock,(HANDLE)block)!=ptr || (BA(GlobalFlags,(HANDLE)block)&255)!=2) ExitProcess(17);
+    *(volatile DWORD *)ptr=81;
+    if (!BA(GlobalUnlock,(HANDLE)block) || BA(GlobalUnlock,(HANDLE)block) || GetLastError()) ExitProcess(18);
+    if (BA(GlobalReAlloc,(HANDLE)block,4096,GHND)!=block) ExitProcess(19);
+    ptr=BA(GlobalLock,(HANDLE)block);
+    if (!ptr || *(volatile DWORD *)ptr!=81 || *(volatile DWORD *)(ptr+4092) ||
+        BA(GlobalUnlock,(HANDLE)block) || BA(GlobalFree,(HANDLE)block)) ExitProcess(20);
+    DWORD discarded=BA(GlobalAlloc,GMEM_MOVEABLE,0);
+    if (!discarded || !(BA(GlobalFlags,(HANDLE)discarded)&GMEM_DISCARDED) ||
+        BA(GlobalLock,(HANDLE)discarded) || BA(GlobalFree,(HANDLE)discarded)) ExitProcess(21);
+#ifdef HOST_HEAP
+#define QUERY_DROP(d,b) BA(DragQueryFileA,d,1,(DWORD)b,6)
+#else
+#define QUERY_DROP(d,b) DragQueryFileA(d,1,b,6)
+#endif
+    for (unsigned wide=0;wide<=1;wide++) {
+        HDROP drop=(HDROP)BA(GlobalAlloc,GHND,48);
+        DWORD *data=(DWORD *)BA(GlobalLock,drop);
+        if (!data) ExitProcess(22);
+        data[0]=20;
+        data[4]=wide;
+        for (unsigned i=0;i<6;i++) ((char *)data)[20+(i<<wide)]="a\0test"[i];
+        BA(GlobalUnlock,drop);
+        char buf[6];
+        if (BA(DragQueryFileA,drop,~0u,0,0)!=2 || BA(DragQueryFileA,drop,1,0,0)!=4 ||
+            QUERY_DROP(drop,buf)!=4 || buf[0]!='t' || buf[4]) ExitProcess(23);
+#ifdef HOST_HEAP
+        BA(DragFinish,drop);
+#else
+        DragFinish(drop);
+#endif
+    }
     ExitProcess(0);
 }

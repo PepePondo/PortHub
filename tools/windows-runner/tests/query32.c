@@ -36,6 +36,11 @@ int main(void)
         assert(info.RegionSize==page && !info.AllocationBase);
         r->image=1;
         assert(query32(r,r->base,page,&info,sizeof info) && info.Type==MEM_IMAGE);
+        assert(!bad_range32(r,0,0,page,1));
+        assert(bad_range32(r,0x7ffffff0,64,page,0));
+        assert(!bad_range32(r,r->base+page,2*page,page,0));
+        assert(bad_range32(r,r->base+2*page-1,2,page,1));
+        assert(bad_range32(r,r->base+3*page-1,2,page,0));
         free(r);
     }
     return 0;
@@ -62,6 +67,12 @@ void start(void)
     if (!VirtualProtect(p+page,page,PAGE_READONLY,&old) || !QUERY(p) || out.m.RegionSize!=page ||
         !QUERY(p+page) || out.m.AllocationBase!=p || out.m.Protect!=PAGE_READONLY ||
         out.m.AllocationProtect!=PAGE_READWRITE) ExitProcess(6);
+    if (IsBadReadPtr(p,page*2) || !IsBadWritePtr(p+page-1,2) ||
+        !IsBadReadPtr(p+2*page-1,2) || IsBadCodePtr((FARPROC)(uintptr_t)start)) ExitProcess(8);
+    BYTE *image=(BYTE *)GetModuleHandleA(NULL);
+    IMAGE_NT_HEADERS32 *nt=(void *)(image+((IMAGE_DOS_HEADER *)image)->e_lfanew);
+    if (GetProcessVersion(0)!=MAKELONG(nt->OptionalHeader.MinorSubsystemVersion,
+        nt->OptionalHeader.MajorSubsystemVersion)) ExitProcess(9);
     if (!VirtualFree(p,0,MEM_RELEASE) || !QUERY(p) || out.m.State!=MEM_FREE) ExitProcess(7);
     ExitProcess(0);
 }

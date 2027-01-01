@@ -8,7 +8,6 @@
     X(TlsGetValue, 1) \
     X(TlsFree, 1) \
     X(Sleep, 1) \
-    X(GetStdHandle, 1) \
     X(WriteFile, 5) \
     X(ReadFile, 5) \
     X(CreateFileA, 7) \
@@ -74,7 +73,46 @@ extern uint32_t guest32_sync(const char *,const uint32_t *);
 #define SYNC32(fn,n) {#fn,n,NULL,"kernel32.dll",NULL,guest32_sync}
 extern uint32_t guest32_gdi(const char *,const uint32_t *);
 #define GDI32(fn,n) {#fn,n,NULL,"gdi32.dll",NULL,guest32_gdi}
+extern uint32_t guest32_basic(const char *,const uint32_t *);
+extern uint32_t guest32_registry(const char *,const uint32_t *);
+extern uint32_t guest32_common(const char *,const uint32_t *);
+extern uint32_t guest32_files(const char *,const uint32_t *);
+extern uint32_t guest32_profile(const char *,const uint32_t *);
 static entry32 api[] = {
+    {"WritePrivateProfileStringA",4,NULL,"kernel32.dll",NULL,guest32_profile},
+    {"GetStdHandle",1,NULL,"kernel32.dll",NULL,guest32_files},
+    {"SetStdHandle",2,NULL,"kernel32.dll",NULL,guest32_files},
+    {"FlushFileBuffers",1,NULL,"kernel32.dll",NULL,guest32_files},
+    {"FindFirstFileA",2,NULL,"kernel32.dll",NULL,guest32_files},
+    {"FindNextFileA",2,NULL,"kernel32.dll",NULL,guest32_files},
+    {"FindClose",1,NULL,"kernel32.dll",NULL,guest32_files},
+    {"GetVolumeInformationA",8,NULL,"kernel32.dll",NULL,guest32_files},
+    {"GetFullPathNameA",4,NULL,"kernel32.dll",NULL,guest32_files},
+    {"#17",0,NULL,"comctl32.dll",NULL,guest32_common},
+    {"InitCommonControls",0,NULL,"comctl32.dll",NULL,guest32_common},
+    {"ImageList_Create",5,NULL,"comctl32.dll",NULL,guest32_common},
+    {"ImageList_Destroy",1,NULL,"comctl32.dll",NULL,guest32_common},
+    {"ImageList_GetIconSize",3,NULL,"comctl32.dll",NULL,guest32_common},
+    {"OpenPrinterA",3,NULL,"winspool.drv",NULL,guest32_common},
+    {"DocumentPropertiesA",6,NULL,"winspool.drv",NULL,guest32_common},
+    {"ClosePrinter",1,NULL,"winspool.drv",NULL,guest32_common},
+    {"RegCreateKeyExA",9,NULL,"advapi32.dll",NULL,guest32_registry},
+    {"RegOpenKeyExA",5,NULL,"advapi32.dll",NULL,guest32_registry},
+    {"RegSetValueExA",6,NULL,"advapi32.dll",NULL,guest32_registry},
+    {"RegQueryValueExA",6,NULL,"advapi32.dll",NULL,guest32_registry},
+    {"RegCloseKey",1,NULL,"advapi32.dll",NULL,guest32_registry},
+    {"DragFinish",1,NULL,"shell32.dll",NULL,guest32_heap},
+    {"DragQueryFileA",4,NULL,"shell32.dll",NULL,guest32_heap},
+    {"lstrlenA",1,NULL,"kernel32.dll",NULL,guest32_basic},
+    {"lstrcpynA",3,NULL,"kernel32.dll",NULL,guest32_basic},
+    {"lstrcpyA",2,NULL,"kernel32.dll",NULL,guest32_basic},
+    {"lstrcatA",2,NULL,"kernel32.dll",NULL,guest32_basic},
+    {"lstrcmpiA",2,NULL,"kernel32.dll",NULL,guest32_basic},
+    {"lstrcmpA",2,NULL,"kernel32.dll",NULL,guest32_basic},
+    {"MulDiv",3,NULL,"kernel32.dll",NULL,guest32_basic},
+    {"GlobalAddAtomA",1,NULL,"kernel32.dll",NULL,guest32_basic},
+    {"GlobalDeleteAtom",1,NULL,"kernel32.dll",NULL,guest32_basic},
+    {"GlobalGetAtomNameA",3,NULL,"kernel32.dll",NULL,guest32_basic},
     {"LoadStringA",4,NULL,"user32.dll",NULL,guest32_gdi},
     {"LoadStringW",4,NULL,"user32.dll",NULL,guest32_gdi},
     {"LoadBitmapA",2,NULL,"user32.dll",NULL,guest32_gdi},
@@ -128,6 +166,10 @@ static entry32 api[] = {
     START32(SetErrorMode,1), START32(GetErrorMode,0), START32(SetHandleCount,1),
 #undef START32
     HEAP32(GetProcessHeap,0), HEAP32(HeapCreate,3), HEAP32(HeapDestroy,1),
+    HEAP32(GlobalAlloc,2), HEAP32(GlobalFree,1), HEAP32(GlobalReAlloc,3), HEAP32(GlobalSize,1),
+    HEAP32(GlobalLock,1), HEAP32(GlobalUnlock,1), HEAP32(GlobalHandle,1), HEAP32(GlobalFlags,1),
+    HEAP32(LocalAlloc,2), HEAP32(LocalFree,1), HEAP32(LocalReAlloc,3), HEAP32(LocalSize,1),
+    HEAP32(LocalLock,1), HEAP32(LocalUnlock,1), HEAP32(LocalHandle,1), HEAP32(LocalFlags,1),
     HEAP32(HeapAlloc,3), HEAP32(HeapReAlloc,4), HEAP32(HeapSize,3), HEAP32(HeapFree,3),
     HEAP32(HeapValidate,3), HEAP32(HeapCompact,2), HEAP32(HeapWalk,2),
 #undef HEAP32
@@ -144,6 +186,10 @@ static entry32 api[] = {
     SEH32(RaiseException,4), SEH32(RtlUnwind,4), SEH32(SetUnhandledExceptionFilter,1),
     {"SetFilePointerEx",5,NULL,"kernel32.dll","SetFilePointerEx",NULL,STDCALL32,1u<<1},
     {"GetSystemInfo",1,NULL,"kernel32.dll",NULL,guest32_memory},
+    {"IsBadReadPtr",2,NULL,"kernel32.dll",NULL,guest32_memory},
+    {"IsBadWritePtr",2,NULL,"kernel32.dll",NULL,guest32_memory},
+    {"IsBadCodePtr",1,NULL,"kernel32.dll",NULL,guest32_memory},
+    MODULE(GetProcessVersion,1),
     {"VirtualQuery",3,NULL,"kernel32.dll",NULL,guest32_memory},
     {"VirtualAlloc",4,NULL,"kernel32.dll",NULL,guest32_memory},
     {"VirtualProtect",4,NULL,"kernel32.dll",NULL,guest32_memory},

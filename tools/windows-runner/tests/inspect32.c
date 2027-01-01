@@ -13,6 +13,11 @@
 #define guest32_sync unused_adapter
 #define guest32_gdi unused_adapter
 #define guest32_memory unused_adapter
+#define guest32_basic unused_adapter
+#define guest32_registry unused_adapter
+#define guest32_common unused_adapter
+#define guest32_files unused_adapter
+#define guest32_profile unused_adapter
 #define guest32_heap unused_adapter
 #define guest32_startup unused_adapter
 #define guest32_environment unused_adapter
@@ -35,6 +40,8 @@ static uint32_t count_import(const char *dll, const char *name)
             if (api[i].dll && !_stricmp(api[i].dll,dll) && !strcmp(api[i].name,name)) {
                 if (!strcmp(name,"WinHelpA") && !_stricmp(dll,"user32.dll"))
                     puts("declared, returns ERROR_NOT_SUPPORTED: USER32.dll!WinHelpA");
+                if (!_stricmp(dll,"winspool.drv"))
+                    printf("declared, no printers available: WINSPOOL.DRV!%s\n",name);
                 known++;
                 break;
             }

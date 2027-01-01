@@ -69,11 +69,28 @@ try {
     Invoke-FixtureCommand "./unwind32.exe"
     Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/access32.c", "-lkernel32", "-o", "access32.exe"))
     Invoke-FixtureCommand "./access32.exe"
-    Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/heap32.c", "-lkernel32", "-o", "heap32.exe"))
+    Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/heap32.c", "-lshell32", "-lkernel32", "-o", "heap32.exe"))
     Invoke-FixtureCommand "./heap32.exe"
     Invoke-FixtureCommand $cc ($flags + @("-DHOST_HEAP", "$PSScriptRoot/heap32.c",
         "$PSScriptRoot/../src/heap32.c", "-pthread", "-o", "heap_adapter.exe"))
     Invoke-FixtureCommand "./heap_adapter.exe"
+    Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/profile32.c", "-lkernel32", "-o", "profile32.exe"))
+    Invoke-FixtureCommand "./profile32.exe"
+    Invoke-FixtureCommand $cc ($flags + @("-DHOST_PROFILE", "$PSScriptRoot/profile32.c", "-pthread", "-o", "profile_adapter.exe"))
+    Invoke-FixtureCommand "./profile_adapter.exe"
+    Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/common32.c", "-lcomctl32", "-lkernel32", "-o", "common32.exe"))
+    Invoke-FixtureCommand "./common32.exe"
+    Invoke-FixtureCommand $cc ($flags + @("-DHOST_COMMON", "$PSScriptRoot/common32.c", "-pthread", "-o", "common_adapter.exe"))
+    Invoke-FixtureCommand "./common_adapter.exe"
+    Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/registry32.c", "-ladvapi32", "-lkernel32", "-o", "registry32.exe"))
+    # Run the registry guest only in the Android runner.
+    Invoke-FixtureCommand $cc ($flags + @("-DHOST_REGISTRY", "$PSScriptRoot/registry32.c", "$PSScriptRoot/../src/registry32.c", "-pthread", "-o", "registry_adapter.exe"))
+    Invoke-FixtureCommand "./registry_adapter.exe"
+    Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/basic32.c", "-lkernel32", "-o", "basic32.exe"))
+    Invoke-FixtureCommand $cc ($guest + @("-DLOCAL_REFERENCE", "$PSScriptRoot/basic32.c", "-lkernel32", "-o", "basic_reference.exe"))
+    Invoke-FixtureCommand "./basic_reference.exe"
+    Invoke-FixtureCommand $cc ($flags + @("-DHOST_BASIC", "$PSScriptRoot/basic32.c", "-pthread", "-o", "basic_adapter.exe"))
+    Invoke-FixtureCommand "./basic_adapter.exe"
     Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/query32.c", "-lkernel32", "-o", "query32.exe"))
     Invoke-FixtureCommand "./query32.exe"
     Invoke-FixtureCommand $cc ($flags + @("-DHOST_QUERY", "$PSScriptRoot/query32.c", "-o", "query_adapter.exe"))

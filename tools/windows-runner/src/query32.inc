@@ -36,6 +36,25 @@ static uint32_t query32(region *list,uint32_t addr,uint32_t page,void *out,uint3
     return sizeof info;
 }
 
+// Check the complete guest interval under the mapping lock. Do not touch
+// arbitrary host memory or rely on a fault to detect a bad guest address.
+static int bad_range32(region *list,uint32_t addr,uint32_t length,uint32_t page,int write)
+{
+    if (!length) return 0;
+    if (addr>=0x80000000u || length>0x80000000u-addr) return 1;
+    while (length) {
+        uint32_t info[7];
+        if (!query32(list,addr,page,info,sizeof info) || info[4]!=0x1000) return 1;
+        if (!(info[5] & (write ? 0xcc : 0xee))) return 1;
+        uint32_t run=info[3]-(addr-info[0]);
+        if (run>=length) return 0;
+        if (!run) return 1;
+        length-=run;
+        addr+=run;
+    }
+    return 0;
+}
+
 static void system_info32(void *out,uint32_t page,long cpus)
 {
     uint32_t count=cpus<1 ? 1 : cpus>32 ? 32 : (uint32_t)cpus;

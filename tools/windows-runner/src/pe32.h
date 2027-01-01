@@ -9,7 +9,7 @@ typedef struct {
     uint32_t imports, import_size, reloc, reloc_size;
     uint32_t exports, export_size, tls, tls_size;
     int dll;
-    uint32_t resources,resource_size;
+    uint32_t resources,resource_size,subsystem_version;
 } pe32_info;
 typedef uint32_t (*pe32_resolver)(const char *dll, const char *name);
 // 1 for a supported i386 header, 0 for AMD64 PE32+, -1 on failure.

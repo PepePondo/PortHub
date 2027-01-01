@@ -2,6 +2,7 @@
 // values. Do not route GetProcAddress through the x64 shim or expose host
 // addresses. Code gates stay read-only once a guest starts.
 #include <stdint.h>
+#include <unistd.h>
 #include <string.h>
 #include <strings.h>
 #include <pthread.h>
@@ -13,7 +14,8 @@ extern uint32_t guest32_lookup(const char *dll, const char *name);
 extern uint32_t guest32_image(void);
 static const char *const libraries[] = {
     "kernel32.dll", "user32.dll", "xinput1_4.dll", "xinput1_3.dll",
-    "xinput9_1_0.dll", "winmm.dll", "d3d9.dll", "dinput8.dll", "dsound.dll", "ole32.dll", "gdi32.dll", "ntdll.dll"
+    "xinput9_1_0.dll", "winmm.dll", "d3d9.dll", "dinput8.dll", "dsound.dll", "ole32.dll", "gdi32.dll", "ntdll.dll",
+    "shell32.dll", "advapi32.dll", "comctl32.dll", "winspool.drv"
 };
 #define LIBS (sizeof libraries / sizeof libraries[0])
 static unsigned references[LIBS];
@@ -117,6 +119,10 @@ const uint8_t *guest32_resource(uint32_t h,uint32_t type,uint32_t id,uint32_t *l
 #define STEP 0x10000u
 static uint32_t request(const char *op, const uint32_t *a)
 {
+    if (!strcmp(op,"GetProcessVersion")) {
+        if (a[0] && a[0]!=(uint32_t)getpid()) { set_last_error(87); return 0; }
+        return used ? images[0].pe.subsystem_version : 0;
+    }
     if (!strcmp(op,"DisableThreadLibraryCalls")) {
         image32 *m=by_handle(a[0]);
         if (!m || !m->pe.dll) { set_last_error(6); return 0; }
@@ -180,12 +186,9 @@ static uint32_t request(const char *op, const uint32_t *a)
             if (references[n] != UINT32_MAX) --references[n];
             return 1;
         }
-        if (a[1] < 65536) {
-            missing_export(libraries[n],a[1]);
-            set_last_error(127);
-            return 0;
-        }
-        const char *name = (void *)(uintptr_t)a[1];
+        char ordinal[8];
+        if (a[1]<65536) snprintf(ordinal,sizeof ordinal,"#%u",a[1]);
+        const char *name=a[1]<65536 ? ordinal : (void *)(uintptr_t)a[1];
         uint32_t proc = guest32_lookup(libraries[n], name);
         if (!proc) {
             missing_export(libraries[n],a[1]);

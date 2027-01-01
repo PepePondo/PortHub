@@ -27,10 +27,23 @@ void start(void)
         CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
     CHECK(file != INVALID_HANDLE_VALUE, 5);
     CHECK(WriteFile(file, p, 4, &n, NULL) && n == 4, 6);
+    HANDLE saved=GetStdHandle(STD_OUTPUT_HANDLE);
+    CHECK(SetStdHandle(STD_OUTPUT_HANDLE,file) && GetStdHandle(STD_OUTPUT_HANDLE)==file &&
+        FlushFileBuffers(file) && SetStdHandle(STD_OUTPUT_HANDLE,saved),18);
     CHECK(SetFilePointer(file, 0, NULL, FILE_BEGIN) == 0, 7);
     *p = 0;
     CHECK(ReadFile(file, p, 4, &n, NULL) && n == 4 && *p == 0x12345678, 8);
     CHECK(CloseHandle(file), 11);
+    WIN32_FIND_DATAA data;
+    HANDLE search=FindFirstFileA("ph-i386-test.tm?",&data);
+    CHECK(search!=INVALID_HANDLE_VALUE && data.nFileSizeLow==4 && data.cFileName[0]=='p',19);
+    CHECK(!FindNextFileA(search,&data) && GetLastError()==ERROR_NO_MORE_FILES && FindClose(search),20);
+    char path[1024],*part;
+    DWORD needed=GetFullPathNameA(".\\ph-i386-test.tmp",0,NULL,NULL);
+    CHECK(needed && needed<sizeof path && GetFullPathNameA(".\\ph-i386-test.tmp",needed,path,&part)==needed-1 &&
+          part && part[0]=='p' && part[1]=='h',21);
+    DWORD max;
+    CHECK(GetVolumeInformationA(NULL,NULL,0,NULL,&max,NULL,NULL,0) && max,22);
     file = CreateFileA("ph-i386-test.tmp", GENERIC_READ, 0, NULL, OPEN_EXISTING, 0, NULL);
     CHECK(file != INVALID_HANDLE_VALUE && GetFileType(file) == FILE_TYPE_DISK, 12);
     DWORD high = 42;

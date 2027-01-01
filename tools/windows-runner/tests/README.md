@@ -14,6 +14,18 @@ Add `-Graphics` to test the COM converters against native Windows D3D9 in a hidd
 
 For the opt-in build run each fixture in a fresh process with KD_I386_INTERPRETER=1, then with it unset. Check the actual mode in the entry and elapsed-time logs. Box64 must also have its dynarec enabled for the second run. Compare the same binary and device. Exit time includes waits for input. Use bench32 for a fixed workload.
 
+Use an empty writable fixture directory for each run. Expect exit 0 for the following checks in both modes.
+
+| Fixture | Coverage |
+|---|---|
+| io_thread | Codes 18–22 cover stream redirection, flushing, file search, ANSI path offsets and volume information. |
+| basic32 | String helpers, signed rounding and atom references. The Windows reference uses local atoms. |
+| heap32 | Codes 15–23 cover fixed and movable blocks, locking, discard and synthetic ANSI and wide file lists. |
+| query32 | Codes 8–9 cover cross-page access checks and the main image subsystem version. |
+| registry32 | Create, reopen and query a volatile current-user key, including a short buffer and a read-only handle. Run this guest only inside the runner. The host script uses the isolated adapter to avoid host registry writes. |
+| common32 | Resolve common controls ordinal 17 and check empty image-list dimensions and destruction. The host adapter also checks failure when no printers exist. |
+| profile32 | Create profile-test.ini, replace a key, delete one section, read the retained section and remove the file. A preexisting file causes exit 2. |
+
 Run hello, rewrite and bench32 before io_thread. Expect exit 0 for all three. rewrite changes a guest function from 17 to 42, first using permission changes and then a writable guest code page. Codes 7 and 8 indicate a cache flush or second result failure. bench32 verifies five million integer rounds against 565410169 and writes elapsed microseconds to stdout. The runner also logs total guest time to stderr. Record three runs per mode.
 
 ## Android build for maintainers
@@ -39,8 +51,9 @@ Run in order and capture the revision, Android version, GPU, exit status and san
 | filter32.exe | Invoke a top-level exception filter directly and terminate only the fixture process. Expect exit 0. Exit 1 means a callback mismatch and 2 means self-termination returned. |
 | wait32.exe | Check suspended worker startup, wait-any ordering, wait-all event consumption and mutex ownership. Expect 0. Codes 1-3 indicate setup or polling, 4-7 worker handoff or ownership. |
 | startup32.exe | Resolve five interlocked calls and compare ANSI and Unicode version layouts. Expect 0. Codes 1-3 indicate lookup or atomic behavior, 4-5 version reporting, 6-12 code page or UTF conversion errors and 13-16 character classification or case conversion. Codes 17-21 cover locale, directory sizes, error mode and legacy handle count. |
-| query32.exe | Check guest page size and query image, stack, reserved, committed, protected and released memory. Expect 0. Exit 1 means system info, 2-3 image/stack and 4-7 allocation state. |
-| heap32.exe | Check process and private heap handles, zero initialization, reallocation and 512 live blocks. Expect exit 0. Codes 1-3 indicate setup, 4-6 resizing/freeing, 7-9 reuse or teardown, and 10-12 validation or enumeration. |
+| query32.exe | Codes 8-9 check spans crossing protection boundaries and the PE subsystem version.  Check guest page size and query image, stack, reserved, committed, protected and released memory. Expect 0. Exit 1 means system info, 2-3 image/stack and 4-7 allocation state. |
+| basic32.exe | ANSI strings, signed MulDiv rounding and atom references. Expect 0. Host reference uses Windows local atoms. The guest imports the global APIs with process-local scope. |
+| heap32.exe | Codes 15-21 check local and global handles, resize, lock counts and discarded blocks.  Check process and private heap handles, zero initialization, reallocation and 512 live blocks. Expect exit 0. Codes 1-3 indicate setup, 4-6 resizing/freeing, 7-9 reuse or teardown, and 10-12 validation or enumeration. |
 | access32.exe | Retry a protected read then write via a vectored handler. Expect 0 in both modes. Codes 1-3 indicate setup/protection errors, 4-5 incorrect resumption and 6 cleanup failure. |
 | services32.exe | Expect exit 0. Codes 1-4 cover recursive locking, event wakeup, contention and the guard word. Codes 5-6 cover clock periods and COM apartment state. |
 | modal32.exe | End a resource dialog during initialization, with no prompt. Check child IDs, parent, tab stops and list selection. The host adapter also verifies WinHelpA reports ERROR_NOT_SUPPORTED without opening a file. Expect 0. |
