@@ -84,6 +84,86 @@ int32_t *guest32_raster(const uint16_t *text,int count,int height,int flags,int 
     return out;
 }
 
+#include "dialog_control32.h"
+
+static jstring modal_string32(JNIEnv *env,const uint16_t *s)
+{
+    int n=0;
+    while (s[n]) ++n;
+    return (*env)->NewString(env,s,n);
+}
+
+static int modal_ui32(JNIEnv *env,const dialog32 *d)
+{
+    jclass cls=(*env)->GetObjectClass(env,dialog_activity);
+    if (!cls) return 0;
+    jmethodID method=(*env)->GetMethodID(env,cls,"guestModal",
+        "(Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;[I[Ljava/lang/String;III)I");
+    if (!method) return 0;
+    jclass string=(*env)->FindClass(env,"java/lang/String");
+    if (!string) return 0;
+    uint16_t body[DIALOG_CONTROLS32*DIALOG_TEXT32+1];
+    int n=0,buttons=0,list=-1,focus=-1;
+    jint ids[3];
+    const uint16_t *labels[3];
+    for (int i=0;i<d->count;i++) {
+        const control32 *c=d->items+i;
+        if (!(c->style&0x10000000)) continue;
+        if (d->focus==d->handle+1+i) focus=c->id;
+        if (c->kind==128) {
+            ids[buttons]=c->id|((c->style&0x08000000) ? 65536 : 0);
+            labels[buttons++]=c->text;
+        } else if (c->kind==131) list=c->id;
+        else {
+            if (n) body[n++]='\n';
+            for (int j=0;c->text[j];j++) body[n++]=c->text[j];
+        }
+    }
+    body[n]=0;
+    jstring title=modal_string32(env,d->title);
+    if (!title) return 0;
+    jstring message=modal_string32(env,body);
+    if (!message) return 0;
+    jintArray values=(*env)->NewIntArray(env,buttons);
+    if (!values) return 0;
+    (*env)->SetIntArrayRegion(env,values,0,buttons,ids);
+    if ((*env)->ExceptionCheck(env)) return 0;
+    jobjectArray texts=(*env)->NewObjectArray(env,buttons,string,NULL);
+    if (!texts) return 0;
+    jobjectArray rows=(*env)->NewObjectArray(env,d->rows,string,NULL);
+    if (!rows) return 0;
+    for (int i=0;i<buttons+d->rows;i++) {
+        jstring s=modal_string32(env,i<buttons ? labels[i] : d->strings[i-buttons]);
+        if (!s) return 0;
+        (*env)->SetObjectArrayElement(env,i<buttons ? texts : rows,i<buttons ? i : i-buttons,s);
+        (*env)->DeleteLocalRef(env,s);
+        if ((*env)->ExceptionCheck(env)) return 0;
+    }
+    return (*env)->CallIntMethod(env,dialog_activity,method,title,message,texts,values,rows,d->selection,focus,list);
+}
+
+int guest32_modal(const dialog32 *d,int *selected)
+{
+    if (!dialog_vm || !dialog_activity) return 0;
+    JNIEnv *env=NULL;
+    jint state=(*dialog_vm)->GetEnv(dialog_vm,(void **)&env,JNI_VERSION_1_6);
+    if (state==JNI_EDETACHED) {
+        if ((*dialog_vm)->AttachCurrentThread(dialog_vm,&env,NULL)!=JNI_OK) return 0;
+    } else if (state!=JNI_OK) return 0;
+    int answer=0;
+    if ((*env)->PushLocalFrame(env,16)==JNI_OK) {
+        answer=modal_ui32(env,d);
+        (*env)->PopLocalFrame(env,NULL);
+    }
+    if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionClear(env);
+        answer=0;
+    }
+    if (state==JNI_EDETACHED) (*dialog_vm)->DetachCurrentThread(dialog_vm);
+    *selected=(answer>>16)-1;
+    return answer&65535;
+}
+
 int guest32_dialog(const uint16_t *title,int title_len,const uint16_t *text,int text_len,int flags)
 {
     if (!dialog_vm || !dialog_activity) return 0;

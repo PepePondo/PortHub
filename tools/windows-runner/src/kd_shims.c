@@ -2269,8 +2269,11 @@ static int take_msg32(kd_msg_t *out,u32 low,u32 high,int remove)
 // Keep x86 procedures separate from the x64 window callback. Messages in
 // the Android queue use the existing 48-byte layout. MSG32 is 28 bytes.
 extern u32 guest32_window_call(u32, u32, u32, u32, u32, const u32 *);
+#include "dialog32.inc"
 u32 user32_guest(const char *name, const u32 *a)
 {
+    u32 dialog_result;
+    if (a && dialog_request32(name,a,&dialog_result)) return dialog_result;
     extern void guest32_gdi_context(u32,u32,u32,int);
     extern void guest32_gdi_hide(void);
     static u32 proc, width, height, x, y, live, visible, destroying;

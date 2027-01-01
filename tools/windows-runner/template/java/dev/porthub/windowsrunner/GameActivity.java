@@ -168,6 +168,71 @@ public class GameActivity extends NativeActivity {
         return result;
     }
 
+    // A PE32 dialog belongs to the game. Button IDs are returned to its
+    // worker, which alone calls the guest window procedure.
+    public int guestModal(String title, String body, String[] labels, int[] ids,
+                          String[] rows, int selected, int focus, int listId) {
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) return 0;
+        int[] answer = {0}, choice = {selected};
+        java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+        runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed()) { done.countDown(); return; }
+            try {
+                android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(this)
+                        .setTitle(title.isEmpty() ? "Game dialog" : "Game dialog · " + title)
+                        .setOnDismissListener(d -> done.countDown())
+                        .setOnCancelListener(d -> answer[0] = 2);
+                android.widget.ListView list = null;
+                if (listId >= 0) {
+                    android.widget.LinearLayout content = new android.widget.LinearLayout(this);
+                    content.setOrientation(android.widget.LinearLayout.VERTICAL);
+                    if (!body.isEmpty()) {
+                        android.widget.TextView label = new android.widget.TextView(this);
+                        label.setText(body);
+                        int pad = Math.round(16 * getResources().getDisplayMetrics().density);
+                        label.setPadding(pad, pad / 2, pad, pad / 2);
+                        content.addView(label);
+                    }
+                    list = new android.widget.ListView(this);
+                    list.setChoiceMode(android.widget.ListView.CHOICE_MODE_SINGLE);
+                    list.setAdapter(new android.widget.ArrayAdapter<>(this,
+                            android.R.layout.simple_list_item_single_choice, rows));
+                    list.setOnItemClickListener((parent, item, position, id) -> choice[0] = position);
+                    if (selected >= 0 && selected < rows.length) {
+                        list.setItemChecked(selected, true);
+                        list.setSelection(selected);
+                    }
+                    content.addView(list);
+                    builder.setView(content);
+                } else builder.setMessage(body);
+                for (int i = 0; i < labels.length; i++) {
+                    int id = ids[i] & 65535;
+                    android.content.DialogInterface.OnClickListener click = (d, which) -> answer[0] = id;
+                    if (i == 0) builder.setPositiveButton(labels[i], click);
+                    if (i == 1) builder.setNegativeButton(labels[i], click);
+                    if (i == 2) builder.setNeutralButton(labels[i], click);
+                }
+                android.app.AlertDialog dialog = builder.show();
+                for (int i = 0; i < labels.length; i++) {
+                    android.widget.Button button = dialog.getButton(-1-i);
+                    button.setEnabled((ids[i] & 65536) == 0);
+                    if ((ids[i] & 65535) == focus) button.requestFocus();
+                }
+                if (list != null && focus == listId) list.requestFocus();
+            } catch (RuntimeException e) {
+                android.util.Log.e("PortHub", "Could not show game dialog", e);
+                done.countDown();
+            }
+        });
+        try {
+            done.await();
+            return answer[0] | ((choice[0]+1) << 16);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return 0;
+        }
+    }
+
     // Called synchronously by a PE32 guest worker. Only Android's UI thread
     // owns the dialog. Never infer a button press when no window is available.
     public int guestMessage(String title, String text, int flags) {
