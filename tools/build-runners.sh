@@ -71,6 +71,8 @@ case "$target" in
         collect AArch64 "$arm"/{libporthub_macos,libc++_shared}.so
         ;;
     box64)
+        cc -std=c11 -Wall -Wextra -Werror tools/windows-runner/test_pointer.c -o "$work/test_pointer"
+        "$work/test_pointer"
         export BOX64="$work/box64"
         checkout ptitSeb/box64 2f130fab1d6e1a4ee8a71dc60cfdfcc839ad192a "$BOX64"  # v0.4.4
         android=(-G Ninja -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake"
