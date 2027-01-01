@@ -77,6 +77,9 @@ extern uint32_t guest32_gdi(const char *,const uint32_t *);
 static entry32 api[] = {
     {"LoadStringA",4,NULL,"user32.dll",NULL,guest32_gdi},
     {"LoadStringW",4,NULL,"user32.dll",NULL,guest32_gdi},
+    {"LoadBitmapA",2,NULL,"user32.dll",NULL,guest32_gdi},
+    {"LoadBitmapW",2,NULL,"user32.dll",NULL,guest32_gdi},
+    GDI32(CreateBitmap,5), GDI32(Escape,5),
     GDI32(SaveDC,1), GDI32(RestoreDC,2), GDI32(PtVisible,3), GDI32(RectVisible,2), GDI32(GetClipBox,2),
     GDI32(SetViewportOrgEx,4), GDI32(OffsetViewportOrgEx,4), GDI32(SetWindowExtEx,4),
     GDI32(SetViewportExtEx,4), GDI32(ScaleWindowExtEx,6), GDI32(ScaleViewportExtEx,6),

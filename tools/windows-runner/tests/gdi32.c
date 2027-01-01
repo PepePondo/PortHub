@@ -34,6 +34,8 @@ const uint8_t *guest32_resource(uint32_t h,uint32_t type,uint32_t id,uint32_t *l
     assert(!resource32(image,size,size-1,dir.Size,type,id,length));
     return resource32(image,size,dir.VirtualAddress,dir.Size,type,id,length);
 }
+#define LoadBitmapA(h,i) ((HBITMAP)G(LoadBitmapA,P(h),P(i)))
+#define CreateBitmap(w,h,p,b,s) ((HBITMAP)G(CreateBitmap,w,h,p,b,P(s)))
 #define LoadStringA(h,i,b,n) G(LoadStringA,P(h),i,P(b),n)
 #define LoadStringW(h,i,b,n) G(LoadStringW,P(h),i,P(b),n)
 #define CreateCompatibleDC(d) ((HDC)G(CreateCompatibleDC,P(d)))
@@ -107,6 +109,18 @@ void start(void)
     HDC dc=CreateCompatibleDC(screen);
     HBITMAP other=CreateCompatibleBitmap(screen,6,4);
     if (!screen || !dc || !other) ExitProcess(1);
+    HBITMAP icon=LoadBitmapA(self,MAKEINTRESOURCEA(101));
+    HGDIOBJ previous=SelectObject(dc,icon);
+    if (!icon || !previous || GetPixel(dc,0,0)!=RGB(255,0,0) ||
+        GetPixel(dc,1,0)!=0 || GetPixel(dc,1,1)!=RGB(255,0,0) ||
+        SelectObject(dc,previous)!=icon || !DeleteObject(icon)) ExitProcess(34);
+    static BYTE pattern[4]={0x80,0,0x40,0};
+    HBITMAP mono=CreateBitmap(2,2,1,1,pattern);
+    BITMAP details;
+    if (!mono || GetObjectA(mono,sizeof details,&details)!=sizeof details ||
+        details.bmWidthBytes!=2 || details.bmBitsPixel!=1 ||
+        SelectObject(dc,mono)!=previous || GetPixel(dc,0,0)!=0xffffff ||
+        GetPixel(dc,0,1)!=0 || SelectObject(dc,previous)!=mono || !DeleteObject(mono)) ExitProcess(35);
     static LOGFONTA spec;
     spec.lfHeight=-24;
     spec.lfWeight=FW_BOLD;

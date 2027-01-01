@@ -1,6 +1,7 @@
 // Software GDI for the PE32 runner. Handles index native metadata, while
 // only DIB sections expose pixel storage to the guest.
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <pthread.h>
@@ -16,6 +17,7 @@ typedef struct {
     unsigned stride,bytes;
     int top_down,dib,selected;
     uint8_t *bits;
+    int mono;
 } bitmap;
 typedef struct {
     word selected,mode;
@@ -107,6 +109,7 @@ static word bitmap_object(const word *a)
     if (!a[2]) return 24;
     if ((int32_t)a[1]<24) return 0;
     word data[21]={0,b->width,b->height,b->stride,1u|(b->bytes*8u<<16),0};
+    if (b->mono) { data[3]=((b->width+15)/16)*2; data[4]=0x10001; }
     word size=24;
     if (b->dib) {
         data[5]=(word)(uintptr_t)b->bits;
@@ -264,8 +267,16 @@ static int stretch(const word *a)
     return 1;
 }
 
+#include "bitmap32.inc"
+
 static word graphics_request(const char *name,const word *a)
 {
+    if (!strcmp(name,"CreateBitmap")) return create_bitmap32(a);
+    if (!strcmp(name,"Escape")) {
+        // No printer or display driver escape codes on an Android surface.
+        if (a[1]!=8) fprintf(stderr,"[i386] unsupported GDI Escape %u\n",a[1]);
+        return 0;
+    }
     if (!strcmp(name,"TranslateCharsetInfo")) return charset32(a);
     if (!strcmp(name,"StretchBlt")) return stretch(a);
     if (!strcmp(name,"CreateCompatibleDC")) {
@@ -420,6 +431,15 @@ static word load_string32(const word *a,int wide)
 
 word guest32_gdi(const char *name,const word *a)
 {
+    if (!strncmp(name,"LoadBitmap",10)) {
+        word length;
+        const uint8_t *data=guest32_resource(a[0],2,a[1],&length);
+        if (!data) return 0;
+        pthread_mutex_lock(&graphics_lock);
+        word id=resource_bitmap32(data,length);
+        pthread_mutex_unlock(&graphics_lock);
+        return id;
+    }
     if (!strncmp(name,"LoadString",10)) return load_string32(a,name[10]=='W');
     pthread_mutex_lock(&graphics_lock);
     word result=graphics_request(name,a);
