@@ -25,6 +25,7 @@ void start(void)
 #else
     static WNDCLASSW wc;
 #endif
+    wc.style=CS_HREDRAW;
     wc.hInstance = GetModuleHandle(NULL);
     wc.lpfnWndProc = receive;
     wc.lpszClassName = TEXT("Guest32Check");
@@ -36,6 +37,15 @@ void start(void)
     HWND w = CreateWindowEx(0,wc.lpszClassName,TEXT("Test"),WS_POPUP,17,23,320,240,
                              NULL,NULL,wc.hInstance,(void *)42);
     if (!w || !created) ExitProcess(2);
+    DWORD pid=0;
+    if (GetWindowThreadProcessId(w,&pid)!=GetCurrentThreadId() || pid!=GetCurrentProcessId() ||
+        GetClassLong(w,GCL_STYLE)!=CS_HREDRAW || !(GetWindowLong(w,GWL_STYLE)&WS_POPUP) ||
+        IsIconic(w) || GetWindow(w,GW_CHILD) || UnregisterClass(wc.lpszClassName,wc.hInstance))
+        ExitProcess(13);
+    struct { PAINTSTRUCT paint; DWORD guard; } ps;
+    ps.guard=0xabcde123;
+    if (!BeginPaint(w,&ps.paint) || !ps.paint.hdc || !EndPaint(w,&ps.paint) ||
+        ps.guard!=0xabcde123) ExitProcess(14);
     RECT r;
     if (!GetClientRect(w,&r) || r.left || r.top || r.right != 320 || r.bottom != 240) ExitProcess(6);
     if (!GetWindowRect(w,&r) || r.right-r.left != 320 || r.bottom-r.top != 240) ExitProcess(7);
@@ -53,6 +63,7 @@ void start(void)
         for (int j = 0; j < 5; ++j) if (slot.guard[j] != 0x12345678) ExitProcess(3);
         if (slot.msg.message == WM_QUIT) {
             if (!DestroyWindow(w) || !destroyed || IsWindow(w)) ExitProcess(12);
+            if (!UnregisterClass(wc.lpszClassName,wc.hInstance)) ExitProcess(15);
             ExitProcess(slot.msg.wParam == 17 && dispatched == 3 ? 0 : 4);
         }
         TranslateMessage(&slot.msg);
