@@ -2040,6 +2040,10 @@ static bx_import_t kd_xinput_table[] = {
 #define NET(n, f) {"WININET.dll", #n, (void *)(f), 0}
 
 bx_import_t kd_imports[] = {
+#ifdef PORT_HUB_I386
+    // PE32 prebinds all gates through shim_lookup, including for console apps.
+    {"xinput1_4.dll", "XInputGetState", (void *)kd_XInputGetState, 0},
+#endif
     K(LoadLibraryA, kd_LoadLibraryA), K(LoadLibraryW, kd_LoadLibraryW),
     K(GetConsoleWindow, kd_GetConsoleWindow),
     K(CreateEventA, kd_CreateEventA), K(CreateSemaphoreA, kd_CreateSemaphoreA),
