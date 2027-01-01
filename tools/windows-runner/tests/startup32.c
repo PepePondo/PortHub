@@ -102,5 +102,33 @@ void start(void)
         wide[0]!=0xc9 || wide[1]!='Z' || wide[2]) ExitProcess(15);
     if (MAPA(0x409,LCMAP_LOWERCASE,"ABC",-1,buf,12)!=4 ||
         buf[0]!='a' || buf[2]!='c' || buf[3]) ExitProcess(16);
+#ifdef HOST_STARTUP
+#define INFOA(f,b,n) CALL("GetLocaleInfoA",0x409,f,(uintptr_t)b,n)
+#define INFOW(f,b,n) CALL("GetLocaleInfoW",0x409,f,(uintptr_t)b,n)
+#define SYSTEMDIR(b,n) CALL("GetSystemDirectoryA",(uintptr_t)b,n)
+#define WINDIR(b,n) CALL("GetWindowsDirectoryW",(uintptr_t)b,n)
+#define MODE(f) CALL("SetErrorMode",f)
+#define HANDLES(n) CALL("SetHandleCount",n)
+#else
+#define INFOA(f,b,n) GetLocaleInfoA(0x409,f,b,n)
+#define INFOW(f,b,n) GetLocaleInfoW(0x409,f,b,n)
+#define SYSTEMDIR GetSystemDirectoryA
+#define WINDIR GetWindowsDirectoryW
+#define MODE SetErrorMode
+#define HANDLES SetHandleCount
+#endif
+    if (INFOA(LOCALE_SISO639LANGNAME,buf,12)!=3 || buf[0]!='e' || buf[1]!='n' || buf[2])
+        ExitProcess(17);
+    DWORD number=0;
+    if (INFOW(LOCALE_ILANGUAGE|LOCALE_RETURN_NUMBER,(WCHAR *)&number,2)!=2 ||
+        number!=0x409) ExitProcess(18);
+    char sys[260];
+    WCHAR root[260];
+    UINT n=SYSTEMDIR(sys,1);
+    if (n<2 || n>260 || SYSTEMDIR(sys,260)!=n-1 || sys[n-1]) ExitProcess(19);
+    n=WINDIR(root,1);
+    if (n<2 || n>260 || WINDIR(root,260)!=n-1 || root[n-1]) ExitProcess(20);
+    UINT prior=MODE(SEM_FAILCRITICALERRORS);
+    if (!(MODE(prior)&SEM_FAILCRITICALERRORS) || HANDLES(48)!=48) ExitProcess(21);
     ExitProcess(0);
 }

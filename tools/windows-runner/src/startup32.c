@@ -23,9 +23,14 @@ static uint32_t version_info(uint32_t address,int wide)
 #include "text32.inc"
 #include "environment32.inc"
 #include "ctype32.inc"
+#include "settings32.inc"
 
 uint32_t guest32_startup(const char *name,const uint32_t *a)
 {
+    if (!strncmp(name,"GetLocaleInfo",13) || !strncmp(name,"GetWindowsDirectory",19) ||
+        !strncmp(name,"GetSystemDirectory",18) || !strcmp(name,"GetUserDefaultLCID") ||
+        !strcmp(name,"GetThreadLocale") || !strcmp(name,"SetHandleCount") ||
+        !strcmp(name,"SetErrorMode") || !strcmp(name,"GetErrorMode")) return settings32(name,a);
     if (!strncmp(name,"GetStringType",13) || !strncmp(name,"LCMapString",11))
         return map_text32(name,a);
     if (!strcmp(name,"GetACP") || !strcmp(name,"GetOEMCP")) return 65001;
