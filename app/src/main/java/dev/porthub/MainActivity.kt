@@ -34,6 +34,7 @@ import dev.porthub.ui.PortHubTheme
 class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
+        PortHubApp.services.actions.caller = this
         PortHubApp.services.actions.foreground.value = true
         PortHubApp.services.actions.noteReturn()
         // The player may have changed the touch controls in the game.
@@ -41,6 +42,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        if (PortHubApp.services.actions.caller === this) PortHubApp.services.actions.caller = null
         PortHubApp.services.actions.foreground.value = false
         super.onPause()
     }

@@ -82,6 +82,7 @@ class TreeRequest(val initialUri: Uri?, val title: String, val result: Completab
  * confirmation, folder picker).
  */
 class Actions(private val ctx: Context) {
+    internal var caller: MainActivity? = null
     internal val foreground = MutableStateFlow(false)
     private val s get() = PortHubApp.services
 
@@ -756,7 +757,7 @@ class Actions(private val ctx: Context) {
                 recordDone(recipe)
                 return "Ready" + provider.nextStep(recipe, game)
             }
-            if (provider.mustOpen) {
+            if (provider.mustOpen || OwnApp.of(recipe)?.steamActivity != null) {
                 s.jobs.update(key) { it.copy(message = if (foreground.value) "Opening ${game.name}" else "Return to PortHub to open ${game.name}") }
                 foreground.first { it }
             }
@@ -783,7 +784,12 @@ class Actions(private val ctx: Context) {
 
     /** What the game's own app says about itself; null when it has no bridge ([PortBridge]). Only apps PortHub built are asked. */
     suspend fun portStatus(recipe: Recipe): PortStatus? {
-        return s.bridge.status(recipe.bridgePackage ?: return null, s.unityBuilder.signingCertificate())
+        val status = s.bridge.status(recipe.bridgePackage ?: return null, s.unityBuilder.signingCertificate()) ?: return null
+        // Private runners receive a scoped URI at launch. They do not request shared storage
+        // or implement the live bridge's safe-start and launch tracking protocol.
+        return if (OwnApp.of(recipe)?.usesBridge == true)
+            PortStatus(status.running, null, null, touch = status.touch)
+        else status
     }
 
     /** Whether [recipe]'s game can be started without the player's settings, going by its [status]. */
@@ -965,7 +971,7 @@ class Actions(private val ctx: Context) {
         val owned = if (!s.steam.online && !s.steam.hasSavedLogin) false
         else kotlinx.coroutines.withTimeoutOrNull(STEAM_ANSWER_MS) { runCatching { app in s.steam.confirmedOwned(listOf(app)) }.getOrNull() }
         val pkg = recipe.bridgePackage
-        if (owned != null && pkg != null) s.bridge.steam(pkg, s.unityBuilder.signingCertificate(), app, owned)
+        if (owned != null && pkg != null && OwnApp.of(recipe)?.steamActivity == null) s.bridge.steam(pkg, s.unityBuilder.signingCertificate(), app, owned)
         dev.porthub.diagnostics.Log.i("Actions", "${recipe.id}: Steam " + when (owned) { true -> "confirmed the game"; false -> "didn't confirm the game"; null -> "didn't answer" })
         return owned
     }
@@ -1021,7 +1027,18 @@ class Actions(private val ctx: Context) {
             .firstOrNull { s.installer.isInstalled(it) && !dev.porthub.ports.FileAccess.granted(ctx, it) }
         val start = recipe.start?.takeIf { !it.needsFileAccess || dev.porthub.ports.FileAccess.granted(ctx, pkg) }
         // Runners (PortHub's LÖVE build) are started with the path of the game PortHub prepared.
-        val intent = recipe.launch?.let { l ->
+        val authenticated = OwnApp.of(recipe)?.takeIf { it.steamActivity != null }
+        val intent = authenticated?.let { app ->
+            if (game?.steamAppId != app.steamApp || recipe.steamCheck != app.steamApp) return false
+            Intent().setClassName(pkg, requireNotNull(app.steamActivity)).apply {
+                steamExtras(this, app.steamApp, steam)
+                if (!safe) {
+                    val settings = mutableMapOf<String, Boolean>()
+                    s.gameSettings.apply(recipe, mutableMapOf(), settings)
+                    settings.forEach { (name, value) -> putExtra(name, value) }
+                }
+            }
+        } ?: recipe.launch?.let { l ->
             Intent().setClassName(pkg, l.activity)
                 .apply {
                     val (extras, flags) = if (safe) launchExtras(recipe, l) to launchFlags(l) else launchSettings(recipe, l)
@@ -1052,10 +1069,14 @@ class Actions(private val ctx: Context) {
                 intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION)
             }
         }
+        val launcher = if (authenticated != null) caller ?: return false else null
         dev.porthub.diagnostics.Log.about("play:${recipe.id}") {
             val version = runCatching { ctx.packageManager.getPackageInfo(pkg, 0).versionName }.getOrNull()
             dev.porthub.diagnostics.Log.i("Play", "starting $pkg $version" + if (safe) " in safe mode" else "")
-            try { ctx.startActivity(intent) } catch (e: RuntimeException) { dev.porthub.diagnostics.Log.e("Play", "Android didn't start it", e); throw e }
+            try {
+                if (launcher != null) launcher.startActivityForResult(intent, 3598)
+                else ctx.startActivity(intent)
+            } catch (e: RuntimeException) { dev.porthub.diagnostics.Log.e("Play", "Android didn't start it", e); throw e }
         }
         started = Started(recipe.id, android.os.SystemClock.elapsedRealtime())
         if (!safe) s.gameSettings.markApplied(recipe, dev.porthub.ports.GameSettings.LAUNCH)
@@ -1552,6 +1573,19 @@ class Actions(private val ctx: Context) {
         check(portStatus(recipe)?.running != true) {
             "${recipe.game ?: recipe.name} is open. Save and quit it first, so its files and saves aren't changed while it's playing."
         }
+        OwnApp.of(recipe)?.let { app ->
+            if (app.steamActivity != null) {
+                s.jobs.update(key) { it.copy(message = "Checking graphics support") }
+                app.prepareDriver(s.drivers, recipe) { asset, explanation ->
+                    check(askPlayer(key, "Graphics driver for ${recipe.name}", explanation, "Download and test")) {
+                        "Setup stopped. Select a compatible driver in Settings or try again."
+                    }
+                    s.installer.download(asset, unpack = false) { p ->
+                        s.jobs.update(key) { it.copy(progress = p, message = "Downloading the graphics driver") }
+                    }
+                }
+            }
+        }
         var fit = s.device.check(recipe)
         val installed = s.installer.isInstalled(s.installer.knownPackage(recipe))
         if (!installed && fit.warns && recipe.apk.repo != null) {
@@ -1670,7 +1704,10 @@ class Actions(private val ctx: Context) {
         /** The store said how big the game is: all of it, and what isn't here yet. */
         val size: (Long, Long) -> Unit = { total, missing ->
             val later = if (fits) null else laterSpace(game, recipe)
-            val place = later?.let { (total - it.first).coerceAtLeast(0) } ?: 0
+            val place = later?.let {
+                OwnApp.of(recipe)?.takeIf { app -> app.retainedArchive != null }?.workspaceBytes
+                    ?: (total - it.first).coerceAtLeast(0)
+            } ?: 0
             val install = if (recipe.unity != null && recipe.unity.il2cpp == null) dev.porthub.work.Space.toInstall(place) else place
             s.work.space.claimDownload(key, game.name, dir, total, missing, install, later?.second, other)
         }
@@ -2001,7 +2038,7 @@ class Actions(private val ctx: Context) {
             }
 
             /** The driver the player set for all games, for a port that brings its own way to load one. */
-            private fun chosenDriver(): java.io.File? = s.drivers.find(s.drivers.global)?.let { java.io.File(s.drivers.folder(it), it.library) }?.takeIf { OwnApp.of(recipe)?.driver == true && it.isFile }
+            private fun chosenDriver(): java.io.File? = s.drivers.packagedDriver(recipe)
 
             override fun fromAuthor() = s.unityBuilder.signingCertificate()?.let { s.installer.signedByOtherKey(port, it) } ?: false
             override suspend fun uninstall() = s.installer.uninstall(port)
@@ -2516,6 +2553,16 @@ class Actions(private val ctx: Context) {
         }
 
     private suspend fun downloadBaseApk(recipe: Recipe, key: String) {
+        OwnApp.of(recipe)?.bundledBase?.let { asset ->
+            val base = s.embedBuilder.baseApk(recipe)
+            val tmp = java.io.File(base.parentFile, base.name + ".part")
+            try {
+                ctx.assets.open(asset).use { input -> tmp.outputStream().use { input.copyTo(it) } }
+                requireNotNull(OwnApp.of(recipe)).checkRelease(tmp)
+                check(tmp.renameTo(base)) { "Could not prepare the game app." }
+            } finally { tmp.delete() }
+            return
+        }
         val apk = s.installer.resolve(recipe.apk)
         s.jobs.update(key) { it.copy(progress = null, message = "Downloading ${apk.fileName} ${apk.version}") }
         val file = s.installer.download(apk) { p -> s.jobs.update(key) { it.copy(progress = p) } }

@@ -6,7 +6,7 @@ import java.io.BufferedOutputStream
 import java.io.File
 import java.util.zip.CRC32
 import java.util.zip.ZipEntry
-import java.util.zip.ZipInputStream
+import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.Dispatchers
@@ -65,20 +65,24 @@ class EmbedBuilder(
             try {
                 val counter = UnityBuilder.CountingStream(BufferedOutputStream(unsigned.outputStream(), 1 shl 16))
                 ZipOutputStream(counter).use { zip ->
-                    ZipInputStream(base.inputStream().buffered()).use { src ->
-                        while (true) {
-                            val e = src.nextEntry ?: break
-                            // The old signature goes (PortHub signs again); so does anything already under the game folder.
+                    // Incremental APKs may have obsolete local headers between active entries.
+                    // Follow the central directory and stream large assets, including the compiler kit.
+                    ZipFile(base).use { src ->
+                        for (e in src.entries()) {
+                            coroutineContext.ensureActive()
                             if (e.isDirectory || e.name.startsWith("META-INF/") || e.name.startsWith("assets/${spec.assetsDir}/") ||
                                 e.name in extraAssets || e.name in extraFiles) continue
-                            // The runner's only PNG is its launcher icon.
-                            val bytes = if (icon != null && e.name.startsWith("res/") && e.name.endsWith(".png")) icon else src.readBytes()
+                            val replacement = icon?.takeIf { e.name.startsWith("res/") && e.name.endsWith(".png") }
                             val out = ZipEntry(e.name)
                             if (e.method == ZipEntry.STORED) {
-                                // Kept stored and 4-byte aligned (Android 11+ refuses an unaligned resources.arsc).
-                                signer.storedEntry(out, bytes.size.toLong(), CRC32().apply { update(bytes) }.value, counter.count, e.name)
+                                val size = replacement?.size?.toLong() ?: e.size
+                                val crc = replacement?.let { bytes -> CRC32().apply { update(bytes) }.value } ?: e.crc
+                                signer.storedEntry(out, size, crc, counter.count, e.name)
                             }
-                            zip.putNextEntry(out); zip.write(bytes); zip.closeEntry()
+                            zip.putNextEntry(out)
+                            if (replacement == null) src.getInputStream(e).use { it.copyTo(zip, 1 shl 16) }
+                            else zip.write(replacement)
+                            zip.closeEntry()
                         }
                     }
                     // Runner-provided files added at setup time (porthub.properties, AdrenoTools hooks).

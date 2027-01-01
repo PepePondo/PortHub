@@ -1,6 +1,7 @@
 package dev.porthub.ports
 
 import android.app.PendingIntent
+import dev.porthub.BuildConfig
 import android.content.BroadcastReceiver
 import android.content.ClipData
 import android.content.ContentProvider
@@ -38,6 +39,15 @@ internal sealed class OwnApp(val recipe: String, val steamApp: Int, val game: St
     abstract val adapter: Map<String, String>
     /** The player's ZIP goes to the app as it is, without a copy in PortHub's storage first. */
     open val readsZip: Boolean = false
+    open val steamActivity: String? = null
+    open val usesBridge: Boolean = false
+    open val saveSlots: SlotFormat? = null
+    open val bundledBase: String? = null
+    open val retainedArchive: String? = null
+    open val workspaceBytes: Long = 0
+    open suspend fun prepareDriver(
+        registry: dev.porthub.device.DriverRegistry, recipe: Recipe, fetch: suspend (ResolvedApk, String) -> File,
+    ) {}
     /** The port can load a driver built into its app: the one the player set for all games in Settings. */
     open val driver: Boolean = false
 
@@ -56,7 +66,7 @@ internal sealed class OwnApp(val recipe: String, val steamApp: Int, val game: St
         try {
             val notes = describe(ctx, source, progress).map { (name, bytes) -> File(work, name).apply { writeBytes(bytes) } to name }
             val parts = mutableMapOf<String, File>()
-            ZipInputStream(ctx.assets.open("$template/template.apk")).use { apk ->
+            if (adapter.isNotEmpty()) ZipInputStream(ctx.assets.open("$template/template.apk")).use { apk ->
                 while (true) {
                     val entry = apk.nextEntry ?: break
                     val name = adapter[entry.name] ?: continue
@@ -65,7 +75,12 @@ internal sealed class OwnApp(val recipe: String, val steamApp: Int, val game: St
             }
             check(parts.size == adapter.size) { "PortHub's part for $game is incomplete." }
             source.driver?.let { parts["lib/arm64-v8a/libvulkan_turnip.so"] = it }
-            builder.build(recipe, notes, extraFiles = parts, progress = progress)
+            val assets = if (usesBridge) {
+                val host = builder.hostPropertiesText()
+                check(host.contains("hostCert=")) { "Could not check PortHub's signature." }
+                mapOf("assets/porthub.properties" to (host + "touch=on\n").toByteArray())
+            } else emptyMap()
+            builder.build(recipe, notes, extraAssets = assets, extraFiles = parts, progress = progress)
         } finally {
             work.deleteRecursively()
         }
@@ -78,6 +93,7 @@ internal sealed class OwnApp(val recipe: String, val steamApp: Int, val game: St
         launch.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         if (zip == null) launch.addFlags(Intent.FLAG_GRANT_PREFIX_URI_PERMISSION)
         launch.putExtra("sourceZip", zip != null)
+        if (retainedArchive != null) return // The game reads its archive directly on each launch.
         launch.putExtra("importComplete", PendingIntent.getBroadcast(ctx, steamApp, Intent(ctx, OwnAppImported::class.java).putExtra("app", steamApp),
             PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_CANCEL_CURRENT))
     }
@@ -86,13 +102,87 @@ internal sealed class OwnApp(val recipe: String, val steamApp: Int, val game: St
     internal fun library() = LibraryGame(Store.STEAM, steamApp.toString(), game)
 
     companion object {
+        private val isolated get() = BuildConfig.DEBUG && BuildConfig.APPLICATION_ID == "dev.porthub.rp5qa"
         val all: List<OwnApp> by lazy { listOf(Furi, Dishonored) }
-        fun of(recipe: Recipe): OwnApp? = all.firstOrNull { it.recipe == recipe.id && recipe.data.mode == "private" }
-        fun of(steamApp: Int): OwnApp? = all.firstOrNull { it.steamApp == steamApp }
+        private val supported by lazy { all + Ffx }
+        fun bundledEntries(context: Context): List<Recipe> {
+            if (BuildConfig.FFX_SHA256.isEmpty()) return emptyList()
+            val signers = PortBridge.signers(context, context.packageName)
+            return if (Ffx.acceptsHost(android.os.Build.VERSION.SDK_INT, BuildConfig.FFX_HOST_CERT, signers) &&
+                context.assets.list("ffx")?.contains("template.apk") == true) listOf(Ffx.entry) else emptyList()
+        }
+
+        fun of(recipe: Recipe): OwnApp? = supported.firstOrNull { it.recipe == recipe.id && recipe.data.mode == "private" }
+        fun of(steamApp: Int): OwnApp? = supported.firstOrNull { it.steamApp == steamApp }
 
         internal fun checkPaths(paths: List<String>) = require(paths.toSet().size == paths.size && paths.all { path ->
             path.none { it == '\\' || it.isISOControl() } && path.split('/').none { it.isEmpty() || it == "." || it == ".." }
         }) { "The game's folder has file names PortHub can't use." }
+    }
+
+    /** The launcher keeps the VBF where Steam downloaded it. Separate QA and release game keys. */
+    object Ffx : OwnApp(if (isolated) "ffx-hd-qa" else "ffx-hd", 359870, "FINAL FANTASY X HD") {
+        override val template get() = if (isolated) "ffxrunner" else "ffxrunner.release"
+        internal fun acceptsHost(api: Int, expected: String, signers: List<String>) =
+            api >= 31 && expected.length == 64 && signers.singleOrNull() == expected
+        override val steamActivity = "com.ffxthor.game.StartActivity"
+        override val usesBridge = true
+        override val saveSlots = SlotFormat(Regex("ffx_[01][0-9]{2}"), 26880)
+        private fun graphics(key: String, label: String) = OptionSpec(key, OptionTab.GRAPHICS, label, "game",
+            listOf(ChoiceSpec("game", "Keep current setting"),
+                ChoiceSpec("on", "On", flags = mapOf(key to true)),
+                ChoiceSpec("off", "Off", flags = mapOf(key to false))))
+        override val bundledBase = "ffx/template.apk"
+        override val retainedArchive = "data/FFX_Data.vbf"
+        override val workspaceBytes = 3L shl 30
+        internal fun needsFallback(gpu: String?, vulkan: String?): Boolean =
+            gpu != null && Regex("""(?i)\bAdreno(?:\s*\(TM\))?\s+650\b""").containsMatchIn(gpu) &&
+                vulkan?.split('.')?.take(2)?.joinToString(".") in setOf("1.0", "1.1", "1.2")
+        private val turnip = ResolvedApk(
+            "https://github.com/K11MCH1/AdrenoToolsDrivers/releases/download/v26.0.0-rc.01/Turnip_v26.0.0_R1.zip",
+            "Turnip_v26.0.0_R1.zip", "26.0.0 R1", "0d39ad9138f394f45fc76b7650cea048445a12955bba694cb17b9df38e1f41ab", 3435114,
+        )
+        override suspend fun prepareDriver(
+            registry: dev.porthub.device.DriverRegistry, recipe: Recipe, fetch: suspend (ResolvedApk, String) -> File,
+        ) {
+            if (registry.packagedDriver(recipe) != null || registry.forGame(recipe) != null) return
+            val system = registry.systemProfile
+            if (!needsFallback(system.gpu, system.vulkan)) return
+            val archive = fetch(turnip, "The built-in driver on this Adreno 650 lacks Vulkan 1.3. " +
+                "Download Mesa Turnip 26.0.0 R1 (3.4 MB) from K11MCH1 on GitHub and select it for this game? " +
+                "This leaves the system driver and other games unchanged.")
+            try {
+                check(PortBridge.sha256(archive) == turnip.sha256) { "Unexpected graphics package. Try again." }
+                val tested = registry.add(archive)
+                check(registry.usable(tested) && tested.vulkan == "1.3.328")
+                check(PortBridge.sha256(File(registry.folder(tested), tested.library)) ==
+                    "99091da05b4057f69c2b76de6a7f8078ee84defaef6a7e20f94dbdfe518aadb3")
+                registry.setForGame(recipe, tested.id)
+            } finally { archive.delete() }
+        }
+        val required = listOf("FFX.exe", retainedArchive, "msvcp110.dll", "msvcr110.dll",
+            "fmod_event.dll", "fmodex.dll", "iggy_w32.dll")
+        val entry get() = Recipe(recipe, name = game, game = game, steamAppIds = listOf(steamApp),
+            steam = SteamSpec(osArch = null, files = required + "magicFiles/FFX/**"),
+            apk = ApkSource(packageName = packageName, tag = "0.2.0-ph4"), data = DataSpec("private", requiredFiles = required),
+            embed = EmbedSpec("game"), experimental = true,
+            saves = SaveSpec("%WinMyDocuments%SQUARE ENIX/FINAL FANTASY X&X-2 HD Remaster/FINAL FANTASY X/",
+                "PortHub/Final Fantasy X/Saves", upload = false),
+            settings = SettingsSpec(options = listOf(graphics("porthub_shadows", "Shadows"),
+                graphics("porthub_fxaa", "Smooth edges (FXAA)"))),
+            notes = "Steam only. Downloads FINAL FANTASY X without X-2. Keep the 20 GB download to play. " +
+                "Allow 3 GB more internally for setup. Based on the RetroWave64 open-source Android port. " +
+                "Requires Vulkan 1.3 with dynamic rendering. Tested on Adreno 650 with Turnip. Other GPUs may fail. The first launch prepares your game on this device and takes several minutes. " +
+                "Go online to verify ownership each time. Allow PortHub file access to keep shared saves. Uninstalling deletes private copies.")
+        override val release get() = BuildConfig.FFX_SHA256
+        override val adapter = emptyMap<String, String>()
+        override val driver get() = true
+        override suspend fun describe(ctx: Context, source: Source, progress: (Float?, String) -> Unit): Map<String, ByteArray> {
+            check(source.zip == null) { "Use the downloaded Steam files." }
+            check(File(source.dir, retainedArchive).length() == 20701622962L &&
+                source.files.any { it.second.startsWith("magicFiles/FFX/") }) { "Missing or unsupported Steam files." }
+            return emptyMap()
+        }
     }
 
     /** One Steam build only: the port changes the game's code, so the adapter compares every file. */
@@ -148,6 +238,37 @@ private fun sha256(bytes: ByteArray) = java.security.MessageDigest.getInstance("
 /** Read-only view of one game's download, wherever it is. Reached only with the grant [OwnApp.grant] gives to the app PortHub signed. */
 class OwnAppFiles : ContentProvider() {
     override fun onCreate() = true
+
+    override fun call(method: String, arg: String?, extras: android.os.Bundle?): android.os.Bundle? {
+        if (method !in setOf("slots", "readSlot", "writeSlot")) return super.call(method, arg, extras)
+        val ctx = requireNotNull(context)
+        val app = arg?.toIntOrNull()?.let { OwnApp.of(it) } ?: throw SecurityException()
+        val format = app.saveSlots ?: throw SecurityException()
+        val services = dev.porthub.PortHubApp.services
+        val caller = callingPackage
+        val uri = "content://${ctx.packageName}.game/${app.steamApp}/".toUri()
+        if (caller != app.packageName || android.os.Build.VERSION.SDK_INT < 28 ||
+            ctx.checkCallingUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+            throw SecurityException("This app has no game grant.")
+        val identity = android.os.Binder.clearCallingIdentity()
+        try {
+            val cert = services.unityBuilder.signingCertificate() ?: throw SecurityException()
+            if (!ctx.packageManager.hasSigningCertificate(caller, cert, android.content.pm.PackageManager.CERT_INPUT_RAW_X509))
+                throw SecurityException("This app was not signed by PortHub.")
+            val recipe = services.recipes.all.single { it.id == app.recipe }
+            if (!services.placer.hasAllFilesAccess()) return android.os.Bundle().apply { putBoolean("privateOnly", true) }
+            val dir = requireNotNull(services.placer.savesDir(recipe))
+            val store = SharedSlots(dir, format)
+            return android.os.Bundle().apply {
+                when (method) {
+                    "slots" -> putStringArray("names", store.names())
+                    "readSlot" -> putByteArray("bytes", store.read(requireNotNull(extras?.getString("name"))))
+                    "writeSlot" -> store.replace(requireNotNull(extras?.getString("name")), extras?.getByteArray("expected"),
+                        requireNotNull(extras?.getByteArray("bytes")))
+                }
+            }
+        } finally { android.os.Binder.restoreCallingIdentity(identity) }
+    }
 
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
         if (mode != "r") throw FileNotFoundException("Read only")

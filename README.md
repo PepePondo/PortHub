@@ -365,6 +365,10 @@ switchable in Settings) and offers to install it. For each release, raise `versi
 Release builds also need `-Pporthub.hadesAssets=<folder>` (see `tools/hades-runner`), or Hades I is left out of the APK,
 and `-Pporthub.reportsUrl=https://reports.needsome.space`, or PortHub can't send reports.
 
+The experimental FINAL FANTASY X HD installer is opt-in. Follow the [runner build and signing checks](tools/ffx-runner/README.md)
+and pass `-Pporthub.ffxAssets=<folder>` to include it. The installer requires the official PortHub signature,
+Android 12 or later, and an online Steam ownership check at launch.
+
 | Path | What it does |
 | --- | --- |
 | `steam/`, `gog/`, `epic/` | Store sign-in, owned games, downloads |

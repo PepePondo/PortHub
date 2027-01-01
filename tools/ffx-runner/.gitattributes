@@ -1,0 +1,2 @@
+runner.patch text eol=lf
+overlay/** text eol=lf

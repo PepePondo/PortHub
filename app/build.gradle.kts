@@ -1,3 +1,5 @@
+import java.security.MessageDigest
+import java.util.Properties
 import com.android.build.api.instrumentation.AsmClassVisitorFactory
 import com.android.build.api.instrumentation.ClassContext
 import com.android.build.api.instrumentation.ClassData
@@ -36,11 +38,49 @@ android {
         }
     }
 
+    // The optional template is built separately. A debug bundle cannot enter a release or vice versa.
+    val qa = providers.gradleProperty("porthub.thorQa").orNull == "true"
+    buildTypes.configureEach {
+        val target = if (name == "debug" && qa) "ffxrunner" else "ffxrunner.release"
+        manifestPlaceholders["ffxPackage"] = "dev.porthub.$target"
+        var digest = ""
+        var certificate = ""
+        val property = if (name == "release") "porthub.ffxAssets" else "porthub.ffxQaAssets"
+        providers.gradleProperty(property).orNull?.let { path ->
+            require(name == "release" || qa) { "The FFX test template needs the isolated QA launcher." }
+            val dir = file(path)
+            val meta = Properties().apply { dir.resolve("template.properties").inputStream().use { load(it) } }
+            require(meta.getProperty("variant") == name && meta.getProperty("package") == "dev.porthub.$target")
+            val assets = dir.resolve("assets")
+            val apk = assets.resolve("ffx/template.apk")
+            require(assets.walkTopDown().filter { it.isFile }.toList() == listOf(apk)) { "Unexpected FFX assets" }
+            val sha = MessageDigest.getInstance("SHA-256")
+            apk.inputStream().buffered().use { input ->
+                val buffer = ByteArray(65536)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    sha.update(buffer, 0, count)
+                }
+            }
+            digest = sha.digest().joinToString("") { "%02x".format(it) }
+            certificate = meta.getProperty("hostCert")
+            require(digest == meta.getProperty("sha256") && certificate.matches(Regex("[0-9a-f]{64}")))
+            if (name == "release") {
+                val check = rootProject.file("tools/check_release.py").readLines().single { it.startsWith("CERT = ") }
+                require(check == "CERT = \"$certificate\"") { "FFX was built for another launcher" }
+            }
+            sourceSets.getByName(name).assets.srcDir(assets)
+        }
+        buildConfigField("String", "FFX_SHA256", "\"$digest\"")
+        buildConfigField("String", "FFX_HOST_CERT", "\"$certificate\"")
+    }
+
     // The screenshot helpers in androidTest aren't part of the app.
     lint { ignoreTestSources = true }
 
     if (providers.gradleProperty("porthub.thorQa").orNull == "true") {
-        buildTypes.getByName("debug").applicationIdSuffix = ".thorqa"
+        buildTypes.getByName("debug").applicationIdSuffix = ".rp5qa"
     }
     buildTypes {
         release {
