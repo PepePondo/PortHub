@@ -97,6 +97,7 @@ static entry32 api[] = {
     MODULE(GetCommandLineA, 0), MODULE(GetCommandLineW, 0),
     MODULE(GetModuleFileNameA, 3), MODULE(GetModuleFileNameW, 3),
     MODULE(GetStartupInfoA, 1), MODULE(GetStartupInfoW, 1),
+    MODULE(LoadLibraryExA, 3), MODULE(LoadLibraryExW, 3),
     MODULE(LoadLibraryA, 1), MODULE(LoadLibraryW, 1), MODULE(FreeLibrary, 1),
     MODULE(GetProcAddress, 2), MODULE(GetModuleHandleA, 1), MODULE(GetModuleHandleW, 1),
     {"Direct3DCreate9", 1, NULL, "d3d9.dll", NULL, guest32_dx},

@@ -19,6 +19,15 @@ size_t u2w(const char *s, uint16_t *out, size_t cap)
 int main(void)
 {
     assert(guest32_init_process("bin/Test Game.exe"));
+    uint32_t mod = CALL(LoadLibraryExW,(uintptr_t)L"USER32.dll",0,0);
+    assert(mod && CALL(GetModuleHandleA,(uintptr_t)"user32") == mod);
+    assert(!CALL(GetProcAddress,mod,123) && GetLastError() == ERROR_PROC_NOT_FOUND);
+    assert(CALL(FreeLibrary,mod));
+    assert(!CALL(GetModuleHandleA,(uintptr_t)"user32"));
+    assert(!CALL(LoadLibraryExA,(uintptr_t)"user32",0,LOAD_LIBRARY_AS_DATAFILE));
+    assert(GetLastError() == ERROR_INVALID_PARAMETER);
+    assert(!CALL(LoadLibraryA,(uintptr_t)"C:\\private\\Absent\nModule.dll"));
+    assert(GetLastError() == ERROR_MOD_NOT_FOUND);
     char *cmd = (char *)CALL(GetCommandLineA,0);
     assert(!strcmp(cmd,"\"C:\\Game\\bin\\Test Game.exe\""));
     assert(!wcscmp((WCHAR *)CALL(GetCommandLineW,0),L"\"C:\\Game\\bin\\Test Game.exe\""));

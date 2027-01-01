@@ -61,6 +61,25 @@ void guest32_imported(const char *dll)
     if (i >= 0) references[i] = UINT32_MAX; // static import, process lifetime
 }
 
+// Avoid full host paths, control characters and unbounded per-frame logs.
+// All calls run under module_lock.
+static void report_missing(const char *name, const char *reason, unsigned value)
+{
+    static unsigned reports;
+    if (reports >= 24 || !name) return;
+    ++reports;
+    const char *base = name;
+    for (; *name; ++name) if (*name == '/' || *name == '\\') base = name+1;
+    char safe[65];
+    unsigned i = 0;
+    for (; i < sizeof safe-1 && base[i]; ++i) {
+        unsigned char c = base[i];
+        safe[i] = c >= 32 && c < 127 ? c : '?';
+    }
+    safe[i] = 0;
+    fprintf(stderr,"[i386] %s %s (%u)\n",reason,safe,value);
+}
+
 #define BASE 0x71000000u
 #define STEP 0x10000u
 static uint32_t request(const char *op, const uint32_t *a)
@@ -98,7 +117,11 @@ static uint32_t request(const char *op, const uint32_t *a)
             if (references[n] != UINT32_MAX) --references[n];
             return 1;
         }
-        if (a[1] < 65536) { set_last_error(127); return 0; }
+        if (a[1] < 65536) {
+            report_missing(libraries[n],"unsupported dynamic ordinal",a[1]);
+            set_last_error(127);
+            return 0;
+        }
         const char *name = (void *)(uintptr_t)a[1];
         uint32_t proc = guest32_lookup(libraries[n], name);
         if (!proc) set_last_error(127);
@@ -117,9 +140,17 @@ static uint32_t request(const char *op, const uint32_t *a)
         }
         name = narrow;
     }
+    // Only the built-in module table is searched. Resource-only loads
+    // and alternate search policies require a real loader.
+    if (!strncmp(op,"LoadLibraryEx",13) && (a[1] || a[2])) {
+        report_missing(name,"unsupported LoadLibraryEx options",a[2]);
+        set_last_error(87);
+        return 0;
+    }
     int index = find_library(name);
     if (index < 0 || (!load && !references[index]) ||
         (!strcmp(libraries[index],"d3d9.dll") && !getenv("KD_DXVK9_BUNDLED"))) {
+        if (load) report_missing(name,index < 0 ? "unavailable module" : "missing DXVK asset",126);
         set_last_error(126);
         return 0;
     }

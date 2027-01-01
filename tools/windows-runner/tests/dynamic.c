@@ -8,6 +8,8 @@ void start(void)
     GetStartupInfoA(&info);
     if (info.cb != sizeof info || !*GetCommandLineA() || !*GetCommandLineW()) ExitProcess(8);
     if (!GetModuleFileNameW(NULL,path,MAX_PATH) || !path[0]) ExitProcess(9);
+    HMODULE extra = LoadLibraryExA("kernel32.dll",NULL,0);
+    if (!extra || !FreeLibrary(extra)) ExitProcess(10);
     HMODULE mod = LoadLibraryA("KeRnEl32.dll");
     if (!mod || mod != GetModuleHandleW(L"kernel32.dll")) ExitProcess(1);
     get_pid pid = (get_pid)GetProcAddress(mod, "GetCurrentProcessId");
