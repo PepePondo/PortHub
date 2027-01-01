@@ -20,8 +20,20 @@ static uint32_t version_info(uint32_t address,int wide)
     return 1;
 }
 
+#include "text32.inc"
+
 uint32_t guest32_startup(const char *name,const uint32_t *a)
 {
+    if (!strcmp(name,"GetACP") || !strcmp(name,"GetOEMCP")) return 65001;
+    if (!strcmp(name,"IsValidCodePage")) return a[0]==65001 || a[0]==1252;
+    if (!strcmp(name,"GetCPInfo")) {
+        if (!a[1] || (!utf8_page(a[0]) && a[0]!=1252)) return text_error(87);
+        uint32_t info[5]={utf8_page(a[0]) ? 4 : 1,'?',0,0,0};
+        memcpy((void *)(uintptr_t)a[1],info,sizeof info);
+        return 1;
+    }
+    if (!strcmp(name,"MultiByteToWideChar")) return convert32(a,0);
+    if (!strcmp(name,"WideCharToMultiByte")) return convert32(a,1);
     if (!strcmp(name,"GetVersion")) return (19041u<<16)|10;
     if (!strcmp(name,"GetVersionExA")) return version_info(a[0],0);
     if (!strcmp(name,"GetVersionExW")) return version_info(a[0],1);

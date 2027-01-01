@@ -73,6 +73,8 @@ static entry32 api[] = {
     START32(InterlockedIncrement,1), START32(InterlockedDecrement,1),
     START32(InterlockedExchange,2), START32(InterlockedExchangeAdd,2),
     START32(InterlockedCompareExchange,3),
+    START32(GetACP,0), START32(GetOEMCP,0), START32(IsValidCodePage,1),
+    START32(GetCPInfo,2), START32(MultiByteToWideChar,6), START32(WideCharToMultiByte,8),
 #undef START32
     HEAP32(GetProcessHeap,0), HEAP32(HeapCreate,3), HEAP32(HeapDestroy,1),
     HEAP32(HeapAlloc,3), HEAP32(HeapReAlloc,4), HEAP32(HeapSize,3), HEAP32(HeapFree,3),
