@@ -24,6 +24,43 @@ extern void guest32_gdi_window(ANativeWindow *);
 static JavaVM *dialog_vm;
 static jobject dialog_activity;
 
+// The worker may originate outside ART. Keep local references bounded
+// even on already attached threads. The caller owns the returned array.
+int32_t *guest32_raster(const uint16_t *text,int count,int height,int flags,int draw)
+{
+    if (!dialog_vm || !dialog_activity) return NULL;
+    JNIEnv *env=NULL;
+    jint state=(*dialog_vm)->GetEnv(dialog_vm,(void **)&env,JNI_VERSION_1_6);
+    if (state==JNI_EDETACHED) {
+        if ((*dialog_vm)->AttachCurrentThread(dialog_vm,&env,NULL)!=JNI_OK) return NULL;
+    } else if (state!=JNI_OK) return NULL;
+    int32_t *out=NULL;
+    if ((*env)->PushLocalFrame(env,4)==JNI_OK) {
+        jclass cls=(*env)->GetObjectClass(env,dialog_activity);
+        jmethodID method=cls ? (*env)->GetMethodID(env,cls,"guestText","(Ljava/lang/String;IIZ)[I") : NULL;
+        jstring str=method ? (*env)->NewString(env,text,count) : NULL;
+        jintArray arr=str ? (*env)->CallObjectMethod(env,dialog_activity,method,str,height,flags,(jboolean)draw) : NULL;
+        if (!(*env)->ExceptionCheck(env) && arr) {
+            jsize n=(*env)->GetArrayLength(env,arr);
+            if (n>=5 && n<=4194309) {
+                out=malloc((size_t)n*sizeof *out);
+                if (out) {
+                    (*env)->GetIntArrayRegion(env,arr,0,n,out);
+                    if ((*env)->ExceptionCheck(env) || out[0]<0 || out[1]<1 ||
+                        (draw && (int64_t)out[0]*out[1]!=n-5)) {
+                        free(out);
+                        out=NULL;
+                    }
+                }
+            }
+        }
+        (*env)->PopLocalFrame(env,NULL);
+    }
+    if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+    if (state==JNI_EDETACHED) (*dialog_vm)->DetachCurrentThread(dialog_vm);
+    return out;
+}
+
 int guest32_dialog(const uint16_t *title,int title_len,const uint16_t *text,int text_len,int flags)
 {
     if (!dialog_vm || !dialog_activity) return 0;

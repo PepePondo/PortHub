@@ -48,6 +48,45 @@ public class GameActivity extends NativeActivity {
         return surface;
     }
 
+    // PE32 GDI measures and rasterizes with the same Paint. The first five
+    // integers describe the run. Optional ARGB pixels follow in row order.
+    public int[] guestText(String text, int height, int flags, boolean draw) {
+        android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        String family = (flags & 16) != 0 ? "monospace" : (flags & 32) != 0 ? "serif" : "sans-serif";
+        paint.setTypeface(android.graphics.Typeface.create(family, flags & 3));
+        paint.setUnderlineText((flags & 4) != 0);
+        paint.setStrikeThruText((flags & 8) != 0);
+        paint.setColor(0xffffffff);
+        paint.setTextSize(Math.abs(height));
+        if (height > 0) {
+            float span = paint.descent() - paint.ascent();
+            if (span > 0) paint.setTextSize(height * height / span);
+        }
+        android.graphics.Paint.FontMetricsInt fm = paint.getFontMetricsInt();
+        int ascent = Math.max(0, -fm.ascent);
+        int rows = Math.max(1, ascent + fm.descent);
+        int width = (int)Math.ceil(paint.measureText(text));
+        if (width < 0 || rows > 2048 || (draw && (width > 16384 || width * rows > 4194304)))
+            return null;
+        int[] result = new int[5 + (draw ? width * rows : 0)];
+        result[0] = width;
+        result[1] = rows;
+        result[2] = ascent;
+        result[3] = Math.max(1, Math.round(paint.measureText("abcdefghijklmnopqrstuvwxyz") / 26));
+        result[4] = Math.max(result[3], (int)Math.ceil(paint.measureText("W")));
+        if (draw && width > 0) {
+            android.graphics.Bitmap bitmap = android.graphics.Bitmap.createBitmap(
+                    width, rows, android.graphics.Bitmap.Config.ARGB_8888);
+            try {
+                new android.graphics.Canvas(bitmap).drawText(text, 0, ascent, paint);
+                bitmap.getPixels(result, 5, width, 0, 0, width, rows);
+            } finally {
+                bitmap.recycle();
+            }
+        }
+        return result;
+    }
+
     // Called synchronously by a PE32 guest worker. Only Android's UI thread
     // owns the dialog. Never infer a button press when no window is available.
     public int guestMessage(String title, String text, int flags) {
