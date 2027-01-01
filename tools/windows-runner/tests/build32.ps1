@@ -44,6 +44,12 @@ try {
     Invoke-FixtureCommand $hostcc ($flags + @("$PSScriptRoot/shaders.c", "-ld3dcompiler_47", "-o", "shaders.exe"))
     Invoke-FixtureCommand "./shaders.exe" @("shaders.h")
     Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/controller.c", "-lkernel32", "-lxinput1_4", "-o", "controller.exe"))
+    # Deliberately unresolved imports. Map offline only on Windows.
+    Invoke-FixtureCommand (Join-Path $Bin "i686-w64-mingw32-dlltool.exe") @("-d", "$PSScriptRoot/absent32.def", "-l", "absent32.a")
+    Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/missing32.c", "absent32.a", "-lkernel32", "-o", "optional32.exe"))
+    Invoke-FixtureCommand $cc ($guest + @("-DCALL_MISSING", "$PSScriptRoot/missing32.c", "absent32.a", "-lkernel32", "-o", "missing32.exe"))
+    Invoke-FixtureCommand "./inspect32.exe" @("optional32.exe")
+    Invoke-FixtureCommand "./inspect32.exe" @("missing32.exe")
     $dll = $flags + @("-nostdlib", "-shared", "-Wl,--entry,_entry@12")
     Invoke-FixtureCommand $cc ($dll + @("$PSScriptRoot/leaf32.c", "$PSScriptRoot/leaf32.def", "-lkernel32", "-Wl,--out-implib,leaf32.a", "-o", "leaf32.dll"))
     Invoke-FixtureCommand $cc ($dll + @("$PSScriptRoot/branch32.c", "$PSScriptRoot/branch32.def", "-lkernel32", "leaf32.a", "-o", "branch32.dll"))

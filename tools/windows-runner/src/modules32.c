@@ -149,7 +149,10 @@ static uint32_t request(const char *op, const uint32_t *a)
         }
         const char *name = (void *)(uintptr_t)a[1];
         uint32_t proc = guest32_lookup(libraries[n], name);
-        if (!proc) set_last_error(127);
+        if (!proc) {
+            report_missing(name,"unavailable dynamic export",127);
+            set_last_error(127);
+        }
         return proc;
     }
     int load = !strncmp(op, "LoadLibrary", 11);

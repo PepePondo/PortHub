@@ -68,7 +68,6 @@ static onebridge_t *gates;
     X(GetFileSize, 2) \
     X(GetFileSizeEx, 2) \
     X(GetFileType, 1) \
-    X(SetFilePointerEx, 5) \
     X(CreateFileW, 7) \
     X(DeleteFileW, 1) \
     X(SetFilePointer, 4) \
@@ -85,11 +84,13 @@ static onebridge_t *gates;
 
 typedef struct {
     const char *name;
-    unsigned words;
+    unsigned words; // DWORD slots, including both halves of by-value 64-bit arguments
     void *fn;
     const char *dll;
     const char *target;
     uint32_t (*adapter)(const char *, const uint32_t *);
+    enum { STDCALL32, CDECL32 } convention;
+    unsigned wide_mask; // bit i marks the low slot of a 64-bit argument
 } entry32;
 #define DESCRIBE(name, n) {#name, n, NULL, "kernel32.dll", #name, NULL},
 extern uint32_t user32_guest(const char *, const uint32_t *);
@@ -107,6 +108,7 @@ extern uint32_t guest32_di(const char *, const uint32_t *);
 extern uint32_t guest32_ds(const char *, const uint32_t *);
 #define DS(type,fn,slot,n) {#type "." #fn, n, NULL, NULL, NULL, guest32_ds},
 static entry32 api[] = {
+    {"SetFilePointerEx",5,NULL,"kernel32.dll","SetFilePointerEx",NULL,STDCALL32,1u<<1},
     {"VirtualAlloc",4,NULL,"kernel32.dll",NULL,guest32_memory},
     {"VirtualProtect",4,NULL,"kernel32.dll",NULL,guest32_memory},
     {"VirtualFree",3,NULL,"kernel32.dll",NULL,guest32_memory},
@@ -196,7 +198,6 @@ uint32_t guest32_enum_call(uint32_t fn, const void *info, unsigned bytes, uint32
 }
 
 typedef uint64_t u;
-typedef u (*four_args)(u,u,u,u);
 
 static void invoke(void *context, void *data)
 {
@@ -236,24 +237,25 @@ static void invoke(void *context, void *data)
     }
     if (call->adapter) { R_RAX = call->adapter(call->name, a); return; }
     if (!strcmp(call->name,"ExitProcess")) { log_elapsed(a[0]); guest32_end_tls(0); }
-    u result;
-    switch (call->words) {
+    u args[12],result;
+    unsigned count=0;
+    for (unsigned i=0;i<call->words;i++) {
+        u v=a[i];
+        if (call->wide_mask & (1u<<i)) {
+            if (++i>=call->words) abort();
+            v|=(u)a[i]<<32;
+        }
+        args[count++]=v;
+    }
+    switch (count) {
     case 0: result = ((u (*)(void))call->fn)(); break;
-    case 1: result = ((u (*)(u))call->fn)(a[0]); break;
-    case 2: result = ((u (*)(u,u))call->fn)(a[0],a[1]); break;
-    case 3: result = ((u (*)(u,u,u))call->fn)(a[0],a[1],a[2]); break;
-    case 4:
-        result = ((four_args)call->fn)(a[0],a[1],a[2],a[3]);
-        break;
-    case 6: result = ((u (*)(u,u,u,u,u,u))call->fn)(a[0],a[1],a[2],a[3],a[4],a[5]); break;
-    case 7: result = ((u (*)(u,u,u,u,u,u,u))call->fn)(a[0],a[1],a[2],a[3],a[4],a[5],a[6]); break;
-    case 5:
-        // LARGE_INTEGER is passed by value in two consecutive x86 stack slots.
-        if (!strcmp(call->name, "SetFilePointerEx"))
-            result = ((four_args)call->fn)(a[0], a[1] | ((uint64_t)a[2] << 32), a[3], a[4]);
-        else
-            result = ((u (*)(u,u,u,u,u))call->fn)(a[0],a[1],a[2],a[3],a[4]);
-        break;
+    case 1: result = ((u (*)(u))call->fn)(args[0]); break;
+    case 2: result = ((u (*)(u,u))call->fn)(args[0],args[1]); break;
+    case 3: result = ((u (*)(u,u,u))call->fn)(args[0],args[1],args[2]); break;
+    case 4: result = ((u (*)(u,u,u,u))call->fn)(args[0],args[1],args[2],args[3]); break;
+    case 5: result = ((u (*)(u,u,u,u,u))call->fn)(args[0],args[1],args[2],args[3],args[4]); break;
+    case 6: result = ((u (*)(u,u,u,u,u,u))call->fn)(args[0],args[1],args[2],args[3],args[4],args[5]); break;
+    case 7: result = ((u (*)(u,u,u,u,u,u,u))call->fn)(args[0],args[1],args[2],args[3],args[4],args[5],args[6]); break;
     default: abort();
     }
     R_RAX = (uint32_t)result;
@@ -261,6 +263,7 @@ static void invoke(void *context, void *data)
 
 uint32_t guest32_image(void) { return (uintptr_t)main_image; }
 
+static int sealed;
 uint32_t guest32_lookup(const char *dll, const char *name)
 {
     if (dll && (!strcasecmp(dll, "xinput1_3.dll") || !strcasecmp(dll, "xinput9_1_0.dll")))
@@ -270,7 +273,7 @@ uint32_t guest32_lookup(const char *dll, const char *name)
         if (dll ? (!call->dll || strcasecmp(call->dll, dll)) : call->dll != NULL) continue;
         if (strcmp(call->name, name)) continue;
         if (!gates[i].CC) {
-            if (call->words > 12) break;
+            if (sealed || call->words > 12) return 0;
             if (!call->adapter) {
                 bx_import_t *im = shim_lookup(call->dll, call->target);
                 if (!im || !im->fn) break;
@@ -281,7 +284,7 @@ uint32_t guest32_lookup(const char *dll, const char *name)
             void *gate = bx_bridge_cb(invoke, call, call->name);
             if (!gate) return 0;
             memcpy(&gates[i], gate, sizeof *gates);
-            if (call->words) {
+            if (call->words && call->convention==STDCALL32) {
                 gates[i].C3 = 0xc2;
                 gates[i].N = 4 * call->words;
             }
@@ -289,16 +292,11 @@ uint32_t guest32_lookup(const char *dll, const char *name)
         return (uint32_t)(uintptr_t)&gates[i];
     }
     if (!dll) abort();
-    fprintf(stderr, "[i386] unsupported %.64s!%.96s\n", dll, name);
     return 0;
 }
 
-uint32_t guest32_missing(const char *dll,const char *name)
-{
-    fprintf(stderr,"[i386] unresolved %.64s!%.96s\n",dll,name);
-    return 0;
-}
-
+void *guest32_low(uint32_t,size_t);
+#include "stops32.inc"
 uint32_t guest32_gate(const char *name)
 {
     return guest32_lookup(NULL, name);
@@ -384,7 +382,10 @@ static int enter32(uint8_t *image, const pe32_info *p, const char *path)
     ((uint32_t *)main_peb)[2] = (uintptr_t)image;
     memcpy(&gates[COUNT], (void *)bx_exit_bridge(), sizeof *gates);
     for (size_t i = 0; i < COUNT; ++i)
-        if (!guest32_lookup(api[i].dll, api[i].name)) return 3;
+        // A missing native implementation cannot prevent unrelated starts.
+        if (!guest32_lookup(api[i].dll, api[i].name) && !api[i].dll) return 3;
+    sealed=1;
+    fprintf(stderr,"[i386] %u unresolved startup imports\n",missing_count);
     if (mprotect(gates, GATE_BYTES, PROT_READ)) return 3;
     const char *mode=getenv("KD_I386_INTERPRETER");
     translate=(!mode || strcmp(mode,"1")) && BOX64ENV(dynarec);
