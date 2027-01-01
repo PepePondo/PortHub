@@ -53,26 +53,27 @@ class GameFiles(private val context: Context) {
     private val prefs = context.getSharedPreferences("game_files", Context.MODE_PRIVATE)
     private val records = BuildRecords(File(context.filesDir, "builds"))
 
+    private fun internalRoot() = context.getExternalFilesDir(null) ?: context.filesDir
+
     fun dir(game: LibraryGame): File {
-        val relative = "${game.store.name.lowercase()}/${game.id}"
+        val relative = relative(game)
         // Keep an existing Hades fallback download addressable if external storage reappears.
-        if (game.steamAppId == 1145360) {
+        if (internalOnly(game)) {
             val internal = File(context.filesDir, relative)
             if (internal.isDirectory) return internal
         }
-        val internal = File(context.getExternalFilesDir(null) ?: context.filesDir, relative)
+        val internal = File(internalRoot(), relative)
         return if (onCard(game, internal)) card()?.let { File(it, relative) } ?: internal else internal
     }
 
-    /** Hades' own app reads its download through a provider that only covers internal storage. */
-    private fun onCard(game: LibraryGame, internal: File) = game.steamAppId != 1145360 &&
+    private fun onCard(game: LibraryGame, internal: File) = !internalOnly(game) &&
         usesCard(prefs.getString("home_${game.key}", null), downloadsOnCard) { internal.exists() }
 
     /** PortHub's folder on the SD card; null when there's no card, or it isn't ready. */
     fun card(): File? = context.getExternalFilesDirs(null).drop(1).filterNotNull()
         .firstOrNull { Environment.getExternalStorageState(it) == Environment.MEDIA_MOUNTED }
 
-    /** Put new downloads on the SD card when there is one (Accounts screen switch). Games already downloaded stay put. */
+    /** Prefer the SD card for new downloads. Games already downloaded stay put. */
     var downloadsOnCard: Boolean
         get() = prefs.getBoolean("downloads_on_card", false)
         set(value) = prefs.edit().putBoolean("downloads_on_card", value).apply()
@@ -83,13 +84,33 @@ class GameFiles(private val context: Context) {
      * [manyFiles]: a game the card is too slow for ([dev.porthub.ports.DataSpec.manyFiles]).
      */
     fun settle(game: LibraryGame, manyFiles: Boolean = false): File {
-        if (avoidsCard(manyFiles, isDownloaded(game), context.filesDir.usableSpace)) prefs.edit().putString("home_${game.key}", INTERNAL).apply()
+        if (avoidsCard(manyFiles, isDownloaded(game), context.filesDir.usableSpace) && !dir(game).exists()) {
+            prefs.edit().putString("home_${game.key}", INTERNAL).apply()
+        }
         val dir = dir(game)
         val card = card()
         val onCard = card != null && dir.startsWith(card)
-        if (card != null && !onCard) File(card, "${game.store.name.lowercase()}/${game.id}").deleteRecursively()
+        // A fresh attempt must not clear the other volume before we check it for an existing download.
+        if (card != null && !onCard && dir.isDirectory) File(card, relative(game)).deleteRecursively()
         prefs.edit().putString("home_${game.key}", if (onCard) CARD else INTERNAL).apply()
         return dir
+    }
+
+    /** Check before the store creates its manifest folder. Never redirect a resume or an update. */
+    internal fun otherRoot(game: LibraryGame, dir: File): File? {
+        if (dir.exists()) return null
+        return alternative(game, dir, internalRoot(), card())
+    }
+
+    /** Only after the store has stopped. The first attempt can leave manifests and preallocated files. */
+    internal fun retryIn(game: LibraryGame, first: File, root: File): File {
+        val card = card()
+        check(dir(game) == first && root == alternative(game, first, internalRoot(), card)) {
+            "Storage changed. Check the SD card and try again."
+        }
+        check(first.deleteRecursively()) { "Couldn't clear the new download folder. Free up space and try again." }
+        prefs.edit().putString("home_${game.key}", if (root == card) CARD else INTERNAL).apply()
+        return File(root, relative(game))
     }
 
     /** Every game folder in the places downloads go to, whether or not the game is in the library. */
@@ -207,6 +228,24 @@ class GameFiles(private val context: Context) {
     companion object {
         private const val CARD = "card"
         private const val INTERNAL = "internal"
+
+        private fun relative(game: LibraryGame) = "${game.store.name.lowercase()}/${game.id}"
+
+        /** Hades' own app reads its download through a provider that only covers internal storage. */
+        private fun internalOnly(game: LibraryGame) = game.steamAppId == 1145360
+
+        /** The root exists even before the game directory does, so its free space can be checked. */
+        internal fun alternative(game: LibraryGame, first: File, internal: File, card: File?): File? {
+            if (card == null || card == internal || internalOnly(game) || game.store == Store.BACKUP) return null
+            if (game.id.isBlank() || game.id in listOf(".", "..") || '/' in game.id || '\\' in game.id) return null
+            val path = relative(game)
+            val other = when (first) {
+                File(internal, path) -> card
+                File(card, path) -> internal
+                else -> return null
+            }
+            return other.takeIf { it.canWrite() && !File(it, path).exists() }
+        }
 
         /** [home]: where the download was put. Null before one starts, and for downloads older than the card choice. */
         fun usesCard(home: String?, preferCard: Boolean, inInternal: () -> Boolean): Boolean =

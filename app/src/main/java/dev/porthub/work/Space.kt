@@ -6,6 +6,9 @@ import java.io.IOException
 /** It won't fit once the game also has to be put in place. The player may know better, so this one is a question. */
 class TightSpace(message: String) : IOException(message)
 
+/** The store already opened a directory before reporting its size. Close it before trying the other volume. */
+internal class RetryDownload(val root: File) : IOException("Trying the other storage location")
+
 /**
  * Checks that a download fits before it starts. A running download hasn't used all its space yet, so what it still needs
  * is kept apart ([left]) and not given to the next one.
@@ -45,6 +48,23 @@ class Space(
             )
         }
         promises[key] = Promise(volume(dir), bytes)
+    }
+
+    /** Reserve the preferred location first. Only switch if the entire fresh download and setup fit. */
+    @Synchronized internal fun claimDownload(
+        key: String, name: String, dir: File, total: Long, missing: Long, later: Long, target: File?, other: File?,
+    ) {
+        try {
+            claim(key, name, dir, missing, later, target)
+        } catch (original: IOException) {
+            if (other == null || missing < total || missing <= 0) throw original
+            try {
+                claim(key, name, other, missing, later, target)
+            } catch (_: IOException) {
+                throw original
+            }
+            throw RetryDownload(other)
+        }
     }
 
     /** [done]: how much of the download is here, 0..1. */
