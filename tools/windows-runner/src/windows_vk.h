@@ -12,7 +12,8 @@ void windows_vk_properties2(VkPhysicalDevice gpu, VkPhysicalDeviceProperties2 *p
 
 #define WINDOWS_VK(F) \
     F(vkAcquireNextImageKHR) F(vkAllocateCommandBuffers) F(vkAllocateMemory) F(vkBeginCommandBuffer) \
-    F(vkBindImageMemory) F(vkCmdCopyImage) F(vkCmdDraw) F(vkCmdDrawIndexed) F(vkCmdPipelineBarrier) \
+    F(vkBindImageMemory) F(vkCmdBeginRenderPass) F(vkCmdClearAttachments) F(vkCmdCopyImage) \
+    F(vkCmdDraw) F(vkCmdDrawIndexed) F(vkCmdPipelineBarrier) \
     F(vkCreateAndroidSurfaceKHR) F(vkCreateBuffer) F(vkCreateBufferView) F(vkCreateCommandPool) \
     F(vkCreateComputePipelines) F(vkCreateDescriptorPool) F(vkCreateDescriptorSetLayout) F(vkCreateDescriptorUpdateTemplate) \
     F(vkCreateDevice) F(vkCreateEvent) F(vkCreateFence) F(vkCreateFramebuffer) F(vkCreateGraphicsPipelines) \

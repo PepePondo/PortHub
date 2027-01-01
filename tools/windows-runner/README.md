@@ -86,6 +86,19 @@ bits of a float. Flushing those tiny values to zero leaves the other slices of a
 black. Affected games can draw the HUD but lose the scene when applying the color lookup table.
 The other float controls and other drivers, Turnip included, keep their reported values.
 
+On an Adreno 740 (device `0x43050a01`, Qualcomm driver 512.676.53), sparse UI draws over a
+loaded color target can repeat a tile and show red noise. Queen's Domain sometimes shows two
+copies of its menu after Quit to Title. The runner clears the upper-left pixel to opaque black
+before inline draws in matching screen-sized BGRA8 passes. This touches the first tile without
+replacing the game's pipeline. The pixel stays black if the game leaves it uncovered. The match
+uses the pass layout and dependencies, so a screen-sized offscreen pass with the same properties
+can also match. Other driver versions keep the original behavior.
+
+For a regression check, look for `Adreno overlay first-tile workaround active` once in the log.
+Start a fresh slot, skip the intro, walk past the beach and quit to title twice in one session.
+Check several seconds of the animated menu each time and move the selection. A single frame or
+the startup menu alone can look correct even when later frames repeat.
+
 DXVK creates its state cache in the app's private Windows directory beside the extracted
 DLLs. Opening it on removable storage can stall startup. The runner uses the same private
 directory for its Vulkan pipeline cache. An existing DXVK path override takes precedence

@@ -312,9 +312,20 @@ static void finish_cache(void)
     pthread_mutex_unlock(&cache_lock);
     if (late) fprintf(stderr, "[kd] pipeline save still running after pause\n");
 }
+static pthread_mutex_t twin_lock = PTHREAD_MUTEX_INITIALIZER;
+static VkDevice tile_device;
+static VkSwapchainKHR tile_swap;
+static uint64_t tile_extent;
 static void drop_device(VkDevice d, const void *guest)
 {
     (void)guest;
+    pthread_mutex_lock(&twin_lock);
+    if (d == tile_device) {
+        tile_device = VK_NULL_HANDLE;
+        tile_swap = VK_NULL_HANDLE;
+        __atomic_store_n(&tile_extent, 0, __ATOMIC_RELAXED);
+    }
+    pthread_mutex_unlock(&twin_lock);
     if (d == __atomic_load_n(&warm_device, __ATOMIC_ACQUIRE)) {
         // Finish any pending write before releasing the Vulkan handles.
         pthread_mutex_lock(&cache_lock);
@@ -347,6 +358,8 @@ static void kd_get_features2(VkPhysicalDevice gpu, VkPhysicalDeviceFeatures2 *f2
 }
 
 static int adreno_layers; // See make_layers.
+static uint64_t packed_extent(VkExtent2D size)
+{ return ((uint64_t)size.width << 32) | size.height; }
 static void add_twin(VkDevice d, const VkRenderPassCreateInfo *ci, VkRenderPass pass);
 static void drop_twin(VkDevice d, VkRenderPass pass);
 static VkResult create_device(VkPhysicalDevice gpu, const VkDeviceCreateInfo *info,
@@ -371,6 +384,12 @@ static VkResult create_device(VkPhysicalDevice gpu, const VkDeviceCreateInfo *in
     pthread_mutex_lock(&cache_lock);
     chain.gpu = gpu;
     if (r == VK_SUCCESS) bc_device(gpu, *out, vkGetDeviceProcAddr, vkGetPhysicalDeviceMemoryProperties);
+    if (r == VK_SUCCESS && props.vendorID == 0x5143 && props.deviceID == 0x43050a01 &&
+        props.driverVersion == VK_MAKE_VERSION(512, 676, 53)) {
+        pthread_mutex_lock(&twin_lock);
+        if (!tile_device) tile_device = *out;
+        pthread_mutex_unlock(&twin_lock);
+    }
     if (r == VK_SUCCESS && !warm_device) {
         windows_vk_used(props.deviceName);
         open_cache(*out, &props);
@@ -471,9 +490,34 @@ static void drop_pass(VkDevice d, VkRenderPass pass, const void *a)
 // don't count for render pass compatibility, so such a framebuffer can be made
 // with a twin of the pass that stores nothing. Drawing still uses the real pass.
 enum { SAFE_LAYERS = 30 };
-static struct twin { VkRenderPass pass, twin; } *twins;
+static struct twin { VkRenderPass pass, twin; int overlay; } *twins;
 static unsigned ntwins, twin_room;
-static pthread_mutex_t twin_lock = PTHREAD_MUTEX_INITIALIZER;
+// On the affected Adreno 740 driver a sparse UI pass can repeat a tile
+// across the screen. Only match DXVK's single-color, read-back overlay.
+static int overlay_pass(const VkRenderPassCreateInfo *ci)
+{
+    if (ci->pNext || ci->flags || ci->attachmentCount != 1 || ci->subpassCount != 1) return 0;
+    const VkSubpassDescription *s = ci->pSubpasses;
+    const VkAttachmentDescription *a = ci->pAttachments;
+    if (!s->colorAttachmentCount || s->pColorAttachments->attachment != 0 ||
+        s->pColorAttachments->layout != VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL ||
+        s->pDepthStencilAttachment || s->pResolveAttachments || s->inputAttachmentCount ||
+        a->format != VK_FORMAT_B8G8R8A8_UNORM || a->samples != VK_SAMPLE_COUNT_1_BIT ||
+        a->loadOp != VK_ATTACHMENT_LOAD_OP_LOAD || a->storeOp != VK_ATTACHMENT_STORE_OP_STORE ||
+        a->initialLayout != VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL ||
+        a->finalLayout != VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL) return 0;
+    // DXVK can pad the subpass to the device's color target limit.
+    for (u32 i = 1; i < s->colorAttachmentCount; ++i)
+        if (s->pColorAttachments[i].attachment != VK_ATTACHMENT_UNUSED) return 0;
+    for (u32 i = 0; i < ci->dependencyCount; ++i) {
+        const VkSubpassDependency *dep = &ci->pDependencies[i];
+        if (!dep->srcSubpass && !dep->dstSubpass &&
+            (dep->dependencyFlags & VK_DEPENDENCY_BY_REGION_BIT) &&
+            (dep->srcAccessMask & VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT) &&
+            (dep->dstAccessMask & VK_ACCESS_SHADER_READ_BIT)) return 1;
+    }
+    return 0;
+}
 static void add_twin(VkDevice d, const VkRenderPassCreateInfo *ci, VkRenderPass pass)
 {
     if (!adreno_layers) return;
@@ -493,7 +537,7 @@ static void add_twin(VkDevice d, const VkRenderPassCreateInfo *ci, VkRenderPass 
         struct twin *bigger = realloc(twins, more * sizeof *twins);
         if (bigger) { twins = bigger; twin_room = more; room = 1; }
     }
-    if (room) { twins[ntwins].pass = pass; twins[ntwins++].twin = twin; }
+    if (room) twins[ntwins++] = (struct twin){pass, twin, d == tile_device && overlay_pass(ci)};
     pthread_mutex_unlock(&twin_lock);
     if (!room) vkDestroyRenderPass(d, twin, NULL);
 }
@@ -509,6 +553,29 @@ static void drop_twin(VkDevice d, VkRenderPass pass)
         }
     pthread_mutex_unlock(&twin_lock);
     vkDestroyRenderPass(d, twin, NULL);
+}
+static void begin_pass(VkCommandBuffer cmd, const VkRenderPassBeginInfo *info, VkSubpassContents contents)
+{
+    vkCmdBeginRenderPass(cmd, info, contents);
+    uint64_t size = __atomic_load_n(&tile_extent, __ATOMIC_RELAXED);
+    if (!size || contents != VK_SUBPASS_CONTENTS_INLINE || info->pNext ||
+        info->renderArea.offset.x || info->renderArea.offset.y ||
+        packed_extent(info->renderArea.extent) != size) return;
+    int overlay = 0;
+    pthread_mutex_lock(&twin_lock);
+    for (unsigned i = 0; i < ntwins; ++i)
+        if (twins[i].pass == info->renderPass) { overlay = twins[i].overlay; break; }
+    pthread_mutex_unlock(&twin_lock);
+    if (!overlay) return;
+    // Touch the first tile before guest draws without rebinding their
+    // pipeline. This costs one black pixel if the UI doesn't cover it.
+    VkClearAttachment clear = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
+                               .clearValue.color.float32 = {0, 0, 0, 1}};
+    VkClearRect corner = {.rect.extent = {1, 1}, .layerCount = 1};
+    vkCmdClearAttachments(cmd, 1, &clear, 1, &corner);
+    static int logged;
+    if (!__atomic_exchange_n(&logged, 1, __ATOMIC_RELAXED))
+        fprintf(stderr, "[kd] Adreno overlay first-tile workaround active\n");
 }
 static VkResult make_layers(VkDevice d, const VkFramebufferCreateInfo *ci, const void *a, VkFramebuffer *out)
 {
@@ -628,7 +695,7 @@ static VkPresentModeKHR kd_choose_present_mode(VkSurfaceKHR surface, VkPresentMo
             (int)requested, env ? env : "", (int)chosen, n);
     return chosen;
 }
-static VkResult make_swap(VkDevice d, const VkSwapchainCreateInfoKHR *ci, const void *a, VkSwapchainKHR *out)
+static VkResult create_swap(VkDevice d, const VkSwapchainCreateInfoKHR *ci, const void *a, VkSwapchainKHR *out)
 {
     (void)a;
     static int direct = -1;
@@ -674,6 +741,18 @@ static VkResult make_swap(VkDevice d, const VkSwapchainCreateInfoKHR *ci, const 
         vkDestroySwapchainKHR(d, *out, NULL);
         *out = VK_NULL_HANDLE;
     }
+    return r;
+}
+static VkResult make_swap(VkDevice d, const VkSwapchainCreateInfoKHR *ci, const void *a, VkSwapchainKHR *out)
+{
+    VkResult r = create_swap(d, ci, a, out);
+    if (r != VK_SUCCESS) return r;
+    pthread_mutex_lock(&twin_lock);
+    if (d == tile_device) {
+        tile_swap = *out;
+        __atomic_store_n(&tile_extent, packed_extent(ci->imageExtent), __ATOMIC_RELAXED);
+    }
+    pthread_mutex_unlock(&twin_lock);
     return r;
 }
 // Copies the engine's image to the driver's, after the work the engine told
@@ -913,6 +992,12 @@ static void drop_swap(VkDevice d, VkSwapchainKHR s, const void *a)
 {
     (void)a;
     if (s == chain.swap) drop_chain(d);
+    pthread_mutex_lock(&twin_lock);
+    if (d == tile_device && s == tile_swap) {
+        tile_swap = VK_NULL_HANDLE;
+        __atomic_store_n(&tile_extent, 0, __ATOMIC_RELAXED);
+    }
+    pthread_mutex_unlock(&twin_lock);
     vkDestroySwapchainKHR(d, s, NULL);
 }
 
@@ -985,7 +1070,7 @@ static struct { bx_import_t im; void *bridge; } commands[] = {
     DIRECT(vkCmdPipelineBarrier), DIRECT(vkCmdClearColorImage), DIRECT(vkCmdClearDepthStencilImage),
     DIRECT(vkCmdCopyBuffer),
     DIRECT(vkCmdBlitImage), DIRECT(vkCmdFillBuffer), DIRECT(vkCmdUpdateBuffer),
-    DIRECT(vkCmdBeginRenderPass), DIRECT(vkCmdEndRenderPass), DIRECT(vkCmdBindPipeline),
+    ENTRY(vkCmdBeginRenderPass, begin_pass), DIRECT(vkCmdEndRenderPass), DIRECT(vkCmdBindPipeline),
     DIRECT(vkCmdBindDescriptorSets), ENTRY(vkCmdSetViewport, gaps_viewport), ENTRY(vkCmdSetScissor, gaps_scissor),
     ENTRY(vkCmdDrawIndirect, gaps_draw_indirect), ENTRY(vkCmdDrawIndexedIndirect, gaps_draw_indexed_indirect),
     DIRECT(vkCmdBindVertexBuffers), DIRECT(vkCmdBindIndexBuffer), DIRECT(vkCmdPushConstants),
