@@ -35,7 +35,21 @@ int main(void)
     assert(caps.dwMinSecondarySampleRate == 8000 && caps.dwMaxSecondarySampleRate == 192000);
     assert(!caps.dwFreeHwMixingAllBuffers && caps.dwPrimaryBuffers == 1);
     assert(caps.dwFlags & DSCAPS_SECONDARY16BIT);
+    DSBUFFERDESC primary = {.dwSize=sizeof primary,.dwFlags=DSBCAPS_PRIMARYBUFFER};
+    uint32_t mix;
+    assert(!DEV(CreateSoundBuffer,dev,P(&primary),P(&mix),0));
+    WAVEFORMATEX formats[] = {{1,1,22050,22050,1,8,0},{1,2,44100,176400,4,16,0}};
+    for (int i=0;i<2;++i) {
+        WAVEFORMATEX actual;
+        assert(!BUF(SetFormat,mix,P(&formats[i])));
+        assert(!BUF(GetFormat,mix,P(&actual),sizeof actual,P(&n)));
+        assert(n == sizeof actual && !memcmp(&actual,&formats[i],n));
+    }
+    WAVEFORMATEX bad = {1,2,44100,176400,1,16,0}, current;
+    assert(BUF(SetFormat,mix,P(&bad)) == (uint32_t)DSERR_BADFORMAT);
+    assert(!BUF(GetFormat,mix,P(&current),sizeof current,0) && current.nSamplesPerSec == 44100);
     assert(!DEV(CreateSoundBuffer,dev,P(&desc),P(&buf),0));
+    assert(BUF(SetFormat,buf,P(&format)) == (uint32_t)DSERR_INVALIDCALL);
     assert(!BUF(QueryInterface,buf,P(&IID_IDirectSoundBuffer8),P(&alias)) && alias==buf);
     assert(BUF(Release,alias)==1);
     assert(!BUF(Lock,buf,6,8,P(&a),P(&n),P(&b),P(&m),0));
@@ -71,6 +85,7 @@ int main(void)
     ds_mix(out,1);
     assert(!out[0] && !out[1]);
     assert(!BUF(Release,second) && !BUF(Release,buf) && !ready);
+    assert(!BUF(Release,mix));
     assert(!DEV(Release,dev));
     return 0;
 }

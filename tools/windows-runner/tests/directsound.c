@@ -7,10 +7,20 @@ void start(void)
     IDirectSound8 *ds;
     IDirectSoundBuffer *buffer;
     if (FAILED(DirectSoundCreate8(NULL,&ds,NULL))) ExitProcess(10);
-    if (FAILED(IDirectSound8_SetCooperativeLevel(ds,w,DSSCL_NORMAL))) ExitProcess(11);
+    if (FAILED(IDirectSound8_SetCooperativeLevel(ds,w,DSSCL_PRIORITY))) ExitProcess(11);
     static DSCAPS caps;
     caps.dwSize = sizeof caps;
     if (FAILED(IDirectSound8_GetCaps(ds,&caps)) || !(caps.dwFlags & DSCAPS_SECONDARY16BIT)) ExitProcess(17);
+    static DSBUFFERDESC primary;
+    primary.dwSize=sizeof primary;
+    primary.dwFlags=DSBCAPS_PRIMARYBUFFER;
+    IDirectSoundBuffer *mix;
+    static WAVEFORMATEX requested = {1,2,44100,176400,4,16,0};
+    WAVEFORMATEX actual;
+    if (FAILED(IDirectSound8_CreateSoundBuffer(ds,&primary,&mix,NULL)) ||
+        FAILED(IDirectSoundBuffer_SetFormat(mix,&requested)) ||
+        FAILED(IDirectSoundBuffer_GetFormat(mix,&actual,sizeof actual,NULL)) ||
+        actual.nSamplesPerSec != 44100) ExitProcess(18);
     static WAVEFORMATEX fmt = {1,1,24000,48000,2,16,0};
     static DSBUFFERDESC desc;
     desc.dwSize=sizeof desc;
@@ -37,6 +47,7 @@ void start(void)
         Sleep(150);
     }
     IDirectSoundBuffer_Release(buffer);
+    IDirectSoundBuffer_Release(mix);
     IDirectSound8_Release(ds);
     ExitProcess(0);
 }

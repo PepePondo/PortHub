@@ -169,8 +169,8 @@ static uint32_t dispatch(const char *name, const uint32_t *a)
         uint32_t *caps = PTR(a[1]);
         if (!caps || caps[0] != 96) return BAD_ARG;
         memset(caps + 1, 0, 92);
-        // Software stereo PCM16 output, variable-rate mono/stereo PCM8/16 sources.
-        caps[1] = 0x0f3a;
+        // Logical primary and secondary buffers accept mono/stereo PCM8/16.
+        caps[1] = 0x0f3f;
         caps[2] = 8000;
         caps[3] = 192000;
         caps[4] = 1;
@@ -185,10 +185,9 @@ static uint32_t dispatch(const char *name, const uint32_t *a)
     }
     if (!strcmp(op,"SetFormat")) {
         if (!(v->flags & 1)) return INVALID_CALL;
-        // Primary mix format is fixed. Secondary buffers are resampled.
-        voice probe={0};
-        if (!format(&probe,PTR(a[1])) || probe.hz!=RATE || probe.block!=4) return BAD_FORMAT;
-        return 0;
+        // Record the game's logical primary format for GetFormat.
+        // Secondary voices still resample directly to 48 kHz stereo.
+        return format(v,PTR(a[1])) ? 0 : BAD_FORMAT;
     }
     if (!strcmp(op,"GetFormat")) {
         uint32_t bps=v->hz*v->block;
