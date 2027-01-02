@@ -21,6 +21,7 @@
 #define guest32_paths unused_adapter
 #define guest32_handles unused_adapter
 #define guest32_runtime unused_adapter
+#define guest32_calendar unused_adapter
 #define guest32_heap unused_adapter
 #define guest32_startup unused_adapter
 #define guest32_environment unused_adapter

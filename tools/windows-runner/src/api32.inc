@@ -81,7 +81,16 @@ extern uint32_t guest32_profile(const char *,const uint32_t *);
 extern uint32_t guest32_paths(const char *,const uint32_t *);
 extern uint32_t guest32_handles(const char *,const uint32_t *);
 extern uint32_t guest32_runtime(const char *,const uint32_t *);
+extern uint32_t guest32_calendar(const char *,const uint32_t *);
 static entry32 api[] = {
+    {"GetTimeFormatA",6,NULL,"kernel32.dll",NULL,guest32_calendar},
+    {"GetDateFormatA",6,NULL,"kernel32.dll",NULL,guest32_calendar},
+    {"GetTimeZoneInformation",1,NULL,"kernel32.dll",NULL,guest32_calendar},
+    {"FileTimeToSystemTime",2,NULL,"kernel32.dll",NULL,guest32_calendar},
+    {"FileTimeToLocalFileTime",2,NULL,"kernel32.dll",NULL,guest32_calendar},
+    {"LocalFileTimeToFileTime",2,NULL,"kernel32.dll",NULL,guest32_calendar},
+    {"SystemTimeToFileTime",2,NULL,"kernel32.dll",NULL,guest32_calendar},
+    {"GetLocalTime",1,NULL,"kernel32.dll",NULL,guest32_calendar},
     {"ExitThread",1,NULL,"kernel32.dll",NULL,guest32_runtime},
     {"GetExitCodeProcess",2,NULL,"kernel32.dll",NULL,guest32_runtime},
     {"CreateProcessA",10,NULL,"kernel32.dll",NULL,guest32_runtime},
@@ -220,6 +229,7 @@ static entry32 api[] = {
     START32(InterlockedIncrement,1), START32(InterlockedDecrement,1),
     START32(InterlockedExchange,2), START32(InterlockedExchangeAdd,2),
     START32(InterlockedCompareExchange,3),
+    START32(CompareStringA,6), START32(CompareStringW,6),
     START32(GetACP,0), START32(GetOEMCP,0), START32(IsValidCodePage,1),
     START32(GetCPInfo,2), START32(MultiByteToWideChar,6), START32(WideCharToMultiByte,8),
     START32(GetStringTypeW,4), START32(GetStringTypeA,5),

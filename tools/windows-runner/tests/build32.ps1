@@ -78,6 +78,10 @@ try {
     Invoke-FixtureCommand "./profile32.exe"
     Invoke-FixtureCommand $cc ($flags + @("-DHOST_PROFILE", "$PSScriptRoot/profile32.c", "-pthread", "-o", "profile_adapter.exe"))
     Invoke-FixtureCommand "./profile_adapter.exe"
+    Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/calendar32.c", "-lkernel32", "-o", "calendar32.exe"))
+    Invoke-FixtureCommand "./calendar32.exe"
+    Invoke-FixtureCommand $cc ($flags + @("-DHOST_TEST", "$PSScriptRoot/calendar32.c", "$PSScriptRoot/../src/calendar32.c", "-pthread", "-o", "calendar32_host.exe"))
+    Invoke-FixtureCommand "./calendar32_host.exe"
     Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/runtime32.c", "-lkernel32", "-o", "runtime32.exe"))
     Invoke-FixtureCommand "./runtime32.exe"
     Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/handles32.c", "-lkernel32", "-o", "handles32.exe"))
