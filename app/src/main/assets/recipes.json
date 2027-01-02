@@ -708,6 +708,59 @@
       ]
     },
     {
+      "id": "prey-2017-phys-winner",
+      "name": "Prey (2017 ARM64 port)",
+      "game": "Prey",
+      "steamAppIds": [
+        480490
+      ],
+      "steam": {
+        "os": "windows",
+        "branches": [
+          "public"
+        ]
+      },
+      "apk": {
+        "repo": "phys-winner/pc_decomp_pr_2k17",
+        "tag": "latest",
+        "assetPattern": "^prey-.*\\.apk$",
+        "packageName": "com.prey.staticrecomp"
+      },
+      "data": {
+        "mode": "shared",
+        "target": "Prey_2017",
+        "include": [
+          "Binaries/Danielle/**",
+          "Engine/**",
+          "GameSDK/**",
+          "Localization/**",
+          "system.cfg"
+        ],
+        "requiredFiles": [
+          "Binaries/Danielle/x64/Release/PreyDll.dll",
+          "Binaries/Danielle/x64/Release/bink2w64.dll",
+          "GameSDK/Precache/patch.pak",
+          "system.cfg",
+          "Engine",
+          "Localization"
+        ]
+      },
+      "notes": "Steam base game only. The port reads Prey_2017 from internal storage and checks the Danielle build of PreyDll.dll. Requires Android 11+, ARM64, Vulkan 1.3 and room for texture conversion. Mooncrash is excluded.",
+      "experimental": true,
+      "verified": false,
+      "builds": [
+        {
+          "id": "danielle",
+          "fingerprints": {
+            "Binaries/Danielle/x64/Release/PreyDll.dll": "sha256:7d6e322f61b28331095a400f0ba5f09bd9a39c57bf993602285dd6acb05311a7"
+          }
+        }
+      ],
+      "portSteps": [
+        "Allow file access on first launch. Confirm the base game in Prey_2017 and let texture conversion finish."
+      ]
+    },
+    {
       "id": "system-shock-ee",
       "catalogId": "system-shock-android",
       "name": "System Shock (System Shock Android)",
