@@ -5121,6 +5121,23 @@
    "notes": "Port nativo de Black Ops II (Xbox 360) a Android ARM64 con renderizador Vulkan y controles táctiles. Beta: el rendimiento depende mucho del teléfono."
   },
   {
+   "id": "x-xhyn-ph-storm-4-droid",
+   "title": "Naruto Shippuden: Ultimate Ninja Storm Revolution (XHYN STORM 4 mod)",
+   "game": "Naruto Shippuden: Ultimate Ninja Storm Revolution",
+   "platforms": [
+    "android"
+   ],
+   "status": "alpha",
+   "sources": [
+    "https://github.com/XHYN-PH/STORM-4-DROID"
+   ],
+   "originalSystems": [
+    "Xbox 360"
+   ],
+   "notes": "Runs the STORM 4 mod for North American Xbox 360 Revolution. Requires the complete Revolution folder with default.xex. The standalone Storm 4 game is incompatible. This edition uses a closed-source engine and a different signing key from the original port. Back up saves before switching builds.",
+   "apkPattern": "^STORM\\.4\\.apk$"
+  },
+  {
    "id": "x-simipob-galar-native-android-pok-mon-shield",
    "title": "Pokémon Shield (Galar Native)",
    "game": "Pokémon Shield",

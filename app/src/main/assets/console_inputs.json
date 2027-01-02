@@ -1103,6 +1103,10 @@
   "pick": "file",
   "needs": "A decrypted Monster Hunter 3 Ultimate (USA) as .3ds or .cci."
  },
+ "xhyn-ph/storm-4-droid": {
+  "pick": "folder",
+  "needs": "Runs the STORM 4 mod for North American Xbox 360 Revolution. Requires the complete Revolution folder with default.xex. The standalone Storm 4 game is incompatible. This edition uses a closed-source engine and a different signing key from the original port. Back up saves before switching builds."
+ },
  "khorne-hub/4u-native": {
   "pick": "file",
   "needs": "A decrypted Monster Hunter 4 Ultimate (USA) as .3ds or .cci, plus its update."
