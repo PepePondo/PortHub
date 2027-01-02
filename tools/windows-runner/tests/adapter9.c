@@ -26,6 +26,7 @@ static HWND window;
 static int client_w=320, client_h=240;
 void display_client_size(int *w,int *h) { *w=client_w; *h=client_h; }
 #include "../src/dx32_layout.h"
+#include "../src/monitor32.h"
 uint32_t guest32_dx_stop(unsigned slot) { return 0x10000+slot; }
 uint32_t guest32_gate(const char *name) { (void)name; return 1; }
 void *guest32_low(uint32_t hint, size_t size)
@@ -51,6 +52,8 @@ uint64_t bx_call(void *fn, int n, ...)
     if (!device) {
         IDirect3D9 *api = (void *)v[0];
         if (fn == (void *)api->lpVtbl->GetAdapterCount) return IDirect3D9_GetAdapterCount(api);
+        if (fn == (void *)api->lpVtbl->GetAdapterMonitor)
+            return v[1] ? 0 : UINT64_C(0x1234567800000000);
         if (fn == (void *)api->lpVtbl->GetAdapterIdentifier)
             return IDirect3D9_GetAdapterIdentifier(api,v[1],v[2],(void *)v[3]);
         if (fn == (void *)api->lpVtbl->GetDeviceCaps)
@@ -194,6 +197,23 @@ int main(void)
     pp[6] = D3DSWAPEFFECT_DISCARD; pp[7] = (uintptr_t)window; pp[8] = 1;
     uint32_t base = (uintptr_t)arena;
     assert(CALL("IDirect3D9.GetAdapterCount",api)>0);
+    uint32_t primary=CALL("IDirect3D9.GetAdapterMonitor",api,0);
+    assert(primary==PRIMARY_MONITOR32 && !CALL("IDirect3D9.GetAdapterMonitor",api,1));
+    struct { MONITORINFOEXW info; DWORD guard; } wide={0};
+    wide.guard=0x11223344;
+    wide.info.cbSize=sizeof wide.info;
+    assert(monitor_info32(primary,&wide.info,1,640,480));
+    assert(wide.guard==0x11223344 && wide.info.rcMonitor.right==640 &&
+        wide.info.rcWork.bottom==480 && wide.info.dwFlags==MONITORINFOF_PRIMARY &&
+        !wcscmp(wide.info.szDevice,L"\\\\.\\DISPLAY1"));
+    MONITORINFOEXA narrow={0};
+    narrow.cbSize=sizeof narrow;
+    assert(monitor_info32(primary,&narrow,0,1280,720));
+    assert(!strcmp(narrow.szDevice,"\\\\.\\DISPLAY1") && narrow.rcMonitor.right==1280);
+    narrow.cbSize=sizeof(MONITORINFO);
+    narrow.szDevice[0]='!';
+    assert(monitor_info32(primary,&narrow,0,320,240) && narrow.szDevice[0]=='!');
+    assert(!monitor_info32(0,&narrow,0,320,240));
     pp[256+275]=0x135790ff;
     assert(!CALL("IDirect3D9.GetAdapterIdentifier",api,0,0,base+1024));
     assert(pp[256+275]==0x135790ff && arena[1024]);

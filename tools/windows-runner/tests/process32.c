@@ -40,6 +40,9 @@ size_t u2w(const char *s, uint16_t *out, size_t cap)
     return MultiByteToWideChar(CP_UTF8,0,s,strlen(s),out,cap);
 }
 
+static char launch[MAX_PATH];
+const char *kd_game_dir(void) { return launch; }
+
 #define CALL(op,...) guest32_module(#op,(uint32_t[]){__VA_ARGS__})
 int main(void)
 {
@@ -48,7 +51,19 @@ int main(void)
     assert(mod && CALL(GetModuleHandleA,(uintptr_t)"user32") == mod);
     assert(!CALL(GetProcAddress,mod,123) && GetLastError() == ERROR_PROC_NOT_FOUND);
     for (int i=0;i<32;i++) assert(!CALL(GetProcAddress,mod,(uintptr_t)"OptionalProbe"));
+    char system[96];
+    WCHAR system_w[96];
+    assert(CALL(GetModuleFileNameA,mod,(uintptr_t)system,96)==strlen("C:\\Windows\\System32\\user32.dll"));
+    assert(!strcmp(system,"C:\\Windows\\System32\\user32.dll"));
+    assert(CALL(GetModuleHandleA,(uintptr_t)system)==mod);
+    assert(CALL(GetModuleFileNameW,mod,(uintptr_t)system_w,96)==strlen(system));
+    assert(!wcscmp(system_w,L"C:\\Windows\\System32\\user32.dll"));
+    system_w[5]=42;
+    assert(CALL(GetModuleFileNameW,mod,(uintptr_t)system_w,5)==5 &&
+        GetLastError()==ERROR_INSUFFICIENT_BUFFER && !system_w[4] && system_w[5]==42);
+    assert(!CALL(GetModuleFileNameA,mod+1,(uintptr_t)system,96));
     assert(CALL(FreeLibrary,mod));
+    assert(!CALL(GetModuleFileNameA,mod,(uintptr_t)system,96));
     assert(!CALL(GetModuleHandleA,(uintptr_t)"user32"));
     assert(!CALL(LoadLibraryExA,(uintptr_t)"user32",0,LOAD_LIBRARY_AS_DATAFILE));
     assert(GetLastError() == ERROR_INVALID_PARAMETER);
@@ -73,7 +88,12 @@ int main(void)
     assert(slot.guard == 0xffffffff);
     uint32_t slots[96]={0};
     assert(guest32_start_tls(slots,0));
+    DWORD n=GetCurrentDirectoryA(sizeof launch,launch);
+    if (!n || n>=sizeof launch || !CreateDirectoryA("working",NULL) ||
+        !SetCurrentDirectoryA("working")) return 69;
     uint32_t branch=CALL(LoadLibraryA,(uintptr_t)"BRANCH32.dll");
+    if (!SetCurrentDirectoryA(launch) || !RemoveDirectoryA("working")) return 71;
+    if (!branch) return 70;
     uint32_t leaf=CALL(GetModuleHandleA,(uintptr_t)"leaf32.dll");
     assert(branch && leaf && calls==3);
     assert(CALL(DisableThreadLibraryCalls,branch));
