@@ -11,6 +11,13 @@ static DWORD WINAPI worker(void *arg)
 
 void start(void)
 {
+    HANDLE first=CreateEventA(NULL,FALSE,FALSE,"PortHubLocalEvent32");
+    HANDLE other=OpenEventW(EVENT_MODIFY_STATE,FALSE,L"PortHubLocalEvent32");
+    if (!first || !other || !SetEvent(other) || !CloseHandle(other) ||
+        WaitForSingleObject(first,0)!=WAIT_OBJECT_0 ||
+        CreateMutexA(NULL,FALSE,"PortHubLocalEvent32") || GetLastError()!=ERROR_INVALID_HANDLE ||
+        !CloseHandle(first) || OpenEventA(SYNCHRONIZE,FALSE,"PortHubLocalEvent32") ||
+        GetLastError()!=ERROR_FILE_NOT_FOUND) ExitProcess(10);
     mutex=CreateMutexA(NULL,TRUE,NULL);
     ready=CreateEventW(NULL,FALSE,FALSE,NULL);
     HANDLE go=CreateEventA(NULL,FALSE,TRUE,NULL);

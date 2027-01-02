@@ -74,6 +74,9 @@ static u64 gettid_(void) { return (u64)syscall(SYS_gettid); }
 // ---------------- handles ----------------
 #define MAXH 4096
 static hobj_t htab[MAXH];
+#ifdef PORT_HUB_I386
+static char *sync_names32[MAXH];
+#endif
 static pthread_mutex_t hlock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t hcond = PTHREAD_COND_INITIALIZER;   // broadcast on any signal-state change
 
@@ -108,6 +111,10 @@ void h_close(u64 h)
     {
         if (o->type == H_FILE && o->fd > 2) close(o->fd);
         if (o->type == H_MAPPING && o->fd >= 0) close(o->fd);
+#ifdef PORT_HUB_I386
+        free(sync_names32[o-htab]);
+        sync_names32[o-htab]=NULL;
+#endif
         o->type = H_FREE;
     }
     pthread_mutex_unlock(&hlock);

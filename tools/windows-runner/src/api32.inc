@@ -18,8 +18,6 @@
     X(DeleteFileW, 1) \
     X(SetFilePointer, 4) \
     X(GetCurrentThread, 0) \
-    X(CreateEventA, 4) \
-    X(CreateEventW, 4) \
     X(SetEvent, 1) \
     X(ResetEvent, 1) \
     X(CreateThread, 6) \
@@ -293,6 +291,8 @@ static entry32 api[] = {
     GDI32(CreateDIBSection,6), GDI32(GetDIBits,7), GDI32(DeleteObject,1),
     GDI32(SelectObject,2), GDI32(GetPixel,3), GDI32(SetPixel,4), GDI32(SetStretchBltMode,2),
 #undef GDI32
+    SYNC32(CreateEventA,4), SYNC32(CreateEventW,4), SYNC32(OpenEventA,3), SYNC32(OpenEventW,3),
+    SYNC32(OpenMutexA,3), SYNC32(OpenMutexW,3),
     SYNC32(CreateMutexA,3), SYNC32(CreateMutexW,3), SYNC32(ReleaseMutex,1),
     SYNC32(WaitForMultipleObjects,4), DESCRIBE(ResumeThread,1)
 #undef SYNC32
