@@ -85,7 +85,10 @@ extern uint32_t guest32_calendar(const char *,const uint32_t *);
 extern uint32_t guest32_crt(const char *,const uint32_t *);
 extern uint32_t guest32_math(const char *,const uint32_t *);
 extern uint32_t guest32_vararg(const char *,const uint32_t *);
+extern uint32_t guest32_jump(const char *,const uint32_t *);
 static entry32 api[] = {
+    {"_setjmp3",2,NULL,"msvcrt.dll",NULL,guest32_jump,CDECL32},
+    {"longjmp",2,NULL,"msvcrt.dll",NULL,guest32_jump,CDECL32},
     {"sscanf",2,NULL,"msvcrt.dll",NULL,guest32_vararg,CDECL32},
     {"_vsnprintf",4,NULL,"msvcrt.dll",NULL,guest32_vararg,CDECL32},
     {"atof",1,NULL,"msvcrt.dll",NULL,guest32_math,CDECL32},

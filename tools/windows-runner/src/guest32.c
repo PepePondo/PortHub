@@ -113,6 +113,7 @@ uint32_t guest32_enum_call(uint32_t fn, const void *info, unsigned bytes, uint32
 #include "fault32.inc"
 #include "runtime32.inc"
 #include "math32.inc"
+#include "jump32.inc"
 
 uint32_t guest32_vararg(const char *op,const uint32_t *a)
 {
