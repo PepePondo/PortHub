@@ -239,8 +239,8 @@ class GogClient(context: Context, private val http: OkHttpClient, private val sc
             val build = checkNotNull(GogBuild.pick(items, request.version)) {
                 "GOG no longer has version ${request.version} of ${game.name}, the one this port needs"
             }
-            check(build["generation"]?.jsonPrimitive?.intOrNull != 1) {
-                "${game.name} only has an old-style (generation 1) GOG build, which PortHub can't download yet"
+            if (build["generation"]?.jsonPrimitive?.intOrNull == 1) {
+                return@withContext downloadClassic(game.id, build, dir, onSize, onProgress)
             }
 
             val manifest = getZlibJson(build.str("link")!!).jsonObject
@@ -480,6 +480,76 @@ class GogClient(context: Context, private val http: OkHttpClient, private val sc
         }
     }.getOrDefault(false)
 
+    // Generation 1 stores uncompressed files in byte ranges of a single depot archive.
+    // See Heroic's gogdl v1 manager for the authenticated depot endpoint.
+    private suspend fun downloadClassic(
+        id: String, build: JsonObject, dir: File, onSize: (Long, Long) -> Unit, progress: (Float, String) -> Unit,
+    ): StoreBuild {
+        val manifestUrl = build.getValue("link").jsonPrimitive.content
+        val base = manifestUrl.substringBeforeLast('/')
+        val product = getJson(manifestUrl, auth = false).jsonObject.getValue("product").jsonObject
+        val stamp = product.getValue("timestamp").jsonPrimitive.content.toLong()
+        check(product.str("rootGameID") == id && base.endsWith("/$id/windows/$stamp")) { "Unexpected GOG repository" }
+        val depots = product.getValue("depots").jsonArray.map { it.jsonObject }.filter { d ->
+            d["gameIDs"]?.jsonArray?.singleOrNull()?.jsonPrimitive?.content == id &&
+                d["systems"]?.jsonArray?.any { it.jsonPrimitive.content.equals("windows", true) } == true &&
+                d["languages"]?.jsonArray?.any { it.jsonPrimitive.content.lowercase() in setOf("neutral", "english") } == true
+        }
+        val manifests = linkedMapOf<String, String>()
+        val entries = mutableListOf<ClassicFile>()
+        for (depot in depots) {
+            val name = depot.getValue("manifest").jsonPrimitive.content
+            check(Regex("[a-zA-Z0-9_-]+[.]json").matches(name)) { "Invalid GOG manifest name" }
+            val data = getJson("$base/$name", auth = false).jsonObject.getValue("depot").jsonObject
+            manifests["$id/$name"] = name
+            for (element in data.getValue("files").jsonArray) {
+                val item = element.jsonObject
+                if (item.str("support") == "true") continue
+                if (item.str("directory") == "true") {
+                    val folder = BuildPaths.resolve(dir, item.getValue("path").jsonPrimitive.content)
+                    check(folder.mkdirs() || folder.isDirectory) { "Could not create GOG folder" }
+                    continue
+                }
+                entries.add(ClassicFile.parse(id, item))
+            }
+        }
+        val files = BuildPaths.unique(entries, { it.file.path }, { it.file.hash to it.file.size })
+        check(files.isNotEmpty()) { "No English Windows files in this GOG build" }
+        val urls = getJson("$CONTENT/products/$id/secure_link?_version=2&type=depot&path=/windows/$stamp/")
+            .jsonObject.getValue("urls").jsonArray.map { chunkUrl(it.jsonObject, "main.bin", classic = true) }
+            .filter { it.startsWith("https://") }
+        check(urls.isNotEmpty()) { "GOG did not provide a secure depot link" }
+
+        val job = currentCoroutineContext()
+        val missing = files.filterNot { entry ->
+            job.ensureActive()
+            val out = File(dir, entry.file.path)
+            out.isFile && out.length() == entry.file.size && out.inputStream().use {
+                dev.porthub.builds.BuildCheck.hash(it, "md5") { job.ensureActive() } == entry.file.hash
+            }
+        }
+        val total = files.sumOf { it.file.size }
+        val needed = missing.sumOf { it.file.size }
+        onSize(total, needed)
+        val done = AtomicLong(0)
+        val gate = Semaphore(4)
+        val meter = SpeedMeter()
+        coroutineScope {
+            missing.map { entry ->
+                async {
+                    gate.withPermit {
+                        entry.download(dir, http, urls) { n ->
+                            val count = done.addAndGet(n)
+                            if (meter.shouldEmit(false)) progress(count.toFloat() / needed.coerceAtLeast(1), meter.line(count))
+                        }
+                    }
+                }
+            }.awaitAll()
+        }
+        progress(1f, "Download complete")
+        return StoreBuild(build.str("build_id"), build.str("version_name"), manifests, files.map { it.file })
+    }
+
     private suspend fun secureLinks(productId: String): List<JsonObject> {
         val urls = getJson("$CONTENT/products/$productId/secure_link?_version=2&generation=2&path=/")
             .jsonObject["urls"]?.jsonArray?.map { it.jsonObject }.orEmpty()
@@ -488,10 +558,10 @@ class GogClient(context: Context, private val http: OkHttpClient, private val sc
     }
 
     /** url_format with {name} placeholders filled from parameters; the chunk path is appended to "path". */
-    private fun chunkUrl(endpoint: JsonObject, compressedMd5: String): String {
+    private fun chunkUrl(endpoint: JsonObject, compressedMd5: String, classic: Boolean = false): String {
         val params = endpoint["parameters"]!!.jsonObject.mapValues { (_, v) -> (v as? JsonPrimitive)?.content ?: v.toString() }
             .toMutableMap()
-        params["path"] = (params["path"] ?: "") + "/" + galaxyPath(compressedMd5)
+        params["path"] = (params["path"] ?: "") + "/" + if (classic) compressedMd5 else galaxyPath(compressedMd5)
         var url = endpoint.str("url_format")!!
         for ((k, v) in params) url = url.replace("{$k}", v)
         return url
