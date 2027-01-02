@@ -19,7 +19,7 @@ typedef struct {
     WCHAR16 id[128], key[128];
 } display_t;
 _Static_assert(sizeof(display_t) == 840, "DISPLAY_DEVICEW");
-static const char name[] = "\\\\.\\DISPLAY1";
+#include "display_devices.inc"
 static rect_t screen = {0, 0, 1280, 720};
 static char monitor, dc;
 
@@ -155,7 +155,7 @@ static int enum_devices(const WCHAR16 *parent, u32 index, display_t *out, u32 fl
     (void)flags;
     if (index || !out || out->size < sizeof *out) return 0;
     *out = (display_t){ .size = sizeof *out, .flags = parent ? 3 : 5 };
-    u2w(parent ? "\\\\.\\DISPLAY1\\Monitor0" : name, out->name, 32);
+    u2w(parent ? monitor_name : name, out->name, 32);
     u2w(parent ? "Android Display" : "Android Vulkan", out->description, 128);
     return 1;
 }
@@ -309,7 +309,8 @@ static void *window_requested(void)
 bx_import_t hades_display[] = {
     USER(RegisterClassW, register_window), USER(SetWindowLongPtrA, replace_proc),
     USER(SendMessageA, send), USER(CallWindowProcA, call_proc), USER(PeekMessageA, peek),
-    USER(EnumDisplayDevicesW, enum_devices), USER(EnumDisplaySettingsW, enum_modes),
+    USER(EnumDisplayDevicesA, enum_devices_a), USER(EnumDisplayDevicesW, enum_devices),
+    USER(EnumDisplaySettingsW, enum_modes),
     USER(MonitorFromWindow, primary), USER(MonitorFromPoint, primary),
     USER(GetMonitorInfoA, info_a), USER(GetMonitorInfoW, info_w),
     USER(EnumDisplayMonitors, enum_monitors), USER(GetSystemMetrics, metric),

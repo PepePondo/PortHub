@@ -21,6 +21,8 @@ try {
     foreach ($compiler in $cc, $hostcc) {
         Invoke-FixtureCommand $compiler ($flags + @("$PSScriptRoot/dx_layout.c", "-o", "dx_layout.exe"))
         Invoke-FixtureCommand "./dx_layout.exe"
+        Invoke-FixtureCommand $compiler ($flags + @("$PSScriptRoot/display_devices.c", "-o", "display_devices.exe"))
+        Invoke-FixtureCommand "./display_devices.exe"
     }
     Invoke-FixtureCommand $hostcc ($flags + @("$PSScriptRoot/shaders.c", "-ld3dcompiler_47", "-o", "shaders.exe"))
     Invoke-FixtureCommand "./shaders.exe" @("shaders.h")
