@@ -33,6 +33,13 @@ void display_client(int width, int height)
     if (width > 0 && height > 0) client = (pointer_size){ width, height };
 }
 
+void display_client_size(int *width, int *height)
+{
+    pointer_size size = client;
+    *width = size.width;
+    *height = size.height;
+}
+
 void display_pointer(int *x, int *y)
 {
     pointer_size size = client;
