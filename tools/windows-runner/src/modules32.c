@@ -15,7 +15,7 @@ extern uint32_t guest32_image(void);
 static const char *const libraries[] = {
     "kernel32.dll", "user32.dll", "xinput1_4.dll", "xinput1_3.dll",
     "xinput9_1_0.dll", "winmm.dll", "d3d9.dll", "dinput8.dll", "dsound.dll", "ole32.dll", "gdi32.dll", "ntdll.dll",
-    "shell32.dll", "advapi32.dll", "comctl32.dll", "winspool.drv"
+    "shell32.dll", "advapi32.dll", "comctl32.dll", "winspool.drv", "msvcrt.dll"
 };
 #define LIBS (sizeof libraries / sizeof libraries[0])
 static unsigned references[LIBS];

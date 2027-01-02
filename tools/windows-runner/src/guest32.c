@@ -196,8 +196,15 @@ static void invoke(void *context,void *data)
 uint32_t guest32_image(void) { return (uintptr_t)main_image; }
 
 static int sealed;
+void *guest32_low(uint32_t,size_t);
 uint32_t guest32_lookup(const char *dll, const char *name)
 {
+    // This import is writable data, never a callable bridge.
+    if (dll && !strcasecmp(dll,"msvcrt.dll") && !strcmp(name,"_adjust_fdiv")) {
+        static void *flag;
+        if (!flag && !sealed) flag=guest32_low(0x57000000,page);
+        return (uintptr_t)flag;
+    }
     if (dll && (!strcasecmp(dll, "xinput1_3.dll") || !strcasecmp(dll, "xinput9_1_0.dll")))
         dll = "xinput1_4.dll";
     for (size_t i = 0; i < COUNT; i++) {
@@ -229,7 +236,6 @@ uint32_t guest32_lookup(const char *dll, const char *name)
 
 extern int guest32_track_internal(void *,size_t);
 extern void guest32_update_internal(void *,int);
-void *guest32_low(uint32_t,size_t);
 // Share one diagnostic bridge per slot across all D3D9 interfaces.
 uint32_t guest32_dx_stop(unsigned slot)
 {
