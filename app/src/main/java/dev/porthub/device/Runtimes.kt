@@ -3,8 +3,8 @@ package dev.porthub.device
 import dev.porthub.ports.Recipe
 import dev.porthub.ports.UnityRuntime
 
-/** One way to run a recipe's game. [id] is null for the recipe's own. [blocks]: why this device certainly can't. */
-data class RuntimeOption(val id: String?, val name: String, val experimental: Boolean, val blocks: List<String>)
+/** One way to run a recipe's game. [id] is null for the recipe's own. [unmet]: why this device certainly can't. */
+data class RuntimeOption(val id: String?, val name: String, val experimental: Boolean, val unmet: List<String>)
 
 /** [recipe] is ready to be built with [chosen]. When nothing fits, it's the recipe as it was, and [chosen] says why not. */
 data class RuntimeChoice(val recipe: Recipe, val chosen: RuntimeOption, val options: List<RuntimeOption>)
@@ -19,9 +19,9 @@ object RuntimeResolver {
         val all = listOf<UnityRuntime?>(null) + recipe.unity?.others.orEmpty()
         val ready = all.associateWith { r -> if (r == null) recipe else recipe.with(r) }
         val options = ready.map { (r, with) ->
-            r to RuntimeOption(r?.id, r?.name ?: engine(recipe) ?: recipe.name, r?.experimental ?: false, CompatibilityResolver.check(with, device, rules).blocks)
+            r to RuntimeOption(r?.id, r?.name ?: engine(recipe) ?: recipe.name, r?.experimental ?: false, CompatibilityResolver.check(with, device, rules).unmet)
         }
-        val usable = options.filter { (_, o) -> o.blocks.isEmpty() }
+        val usable = options.filter { (_, o) -> o.unmet.isEmpty() }
         val pick = usable.firstOrNull { (r, _) -> wanted != null && r?.id.orEmpty() == wanted }
             ?: usable.firstOrNull { (_, o) -> !o.experimental }
             ?: options.first()

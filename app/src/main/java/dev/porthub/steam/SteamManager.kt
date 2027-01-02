@@ -129,6 +129,10 @@ class SteamManager(context: Context, private val scope: CoroutineScope) {
         .build()
     private val steamConfig = SteamConfigurationBuilder().apply { withHttpClient(steamHttpClient) }
     val client = SteamClient(steamConfig.build())
+    // JavaSteam 1.8.0's CDN Client.close() shuts down the SteamClient's shared HTTP
+    // dispatcher. Keep one client for the manager's lifetime so checking local files
+    // cannot disable subsequent Steam downloads.
+    private val manifestClient by lazy { `in`.dragonbra.javasteam.steam.cdn.Client(client) }
     private val callbacks = CallbackManager(client)
     private val user: SteamUser = client.getHandler(SteamUser::class.java)!!
     private val apps: SteamApps = client.getHandler(SteamApps::class.java)!!
@@ -690,7 +694,7 @@ class SteamManager(context: Context, private val scope: CoroutineScope) {
         }
         val content = client.getHandler(`in`.dragonbra.javasteam.steam.handlers.steamcontent.SteamContent::class.java)!!
         val servers = content.getServersForSteamPipe(null, null, this).await().filter { it.allowedAppIds.isEmpty() || appId in it.allowedAppIds }.take(3)
-        val files = `in`.dragonbra.javasteam.steam.cdn.Client(client).use { cdn ->
+        val files = manifestClient.let { cdn ->
             depots.flatMap { (depot, gid) ->
                 try {
                     val key = apps.getDepotDecryptionKey(depot, appId).await().depotKey

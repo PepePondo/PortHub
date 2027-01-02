@@ -1131,3 +1131,70 @@ Compared with the code, not yet started. The order of the plan (port checks, the
 - Goes out for Noita from Steam, on our build of noitadroid, with the save sync fix that keeps two runs from mixing (`saves.whole`).
 - With HoloCure and OTXO, the first games on the Windows runner, and the fix that keeps PortHub open during Build again.
 - The setup fixes in PepePondo/PortHub#35 are not in it.
+
+### PortHub 0.6.0 (prepared 2026-12-30)
+
+- Everything on `main` since 0.5.3: the UX bundle (PepePondo/PortHub#121 and PepePondo/PortHub#126), santigt11's downloads, touch layout, Hades and driver work, driver recovery for the Windows and macOS runners, ES-DE export, and the setup fixes from PepePondo/PortHub#35.
+- Added as unverified: The Forest, Resident Evil 2 and Resident Evil 7. Nobody here has set them up yet.
+- Still without a full Set up of our own: System Shock and Singularity (GOG), Prison Architect (Steam).
+- Solar 2 is in, now that launcher build 21 is published.
+
+### What the graphics driver can do (2026-12-30, branch claude/device-check, not released)
+
+Step 1 of the Mali and Exynos plan. The Vulkan version says little: a Mali-G68 has 1.1, and the Windows runner and Hades II can't start on it.
+
+- `libgpuprobe.so` also lists the driver's core Vulkan features. The list only counts when it's complete (`vulkan.features=1`). `DeviceProfile.SCHEMA` is 5, so every device is asked again once.
+- A need in `compatibility.json` can be about a `runner` ("windows", "macos", "hades") instead of one recipe, and can name `features`, `extensions` and `textures` (any one of them will do). Games added to a runner later get its needs by themselves.
+- **Windows runner:** what DXVK 1.10.3 asks for at every Direct3D level. Higher levels ask for more, so a driver can pass this and still be refused. **macOS runner:** the two extensions it always turns on. A driver without them gets the strong warning.
+- **Hades** only warns when the driver says it reads neither BC7 nor BC3. It plays on a Galaxy S24 FE (Xclipse 940), and what that driver says about BC3 isn't known.
+- The driver the player chose for a game is the one that's checked. Drivers added earlier are tested again once to learn what they can do.
+- "Vulkan driver lacks" in the hardware report names what any of our rules ask for and the driver doesn't have.
+- `DeviceProfiles.answers` counts up when the device is looked at again or a driver is added, removed or chosen. Lists and game pages use it: before, they kept the old answer until PortHub was restarted.
+- **Nothing about the device stops Set up any more** (the user, 2026-12-30: "Never put hard blockers, just warnings"). That also goes for the Android version and CPU type, and for Hades' own checks, which moved into `CompatibilityResolver`. `Fit.UNFIT` ("Probably won't run on this device") is for needs that are proven and not met. PortHub asks once before the download, and "Set up anyway" goes on. Android itself still refuses an app that's made for a newer version or another CPU.
+- "Can't be set up" is left for ports with nothing to install or the wrong store's files. Searching in "All ports" finds those too. It used to say "No matching ports".
+- OpenGL ES extensions aren't recorded: no rule needs them yet.
+
+### One game per player on a Mali phone (2026-12-30, branch claude/device-check, not released)
+
+Mali-G68, Android 13, by touch. Boneraiser Minions, Gravity Circuit, Rakuen, Overlooting and Axiom Verge start, play sound and run at their normal speed. Megabonk runs at 28-30 fps.
+- **Fixed:** the IL2CPP loader put a freed environment array back after Box64's start-up. Mali's driver calls `getenv` from the render thread, so Megabonk crashed in 3 of 5 starts. `env_pin` now runs before `bx_init`: 6 of 6 starts work. Games built earlier need "Build again".
+- **Fixed:** Mali has no BC textures, and Unity 2023's player shows them black (older players unpack them). Set up now turns Megabonk's 306 DXT1, DXT5 and BC7 textures into ETC2 when the driver doesn't read BC3 (`convertTextures`). Same size in memory, about 41 dB on average. Six crunched reflection or sky cubemaps stay as they are. A run in the Forest looks right, at 38 fps.
+- **Open, LÖVE player:** opening a game from its icon while it's in the background ends on the home screen.
+- **Open, GameMaker player:** landscape games are cut off when the phone is upright.
+
+- Solar 2 is back in, for launcher build 21.
+
+### Mali and Exynos, steps 3 and 4 (2026-12-30)
+
+- **Mali's own driver now runs Hades, HoloCure and OTXO** (Mali-G68 MC4, Redmi 22101316UG): PC textures are converted and missing features stood in for. See "Drivers that lack what a PC has" in `tools/windows-runner/README.md`.
+- **Hades II** does without push descriptors and extended dynamic state. Checked on the Retroid with both imitated as missing (60 fps, same picture), not yet on a Mali device.
+- **Retroid Pocket 5:** all four games look the same and run at 60 fps with the new runners, normally and with everything imitated as missing.
+- **Slow:** Hades plays a run at about 15 fps on the Mali-G68 at 1080p and 720p, 18 at 540p. Its threads wait for the graphics chip, and the cost hardly follows the resolution. Not solved.
+- **Exynos:** PortHub points players with an Xclipse chip to JimVulkan's RADV for Xclipse (MIT, AdrenoTools package) when they add a driver. Not tried: nobody here has such a phone.
+
+### Players and new ports for 0.6.0 (2026-12-30)
+
+- **Launcher build 21, LÖVE player build 5, GameMaker player build 7 and RPG Maker player build 5** are published and were checked on the Retroid Pocket 5 as published: Axiom Verge, Cobalt Core, Gravity Circuit, the five GameMaker test games and Rakuen. Solar 2 (whole game, with a save) and Terraria were checked on a test build of the same launcher source.
+- **Switching games:** with one game open, Android used to bring that game back whichever one was started. The launcher and the LÖVE player now close it first, and bring the same game back as it was.
+- **LÖVE** can't start twice in one process, so starting a game again after quitting it failed. The process now ends with the game.
+- **GameMaker:** wide games start sideways on a device held upright. The fork's workflow merges the original project only when asked, so a release holds only what was tested.
+- **Added, unverified:** Dishonored, Furi, Kenshi and Rune Factory 3 Special. Their pages were opened on the Retroid; no full Set up was done, for lack of room there.
+- `tools/update_credits.py` lost the donation links of projects we forked. It now follows our forks to their originals.
+
+### A driver for Exynos phones with one button (2026-12-30, branch claude/xclipse-driver, not released)
+
+- **Get RADV for Xclipse**, in Graphics drivers on a device with an Xclipse chip and Android 14 or newer: PortHub finds the newest full release of [JimVulkan/radv-xclipse](https://github.com/JimVulkan/radv-xclipse), says what it is, from where and how big, and after a yes downloads it, compares it with GitHub's checksum, tests it on the device and adds it. PortHub hosts nothing.
+- A release has three packages; only the Android one is taken, not the ones for Wayland and desktop Linux. A file without a checksum isn't taken.
+- No game uses the driver until the player chooses it. With one installed, the button looks for a newer version, and the old one stays until it's removed.
+- A chip the project doesn't name gets a warning. So do the 950 and 960, where ray tracing can hang the device. Below Android 14 PortHub says what the driver needs.
+- A game's Graphics settings mention the driver while none from this project is installed.
+- **Checked on the Retroid** with a throwaway build that took its chip for an Xclipse and one of our own release files for the driver: lookup, download, checksum and refusing the file. The real package (v1.9.5) matches its checksum, PortHub's package reader takes it, and it needs only system libraries that Turnip needs too, which loads on the Retroid. **Not checked:** the driver running, which takes an Exynos phone.
+
+### Three Unity games on the Retroid (2026-12-30, branch claude/unity-save-on-pause, not released)
+
+Full Set up from Steam on a Retroid Pocket 5, then played with the built-in controller. Sound wasn't judged.
+
+- **Crow Country:** steady 30 fps in the menus, the opening and the park. Walking, aiming, notes and the pause menu work. The player's Steam saves download and load, and a save made in the game is there after a restart. The D-pad arrives as arrow keys, so using it switches the button hints to keyboard keys until the next button press.
+- **Monster Train:** 60 fps in the opening video, menus and map, about 50 in a battle. Controller and touch work. An interrupted battle starts again from its beginning, and the player's Steam progress loads. The run history screen asks the developer's service, which wants a Steam sign-in, so it stays empty. No run was finished, so writing the run history on the device is untested.
+- **Card Survival:** 60 fps, touch and controller. It lost everything since the start of the day when it was closed from the Home screen: on Windows it saves when it quits, and Android doesn't tell it. `saveOnPause` in a Unity recipe names a class whose quit handler then also runs when the game leaves the screen. Checked after a rebuild: the clock and items are kept, and going to the Home screen and back doesn't disturb the game.
+- **Room for a Unity game:** Crow Country's 1.2 GB needs about 2.5 GB of internal storage until it's installed, and PortHub asked for half of that. It now warns before the download. When it's still tight, PortHub deletes its own copy of the app once Android has one: Android refused Crow Country with 822 MB free and took it with 1.8 GB. After a refusal or an uninstall, Android can hold on to the space for some minutes.

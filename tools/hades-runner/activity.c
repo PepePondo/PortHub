@@ -38,7 +38,6 @@ static int usable_gpu(VkPhysicalDevice gpu)
 }
 
 static char probed_gpu[256];
-static int probed_bc7;
 
 static int probe_vulkan(void)
 {
@@ -56,9 +55,6 @@ static int probe_vulkan(void)
         VkPhysicalDeviceProperties props;
         vkGetPhysicalDeviceProperties(gpu, &props);
         snprintf(probed_gpu, sizeof probed_gpu, "%s", props.deviceName);
-        VkFormatProperties bc7;
-        vkGetPhysicalDeviceFormatProperties(gpu, VK_FORMAT_BC7_UNORM_BLOCK, &bc7);
-        probed_bc7 = (bc7.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT) != 0;
     }
     vkDestroyInstance(instance, NULL);
     return supported;
@@ -75,11 +71,6 @@ Java_dev_porthub_hadesprobe_SetupActivity_driverReady(JNIEnv *env, jclass cls)
         // AdrenoTools falls back to Android's driver without saying so when the selected one can't load.
         if (hades_vk_using_custom() && !hades_vk_selected_loaded()) {
             if (!hades_vk_fallback("selected driver was not loaded")) return JNI_FALSE;
-            return probe_vulkan() ? JNI_TRUE : JNI_FALSE;
-        }
-        // Set up with the BC7 textures, the game has no others for a driver that can't read them.
-        if (hades_vk_using_custom() && !probed_bc7 && !getenv("PORTHUB_HADES_BC3")) {
-            if (!hades_vk_fallback("the driver can't read Hades' textures")) return JNI_FALSE;
             return probe_vulkan() ? JNI_TRUE : JNI_FALSE;
         }
         if (hades_vk_using_custom()) hades_vk_write_used(probed_gpu);

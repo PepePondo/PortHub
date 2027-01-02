@@ -47,6 +47,8 @@ class UnityBuilder(
     private val steamId: () -> Long? = { null },
     /** Which PortHub the game's app answers ([PortBridge.hostProperties]). */
     private val hostProperties: () -> String = { "" },
+    /** Whether the device reads desktop textures (DXT). Null: not known. */
+    private val desktopTextures: () -> Boolean? = { null },
 ) {
     private val tool get() = File(context.applicationInfo.nativeLibraryDir, "libunityprep.so")
     private val shaderTool get() = File(context.applicationInfo.nativeLibraryDir, "libshaderxlat.so")
@@ -69,7 +71,8 @@ class UnityBuilder(
     fun savesDir(folder: String) = File(placer.sharedRoot(), "PortHub/$folder/Saves")
 
     /** What's kept between builds of [spec]'s game, and can be downloaded again: Unity's player and class libraries. */
-    fun kept(spec: UnitySpec): List<File> = listOfNotNull(playerFiles.dir(spec.player), spec.classLibs?.let { classLibs.dir(it) })
+    fun kept(spec: UnitySpec): List<File> = playerFiles.kept(spec.player) +
+        spec.classLibs?.let { classLibs.dir(it) }?.let { listOf(it, unityPartial(it)) }.orEmpty()
 
     /** Where [UnitySpec.dataZips] games keep their data: Internal storage/PortHub/<folder>/Data/data<n>.zip. */
     fun dataDir(folder: String) = File(placer.sharedRoot(), "PortHub/$folder/Data")
@@ -117,8 +120,11 @@ class UnityBuilder(
             // The player's settings that this game was patched to follow (BridgeProvider.SETTINGS).
             val settings = sortedSetOf<String>()
             val env = buildMap {
+                if (spec.plainImageEffects.isNotEmpty()) put("PATCH_PLAIN_IMAGES", spec.plainImageEffects.joinToString(","))
                 put("PATCH_STREAMING", streaming.path)
                 put("PATCH_PERSISTENT", saves.path)
+                if (spec.relativeSaves) put("PATCH_RELATIVE_SAVES", saves.path)
+                if (spec.saveOnPause.isNotEmpty()) put("PATCH_PAUSE_SAVES", spec.saveOnPause.joinToString(","))
                 if (spec.akplayer) put("PATCH_AKPLAYER", assetFile("PortHub.AkPlayer.dll").path)
                 if (spec.androidInput) put("PATCH_ANDROID_INPUT", assetFile("PortHub.AndroidInput.dll").path)
                 if (spec.replace.isNotEmpty()) put("PATCH_REPLACE", spec.replace.joinToString(",") { assetFile(it).path })
@@ -134,9 +140,12 @@ class UnityBuilder(
             if (spec.settings.isNotEmpty()) run("settings", File(assets, "bin/Data/globalgamemanagers").path, *spec.settings.toTypedArray())
             if (spec.gles3.isNotEmpty()) {
                 val data = File(assets, "bin/Data")
-                convertShaders(gles3Files(data, spec.gles3), File(work, "shaders"), "Converting the game's shaders", progress)
+                val video = if (spec.androidVideo) File(data, "globalgamemanagers") else null
+                convertShaders(gles3Files(data, spec.gles3), File(work, "shaders"), "Converting the game's shaders", progress, video)
             }
             val engine = spec.player.libs.associate { File(it).name to File(player, it) }.toMutableMap()
+            if (spec.sqlite) engine["libsqlite3.so"] = assetFile("plugins/${spec.player.abi}/libsqlite3.so")
+            if (spec.xinput) engine["libXInputInterface.so"] = assetFile("plugins/${spec.player.abi}/libXInputInterface.so")
             if (spec.player.patchLibunity) {
                 val libunity = File(work, "libunity.so")
                 run("libunity", engine.getValue("libunity.so").path, libunity.path)
@@ -169,9 +178,14 @@ class UnityBuilder(
             progress(null, "Building the game's app")
             val unsigned = File(work, "unsigned.apk")
             val data = if (zips.isEmpty()) "" else "data=" + zips.joinToString("|") { it.path } + "\n"
-            val pad = if (spec.noPadFallbackKeys) "padFallback=off\n" else ""
+            val pad = when {
+                spec.xinput -> "xinput=on\npadFallback=off\n"
+                spec.noPadFallbackKeys -> "padFallback=off\n"
+                else -> ""
+            }
             val envLine = if (spec.env.isNotEmpty()) "env=${spec.env.joinToString(";")}\n" else ""
-            assemble(unsigned, recipe, spec, assets, dex, icon, "saves=${saves.path}\nargs=${spec.unityArgs}\nsettings=${settings.joinToString(",")}\n$data$pad$envLine${prefsLine(spec)}", engine)
+            val steam = steamProperty(recipe, fromSteam)
+            assemble(unsigned, recipe, spec, assets, dex, icon, "saves=${saves.path}\nargs=${spec.unityArgs}\nsettings=${settings.joinToString(",")}\n$steam$data$pad$envLine${prefsLine(spec)}", engine)
             progress(null, "Signing the game's app")
             val signed = File(context.workFiles, "unitybuild/${recipe.id}.apk")
             sign(unsigned, signed)
@@ -220,6 +234,8 @@ class UnityBuilder(
                 val (inAa, inData) = spec.gles3.partition { it.startsWith("aa/") }
                 if (spec.gles3.isNotEmpty()) convertShaders(gles3Files(data, inData) + gles3Files(assets, inAa), File(work, "shaders"), "Converting the game's shaders", progress)
 
+                if (spec.convertTextures && desktopTextures() != true) convertTextures(data, progress)
+
                 progress(null, "Copying the game's code")
                 val assembly = File(game.parentFile, "GameAssembly.dll")
                 check(assembly.isFile) { "GameAssembly.dll not found next to ${spec.dataDir}: not an IL2CPP build" }
@@ -255,7 +271,7 @@ class UnityBuilder(
                 val props = "saves=${saves.path}\nargs=${spec.unityArgs}\nil2cppRoot=${gameDir.path}\n$env" +
                     (if (fmodLibs.isNotEmpty()) "fmod=on\n" else "") + (if (il.hatDpad) "hatDpad=on\n" else "") +
                     (if (spec.noPadFallbackKeys) "padFallback=off\n" else "") + prefsLine(spec) +
-                    recipe.steamCheck?.takeIf { fromSteam }?.let { "steamApp=$it\n" }.orEmpty()
+                    steamProperty(recipe, fromSteam)
                 val unsigned = File(work, "unsigned.apk")
                 assemble(unsigned, recipe, spec, assets, dex, icon, props, engine)
                 progress(null, "Signing the game's app")
@@ -304,7 +320,7 @@ class UnityBuilder(
      * so programs shared between files are translated once; its "file i of n" and "translated d of t" lines give the
      * progress.
      */
-    private suspend fun convertShaders(files: List<File>, work: File, label: String, progress: (Float?, String) -> Unit) {
+    private suspend fun convertShaders(files: List<File>, work: File, label: String, progress: (Float?, String) -> Unit, video: File? = null) {
         if (files.isEmpty()) return
         work.deleteRecursively()
         val fileLine = Regex("""^file (\d+) of (\d+)""")
@@ -312,7 +328,8 @@ class UnityBuilder(
         var index = 0
         var count = files.size
         progress(0f, label)
-        run("gles3", shaderTool.path, work.path, *files.map { it.path }.toTypedArray()) { line ->
+        val env = video?.let { mapOf("PATCH_ANDROID_VIDEO" to it.path) }.orEmpty()
+        run("gles3", shaderTool.path, work.path, *files.map { it.path }.toTypedArray(), env = env) { line ->
             fileLine.find(line)?.let { m ->
                 index = m.groupValues[1].toInt() - 1; count = m.groupValues[2].toInt()
                 progress(index.toFloat() / count, "$label (${index + 1} of $count)")
@@ -324,6 +341,19 @@ class UnityBuilder(
             }
         }
         work.deleteRecursively()
+    }
+
+    /** [UnitySpec.convertTextures]: rewrites the DXT and BC7 textures of the game's data as ETC2, at the same size, in place. */
+    private suspend fun convertTextures(data: File, progress: (Float?, String) -> Unit) {
+        // The level files hold no textures of their own; the .resS files are found by the patcher.
+        val files = data.listFiles { f -> f.isFile && f.extension == "assets" }.orEmpty().sortedBy { it.name }
+        if (files.isEmpty()) return
+        val label = "Converting the game's textures for this device"
+        val fileLine = Regex("""^file (\d+) of (\d+)""")
+        progress(0f, label)
+        run("textures", *files.map { it.path }.toTypedArray()) { line ->
+            fileLine.find(line)?.let { m -> progress((m.groupValues[1].toFloat() - 1) / m.groupValues[2].toFloat(), label) }
+        }
     }
 
     /**
@@ -727,6 +757,15 @@ class UnityBuilder(
         /** The template APK's placeholder package name and title (tools/unity-runner/template). */
         const val TEMPLATE_PACKAGE = "dev.porthub.unity.template"
         const val TEMPLATE_TITLE = "PortHub game title placeholder"
+
+        /** Both Unity players check this property in GameActivity before starting the engine. */
+        internal fun steamProperty(recipe: Recipe, fromSteam: Boolean): String {
+            if (!fromSteam) return ""
+            val unity = recipe.unity ?: return ""
+            if (!unity.needsSteam && unity.il2cpp?.needsSteam != true) return ""
+            val app = requireNotNull(recipe.steamCheck?.takeIf { it > 0 }) { "Steam confirmation needs a Steam app ID" }
+            return "steamApp=$app\n"
+        }
 
         /**
          * The room it takes to put [total] bytes of game data in its zips. Each file goes as soon as it's in, so on the

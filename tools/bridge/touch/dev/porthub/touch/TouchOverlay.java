@@ -111,7 +111,8 @@ public final class TouchOverlay implements InputManager.InputDeviceListener {
         root = null;
     }
 
-    private TouchSettings load() { TouchSettings s = TouchStore.load(activity); return s == null ? TouchSettings.standard() : s; }
+    // Some engines redirect Activity.getFilesDir() to the game's saves. Use the same private folder as BridgeProvider.
+    private TouchSettings load() { TouchSettings s = TouchStore.load(activity.getApplicationContext()); return s == null ? TouchSettings.standard() : s; }
 
     /** Hidden altogether while a controller is connected, if the player wants that. An open menu stays. */
     private void refresh() {
@@ -161,7 +162,7 @@ public final class TouchOverlay implements InputManager.InputDeviceListener {
         pad.edit(null);
         pad.setVisibility(View.VISIBLE);
         pad.use(settings.profile());
-        TouchStore.save(activity, settings);
+        TouchStore.save(activity.getApplicationContext(), settings);
         refresh();
         backend.suspend(false);
     }
@@ -266,7 +267,7 @@ public final class TouchOverlay implements InputManager.InputDeviceListener {
         LinearLayout rows = column();
         title(rows, "Exit the game?", this::openMenu);
         rows.addView(text("Anything the game hasn't saved is lost.", SUBTLE, 14, false));
-        row(rows, "Exit game", DANGER, v -> { TouchStore.save(activity, settings); backend.exit(); });
+        row(rows, "Exit game", DANGER, v -> { TouchStore.save(activity.getApplicationContext(), settings); backend.exit(); });
         row(rows, "Keep playing", 0xFFFFFFFF, v -> backToGame());
         card(rows);
     }

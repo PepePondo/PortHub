@@ -34,6 +34,7 @@ import dev.porthub.ports.EsdeExport
 import dev.porthub.ports.GlobalTouch
 import dev.porthub.ports.GlobalTouchSync
 import dev.porthub.ports.Recipe
+import dev.porthub.ports.OwnApp
 import dev.porthub.ports.HadesSetup
 import dev.porthub.ports.HadesSaves
 import dev.porthub.providers.ApkProvider
@@ -518,7 +519,7 @@ class Actions(private val ctx: Context) {
 
     /** The build [recipe] needs of [game]. */
     /** [recipe] with the files this device's graphics driver needs. */
-    private fun fitted(recipe: Recipe) = HadesSetup.fitted(recipe, s.device.profile.value.bc7)
+    private fun fitted(recipe: Recipe) = s.device.profile.value.let { HadesSetup.fitted(recipe, it.bc7, it.bc3) }
 
     fun requestFor(recipe: Recipe, game: LibraryGame): BuildRequest {
         val request = fitted(recipe).buildRequest(game, branchFor(recipe, game))
@@ -719,7 +720,9 @@ class Actions(private val ctx: Context) {
                 s.jobs.update(key) { it.copy(message = "Waiting until files are deleted") }
                 s.jobs.state.first { !deleting(it) }
             }
-            val ready = provider.ready(Host(game, recipe, key), refreshSteam)
+            // The player's ZIP is read by the game's own app. No copy of gigabytes first.
+            val linked = OwnApp.of(recipe)?.readsZip == true && ownFolder(recipe, game)?.zip == true
+            val ready = linked || provider.ready(Host(game, recipe, key), refreshSteam)
             if (recipe.needsGameFiles && !ready) {
                 val own = ownFolder(recipe, game)
                 val step1 = when {
@@ -1033,6 +1036,12 @@ class Actions(private val ctx: Context) {
                     .apply { st.extras.forEach { (k, v) -> putExtra(k, v) } }
             }
             ?: s.installer.launchIntent(pkg)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) ?: return false
+        OwnApp.of(recipe)?.let { app ->
+            val cert = s.unityBuilder.signingCertificate() ?: return false
+            if (android.os.Build.VERSION.SDK_INT < 28 || pkg != app.packageName ||
+                !ctx.packageManager.hasSigningCertificate(pkg, cert, android.content.pm.PackageManager.CERT_INPUT_RAW_X509)) return false
+            if (game?.steamAppId == app.steamApp) app.grant(ctx, intent, ownFolder(recipe, game)?.takeIf { it.zip && (app.readsZip || !s.files.isDownloaded(game)) }?.uri)
+        }
         if (recipe.hadesAudio != null) {
             val cert = s.unityBuilder.signingCertificate() ?: return false
             if (pkg != HadesSetup.PACKAGE || android.os.Build.VERSION.SDK_INT < 30 ||
@@ -1075,7 +1084,7 @@ class Actions(private val ctx: Context) {
     private fun launchSettings(recipe: Recipe, l: LaunchSpec): Pair<Map<String, String>, Map<String, Boolean>> {
         val extras = launchExtras(recipe, l).toMutableMap()
         val flags = launchFlags(l).toMutableMap()
-        s.gameSettings.apply(recipe, extras, flags)
+        s.gameSettings.apply(recipe, extras, flags) { globalTouchSettings().profile() }
         return extras to flags
     }
 
@@ -1497,13 +1506,12 @@ class Actions(private val ctx: Context) {
         }
         var fit = s.device.check(recipe)
         val installed = s.installer.isInstalled(s.installer.knownPackage(recipe))
-        if (!installed && fit.advice.isNotEmpty() && recipe.apk.repo != null) {
+        if (!installed && fit.warns && recipe.apk.repo != null) {
             s.jobs.update(key) { it.copy(message = "Checking this device") }
             // Offline or rate-limited: carry on with what's known; the install step looks it up again.
             val release = try { s.installer.resolve(recipe.apk).version } catch (e: java.io.IOException) { null }
             fit = s.device.check(recipe, release)
         }
-        check(fit.blocks.isEmpty()) { fit.blocks.joinToString(" ") }
         if (recipe.noSource && !installed && !s.device.acceptedNoSource(recipe)) {
             s.jobs.update(key) { it.copy(progress = null, message = "Waiting for your answer…") }
             val accepted = ask(
@@ -1515,11 +1523,11 @@ class Actions(private val ctx: Context) {
             check(accepted) { "Not set up: ${recipe.name} has no public source" }
             s.device.acceptNoSource(recipe)
         }
-        if (installed || fit.advice.isEmpty() || !s.device.warnings || s.device.wasWarned(recipe, fit)) return
+        if (installed || !fit.warns || !s.device.warnings || s.device.wasWarned(recipe, fit)) return
         s.jobs.update(key) { it.copy(progress = null, message = "Waiting for your answer…") }
         val answer = ask(
-            title = "${recipe.name} may not work here",
-            text = fit.advice.joinToString("\n\n") + "\n\nYou can still set it up and try.",
+            title = "${recipe.name} ${if (fit.unmet.isEmpty()) "may not work" else "probably won't work"} here",
+            text = (fit.unmet + fit.advice).joinToString("\n\n") + "\n\nYou can still set it up and try.",
             confirm = "Set up anyway"
         )
         check(answer) { "Not set up: it may not work on this device" }
@@ -1604,7 +1612,8 @@ class Actions(private val ctx: Context) {
         /** The store said how big the game is: all of it, and what isn't here yet. */
         val size: (Long, Long) -> Unit = { total, missing ->
             val later = if (fits) null else laterSpace(game, recipe)
-            s.work.space.claim(key, game.name, dir, missing, later?.let { (total - it.first).coerceAtLeast(0) } ?: 0, later?.second)
+            val place = later?.let { (total - it.first).coerceAtLeast(0) } ?: 0
+            s.work.space.claim(key, game.name, dir, missing, if (recipe.unity != null && recipe.unity.il2cpp == null) dev.porthub.work.Space.toInstall(place) else place, later?.second)
         }
         val request = requestFor(recipe, game)
         ownFolder(recipe, game)?.let { return copyOwnFiles(game, recipe, request, it, dir, key, progress) }
@@ -1880,7 +1889,6 @@ class Actions(private val ctx: Context) {
 
         override val hades = object : dev.porthub.providers.HadesTools {
             private fun plan() = s.placer.plan(s.files.dir(game), fitted(recipe).data)
-            override fun incompatibility() = HadesSetup.incompatibility(ctx)
             override fun filesKnown(): Boolean {
                 if (!s.files.isDownloadedFor(game, requestFor(recipe, game))) return false
                 return HadesSetup.canReuse(ctx, plan()).also { known ->
@@ -1898,10 +1906,17 @@ class Actions(private val ctx: Context) {
 
             override suspend fun build(progress: (Float?, String) -> Unit): java.io.File {
                 val key = key(SetupPart.APP)
+                val own = OwnApp.of(recipe)
+                val zip = ownFolder(recipe, game)?.takeIf { it.zip && own?.readsZip == true }
+                if (own != null && zip != null) return buildFromZip(own, zip, key, progress)
                 checkedBuild(game, recipe, key)
                 val plan = s.placer.plan(s.files.dir(game), recipe.data)
                 check(plan.missing.isEmpty()) { "Missing ${plan.missing.joinToString()}. Is the download complete?" }
                 val files = s.embedBuilder.embedded(plan, requireNotNull(recipe.embed))
+                if (own != null) {
+                    downloadBaseApk(recipe, key)
+                    return own.build(ctx, recipe, OwnApp.Source(files, s.files.dir(game), null, "", files.sumOf { it.first.length() }, chosenDriver()), s.embedBuilder, progress)
+                }
                 bytes = files.sumOf { it.first.length() }
                 // The unsigned build and the signed copy exist together for a moment.
                 val free = ctx.workFiles.usableSpace
@@ -1912,6 +1927,22 @@ class Actions(private val ctx: Context) {
                 port // Not an app at all: say so before spending minutes on the build.
                 return s.embedBuilder.build(recipe, files, progress = progress)
             }
+
+            /** The app reads the player's ZIP itself. PortHub only looks inside. */
+            private suspend fun buildFromZip(own: OwnApp, zip: LocalSource, key: String, progress: (Float?, String) -> Unit): java.io.File {
+                val (size, root) = withContext(Dispatchers.IO) {
+                    s.vault.list(zip) {}.use { listing ->
+                        val build = LocalCheck.find(listing.files, recipe, requestFor(recipe, game), game.name, false, listing::read)
+                        check(build.missing.isEmpty()) { "Missing ${build.missing.joinToString()}. Is this the whole game?" }
+                        build.bytes to build.root
+                    }
+                }
+                downloadBaseApk(recipe, key)
+                return own.build(ctx, recipe, OwnApp.Source(emptyList(), s.files.dir(game), zip.uri, root, size, chosenDriver()), s.embedBuilder, progress)
+            }
+
+            /** The driver the player set for all games, for a port that brings its own way to load one. */
+            private fun chosenDriver(): java.io.File? = s.drivers.find(s.drivers.global)?.let { java.io.File(s.drivers.folder(it), it.library) }?.takeIf { OwnApp.of(recipe)?.driver == true && it.isFile }
 
             override fun fromAuthor() = s.unityBuilder.signingCertificate()?.let { s.installer.signedByOtherKey(port, it) } ?: false
             override suspend fun uninstall() = s.installer.uninstall(port)
@@ -1924,6 +1955,8 @@ class Actions(private val ctx: Context) {
                 } finally {
                     apk.delete()
                 }
+                // The app hasn't copied the game yet: it says so itself ([dev.porthub.ports.OwnAppImported]).
+                if (OwnApp.of(recipe) != null) return ""
                 return afterPlaced(game, key(SetupPart.APP))
             }
         }
@@ -2052,7 +2085,7 @@ class Actions(private val ctx: Context) {
             check(s.installer.uninstall(packageName)) { "The old ${game.name} app wasn't uninstalled" }
         }
         keepInstalled(recipe, packageName, key)
-        val pkg = installSaying(apk, key)
+        val pkg = installSaying(apk, key, builtAs = recipe.game ?: game.name)
         s.installer.rememberPackage(recipe.id, pkg)
         s.previousApps.commit(recipe.id, placedBuild(game, recipe))
         } catch (e: InstallNotConfirmedException) {
@@ -2356,11 +2389,14 @@ class Actions(private val ctx: Context) {
             }
         }
         s.files.delete(game)
-        // A setup that only got as far as the download has nothing left to carry on with.
+        // Unity enters BUILD while still downloading its player. Keep any copied files and waiting APK resumable.
         for (r in recipes) {
             if (s.jobs.isRunning(setupKey(r))) continue
             val record = s.journal[r.id]
-            if (record?.nothingWithoutDownload == true && s.installer.signer(s.installer.knownPackage(r)) == null) s.journal.forget(r.id)
+            val emptyBuild = r.unity != null && record?.stoppedDuringBuild == true && copied(game, listOf(r)).files.isEmpty()
+            if ((record?.nothingWithoutDownload == true || emptyBuild) && s.installer.signer(s.installer.knownPackage(r)) == null) {
+                s.journal.forget(r.id)
+            }
             if (s.journal[r.id] == null) s.jobs.clear(setupKey(r))
         }
     }
@@ -2436,10 +2472,11 @@ class Actions(private val ctx: Context) {
      * Installs [apk] and says on the jobs [keys] what's really happening: handing a game of gigabytes to Android takes a
      * while before there's a dialog to confirm, and so can what comes after it.
      */
-    private suspend fun installSaying(apk: java.io.File, vararg keys: String, confirm: String = "Confirm the install in Android's dialog…"): String {
+    private suspend fun installSaying(apk: java.io.File, vararg keys: String, confirm: String = "Confirm the install in Android's dialog…", builtAs: String? = null): String {
         fun say(progress: Float?, message: String) = keys.forEach { k -> s.jobs.update(k) { it.copy(progress = progress, message = message) } }
         say(null, "Getting the app ready to install…")
-        return s.installer.install(apk, { say(it, "Getting the app ready to install…") }, { say(null, confirm) }).also { say(null, "Installed. Finishing up…") }
+        return s.installer.install(apk, { say(it, "Getting the app ready to install…") }, { say(null, confirm) }, builtAs)
+            .also { say(null, "Installed. Finishing up…"); s.journal.installed(it, s.installer.signer(it)) }
     }
 
     private suspend fun doInstall(recipe: Recipe, key: String): String {
@@ -2455,6 +2492,7 @@ class Actions(private val ctx: Context) {
             replaceOtherKey(recipe, ready, key)
             val pkg = installSaying(ready, key)
             s.installer.rememberPackage(recipe.id, pkg)
+            s.journal.installed(pkg, s.installer.signer(pkg), recipe.id)
             s.installer.rememberRelease(pkg, apk.version)
             return "Installed $pkg"
         } finally {

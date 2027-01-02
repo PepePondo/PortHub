@@ -59,16 +59,18 @@ public final class BridgeProvider extends ContentProvider {
             out.putStringArray("settings", known == null || known.isEmpty() ? new String[0] : known.split(","));
         } else if ("status".equals(method)) {
             Context c = getContext();
-            out.putBoolean("running", running(c));
+            boolean open = running(c);
+            out.putBoolean("running", open);
             out.putBoolean("storage", storage(c));
             out.putBoolean("ran", Starts.file(c, Starts.RAN).exists());
-            // When the last start that ended in a crash began. Not while it's open: it may still be starting.
-            if (!running(c)) out.putLong("failedAt", Starts.file(c, Starts.STARTING).lastModified());
+            // A stop by the player or Android reclaiming memory can also leave the starting file behind.
+            long started = open ? 0 : Starts.file(c, Starts.STARTING).lastModified();
+            boolean failed = started > 0 && !Starts.endedWithoutCrash(c, started);
+            if (!open) out.putLong("failedAt", failed ? started : 0);
             String[] driver = Starts.driver(c);
             out.putString("driver", driver == null ? "" : driver[0]);
             out.putBoolean("driverFailed", driver != null && (driver[0].equals(Starts.line(c, Starts.DRIVER_FAILED, 0))
-                || driver[0].equals(Starts.line(c, Starts.STARTING, 0)) && !running(c)
-                    && !Starts.endedWithoutCrash(c, Starts.file(c, Starts.STARTING).lastModified())));
+                || failed && driver[0].equals(Starts.line(c, Starts.STARTING, 0))));
             // What the game said it drew with the last time. Empty: it didn't.
             out.putString("driverUsed", Starts.line(c, Starts.DRIVER_USED, 0));
             // The chosen driver couldn't be loaded and the proxy fell back to Android's; this is why.

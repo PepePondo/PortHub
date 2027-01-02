@@ -25,14 +25,14 @@ class DiscoverInstallerTest {
 
     @Test fun deviceFilterReturnsTheQualifyingInstallerForTheCard() {
         for (fit in listOf(Fit.TESTED, Fit.MEETS)) {
-            val fits = mapOf(tested to Fit.BLOCKED, easy to fit)
+            val fits = mapOf(tested to Fit.UNFIT, easy to fit)
             assertSame(easy, row.matchingInstaller(listOf(Refinement.DEVICE), fits) { null })
             assertNull(row.matchingInstaller(listOf(Refinement.DEVICE, Refinement.TESTED), fits) { null })
         }
     }
 
     @Test fun missingLimitedAndUnknownAreNotPositiveDeviceMatches() {
-        for (fit in listOf(Fit.UNKNOWN, Fit.LIMITED, Fit.BLOCKED)) {
+        for (fit in listOf(Fit.UNKNOWN, Fit.LIMITED, Fit.UNFIT)) {
             assertNull(row.matchingInstaller(listOf(Refinement.DEVICE), mapOf(tested to fit)) { null })
         }
     }

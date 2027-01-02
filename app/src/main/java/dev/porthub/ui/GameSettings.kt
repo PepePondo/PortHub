@@ -239,8 +239,8 @@ internal fun GameSettingsPage(
                 val inPlace by produceState<String?>(null, r.id, here, jobs[actions.setupKey(r)]?.running) {
                     value = if (here) withContext(Dispatchers.IO) { actions.branchInPlace(r, game) } else null
                 }
-                val profile by s.device.profile.collectAsStateWithLifecycle()
-                val players = remember(r, profile) { s.device.runtime(r, r.unity?.runtime.orEmpty()).options.filter { it.blocks.isEmpty() } }
+                val answers by s.device.answers.collectAsStateWithLifecycle()
+                val players = remember(r, answers) { s.device.runtime(r, r.unity?.runtime.orEmpty()).options.filter { it.unmet.isEmpty() } }
                 val runsAs by produceState<String?>(null, r.id, here, jobs[actions.setupKey(r)]?.running) {
                     value = if (here) withContext(Dispatchers.IO) { s.installer.knownPackage(r)?.let(s.installer::runsAs) } else null
                 }

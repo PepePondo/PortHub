@@ -24,6 +24,7 @@ fi
 
 CF="-O2 -g -fPIC -Wall -Wno-unused-function -Wno-misleading-indentation"
 for f in imports dsys objc found sdl dylib coreaudio; do $CC $CF -c src/$f.c -o $OUT/$f.o; done
+for f in bc_layer textures; do $CC $CF -c ../hades-runner/$f.c -o $OUT/$f.o; done
 $CC $CF -Dmain=m0_main -c src/loader.c -o $OUT/loader.o
 $CXX -O2 -g -fPIC -std=c++17 -Wall -Wno-unused-function -Wno-unused-variable -Wno-missing-field-initializers -I"$ADRENOTOOLS/include" -c src/mtl.cpp -o $OUT/mtl.o
 # AdrenoTools: loads a graphics driver the player added. Its hook libraries are built by tools/gpu-probe/build.sh.
@@ -36,7 +37,7 @@ $CC -O2 -g -fPIC -I"$GLUE" -c "$GLUE/android_native_app_glue.c" -o $OUT/glue.o
 $CC $CF -I"$GLUE" -c src/host.c -o $OUT/host.o
 $CXX -shared -fuse-ld=lld -Wl,--build-id=sha1 -Wl,-soname,libporthub_macos.so -Wl,-u,ANativeActivity_onCreate -o $OUT/libporthub_macos.debug.so \
   $OUT/host.o $OUT/glue.o $OUT/loader.o $OUT/imports.o $OUT/dsys.o $OUT/objc.o $OUT/found.o $OUT/sdl.o $OUT/dylib.o \
-  $OUT/coreaudio.o $OUT/mtl.o $OUT/thunks.o $OUT/at_*.o $OUT/air/libair2spv.a $OUT/air/libdxspv.a \
+  $OUT/coreaudio.o $OUT/mtl.o $OUT/bc_layer.o $OUT/textures.o $OUT/thunks.o $OUT/at_*.o $OUT/air/libair2spv.a $OUT/air/libdxspv.a \
   -landroid -laaudio -lm -ldl -llog -static-libstdc++
 "$BIN/llvm-strip$EXE" -o $OUT/libporthub_macos.so $OUT/libporthub_macos.debug.so
 # The game's own libc++ imports are bound to the NDK's libc++_shared.so (loaded by name at run time).

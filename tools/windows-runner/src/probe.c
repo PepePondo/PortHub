@@ -18,7 +18,8 @@
 extern bx_import_t hades_crt[], hades_math[], hades_platform[], hades_jump[];
 extern bx_import_t hades_extra[], hades_kernel[], hades_display[], hades_stdio[];
 extern bx_import_t kd_imports[], more_shims[];
-extern bx_import_t kd_crt_table[], win_mf_imports[], win_dxgi_imports[];
+extern bx_import_t kd_crt_table[], win_mf_imports[], win_dxgi_imports[], win_xaudio_imports[];
+extern bx_import_t *kd_xinput_import(const char *dll, const char *name);
 
 // embed.c (shared with PortHub's IL2CPP loader) asks for IL2CPP loader options; there are none here.
 const char* loader_cfg(const char* key)
@@ -31,14 +32,10 @@ void shim_note_image(uint8_t *, size_t);
 void kd_set_image(uint8_t *, size_t);
 int kd_probe(int argc, char **argv);
 
-void *__real_bx_import_bridge(bx_import_t *);
-void *__wrap_bx_import_bridge(bx_import_t *im)
-{
-    return __real_bx_import_bridge(im);
-}
+void win_init_leaf_imports(void);
 
 static bx_import_t *const tables[] = {
-    more_shims, kd_imports, kd_crt_table, win_mf_imports, win_dxgi_imports,
+    more_shims, kd_imports, kd_crt_table, win_mf_imports, win_dxgi_imports, win_xaudio_imports,
     hades_stdio, hades_display, hades_extra, hades_kernel, hades_jump,
     hades_crt, hades_math, hades_platform, shim_seh_table, shim_core_table,
     shim_misc_table, shim_extra_table
@@ -59,6 +56,8 @@ int kd_reserved_library(const char *name)
 
 bx_import_t *__wrap_shim_lookup(const char *dll, const char *name)
 {
+    bx_import_t *pad = kd_xinput_import(dll, name);
+    if (pad) return pad;
     for (size_t i = 0; i < sizeof tables / sizeof tables[0]; ++i)
         for (bx_import_t *p = tables[i]; p->name; ++p)
             if (!strcasecmp(dll, p->dll) && !strcmp(name, p->name)) return p;
@@ -91,6 +90,7 @@ static void prepare_home(const char *home)
 // The game's program: KD_EXE, or the largest .exe in the game's folder.
 #include <dirent.h>
 #include <sys/stat.h>
+#include "bc_layer.h"
 static char exe[256], game_dir[PATH_MAX];
 const char *kd_game_dir(void) { return game_dir; }
 static int find_exe(void)
@@ -131,6 +131,9 @@ int kd_probe(int argc, char **argv)
     setenv("BOX64_DYNAREC_FASTROUND", "1", 0);
     setenv("BOX64_DYNAREC_PAUSE", "1", 0);
     setenv("BOX64_DYNACACHE", "1", 0);
+    // x86 threads see each other's writes in order, ARM threads may not. Level 1 adds the barriers most
+    // programs need for writes. Reads can still swap (see Memory order in the README).
+    setenv("BOX64_DYNAREC_STRONGMEM", "1", 0);
     setenv("M1_LIST_MISSING", "1", 1);
     const char *home = getenv("KD_HOME");
     if (!home || !*home) { fprintf(stderr, "[kd] no KD_HOME\n"); return 1; }
@@ -140,6 +143,10 @@ int kd_probe(int argc, char **argv)
     prepare_home(home);
     snprintf(game_dir, sizeof game_dir, "%s", root);
     if (find_exe()) { fprintf(stderr, "[kd] no game program (.exe) in %s\n", root); return 1; }
+    // Unreal games leave an 8 GB phone almost no memory. Where the driver can't read PC textures, keep them small.
+    size_t name = strlen(exe);
+    static const char unreal[] = "-Shipping.exe";
+    if (name >= sizeof unreal && !strcasecmp(exe + name - (sizeof unreal - 1), unreal)) bc_always_etc2();
     if (kd_startup(exe, getenv("KD_ARGS"))) {
         fprintf(stderr, "[kd] invalid Windows executable or command line\n");
         return 1;
@@ -159,6 +166,7 @@ int kd_probe(int argc, char **argv)
         return 2;
     }
 
+    win_init_leaf_imports();
     pe_image_t img = {0};
     if (kd_libraries_prepare(root, getenv("KD_LIBRARIES"))) {
         fprintf(stderr, "[kd] cannot load game libraries\n");
@@ -175,6 +183,10 @@ int kd_probe(int argc, char **argv)
     if (kd_libraries_register()) return 3;
     shim_thread_attach(1);
     if (!cur_teb()) return 3;
+#ifdef WINDOWS_PROFILE_JIT
+    extern void jit_profile_start(void);
+    jit_profile_start();
+#endif
     kd_loader_enter();
     int failed = kd_libraries_attach();
     if (!failed) shim_call_image_callbacks(img.base, 1);

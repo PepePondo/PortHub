@@ -37,7 +37,9 @@ public class GameActivity extends NativeActivity {
         AttachedSurfaceControl root = getWindow().getDecorView().getRootSurfaceControl();
         if (root == null) return null;
         if (layer == null) {
-            layer = new SurfaceControl.Builder().setName("Windows game").setBufferSize(width, height).build();
+            // Opaque: a game may leave any alpha in its picture, and Windows ignores it. Unreal leaves 0,
+            // which some devices (AYN Thor) show as black.
+            layer = new SurfaceControl.Builder().setName("Windows game").setBufferSize(width, height).setOpaque(true).build();
             surface = new Surface(layer);
         }
         try (SurfaceControl.Transaction tx = root.buildReparentTransaction(layer)) {

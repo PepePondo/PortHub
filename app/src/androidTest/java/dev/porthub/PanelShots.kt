@@ -40,7 +40,7 @@ import java.io.File
 
 /**
  * Shows the saves panels with made-up data, to compare them with the plan's pictures:
- * `am instrument -w -e panel sync|open|unknown|conflict|conflictoff|backups|settings-graphics|settings-controls|settings-mods|settings-saves|settings-advanced|drivers|driverswork|failed dev.porthub.test/dev.porthub.BridgeCheck`
+ * `am instrument -w -e panel sync|open|unknown|conflict|conflictoff|backups|settings-graphics|settings-controls|settings-mods|settings-saves|settings-advanced|drivers|driverswork|driversxclipse|driversoffer|failed dev.porthub.test/dev.porthub.BridgeCheck`
  */
 object PanelShots {
     fun show(i: Instrumentation, panel: String) {
@@ -51,6 +51,8 @@ object PanelShots {
         // The whole app, to drive by hand or with `input`.
         Thread.sleep(if (panel == "v4-app" || panel.startsWith("v4-owned")) 100_000 else 15_000)
     }
+
+    private val xclipse = dev.porthub.device.DriverSource.of("Samsung Xclipse 950")!!
 
     @Composable private fun Show(panel: String) {
         val now = System.currentTimeMillis(); val day = 86_400_000L
@@ -64,6 +66,8 @@ object PanelShots {
                 when (panel) {
                     "drivers" -> LibraryContent(drivers, "a".repeat(64), { it.gpu != null }, true, listOf("Hades II"), null, null, {}, {}, {}, {})
                     "driverswork" -> LibraryContent(emptyList(), "system", { true }, true, listOf("Hades II"), "Testing the driver on this device", null, {}, {}, {}, {})
+                    "driversxclipse" -> LibraryContent(emptyList(), "system", { true }, true, listOf("Hades", "Hades II"), null, null, {}, {}, {}, {}, xclipse, 34)
+                    "driversoffer" -> dev.porthub.ui.DriverOffer(xclipse, dev.porthub.ports.ResolvedApk("https://x", "radv.zip", "v1.9.5", "ab", 5_429_615), "Samsung Xclipse 950", {}, {})
                     "failed" -> PortHubApp.services.let { s ->
                         FailedStart(s.recipes.all.first { it.id == "hades2-macos" }, dev.porthub.store.LibraryGame(dev.porthub.store.Store.STEAM, "1145350", "Hades II"), "a", true) {}
                     }
@@ -96,7 +100,7 @@ object PanelShots {
                 SettingsTab.SAVES -> SavesTab(dev.porthub.store.Store.STEAM, true, false, null, {}, {}, {})
                 SettingsTab.ADVANCED -> AdvancedTab(true, true, 61_000_000, emptyList(), {}, {}, {}, onSafe = {})
                 SettingsTab.GRAPHICS -> {
-                    DriverSettingContent(driverChoices(drivers, null), drivers[0].id, "The game crashed while starting with ${drivers[0].name}, so it uses Android's own driver now.", true, {}, {}, {})
+                    DriverSettingContent(driverChoices(drivers, null), drivers[0].id, "The game crashed while starting with ${drivers[0].name}, so it uses Android's own driver now.", true, null, {}, {}, {})
                     val all = PortHubApp.services.recipes.all
                     OptionsTab(all.first { it.id == "darkwood-unity" }.settings!!.options, mapOf("resolution" to "720"), true, false, {}) { _, _ -> }
                 }

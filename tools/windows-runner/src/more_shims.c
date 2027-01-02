@@ -3,6 +3,8 @@
 #define _GNU_SOURCE
 #include "shim.h"
 #include <pthread.h>
+#include <sys/resource.h>
+#include <time.h>
 #include <unistd.h>
 #include <wchar.h>
 
@@ -50,6 +52,113 @@ static char *x_ultoa(u32 v, char *out, int radix)
     return out;
 }
 static u64 zero(void) { return 0; }
+
+// Interlocked singly linked lists. The x64 header is a 16-bit depth and
+// 48-bit sequence, then the first entry. Windows swaps both halves at once.
+typedef struct { u64 state, first; } slist;
+static pthread_mutex_t slist_lock = PTHREAD_MUTEX_INITIALIZER;
+static u64 slist_state(u64 state, int depth) { return ((state >> 16) + 1) << 16 | (uint16_t)depth; }
+static void x_slist_init(slist *l) { l->state = l->first = 0; }
+static u64 x_slist_push(slist *l, u64 *entry)
+{
+    pthread_mutex_lock(&slist_lock);
+    u64 old = l->first;
+    *entry = old;
+    l->first = (u64)entry;
+    l->state = slist_state(l->state, (uint16_t)l->state + 1);
+    pthread_mutex_unlock(&slist_lock);
+    return old;
+}
+static u64 x_slist_pop(slist *l)
+{
+    pthread_mutex_lock(&slist_lock);
+    u64 entry = l->first;
+    if (entry) {
+        l->first = *(u64 *)entry;
+        l->state = slist_state(l->state, (uint16_t)l->state - 1);
+    }
+    pthread_mutex_unlock(&slist_lock);
+    return entry;
+}
+static u64 x_slist_flush(slist *l)
+{
+    pthread_mutex_lock(&slist_lock);
+    u64 entry = l->first;
+    l->first = 0;
+    l->state = slist_state(l->state, 0);
+    pthread_mutex_unlock(&slist_lock);
+    return entry;
+}
+static u64 x_slist_depth(slist *l)
+{
+    pthread_mutex_lock(&slist_lock);
+    u64 depth = (uint16_t)l->state;
+    pthread_mutex_unlock(&slist_lock);
+    return depth;
+}
+
+// Eight processors, as in GetSystemInfo: one core each, in one package, NUMA node and group. Unreal
+// counts its cores here. With none it starts no render thread, but its workers still run side by side
+// and each one takes itself for the render thread.
+static u64 x_processors(u32 wanted, uint8_t *out, u32 *size)
+{
+    enum { CORE, NODE, CACHE, PACKAGE, GROUP, ALL = 0xffff, CPUS = 8 };
+    if (!size || (wanted > GROUP && wanted != ALL)) { set_last_error(87); return 0; }
+    if (wanted == CACHE) { set_last_error(50); return 0; } // Unknown here.
+    static const uint8_t kinds[] = {CORE, NODE, PACKAGE, GROUP};
+    u32 need = 0;
+    for (int pass = 0; pass < 2; ++pass) {
+        u32 at = 0;
+        for (int k = 0; k < 4; ++k) {
+            u32 kind = kinds[k], bytes = kind == GROUP ? 80 : 48;
+            if (wanted != ALL && wanted != kind) continue;
+            for (int i = 0; i < (kind == CORE ? CPUS : 1); ++i, at += bytes) {
+                if (!pass) continue;
+                uint8_t *p = out + at;
+                memset(p, 0, bytes);
+                ((u32 *)p)[0] = kind; ((u32 *)p)[1] = bytes;
+                if (kind == GROUP) {
+                    *(uint16_t *)(p + 8) = *(uint16_t *)(p + 10) = 1;  // groups: most, active
+                    p[32] = p[33] = CPUS;                              // processors: most, active
+                    *(u64 *)(p + 72) = (1u << CPUS) - 1;
+                } else {
+                    *(uint16_t *)(p + 30) = 1;                         // one group mask follows
+                    *(u64 *)(p + 32) = kind == CORE ? 1u << i : (1u << CPUS) - 1;
+                }
+            }
+        }
+        if (pass) break;
+        need = at;
+        u32 room = *size;
+        *size = need;
+        if (!out || room < need) { set_last_error(122); return 0; }
+    }
+    return 1;
+}
+// Android decides where threads run. The answer is the mask from before: every processor.
+static u64 x_thread_affinity(u64 thread, u64 mask)
+{
+    (void)thread;
+    if (!(mask & 0xff)) { set_last_error(87); return 0; }
+    return 0xff;
+}
+
+// FILETIMEs count 100 ns. The runner is the only process a game can ask about.
+static u64 ticks(struct timeval t) { return (u64)t.tv_sec * 10000000 + (u64)t.tv_usec * 10; }
+static u64 process_start;
+static void __attribute__((constructor)) remember_start(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_REALTIME, &t);
+    process_start = ((u64)t.tv_sec + 11644473600ull) * 10000000 + (u64)t.tv_nsec / 100;
+}
+static u64 x_process_times(u64 process, u64 *created, u64 *ended, u64 *kernel, u64 *user)
+{
+    struct rusage r;
+    if (process != (u64)-1 || !created || !ended || !kernel || !user || getrusage(RUSAGE_SELF, &r)) return 0;
+    *created = process_start; *ended = 0; *kernel = ticks(r.ru_stime); *user = ticks(r.ru_utime);
+    return 1;
+}
 static u64 one(void) { return 1; }
 static u64 fail(void) { return 0x80004001; }                                   // E_NOTIMPL
 // GameMaker shows an error in a dialog. Let it fill the dialog in, and put the text in the log.
@@ -91,7 +200,11 @@ bx_import_t more_shims[] = {
     C("_amsg_exit", x_amsg_exit), C("_ultoa", x_ultoa), C("___lc_codepage_func", zero), C("__setusermatherr", zero),
     C("signal", zero), C("_setjmp", zero), C("_close", close),
     K("AddVectoredExceptionHandler", one), K("RemoveVectoredExceptionHandler", one), K("GetHandleInformation", zero),
-    K("IsDBCSLeadByteEx", zero),
+    K("IsDBCSLeadByteEx", zero), K("GetProcessTimes", x_process_times),
+    K("GetLogicalProcessorInformationEx", x_processors), K("SetThreadAffinityMask", x_thread_affinity),
+    K("InitializeSListHead", x_slist_init), K("InterlockedPushEntrySList", x_slist_push),
+    K("InterlockedPopEntrySList", x_slist_pop), K("InterlockedFlushSList", x_slist_flush),
+    K("QueryDepthSList", x_slist_depth),
     U("MessageBoxW", x_message), U("MessageBoxA", x_messageA), U("GetRawInputDeviceList", x_raw_list),
     U("GetRawInputDeviceInfoA", zero), U("GetFocus", one), U("EnumDisplaySettingsA", holo_modesA),
     U("SetWindowsHookExW", one), U("UnhookWindowsHookEx", one), U("CallNextHookEx", zero), U("FindWindowA", zero),

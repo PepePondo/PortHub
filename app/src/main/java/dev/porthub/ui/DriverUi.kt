@@ -24,15 +24,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.porthub.PortHubApp
+import dev.porthub.device.CompatibilityResolver
 import dev.porthub.device.DriverPolicy
+import dev.porthub.device.DriverSource
 import dev.porthub.device.InstalledDriver
 import dev.porthub.ports.PortStatus
 import dev.porthub.ports.Recipe
+import dev.porthub.ports.ResolvedApk
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -42,21 +46,36 @@ internal fun DriverLibrary(onDismiss: () -> Unit) {
     val s = PortHubApp.services
     val drivers = s.drivers
     val installed by drivers.installed.collectAsStateWithLifecycle()
+    val profile by s.device.profile.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var global by remember { mutableStateOf(drivers.global) }
     var busy by remember { mutableStateOf<String?>(null) }
     var said by remember { mutableStateOf<String?>(null) }
     var adding by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf<InstalledDriver?>(null) }
+    var offer by remember { mutableStateOf<ResolvedApk?>(null) }
+    var progress by remember { mutableStateOf<Float?>(null) }
+    val source = DriverSource.of(profile.gpu)
     fun work(doing: String, block: suspend () -> String?) {
         busy = doing; said = null
         scope.launch {
-            said = try { block() } catch (e: CancellationException) { throw e } catch (e: Exception) { e.message ?: "That didn't work." } finally { busy = null }
+            said = try { block() } catch (e: CancellationException) { throw e } catch (e: Exception) { e.message ?: "That didn't work." } finally { busy = null; progress = null }
         }
     }
     PanelDialog({ if (busy == null) onDismiss() }) {
         val gone = removing
+        val found = offer
         when {
+            found != null && source != null -> DriverOffer(source, found, profile.gpu, onGet = {
+                offer = null
+                work("Downloading ${source.name}") {
+                    val d = s.installer.withDriver(found, { progress = it }) { zip ->
+                        progress = null; busy = "Testing the driver on this device"
+                        drivers.add(zip)
+                    }
+                    "It works on this device. Choose ${d.name} here for all games, or in a game's Graphics settings."
+                }
+            }, onCancel = { offer = null })
             adding -> {
                 Text("Add a graphics driver", style = MaterialTheme.typography.titleLarge)
                 Text("Pick a driver package (.zip) made for AdrenoTools, like the ones emulators use. PortHub tests it on this device before adding it.")
@@ -85,6 +104,14 @@ internal fun DriverLibrary(onDismiss: () -> Unit) {
                 s.recipes.all.filter { it.drivers }.map { it.game ?: it.name }.distinct(), busy, said,
                 onGlobal = { id -> drivers.global = id; global = drivers.global; work("Telling your games") { s.actions.sendDrivers(); null } },
                 onAdd = { adding = true }, onRemove = { removing = it }, onDone = onDismiss,
+                source = source.takeIf { drivers.supported() }, sdk = profile.sdk, progress = progress,
+                onGet = {
+                    if (source != null) work("Looking for the newest version") {
+                        val newest = s.installer.resolveDriver(source)
+                        val have = drivers.find(newest.sha256)
+                        if (have != null && drivers.usable(have)) "${have.name} is the newest version." else { offer = newest; null }
+                    }
+                },
             )
         }
     }
@@ -94,6 +121,7 @@ internal fun DriverLibrary(onDismiss: () -> Unit) {
 internal fun LibraryContent(
     installed: List<InstalledDriver>, global: String, usable: (InstalledDriver) -> Boolean, supported: Boolean, games: List<String>,
     busy: String?, said: String?, onGlobal: (String) -> Unit, onAdd: () -> Unit, onRemove: (InstalledDriver) -> Unit, onDone: () -> Unit,
+    source: DriverSource? = null, sdk: Int = 0, progress: Float? = null, onGet: () -> Unit = {},
 ) {
     Text("Graphics drivers", style = MaterialTheme.typography.titleLarge)
     Text(
@@ -116,10 +144,34 @@ internal fun LibraryContent(
             global == d.id, busy == null && ok, onRemove = { onRemove(d) }.takeIf { busy == null },
         ) { onGlobal(d.id) }
     }
-    if (busy != null) { Text(busy, color = PanelColors.subtle); LinearProgressIndicator(Modifier.fillMaxWidth()) }
+    if (busy != null) { 
+        Text(busy, color = PanelColors.subtle)
+        if (progress == null) LinearProgressIndicator(Modifier.fillMaxWidth()) else LinearProgressIndicator({ progress }, Modifier.fillMaxWidth())
+    }
     if (said != null) Text(said, color = MaterialTheme.colorScheme.primary)
-    if (supported) PanelButton("Add a driver package", onAdd, primary = true, enabled = busy == null)
+    val old = source != null && sdk < source.minApi
+    if (source != null) {
+        val have = installed.any(source::made)
+        if (old) Text("${source.name}, an open-source driver for this chip, needs Android ${CompatibilityResolver.androidName(source.minApi)}.", color = PanelColors.subtle)
+        else PanelButton(if (have) "Look for a newer ${source.name}" else "Get ${source.name}", onGet, primary = !have, enabled = busy == null)
+    }
+    if (supported) PanelButton("Add a driver package", onAdd, primary = source == null || old, enabled = busy == null)
     PanelButton("Done", onDone, enabled = busy == null)
+}
+
+/** What the player gets, from where, before anything is downloaded. */
+@Composable
+internal fun DriverOffer(source: DriverSource, found: ResolvedApk, gpu: String?, onGet: () -> Unit, onCancel: () -> Unit) {
+    val uri = LocalUriHandler.current
+    val size = if (found.bytes > 0) "${Formatter.formatShortFileSize(LocalContext.current, found.bytes)} " else ""
+    Text("${source.name} ${found.version}", style = MaterialTheme.typography.titleLarge)
+    Text("${source.about} By ${source.author}.")
+    Text("It may help when a game crashes or looks wrong with the device's own driver. It can also make a game worse. We haven't been able to test it with our games.")
+    source.caution(gpu)?.let { Text(it, color = MaterialTheme.colorScheme.tertiary) }
+    Text("PortHub downloads ${size}from github.com/${source.repo}, checks the file and tests it on this device. No game uses it until you choose it.", color = PanelColors.subtle)
+    PanelButton("Download and test", onGet, primary = true)
+    PanelButton("See the project", { runCatching { uri.openUri(source.page) } })
+    PanelButton("Cancel", onCancel)
 }
 
 @Composable
@@ -147,6 +199,7 @@ private fun DriverRow(name: String, details: List<String>, selected: Boolean, en
 @Composable
 internal fun DriverSetting(recipe: Recipe, installed: Boolean, status: Result<PortStatus?>?, tick: Int, onSetUp: () -> Unit, onChanged: () -> Unit) {
     val s = PortHubApp.services
+    val profile by s.device.profile.collectAsStateWithLifecycle()
     val all by s.drivers.installed.collectAsStateWithLifecycle()
     var library by remember { mutableStateOf(false) }
     var retry by remember { mutableStateOf(false) }
@@ -161,14 +214,15 @@ internal fun DriverSetting(recipe: Recipe, installed: Boolean, status: Result<Po
     val own = remember(all, tick) { s.drivers.forGame(recipe) }
     val news = status?.getOrNull()?.let { driverNews(it, remember(all, tick) { s.drivers.chosen(recipe) }) }
     val failed = status?.getOrNull()?.let { it.driverFailed || it.driverError != null } == true
-    DriverSettingContent(choices, own, news, failed && !retry,
+    val source = DriverSource.of(profile.gpu)?.takeIf { s.drivers.supported() && profile.sdk >= it.minApi && all.none(it::made) }
+    DriverSettingContent(choices, own, news, failed && !retry, source?.let { "If this game crashes or looks wrong, ${it.name} may help. Get it under Manage drivers." },
         onPick = { s.drivers.setForGame(recipe, it); onChanged() }, onLibrary = { library = true },
         onRetry = { retry = true; scope.launch { try { s.actions.sendDriver(recipe, again = true) } finally { retry = false; onChanged() } } })
 }
 
 @Composable
 internal fun DriverSettingContent(
-    choices: List<Pair<String, String?>>, own: String?, news: String?, failed: Boolean, onPick: (String?) -> Unit, onLibrary: () -> Unit, onRetry: () -> Unit,
+    choices: List<Pair<String, String?>>, own: String?, news: String?, failed: Boolean, hint: String?, onPick: (String?) -> Unit, onLibrary: () -> Unit, onRetry: () -> Unit,
 ) {
     val at = choices.indexOfFirst { it.second == own }.coerceAtLeast(0)
     FlatRows(listOf {
@@ -177,6 +231,7 @@ internal fun DriverSettingContent(
         }
     })
     if (news != null) Text(news, style = MaterialTheme.typography.bodyMedium, color = if (failed) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary)
+    if (hint != null) Text(hint, style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle)
     if (failed && news != null) PanelButton("Try this driver again", onRetry)
 }
 

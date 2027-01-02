@@ -2,16 +2,50 @@
  "version": 1,
  "needs": [
   {
+   "recipe": "kenshidroid",
+   "vulkan": "1.3",
+   "evidence": "the port's README (0.1.5); its APK doesn't declare it"
+  },
+  {
+   "recipe": "rune-factory-3-special-aziib",
+   "gles": "3.2",
+   "evidence": "the port's README (0.6.7)"
+  },
+  {
    "recipe": "gzselaco",
    "cpu": "i8mm",
    "release": "v0.4.0",
    "evidence": "its VP9 video decoder runs vpx_convolve8_horiz_neon_i8mm unchecked: SIGILL at the intro on our Retroid Pocket 5 (Snapdragon 865), 2026-12-16"
   },
   {
-   "recipe": "hades2-macos",
+   "runner": "macos",
    "vulkan": "1.1",
+   "textures": [
+    "BC7"
+   ],
    "tested": true,
-   "evidence": "tools/macos-runner/src/mtl.cpp asks for Vulkan 1.1; plays on the Retroid Pocket 5, which has exactly 1.1"
+   "evidence": "tools/macos-runner/src/mtl.cpp asks for Vulkan 1.1; plays on the Retroid Pocket 5, which has exactly that. PC textures, VK_KHR_push_descriptor and VK_EXT_extended_dynamic_state it does without"
+  },
+  {
+   "runner": "windows",
+   "features": [
+    "robustBufferAccess",
+    "geometryShader",
+    "shaderStorageImageWriteWithoutFormat",
+    "depthClamp",
+    "depthBiasClamp",
+    "sampleRateShading"
+   ],
+   "tested": true,
+   "evidence": "DXVK 1.10.3, src/d3d11/d3d11_device.cpp GetDeviceFeatures: without these it refuses every Direct3D level. It wants textureCompressionBC, fillModeNonSolid, shaderClipDistance and shaderCullDistance too, which the runner stands in for (tools/windows-runner/src/vk_gaps.c, tools/hades-runner/bc_layer.c). Higher levels want more, and the games' own lowest level isn't known, so those aren't here"
+  },
+  {
+   "runner": "hades",
+   "textures": [
+    "BC7",
+    "BC3"
+   ],
+   "evidence": "the engine's packages are BC7 (720p) or BC3. The runner converts them (tools/hades-runner/bc_layer.c); on a Mali-G68 MC4 (Redmi 22101316UG, 2026-12-30) the pictures are right and the first room of a run plays at about 15 FPS"
   },
   {
    "recipe": "darkwood-unity",
@@ -51,6 +85,12 @@
   }
  ],
  "issues": [
+  {
+   "recipe": "dishonored-karasuchan",
+   "model": "AYN Thor",
+   "text": "Android's own graphics driver breaks the picture on this model. Add a Turnip driver in Settings and use it for all games before you set this up.",
+   "evidence": "magenta noise in the river and HUD with the system driver, fine with Turnip 26.0.0 R7 (pull request 90's test on an AYN Thor)"
+  },
   {
    "recipe": "rotating-art-celeste",
    "model": "Retroid Pocket 5",
@@ -161,6 +201,11 @@
   },
   {
    "recipe": "terraria-tmodloader",
+   "model": "Retroid Pocket 5",
+   "date": "2026-12-25"
+  },
+  {
+   "recipe": "solar-2-ral",
    "model": "Retroid Pocket 5",
    "date": "2026-12-25"
   },
@@ -471,6 +516,14 @@
    ],
    "minSdk": 24
   },
+  "dishonored-karasuchan": {
+   "release": "v0.1.13",
+   "apk": "Dishonored-Android-0.1.13-lazy.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 29
+  },
   "dk64-recomp": {
    "release": "v1.0.3-android-r7",
    "apk": "dk64recomp-android-v1.0.3-android-r7.apk",
@@ -574,6 +627,15 @@
    "abis": [],
    "minSdk": 26
   },
+  "furi-mak340": {
+   "release": "v0.1.2",
+   "apk": "furi-port-0.1.2.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 24,
+   "gles": "3.0"
+  },
   "gdroid": {
    "release": "0.1.31",
    "apk": "GDroid-0.1.31.apk",
@@ -650,6 +712,14 @@
    ],
    "minSdk": 21,
    "gles": "2.0"
+  },
+  "kenshidroid": {
+   "release": "0.1.5",
+   "apk": "kenshidroid-release-0.1.5v4.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 30
   },
   "lasrecomp": {
    "release": "android-v1.2.0",
@@ -1048,6 +1118,15 @@
    "minSdk": 28,
    "gles": "2.0"
   },
+  "rune-factory-3-special-aziib": {
+   "release": "0.6.7",
+   "apk": "rf3s-port-0.6.7.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 29,
+   "gles": "3.2"
+  },
   "serious-sam-tfe": {
    "release": "v1.05.3",
    "apk": "SeriousSamAndroid-v1.05.3-TFE-release.apk",
@@ -1131,6 +1210,15 @@
    ],
    "minSdk": 24,
    "gles": "3.0"
+  },
+  "solar-2-ral": {
+   "release": "porthub-21",
+   "apk": "rotating-art-launcher-porthub.apk",
+   "abis": [
+    "arm64-v8a"
+   ],
+   "minSdk": 28,
+   "gles": "2.0"
   },
   "spaghettikart-mk64": {
    "release": "2.0.0",

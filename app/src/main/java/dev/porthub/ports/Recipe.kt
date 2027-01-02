@@ -133,8 +133,10 @@ data class Recipe(
     val bridgePackage: String? get() = unity?.packageName ?: desktop?.packageName ?: godot?.packageName
         ?: apk.packageName.takeIf { hadesAudio != null }
 
-    /** The game's number on Steam, when it only runs once Steam has confirmed that the player has it ([GodotSpec.needsSteam], [Il2cppSpec.needsSteam], [LaunchSpec.needsSteam]). */
-    val steamCheck: Int? get() = steamAppIds.firstOrNull()?.takeIf { godot?.needsSteam == true || unity?.il2cpp?.needsSteam == true || launch?.needsSteam == true }
+    /** The game's number on Steam, when it only runs once Steam has confirmed that the player has it. */
+    val steamCheck: Int? get() = steamAppIds.firstOrNull()?.takeIf {
+        godot?.needsSteam == true || unity?.needsSteam == true || unity?.il2cpp?.needsSteam == true || launch?.needsSteam == true
+    }
 
     /** PortHub can reach the port's saves. Hades hands them over itself (HadesSaves), so it has no [saves] folder. */
     val syncsSaves: Boolean get() = saves != null || hadesAudio != null
@@ -148,7 +150,7 @@ data class Recipe(
 
     /** A standalone app can share layouts without becoming a runner with access to saves or other settings. */
     val touchPackage: String? get() = when {
-        desktop != null || hadesAudio != null || unity != null && !ownTouch -> bridgePackage
+        desktop != null || hadesAudio != null || godot?.gamepad == true || unity != null && !ownTouch -> bridgePackage
         bridgePackage == null && apk.touchSignerSha256 != null -> apk.packageName
         else -> null
     }
@@ -506,6 +508,8 @@ data class UnitySpec(
     val dataDir: String,
     /** Package of the game's APK; one per game. */
     val packageName: String,
+    /** Require Steam's answer before starting the Mono player for a Steam copy, including local imports. */
+    val needsSteam: Boolean = false,
     /** Desktop-only native libraries whose calls become stubs (patcher argument). */
     val stubLibs: List<String> = emptyList(),
     /** Route Wwise calls to PortHub's own sound player. */
@@ -525,12 +529,20 @@ data class UnitySpec(
      * instancing off, Android build target): for games whose shaders live in bundles (Bomb Rush Cyberfunk).
      */
     val gles3Bundles: Boolean = false,
+    /** Image mesh effects that need a plain Unity canvas image on GLES. Fully qualified component names. */
+    val plainImageEffects: List<String> = emptyList(),
     /** boot.config keys removed from the game's boot.config, e.g. "gfx-enable-gfx-jobs". */
     val bootConfigRemove: List<String> = emptyList(),
     /** Unity command-line options for the player, e.g. "-force-gles30". */
     val unityArgs: String = "",
+    /** Add SQLite for Mono.Data.Sqlite games with local databases. */
+    val sqlite: Boolean = false,
+    /** Feed Android controllers and the shared touch pad to XInputDotNetPure. */
+    val xinput: Boolean = false,
     /** Gamepads for desktop builds of the Input System package (PortHub.AndroidInput, tools/unity-runner/androidinput). */
     val androidInput: Boolean = false,
+    /** Adapt the built-in desktop video decoder to Android external textures when converting GLES3 shaders. */
+    val androidVideo: Boolean = false,
     /** PortHub's own assemblies (app assets unity/<name>) that replace the game's of the same name (patcher PATCH_REPLACE). */
     val replace: List<String> = emptyList(),
     /**
@@ -538,6 +550,11 @@ data class UnitySpec(
      * storage/PortHub/<game>/Data, which the player mounts (porthub.properties "data="), instead of into the APK.
      */
     val dataZips: Boolean = false,
+    /**
+     * The game's DXT and BC7 textures become ETC2 on devices that can't read them (Mali). Only for Unity 2023, whose
+     * player shows them black there: older players unpack them themselves.
+     */
+    val convertTextures: Boolean = false,
     /**
      * Unity 2018+ games too big for an APK: the streamed data (.resS and .resource files: textures, meshes, sounds,
      * videos) goes to Internal storage/PortHub/<game>/Data, and the game's data names it there by its full path. The
@@ -555,6 +572,10 @@ data class UnitySpec(
      * there (Risk of Rain 2 keeps its user profiles, mods list and config in it).
      */
     val dataPathInShared: Boolean = false,
+    /** The game opens files under a literal "Saves/" relative to its working directory. */
+    val relativeSaves: Boolean = false,
+    /** Components whose OnApplicationQuit saves the game: they also save when it leaves the screen, as Android may close it there. */
+    val saveOnPause: List<String> = emptyList(),
     /**
      * Drop the keys Android adds for gamepad buttons an app doesn't take (Start and A become Enter, Select becomes
      * Menu). The game still sees the buttons themselves. For games where Enter does something unwanted: Risk of Rain
@@ -692,7 +713,7 @@ class RecipeRepository(val all: List<Recipe>) {
         addAll(context.assets.open("recipes.json").use { parse(it.readBytes().decodeToString()) })
         if (context.assets.list("hades")?.contains("runner.apk") == true) {
             val recipe = context.assets.open("hades/recipe.json").use { parse(it.readBytes().decodeToString()).single() }
-            add(recipe.copy(unavailable = recipe.unavailable ?: HadesSetup.incompatibility(context)))
+            add(recipe)
         }
     })
 
@@ -706,9 +727,6 @@ class RecipeRepository(val all: List<Recipe>) {
 
     /** Each recipe's titles, ready to compare. */
     private val titles: Map<String, List<String>> by lazy { all.groupBy({ it.id }) { r -> (listOfNotNull(r.game) + r.aliases).map(Catalog::normalize) }.mapValues { it.value.flatten() } }
-
-    /** Why this device can't run a recipe ([dev.porthub.device.DeviceProfiles.blocked]); null: it can, or that isn't certain. */
-    var blocked: (Recipe) -> String? = { null }
 
     /** Whether this copy of the game was found to have the same code as a version the recipe was tested with ([Recipe.tested]). */
     var testedCode: (dev.porthub.store.LibraryGame, Recipe) -> Boolean = { _, _ -> false }
@@ -727,7 +745,7 @@ class RecipeRepository(val all: List<Recipe>) {
         if (systems != null && r.needsGameFiles && r.platform !in systems && r.unavailable == null) r.copy(
             unavailable = "Needs the game's ${r.platform.label} build. From ${g.store.label}, PortHub can only download " +
                 "${systems.joinToString(" and ") { it.label }} builds, so this works with the Steam copy only.",
-        ) else if (r.unavailable == null) blocked(r)?.let { r.copy(unavailable = it) } ?: r else r
+        ) else r
     }
 
     private fun matching(g: dev.porthub.store.LibraryGame): List<Recipe> = all.filter { r ->
@@ -813,6 +831,8 @@ data class GodotSpec(
     val pack: String,
     /** The game's user:// folder (its saves and settings), relative to shared storage. */
     val saves: String,
+    /** Offer the shared virtual controller only when the game reads a gamepad. Direct taps still work. */
+    val gamepad: Boolean = false,
     /** The game closes unless Steam is running. PortHub asks Steam whether the player has it before each start ([PortBridge.steam]). */
     val needsSteam: Boolean = false,
     /**

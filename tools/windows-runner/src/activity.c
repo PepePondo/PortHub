@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <limits.h>
+#include <malloc.h>
 #include "windows_vk.h"
 #include "wsi.h"
 
@@ -65,6 +66,13 @@ static void created(ANativeActivity *app, ANativeWindow *window)
     else pthread_detach(thread);
 }
 
+static void low_memory(ANativeActivity *app)
+{
+    (void)app;
+    // Only release pages the native allocator already considers free.
+    mallopt(M_PURGE, 0);
+}
+
 static void destroyed(ANativeActivity *app, ANativeWindow *window)
 {
     (void)app; (void)window;
@@ -84,6 +92,10 @@ void ANativeActivity_onCreate(ANativeActivity *app, void *state, size_t size)
     char cache[PATH_MAX];
     snprintf(cache, sizeof cache, "%s/box64cache", app->internalDataPath);
     setenv("BOX64_DYNACACHE_FOLDER", cache, 0);
+    // DXVK otherwise opens its state file beside the EXE on the game thread.
+    // The extracted DLLs already have a private, per-app directory.
+    const char *dir = getenv("KD_DXVK_DIR");
+    if (dir && *dir && !access(dir, W_OK)) setenv("DXVK_STATE_CACHE_PATH", dir, 0);
     if (chdir(game)) {
         fprintf(stderr, "[kd] no game folder %s\n", game);
         ANativeActivity_finish(app);
@@ -92,6 +104,7 @@ void ANativeActivity_onCreate(ANativeActivity *app, void *state, size_t size)
     app->callbacks->onInputQueueCreated = kd_attach_input;
     app->callbacks->onInputQueueDestroyed = kd_detach_input;
     app->callbacks->onWindowFocusChanged = kd_input_focus;
+    app->callbacks->onLowMemory = low_memory;
     app->callbacks->onPause = paused_cb;
     app->callbacks->onResume = resumed_cb;
     app->callbacks->onNativeWindowCreated = created;

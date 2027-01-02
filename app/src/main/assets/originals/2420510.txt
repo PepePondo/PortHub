@@ -1,0 +1,15 @@
+# HoloCure - Save the Fans!
+audiogroup1.dat	178161208:1568ddcb6b4356218d63
+audiogroup2.dat	53063286:2dbab11dae960dcd3c43
+CHANGELOG.txt	29257:b0432700a4db83e5a256,29543:46509c6a9f7876351a87
+controllerblacklist.csv	2333:b10a1a3e7ab610cb093a
+controllertypes.csv	10948:2babc84eb60a304389d4
+data.win	23018684:a0282bb07389daf1aedb,23029436:f8b56dab43d87fcc080c
+display_mouse_lock_x64.dll	92160:84508888d08542dd91c2
+HoloCure.exe	94890496:8194c62065be8732ed2f,94892032:f5481c63f43bea732e88
+input_license.txt	3673:2c4981149bd2d6958060
+licenses.txt	2655:52e0f1591350af6b32c7
+options.ini	320:ac7e35eace20e47a5850
+sdl2.txt	539053:b6570e74fc02a71809cf
+steam_api64.dll	298384:39cac2889d8ca497ee0d
+Steamworks_x64.dll	442880:bc9d01c899cc83ac633a

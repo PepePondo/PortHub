@@ -13,6 +13,25 @@ WINDOWS_VK(DEFINE)
 
 static int custom;
 
+// DXVK carries integer layer indices through float varyings as raw bits.
+// On Qualcomm's drivers the SPIR-V DenormFlushToZero mode collapses these
+// indices to zero (seen with 512.746 on an Adreno 650 and 512.676 on an
+// Adreno 740). Keep the other float controls available. Mesa Turnip has the
+// same vendor ID but Mesa's version numbers, and doesn't need this.
+void windows_vk_properties2(VkPhysicalDevice gpu, VkPhysicalDeviceProperties2 *out)
+{
+    vkGetPhysicalDeviceProperties2(gpu, out);
+    const VkPhysicalDeviceProperties *p = &out->properties;
+    if (p->vendorID != 0x5143 || VK_VERSION_MAJOR(p->driverVersion) < 512) return;
+
+    for (VkBaseOutStructure *s = out->pNext; s; s = s->pNext) {
+        if (s->sType == VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FLOAT_CONTROLS_PROPERTIES)
+            ((VkPhysicalDeviceFloatControlsProperties *)s)->shaderDenormFlushToZeroFloat32 = VK_FALSE;
+        if (s->sType == VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_PROPERTIES)
+            ((VkPhysicalDeviceVulkan12Properties *)s)->shaderDenormFlushToZeroFloat32 = VK_FALSE;
+    }
+}
+
 // Starts.begin skips this driver until the player asks to retry it.
 static void report(const char *dir, const char *error)
 {
@@ -84,6 +103,10 @@ int windows_vk_start(void)
     const char *dir = getenv("PORTHUB_DRIVER_DIR"), *name = getenv("PORTHUB_DRIVER_LIB");
     if (dir && *dir && name && *name) {
         fprintf(stderr, "[kd] trying graphics driver %s\n", name);
+        // Mesa Turnip draws to tile memory first by default. Desktop games switch
+        // targets too often for that, and on an Adreno 650 it lost the device.
+        // DroidDeck runs its games this way too. Other drivers don't read it.
+        setenv("TU_DEBUG", "sysmem", 0);
         const char *error = try_driver(dir, name, getenv("PORTHUB_DRIVER_HOOKS"));
         if (!error) {
             custom = 1;

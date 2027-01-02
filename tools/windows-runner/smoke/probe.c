@@ -10,6 +10,8 @@
 #pragma warning(pop)
 #endif
 #include <windows.h>
+#include <xinput.h>
+#include <psapi.h>
 #include <mfapi.h>
 #include <mferror.h>
 #include <shellapi.h>
@@ -17,9 +19,11 @@
 #include <errno.h>
 #include <stdlib.h>
 #include <stdio.h>
+#include <string.h>
 #include <wchar.h>
 #include <wctype.h>
 #include <math.h>
+#include <float.h>
 #include <time.h>
 #include <corecrt_startup.h>
 
@@ -29,6 +33,9 @@ __declspec(dllimport) void MarkWorker(void);
 __declspec(dllimport) void Invoke(void);
 __declspec(dllimport) LONG Cleaned(void);
 int check_types(void);
+#ifdef PROBE_AUDIO
+int check_audio(void);
+#endif
 int check_worker_names(void);
 int release_names(void);
 
@@ -99,6 +106,34 @@ static int catch_probe(void)
 
 #define CHECK(test, code) do { if (!(test)) { OutputDebugStringA("smoke FAIL " #code); return code; } } while (0)
 
+// Force real imports even for small constant copies. The last byte borders
+// an uncommitted page so a wide load or store beyond the range will fault.
+static int copy_test(void)
+{
+    void *(*volatile copy)(void *, const void *, size_t) = memcpy;
+    void *(*volatile move)(void *, const void *, size_t) = memmove;
+    SYSTEM_INFO info;
+    GetSystemInfo(&info);
+    SIZE_T page = info.dwPageSize;
+    BYTE *p = VirtualAlloc(NULL, 4 * page, MEM_RESERVE, PAGE_NOACCESS);
+    CHECK(p && VirtualAlloc(p, page, MEM_COMMIT, PAGE_READWRITE) == p &&
+          VirtualAlloc(p + 2 * page, page, MEM_COMMIT, PAGE_READWRITE) == p + 2 * page, 204);
+    for (SIZE_T n = 0; n <= 129; ++n) {
+        BYTE *src = p + page - n, *dst = p + 3 * page - n;
+        dst[-1] = 211;
+        for (SIZE_T i = 0; i < n; ++i) src[i] = (BYTE)(i + 1);
+        CHECK(copy(dst, src, n) == dst && dst[-1] == 211, 205);
+        for (SIZE_T i = 0; i < n; ++i) CHECK(dst[i] == i + 1, 206);
+        CHECK(move(dst - 1, dst, n) == dst - 1, 207);
+        for (SIZE_T i = 0; i < n; ++i) CHECK((dst - 1)[i] == i + 1, 208);
+        CHECK(move(dst, dst - 1, n) == dst && move(dst, dst, n) == dst, 209);
+        for (SIZE_T i = 0; i < n; ++i) CHECK(dst[i] == i + 1, 210);
+    }
+    CHECK(VirtualFree(p, 0, MEM_RELEASE), 211);
+    OutputDebugStringA("smoke copy bounds and overlap OK");
+    return 0;
+}
+
 static int memory_test(void)
 {
     MEMORYSTATUSEX status;
@@ -129,6 +164,35 @@ static int memory_test(void)
           mbi.State == MEM_COMMIT && mbi.RegionSize == page, 58);
     CHECK(!VirtualFree(p + page, 0, MEM_RELEASE) && !VirtualFree(p, 1, MEM_RELEASE) &&
           VirtualFree(p, 0, MEM_RELEASE) && !VirtualFree(p, 0, MEM_RELEASE), 59);
+    // Cross multiple reservation blocks, then leave holes on both sides
+    // of live allocations before committing and querying their last page.
+    static BYTE *ranges[512];
+    for (int i = 0; i < 512; ++i) {
+        ranges[i] = VirtualAlloc(NULL, 2 * page, MEM_RESERVE, PAGE_READWRITE);
+        CHECK(ranges[i], 270);
+    }
+    for (int i = 0; i < 512; ++i)
+        if (i % 17) CHECK(VirtualFree(ranges[i], 0, MEM_RELEASE), 271);
+    for (int i = 0; i < 512; i += 17) {
+        BYTE *last = ranges[i] + page;
+        CHECK(VirtualAlloc(last, page, MEM_COMMIT, PAGE_READWRITE) == last, 272);
+        CHECK(VirtualQuery(last, &mbi, sizeof mbi) && mbi.AllocationBase == ranges[i] &&
+              mbi.State == MEM_COMMIT && mbi.RegionSize == page, 273);
+        CHECK(VirtualFree(ranges[i], 0, MEM_RELEASE), 274);
+    }
+    PROCESS_MEMORY_COUNTERS_EX process;
+    PROCESS_MEMORY_COUNTERS *basic = (PROCESS_MEMORY_COUNTERS *)&process;
+    HANDLE self = GetCurrentProcess();
+    process.PrivateUsage = 123;
+    CHECK(!GetProcessMemoryInfo(NULL, basic, sizeof process) && GetLastError() == ERROR_INVALID_HANDLE, 260);
+    CHECK(!GetProcessMemoryInfo(self, basic, sizeof *basic - 1) &&
+          GetLastError() == ERROR_INSUFFICIENT_BUFFER && process.PrivateUsage == 123, 261);
+    CHECK(GetProcessMemoryInfo(self, basic, sizeof *basic) && process.cb == sizeof *basic &&
+          process.WorkingSetSize && process.PeakWorkingSetSize >= process.WorkingSetSize &&
+          process.PrivateUsage == 123, 262);
+    CHECK(GetProcessMemoryInfo(self, basic, sizeof process) && process.cb == sizeof process &&
+          process.PrivateUsage && process.PrivateUsage == process.PagefileUsage &&
+          process.PeakPagefileUsage >= process.PrivateUsage, 263);
     OutputDebugStringA("smoke memory OK");
     return 0;
 }
@@ -225,6 +289,331 @@ static int number_test(void)
     return 0;
 }
 
+// Check both bounds directly. Importing fabs through the guest CRT to
+// validate the CRT itself can let negative errors pass on a missing import.
+static int small_error(float delta)
+{
+    return -1e-6f < delta && delta < 1e-6f;
+}
+
+// The compiler replaces most of these with instructions, so call through
+// pointers. Every one has its argument or its result in XMM0.
+static int math_test(void)
+{
+    float (*volatile f[])(float) = {acosf, asinf, sinhf, log10f};
+    const float in[] = {-1, 0.5f, 1, 1000}, out[] = {3.1415927f, 0.5235988f, 1.1752012f, 3};
+    for (int i = 0; i < 4; ++i) CHECK(small_error(f[i](in[i]) - out[i]), 130 + i);
+    float (*volatile raise)(float, float) = powf;
+    float (*volatile larger)(float, float) = fmaxf, (*volatile smaller)(float, float) = fminf;
+    float (*volatile nearest)(float) = roundf;
+    CHECK(small_error(raise(10, -0.3f) - 0.5011872f) && nearest(-2.5f) == -3 &&
+          larger(-1, 2) == 2 && smaller(-1, 2) == -1, 128);
+    double (*volatile power)(double) = exp2;
+    double (*volatile split)(double, int *) = frexp;
+    int (*volatile finite_)(double) = _finite, (*volatile isnan_)(double) = _isnan;
+    int (*volatile class_)(double) = _fpclass;
+    volatile double zero = 0;
+    double inf = 1 / zero, nan = inf - inf;
+    int exponent;
+    CHECK(power(-3) == 0.125 && split(-20, &exponent) == -0.625 && exponent == 5, 134);
+    CHECK(finite_(1e308) && !finite_(inf) && !finite_(nan) && isnan_(nan) && !isnan_(-inf), 135);
+    CHECK(class_(nan) == _FPCLASS_QNAN && class_(-inf) == _FPCLASS_NINF && class_(inf) == _FPCLASS_PINF &&
+          class_(-1) == _FPCLASS_NN && class_(1) == _FPCLASS_PN && class_(-zero) == _FPCLASS_NZ &&
+          class_(zero) == _FPCLASS_PZ && class_(4e-324) == _FPCLASS_PD && class_(-4e-324) == _FPCLASS_ND, 136);
+    OutputDebugStringA("smoke math OK");
+    return 0;
+}
+
+static __declspec(align(16)) SLIST_HEADER list;
+static __declspec(align(16)) SLIST_ENTRY entries[4];
+static DWORD WINAPI list_worker(void *arg)
+{
+    (void)arg;
+    for (int i = 0; i < 20000; ++i) {
+        SLIST_ENTRY *e = InterlockedPopEntrySList(&list);
+        if (e) InterlockedPushEntrySList(&list, e);
+    }
+    return 0;
+}
+static int list_test(void)
+{
+    InitializeSListHead(&list);
+    CHECK(!InterlockedPopEntrySList(&list) && !QueryDepthSList(&list), 140);
+    CHECK(!InterlockedPushEntrySList(&list, &entries[0]), 141);
+    CHECK(InterlockedPushEntrySList(&list, &entries[1]) == &entries[0] && QueryDepthSList(&list) == 2, 142);
+    CHECK(InterlockedPopEntrySList(&list) == &entries[1] && QueryDepthSList(&list) == 1, 143);
+    for (int i = 1; i < 4; ++i) InterlockedPushEntrySList(&list, &entries[i]);
+    HANDLE t[3];
+    for (int i = 0; i < 3; ++i) CHECK((t[i] = CreateThread(NULL, 0, list_worker, NULL, 0, NULL)) != NULL, 144);
+    for (int i = 0; i < 3; ++i) { WaitForSingleObject(t[i], INFINITE); CloseHandle(t[i]); }
+    CHECK(QueryDepthSList(&list) == 4, 145);
+    unsigned seen = 0;
+    for (SLIST_ENTRY *e = InterlockedFlushSList(&list); e; e = e->Next) seen |= 1u << (e - entries);
+    CHECK(seen == 15 && !QueryDepthSList(&list) && !InterlockedPopEntrySList(&list), 146);
+    FILETIME made, ended, kernel, user;
+    CHECK(GetProcessTimes(GetCurrentProcess(), &made, &ended, &kernel, &user) && made.dwHighDateTime, 147);
+    OutputDebugStringA("smoke lists OK");
+    return 0;
+}
+
+// A blocked worker must observe ownership, wake the creator and hand the
+// lock back. Every wait has a deadline so a missed wake fails the probe.
+static CRITICAL_SECTION section;
+static SRWLOCK rw;
+static CONDITION_VARIABLE changed;
+static int published;
+enum { LOCK_WORKERS = 4, LOCK_ROUNDS = 4096 };
+static unsigned increments;
+static DWORD WINAPI increment_worker(void *arg)
+{
+    (void)arg;
+    for (int i = 0; i < LOCK_ROUNDS; ++i) {
+        EnterCriticalSection(&section);
+        ++increments;
+        LeaveCriticalSection(&section);
+    }
+    return 0;
+}
+static DWORD WINAPI publish_worker(void *arg)
+{
+    if (TryEnterCriticalSection(&section)) return 1;
+    SetEvent((HANDLE)arg);
+    EnterCriticalSection(&section);
+    published = 1;
+    WakeConditionVariable(&changed);
+    LeaveCriticalSection(&section);
+
+    AcquireSRWLockExclusive(&rw);
+    published = 2;
+    WakeAllConditionVariable(&changed);
+    ReleaseSRWLockExclusive(&rw);
+    return GetCurrentThreadId();
+}
+static void CALLBACK signal_apc(ULONG_PTR event)
+{
+    SetEvent((HANDLE)event);
+}
+static int lock_test(void)
+{
+    DWORD tid, code;
+    InitializeCriticalSection(&section);
+    CHECK(SetCriticalSectionSpinCount(&section, 16) == 0, 275);
+    CHECK(SetCriticalSectionSpinCount(&section, 4000) == 16, 276);
+    InitializeSRWLock(&rw);
+    InitializeConditionVariable(&changed);
+    // An uncontended acquire uses the same lock word as the native try/release.
+    AcquireSRWLockExclusive(&rw);
+    CHECK(!TryAcquireSRWLockExclusive(&rw), 288);
+    ReleaseSRWLockExclusive(&rw);
+    CHECK(TryAcquireSRWLockExclusive(&rw), 289);
+    ReleaseSRWLockExclusive(&rw);
+    HANDLE tried = CreateEventW(NULL, FALSE, FALSE, NULL);
+    CHECK(tried, 190);
+    EnterCriticalSection(&section);
+    EnterCriticalSection(&section);
+    CHECK(section.RecursionCount == 2 && (ULONG_PTR)section.OwningThread == GetCurrentThreadId(), 290);
+    LeaveCriticalSection(&section);
+    CHECK(section.RecursionCount == 1 && (ULONG_PTR)section.OwningThread == GetCurrentThreadId(), 291);
+    LeaveCriticalSection(&section);
+    CHECK(!section.RecursionCount && !section.OwningThread, 292);
+    EnterCriticalSection(&section);
+    CHECK(TryEnterCriticalSection(&section), 191);
+    LeaveCriticalSection(&section);
+    AcquireSRWLockShared(&rw);
+    HANDLE thread = CreateThread(NULL, 0, publish_worker, tried, 0, &tid);
+    CHECK(thread && tid && WaitForSingleObject(tried, 5000) == WAIT_OBJECT_0, 192);
+    while (!published) CHECK(SleepConditionVariableCS(&changed, &section, 5000), 193);
+    LeaveCriticalSection(&section);
+    while (published != 2)
+        CHECK(SleepConditionVariableSRW(&changed, &rw, 5000, CONDITION_VARIABLE_LOCKMODE_SHARED), 194);
+    CHECK(!TryAcquireSRWLockExclusive(&rw), 195);
+    ReleaseSRWLockShared(&rw);
+    CHECK(WaitForSingleObject(thread, 5000) == WAIT_OBJECT_0 &&
+          GetExitCodeThread(thread, &code) && code == tid, 196);
+    CHECK(TryAcquireSRWLockExclusive(&rw), 197);
+    CHECK(!SleepConditionVariableSRW(&changed, &rw, 1, 0) && GetLastError() == ERROR_TIMEOUT, 198);
+    CHECK(!TryAcquireSRWLockExclusive(&rw), 199);
+    ReleaseSRWLockExclusive(&rw);
+    CloseHandle(thread);
+    // An APC runs outside the handle mutex and may signal the very event
+    // we are waiting for. A non-alertable poll must leave the APC queued.
+    CHECK(QueueUserAPC(signal_apc, GetCurrentThread(), (ULONG_PTR)tried), 200);
+    CHECK(WaitForSingleObject(tried, 0) == WAIT_TIMEOUT, 201);
+    CHECK(WaitForSingleObjectEx(tried, 0, TRUE) == WAIT_IO_COMPLETION, 202);
+    CHECK(WaitForSingleObject(tried, 0) == WAIT_OBJECT_0, 203);
+    CloseHandle(tried);
+
+    // Queue several workers behind the owner, then race short handoffs.
+    HANDLE workers[LOCK_WORKERS];
+    EnterCriticalSection(&section);
+    for (int i = 0; i < LOCK_WORKERS; ++i) {
+        workers[i] = CreateThread(NULL, 0, increment_worker, NULL, 0, NULL);
+        CHECK(workers[i], 277);
+    }
+    LeaveCriticalSection(&section);
+    for (int i = 0; i < LOCK_WORKERS; ++i) {
+        CHECK(WaitForSingleObject(workers[i], 5000) == WAIT_OBJECT_0, 278);
+        CloseHandle(workers[i]);
+    }
+    CHECK(increments == LOCK_WORKERS * LOCK_ROUNDS, 279);
+    CHECK(SetCriticalSectionSpinCount(&section, 0) == 4000, 280);
+    DeleteCriticalSection(&section);
+    OutputDebugStringA("smoke worker locks OK");
+    return 0;
+}
+
+// x86 keeps every thread's writes in order. A reader that sees the flag has
+// to see the data written before it, without a lock or fence. ARM doesn't
+// promise that, so Box64 has to. Unreal's queues depend on it.
+typedef struct { volatile LONG data; LONG a[31]; volatile LONG flag; LONG b[31]; } message;
+static message messages[4096];
+static volatile LONG round_, stale;
+static DWORD WINAPI order_reader(void *arg)
+{
+    for (LONG r = 1; r <= 400; ++r) {
+        for (int i = 0; i < 4096; ++i) {
+            message *m = &messages[(i * 1543) & 4095];
+            while (m->flag != r) { if (round_ > r) break; }
+            if (m->flag != r) continue;
+            if (arg) _mm_lfence();
+            if (m->data != r) InterlockedIncrement(&stale);
+        }
+        InterlockedExchange(&round_, r + 1);
+    }
+    return 0;
+}
+// A slot used again starts empty, in threads that are still running too.
+// Manual events release every kind of waiter, including the ones that must
+// also wake for other handles or an APC. Auto events retain just one signal.
+static HANDLE gate[2], waiting[4];
+static DWORD WINAPI event_worker(void *arg)
+{
+    DWORD i = (DWORD)(ULONG_PTR)arg;
+    SetEvent(waiting[i]);
+    if (i == 2) return WaitForMultipleObjects(2, gate, FALSE, 5000);
+    return WaitForSingleObjectEx(gate[1], 5000, i == 3);
+}
+static int event_test(void)
+{
+    HANDLE workers[4];
+    gate[0] = CreateEventW(NULL, FALSE, FALSE, NULL);
+    gate[1] = CreateEventW(NULL, TRUE, FALSE, NULL);
+    CHECK(gate[0] && gate[1], 180);
+    for (DWORD i = 0; i < 4; ++i) {
+        waiting[i] = CreateEventW(NULL, FALSE, FALSE, NULL);
+        CHECK(waiting[i], 181);
+        workers[i] = CreateThread(NULL, 0, event_worker, (void *)(ULONG_PTR)i, 0, NULL);
+        CHECK(workers[i], 182);
+    }
+    CHECK(WaitForMultipleObjects(4, waiting, TRUE, 5000) == WAIT_OBJECT_0, 183);
+    CHECK(WaitForMultipleObjects(4, workers, FALSE, 10) == WAIT_TIMEOUT, 184);
+    CHECK(SetEvent(gate[1]) && WaitForMultipleObjects(4, workers, TRUE, 5000) == WAIT_OBJECT_0, 185);
+    for (DWORD i = 0; i < 4; ++i) {
+        DWORD code;
+        CHECK(GetExitCodeThread(workers[i], &code) && code == WAIT_OBJECT_0 + (i == 2), 186);
+        CloseHandle(workers[i]);
+        CloseHandle(waiting[i]);
+    }
+    CHECK(WaitForSingleObject(gate[1], 0) == WAIT_OBJECT_0 && ResetEvent(gate[1]), 187);
+    CHECK(SetEvent(gate[0]) && SetEvent(gate[0]) && WaitForSingleObject(gate[0], 0) == WAIT_OBJECT_0, 188);
+    CHECK(WaitForMultipleObjects(2, gate, FALSE, 0) == WAIT_TIMEOUT, 189);
+    CloseHandle(gate[0]);
+    CloseHandle(gate[1]);
+    OutputDebugStringA("smoke event waits OK");
+    return 0;
+}
+
+static DWORD tls_index;
+static HANDLE tls_set, tls_again;
+static DWORD WINAPI tls_worker(void *arg)
+{
+    TlsSetValue(tls_index, arg);
+    SetEvent(tls_set);
+    WaitForSingleObject(tls_again, 5000);
+    return TlsGetValue(tls_index) != NULL;
+}
+static int tls_test(void)
+{
+    DWORD left = 1;
+    tls_set = CreateEventW(NULL, FALSE, FALSE, NULL);
+    tls_again = CreateEventW(NULL, FALSE, FALSE, NULL);
+    tls_index = TlsAlloc();
+    CHECK(tls_set && tls_again && tls_index != TLS_OUT_OF_INDEXES && !TlsGetValue(tls_index), 137);
+    typedef LPVOID (WINAPI *tls_read)(DWORD);
+    tls_read read_slot = (tls_read)(void *)GetProcAddress(GetModuleHandleA("kernel32.dll"), "TlsGetValue");
+    CHECK(read_slot && !read_slot(tls_index), 212);
+    SetLastError(123);
+    CHECK(TlsSetValue(tls_index, &left) && GetLastError() == 123, 213);
+    CHECK(read_slot(tls_index) == &left && GetLastError() == ERROR_SUCCESS && TlsGetValue(tls_index) == &left, 214);
+    CHECK(!TlsSetValue(TLS_OUT_OF_INDEXES, &left) && !TlsGetValue(TLS_OUT_OF_INDEXES), 215);
+    HANDLE t = CreateThread(NULL, 0, tls_worker, &left, 0, NULL);
+    CHECK(t && WaitForSingleObject(tls_set, 5000) == WAIT_OBJECT_0 && TlsSetValue(tls_index, &left), 138);
+    DWORD old = tls_index;
+    CHECK(TlsFree(old) && (tls_index = TlsAlloc()) == old && !TlsGetValue(old), 139);
+    SetEvent(tls_again);
+    CHECK(WaitForSingleObject(t, 5000) == WAIT_OBJECT_0 && GetExitCodeThread(t, &left) && !left, 139);
+    CloseHandle(t); CloseHandle(tls_set); CloseHandle(tls_again); TlsFree(tls_index);
+    OutputDebugStringA("smoke TLS reuse OK");
+    return 0;
+}
+// Games decide how many threads to start from this.
+static int processor_test(void)
+{
+    static BYTE info[65536];
+    DWORD size = 0, count = 0;
+    SYSTEM_INFO system;
+    GetSystemInfo(&system);
+    CHECK(!GetLogicalProcessorInformationEx(RelationAll, NULL, &size) && GetLastError() == ERROR_INSUFFICIENT_BUFFER
+          && size && size <= sizeof info, 127);
+    CHECK(GetLogicalProcessorInformationEx(RelationAll, (void *)info, &size), 127);
+    int packages = 0, groups = 0;
+    for (DWORD at = 0; at < size;) {
+        SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX *p = (void *)(info + at);
+        CHECK(p->Size && at + p->Size <= size, 127);
+        if (p->Relationship == RelationProcessorCore)
+            for (KAFFINITY m = p->Processor.GroupMask[0].Mask; m; m &= m - 1) ++count;
+        if (p->Relationship == RelationProcessorPackage) packages += p->Processor.GroupCount;
+        if (p->Relationship == RelationGroup) groups += p->Group.ActiveGroupCount;
+        at += p->Size;
+    }
+    CHECK(count == system.dwNumberOfProcessors && packages && groups, 127);
+    DWORD_PTR all = SetThreadAffinityMask(GetCurrentThread(), 1);
+    CHECK(all && SetThreadAffinityMask(GetCurrentThread(), all), 127);
+    OutputDebugStringA("smoke processors OK");
+    return 0;
+}
+// Returns how often a flag arrived before its data. With fence, only the writer can cause that.
+static LONG order_count(int fence)
+{
+    stale = 0;
+    for (int i = 0; i < 4096; ++i) messages[i].flag = messages[i].data = 0;
+    round_ = 1;
+    HANDLE t = CreateThread(NULL, 0, order_reader, (void *)(ULONG_PTR)fence, 0, NULL);
+    if (!t) return -1;
+    for (LONG r = 1; r <= 400; ++r) {
+        while (round_ != r) YieldProcessor();
+        for (int i = 0; i < 4096; ++i) {
+            message *m = &messages[(i * 1543) & 4095];
+            m->data = r;
+            m->flag = r;
+        }
+    }
+    WaitForSingleObject(t, INFINITE);
+    CloseHandle(t);
+    return stale;
+}
+static int order_test(void)
+{
+    LONG plain = order_count(0), writes = order_count(1);
+    CHECK(plain >= 0 && writes >= 0, 148);
+    wchar_t line[96];
+    format(2, line, 96, L"smoke out of order: %d of 1638400, %d with fenced reads", plain, writes);
+    OutputDebugStringW(line);
+    CHECK(writes < 50, 149);
+    OutputDebugStringA("smoke write order OK");
+    return 0;
+}
+
 static int read_test(DWORD flags)
 {
     wchar_t path[512];
@@ -259,6 +648,25 @@ static int read_test(DWORD flags)
     CHECK(ReadFile(f, buf, 2, &got, &op) && got == 2 && buf[0] == 'M' && buf[1] == 'Z', 112);
     CHECK(SetFilePointerEx(f, zero, &pos, FILE_CURRENT) &&
           pos.QuadPart == (flags ? 0 : 2), 113);
+    if (flags && size.QuadPart >= 32768) {
+        // Exercise the seek, read, read pattern used by archive loaders.
+        // Each request must report and copy only its own block.
+        enum { BLOCK = 16384 };
+        static BYTE reference[2 * BLOCK], chunk[BLOCK + 1];
+        CHECK(ReadFile(f, reference, sizeof reference, &got, &op) && got == sizeof reference, 281);
+        for (int i = 0; i < 64; ++i) {
+            op.Offset = (i % 2) * BLOCK;
+            chunk[BLOCK] = 0xa5;
+            CHECK(ReadFile(f, chunk, BLOCK, &got, &op) && got == BLOCK, 282);
+            CHECK(GetOverlappedResult(f, &op, &got, FALSE) && got == BLOCK, 283);
+            CHECK(chunk[BLOCK] == 0xa5, 284);
+            for (DWORD j = 0; j < BLOCK; ++j) CHECK(chunk[j] == reference[op.Offset + j], 285);
+        }
+        op.Offset = size.LowPart - 2;
+        CHECK(ReadFile(f, chunk, BLOCK, &got, &op) && got == 2, 286);
+        CHECK(SetFilePointerEx(f, zero, &pos, FILE_CURRENT) && !pos.QuadPart, 287);
+        OutputDebugStringA("smoke paired archive reads OK");
+    }
     CHECK(CloseHandle(op.hEvent) && CloseHandle(f), 114);
     OutputDebugStringA(flags ? "smoke overlapped reads OK" : "smoke synchronous reads OK");
     return 0;
@@ -315,6 +723,10 @@ static int media_test(void)
     shutdown_fn stop = (shutdown_fn)(void *)GetProcAddress(plat, "MFShutdown");
     shutdown_fn alias_stop = (shutdown_fn)(void *)GetProcAddress(alias, "MFShutdown");
     CHECK(start && stop && alias_stop && GetProcAddress(alias, "MFStartup"), 151);
+    // Asking for a module by handle must not make up one that loading refuses.
+    SetLastError(0);
+    CHECK(!GetModuleHandleW(L"mfplay.dll") && GetLastError() == ERROR_MOD_NOT_FOUND, 151);
+    CHECK(!LoadLibraryA("mfplay.dll") && GetLastError() == ERROR_MOD_NOT_FOUND, 151);
     CHECK(!GetProcAddress(plat, "mfstartup") && GetLastError() == ERROR_PROC_NOT_FOUND &&
           !GetProcAddress(GetModuleHandleA("kernel32.dll"), "MFStartup"), 152);
     CHECK(MFShutdown() == S_OK && start(0x30070, 0) == MF_E_BAD_STARTUP_VERSION, 153);
@@ -362,13 +774,59 @@ static int graphics_test(void)
 }
 #endif
 
+static int controller_test(void)
+{
+    XINPUT_STATE state = {0};
+    XINPUT_VIBRATION motors = {0};
+    // Unimplemented imports return zero. An absent slot must return 1167.
+    CHECK(XInputGetState(1, &state) == ERROR_DEVICE_NOT_CONNECTED, 250);
+    CHECK(XInputSetState(1, &motors) == ERROR_DEVICE_NOT_CONNECTED, 251);
+    HMODULE pad = LoadLibraryA("XINPUT1_3.dll");
+    CHECK(pad && pad == GetModuleHandleW(L"xinput1_3.dll"), 252);
+    CHECK(GetProcAddress(pad, "XInputGetState") && GetProcAddress(pad, MAKEINTRESOURCEA(2)) &&
+          GetProcAddress(pad, MAKEINTRESOURCEA(3)) && !GetProcAddress(pad, MAKEINTRESOURCEA(65535)), 253);
+    // XInput 1.2 assigns ordinal 2 to Enable, not GetState.
+    HMODULE older = LoadLibraryA("xinput1_2.dll");
+    CHECK(!older || GetProcAddress(older, MAKEINTRESOURCEA(2)) != GetProcAddress(pad, "XInputGetState"), 254);
+    DWORD status = XInputGetState(0, &state);
+    CHECK(status == ERROR_SUCCESS || status == ERROR_DEVICE_NOT_CONNECTED, 255);
+    CHECK(XInputSetState(0, &motors) == status, 256);
+    OutputDebugStringA("smoke XInput ordinals OK");
+    return 0;
+}
+
+static int message_test(void)
+{
+    MSG msg;
+    for (int i = 0; i < 16; ++i)
+        CHECK(!PeekMessageW(&msg, NULL, 0, 0, PM_REMOVE), 264);
+    CHECK(PostMessageW(NULL, WM_APP, 17, 42), 265);
+    CHECK(!PeekMessageW(&msg, NULL, 0, 0, PM_QS_SENDMESSAGE | PM_REMOVE), 266);
+    CHECK(PeekMessageW(&msg, NULL, 0, 0, PM_NOYIELD | PM_NOREMOVE) &&
+          msg.message == WM_APP && msg.wParam == 17 && msg.lParam == 42, 267);
+    CHECK(PeekMessageW(&msg, NULL, 0, 0, PM_REMOVE) && msg.message == WM_APP, 268);
+    CHECK(!PeekMessageW(&msg, NULL, 0, 0, PM_REMOVE), 269);
+    OutputDebugStringA("smoke message polling OK");
+    return 0;
+}
+
 int mainCRTStartup(void)
 {
     OutputDebugStringA("smoke entered");
     int result = memory_test();
+    if (!result) result = copy_test();
+    if (!result) result = controller_test();
+    if (!result) result = message_test();
     if (!result) result = wide_test();
     if (!result) result = locale_test();
     if (!result) result = number_test();
+    if (!result) result = math_test();
+    if (!result) result = list_test();
+    if (!result) result = tls_test();
+    if (!result) result = event_test();
+    if (!result) result = lock_test();
+    if (!result) result = processor_test();
+    if (!result) result = order_test();
     if (!result) result = read_test(0);
     if (!result) result = read_test(FILE_FLAG_OVERLAPPED);
     if (!result) result = check_types();
@@ -417,6 +875,10 @@ int mainCRTStartup(void)
     CloseThreadpoolTimer(timer);
     CHECK(wait_for_detach(4) && CoreValue() == 43, 35);
     OutputDebugStringA("smoke pool OK");
+#ifdef PROBE_AUDIO
+    result = check_audio();
+    if (result) return result;
+#endif
 #ifdef PROBE_GRAPHICS
     result = graphics_test();
     if (result) return result;

@@ -54,6 +54,14 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
+        <!-- A game's own app copies PortHub's download through this on its first start (ports/OwnApp.kt). -->
+        <provider
+            android:name=".ports.OwnAppFiles"
+            android:authorities="${applicationId}.game"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+        <receiver android:name=".ports.OwnAppImported" android:exported="false" />
+
         <!-- Only for a report the player shares. -->
         <provider
             android:name=".diagnostics.ReportFiles"

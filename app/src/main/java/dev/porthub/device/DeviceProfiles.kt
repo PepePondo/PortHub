@@ -12,6 +12,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -30,6 +31,9 @@ class DeviceProfiles(private val context: Context, scope: CoroutineScope) {
 
     private val _profile = MutableStateFlow(saved() ?: basics())
     val profile: StateFlow<DeviceProfile> = _profile
+
+    /** Counts up whenever [check] may say something else: the device was looked at again, or its graphics drivers changed. */
+    val answers = MutableStateFlow(0)
 
     init {
         // After a system update the old answers may be wrong: ask again, without bothering anyone.
@@ -54,6 +58,7 @@ class DeviceProfiles(private val context: Context, scope: CoroutineScope) {
             gles = if (gles > 0) "${gles shr 16}.${gles and 0xFFFF}" else null,
             vulkan = declaredVulkan(),
             cpuFeatures = runCatching { cpuFeatures(File("/proc/cpuinfo").readText()) }.getOrDefault(emptyList()),
+            pageSize = runCatching { android.system.Os.sysconf(android.system.OsConstants._SC_PAGESIZE) }.getOrNull(),
             schema = DeviceProfile.SCHEMA,
         )
     }
@@ -69,11 +74,7 @@ class DeviceProfiles(private val context: Context, scope: CoroutineScope) {
             val gl = probe("gles")
             val basics = basics()
             val found = vk["vulkan"]?.firstOrNull()
-            fun sampled(key: String) = when (vk[key]?.firstOrNull()) {
-                "1" -> true
-                "0" -> false
-                else -> null
-            }
+            fun sampled(key: String) = yesNo(vk, key)
             val profile = basics.copy(
                 // A driver the maker declares but the probe can't find isn't proof that games can't either.
                 vulkan = when (found) {
@@ -91,11 +92,13 @@ class DeviceProfiles(private val context: Context, scope: CoroutineScope) {
                 bc7Srgb = sampled("vulkan.bc7.srgb"),
                 bc3 = sampled("vulkan.bc3"),
                 bc3Srgb = sampled("vulkan.bc3.srgb"),
+                vulkanFeatures = features(vk),
                 probed = true,
             )
             runCatching { file.writeText(PortJson.encodeToString(DeviceProfile.serializer(), profile)) }
             Log.i(TAG, "${profile.model}: ${profile.gpu}, Vulkan ${profile.vulkan}, OpenGL ES ${profile.gles}, ${profile.vulkanExtensions.size} extensions")
             _profile.value = profile
+            answers.update { it + 1 }
             profile
         }
     }
@@ -114,16 +117,19 @@ class DeviceProfiles(private val context: Context, scope: CoroutineScope) {
         emptyMap()
     }
 
-    fun check(recipe: Recipe, release: String? = null) = CompatibilityResolver.check(recipe, profile.value, rules, release)
+    /** The driver the player chose for a game, or null for Android's own. Set by the app, as [DriverRegistry] needs this class first. */
+    var driver: (Recipe) -> InstalledDriver? = { null }
+
+    /** This device as [recipe]'s game would see it, with the driver the player chose. */
+    fun seenBy(recipe: Recipe): DeviceProfile = profile.value.let { p -> driver(recipe)?.let(p::with) ?: p }
+
+    fun check(recipe: Recipe, release: String? = null) = CompatibilityResolver.check(recipe, seenBy(recipe), rules, release)
 
     fun runtime(recipe: Recipe, wanted: String? = null) = RuntimeResolver.resolve(recipe, profile.value, rules, wanted)
 
-    /** Why this device certainly can't run [recipe]; null when it can, or when that isn't certain. */
-    fun blocked(recipe: Recipe): String? = check(recipe).blocks.takeIf { it.isNotEmpty() }?.joinToString(" ")
-
     // ------------------------------------------------------------- warnings
 
-    private fun warningKey(recipe: Recipe, c: Compatibility) = "warned_${recipe.id}_${(c.advice + profile.value.firmware).hashCode()}"
+    private fun warningKey(recipe: Recipe, c: Compatibility) = "warned_${recipe.id}_${(c.unmet + c.advice + profile.value.firmware).hashCode()}"
     /** The player already chose to go on despite exactly these warnings, on this firmware. */
     fun wasWarned(recipe: Recipe, c: Compatibility) = prefs.getBoolean(warningKey(recipe, c), false)
     fun markWarned(recipe: Recipe, c: Compatibility) = prefs.edit().putBoolean(warningKey(recipe, c), true).apply()
@@ -132,7 +138,7 @@ class DeviceProfiles(private val context: Context, scope: CoroutineScope) {
     fun acceptedNoSource(recipe: Recipe) = prefs.getBoolean("no_source_${recipe.id}", false)
     fun acceptNoSource(recipe: Recipe) = prefs.edit().putBoolean("no_source_${recipe.id}", true).apply()
 
-    /** Ask before setting up a game that may not work here. What's proven not to work is always stopped. */
+    /** Ask before setting up a game that may not work here. */
     var warnings: Boolean
         get() = prefs.getBoolean("warnings", true)
         set(value) = prefs.edit().putBoolean("warnings", value).apply()
@@ -161,6 +167,7 @@ class DeviceProfiles(private val context: Context, scope: CoroutineScope) {
             p.vulkanDriver?.let { "System Vulkan driver: $it" },
             texture("BC7 UNORM", p.bc7), texture("BC7 sRGB", p.bc7Srgb),
             texture("BC3 UNORM", p.bc3), texture("BC3 sRGB", p.bc3Srgb),
+            missing(p, rules)?.let { "Vulkan driver lacks: $it" },
             "OpenGL ES: ${p.gles ?: "not known"}", p.glesDriver?.let { "OpenGL ES driver: $it" },
             p.ramMb?.let { "Memory: $it MB" },
             p.screen?.let { "Screen: $it" }, p.webView?.let { "WebView: $it" }, "Firmware: ${p.firmware}",
@@ -170,6 +177,23 @@ class DeviceProfiles(private val context: Context, scope: CoroutineScope) {
 
     internal companion object {
         private const val TAG = "DeviceProfiles"
+
+        /** A yes or no of the graphics probe. Null when it didn't say. */
+        fun yesNo(said: Map<String, List<String>>, key: String): Boolean? = when (said[key]?.firstOrNull()) {
+            "1" -> true
+            "0" -> false
+            else -> null
+        }
+
+        /** The features the graphics probe listed. Null when it didn't get to the end of the list. */
+        fun features(said: Map<String, List<String>>): List<String>? =
+            if (yesNo(said, "vulkan.features") == true) said["vulkan.feature"].orEmpty().sorted() else null
+
+        /** What any game asks for and [p]'s Vulkan driver doesn't have. Null: nothing, or not known. */
+        fun missing(p: DeviceProfile, rules: CompatibilityRules): String? = (
+            p.vulkanFeatures?.let { has -> rules.needs.flatMap { it.features }.filter { it !in has } }.orEmpty() +
+                p.vulkanExtensions.takeIf { it.isNotEmpty() }?.let { has -> rules.needs.flatMap { it.extensions }.filter { it !in has } }.orEmpty()
+            ).distinct().joinToString().ifEmpty { null }
 
         /** What every core in /proc/cpuinfo can do. */
         fun cpuFeatures(cpuinfo: String): List<String> = cpuinfo.lines().filter { it.startsWith("Features") }

@@ -1,6 +1,7 @@
 package dev.porthub.ports
 
 import android.content.Context
+import dev.porthub.touch.TouchProfile
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -13,7 +14,8 @@ data class SettingsSpec(val version: Int = 1, val options: List<OptionSpec> = em
     /** The options this PortHub understands and [recipe] can be started with. */
     fun usable(recipe: Recipe): List<OptionSpec> = if (version != VERSION) emptyList() else options.filter { o ->
         // Of Unity's games only the Mono ones: the patcher that makes a game listen works on its C# code.
-        o.valid && if (o.runner.isEmpty()) recipe.launch != null else recipe.godot != null || recipe.unity != null && recipe.unity.il2cpp == null
+        o.valid && (o.choices.none { it.sharedPositions != null } || recipe.gameMakerRunner && !recipe.launch?.layout.isNullOrEmpty()) &&
+            if (o.runner.isEmpty()) recipe.launch != null else recipe.godot != null || recipe.unity != null && recipe.unity.il2cpp == null
     }
 
     companion object {
@@ -36,7 +38,8 @@ enum class OptionTab {
 @Serializable
 data class OptionSpec(val id: String, val tab: OptionTab, val name: String, val default: String, val choices: List<ChoiceSpec>) {
     val valid: Boolean get() = choices.size > 1 && choices.any { it.value == default } && choices.distinctBy { it.value }.size == choices.size &&
-        choices.all { c -> c.extras.keys.all { it in SettingsSpec.EXTRAS } && c.flags.keys.all { it in SettingsSpec.FLAGS } &&
+        choices.all { c -> (c.sharedPositions == null || (c.runner.isEmpty() && "porthub_layout" !in c.extras)) &&
+            c.extras.keys.all { it in SettingsSpec.EXTRAS } && c.flags.keys.all { it in SettingsSpec.FLAGS } &&
             c.runner.all { (k, v) -> SettingsSpec.RUNNER[k]?.contains(v) == true } && (c.runner.isEmpty() || (c.extras.isEmpty() && c.flags.isEmpty())) }
 
     /** The runner's numbers this option sets. Empty: it goes through the intent. */
@@ -54,6 +57,8 @@ data class ChoiceSpec(
     val flags: Map<String, Boolean> = emptyMap(),
     /** Numbers for the Unity or Godot runner ([SettingsSpec.RUNNER]). One that isn't given is the game's own business. */
     val runner: Map<String, Int> = emptyMap(),
+    /** Move the game's existing buttons to their places in the shared profile at launch. */
+    val sharedPositions: GameMakerPositions? = null,
 )
 
 /**
@@ -100,10 +105,15 @@ class GameSettings(private val store: Store) {
     fun reset(recipe: Recipe) = store.put(options(recipe).associate { key(recipe, it) to null })
 
     /** Changes [extras] and [flags] to what the player chose. */
-    fun apply(recipe: Recipe, extras: MutableMap<String, String>, flags: MutableMap<String, Boolean>) {
+    fun apply(recipe: Recipe, extras: MutableMap<String, String>, flags: MutableMap<String, Boolean>, profile: () -> TouchProfile? = { null }) {
         val values = values(recipe)
         for (o in options(recipe)) {
             val c = o.choice(values[o.id])
+            c.sharedPositions?.let { positions ->
+                val layout = recipe.launch?.layout
+                val active = profile()
+                if (layout != null && active != null) extras["porthub_layout"] = positions.place(layout, active).toString()
+            }
             for ((k, v) in c.extras) if (v == null) extras.remove(k) else extras[k] = v
             flags += c.flags
         }

@@ -222,10 +222,21 @@ static int kd_fstat64(int fd, void *out)
 }
 static int kd_lock_file(FILE *f) { (void)f; return 0; }
 static int kd_unlock_file(FILE *f) { (void)f; return 0; }
-static float kd_fmaxf(float a, float b) { return fmaxf(a, b); }
-static float kd_fminf(float a, float b) { return fminf(a, b); }
-static float kd_powf(float a, float b) { return powf(a, b); }
-static float kd_roundf(float a) { return roundf(a); }
+// The bridge passes integer registers only: floating arguments and results go through XMM0 and XMM1.
+#define BINARY_FP(fn) \
+static u64 kd_##fn(void) \
+{ \
+    uint8_t *xmm = bx_emu_xmm(bx_current_emu()); \
+    float a, b; \
+    memcpy(&a, xmm, sizeof a); \
+    memcpy(&b, xmm + 16, sizeof b); \
+    a = fn(a, b); \
+    memcpy(xmm, &a, sizeof a); \
+    return 0; \
+}
+BINARY_FP(fmaxf)
+BINARY_FP(fminf)
+#undef BINARY_FP
 static FILE *kd_fdopen(int fd, const char *mode) { return fdopen(fd, mode); }
 
 static char *w2u_alloc(const wc16 *s)
@@ -459,9 +470,54 @@ static u64 kd_##fn(void) \
     return 0; \
 }
 UNARY_FP(logf, float)
+UNARY_FP(expf, float)
 UNARY_FP(trunc, double)
 UNARY_FP(truncf, float)
+UNARY_FP(acosf, float)
+UNARY_FP(asinf, float)
+UNARY_FP(sinhf, float)
+UNARY_FP(log10f, float)
+UNARY_FP(exp2, double)
 #undef UNARY_FP
+
+static double first_double(void)
+{
+    double x;
+    memcpy(&x, bx_emu_xmm(bx_current_emu()), sizeof x);
+    return x;
+}
+static u64 kd_frexp(u64 unused, int *exponent)
+{
+    (void)unused;
+    double x = frexp(first_double(), exponent);
+    memcpy(bx_emu_xmm(bx_current_emu()), &x, sizeof x);
+    return 0;
+}
+static int kd_finite(void) { return isfinite(first_double()) != 0; }
+static int kd_isnan(void) { return isnan(first_double()) != 0; }
+static int kd_dsign(void) { return signbit(first_double()) ? 0x8000 : 0; }
+static int kd_fpclass(void)
+{
+    double x = first_double();
+    u64 bits;
+    memcpy(&bits, &x, sizeof bits);
+    int negative = signbit(x) != 0;
+    switch (fpclassify(x)) { // The _FPCLASS_ values in float.h.
+        case FP_NAN: return bits & 0x8000000000000 ? 0x2 : 0x1;
+        case FP_INFINITE: return negative ? 0x4 : 0x200;
+        case FP_ZERO: return negative ? 0x20 : 0x40;
+        case FP_SUBNORMAL: return negative ? 0x10 : 0x80;
+        default: return negative ? 0x8 : 0x100;
+    }
+}
+static void *kd_rt_dynamic_cast(const void *slot, int32_t vfptr, const void *source,
+                                const void *target, int reference)
+{
+    void *result = kd_dynamic_cast(slot, vfptr, source, target);
+    // A failed cast to a reference throws std::bad_cast on Windows.
+    if (!result && reference) fprintf(stderr, "[crt] a cast to a reference failed; C++ throw is not supported\n");
+    return result;
+}
 static char *kd_strerror(int err) { return strerror(err); }
 static int kd_rand_s(unsigned *out)
 {
@@ -547,13 +603,20 @@ bx_import_t kd_crt_table[] = {
     {"VCRUNTIME140.dll", "__std_type_info_hash", (void *)kd_type_hash, 0},
     {"VCRUNTIME140.dll", "__std_type_info_destroy_list", (void *)kd_type_destroy_list, 0},
     {"VCRUNTIME140.dll", "__RTtypeid", (void *)kd_typeid, 0},
+    {"VCRUNTIME140.dll", "__RTDynamicCast", (void *)kd_rt_dynamic_cast, 0},
+    {"VCRUNTIME140.dll", "__RTCastToVoid", (void *)kd_cast_to_void, 0},
     {"VCRUNTIME140.dll", "__C_specific_handler", (void *)seh_c_specific_handler, 0},
     {"VCRUNTIME140.dll", "__std_exception_destroy", (void *)kd_exception_destroy, 0},
     {"VCRUNTIME140.dll", "_set_purecall_handler", (void *)kd_set_purecall_handler, 0},
     {"VCRUNTIME140.dll", "_purecall", (void *)kd_purecall, 0},
     CRTD("runtime", "exit", kd_exit), CRTD("runtime", "_cexit", kd_cexit),
-    CRTD("math", "logf", kd_logf),
+    CRTD("math", "logf", kd_logf), CRTD("math", "expf", kd_expf),
     CRTD("math", "modf", kd_modf), CRTD("math", "modff", kd_modff),
+    CRTD("math", "acosf", kd_acosf), CRTD("math", "asinf", kd_asinf),
+    CRTD("math", "sinhf", kd_sinhf), CRTD("math", "log10f", kd_log10f),
+    CRTD("math", "exp2", kd_exp2), CRTD("math", "frexp", kd_frexp),
+    CRTD("math", "_finite", kd_finite), CRTD("math", "_isnan", kd_isnan),
+    CRTD("math", "_dsign", kd_dsign), CRTD("math", "_fpclass", kd_fpclass),
     CRTD("math", "trunc", kd_trunc), CRTD("math", "truncf", kd_truncf),
     CRTD("convert", "wcstod", kd_wcstod), CRTD("convert", "_wtof", kd_wtof),
     CRTD("convert", "wcstoul", kd_wcstoul), CRTD("convert", "_wcstoui64", kd_wcstoui64),
@@ -567,7 +630,7 @@ bx_import_t kd_crt_table[] = {
     CRTD("locale", "___mb_cur_max_func", kd_mb_cur_max), CRTD("locale", "localeconv", kd_localeconv),
     CRTD("locale", "setlocale", kd_setlocale),
     CRTD("math", "fmaxf", kd_fmaxf), CRTD("math", "fminf", kd_fminf),
-    CRTD("math", "powf", kd_powf), CRTD("math", "roundf", kd_roundf), CRTD("math", "_fdopen", kd_fdopen),
+    CRTD("math", "_fdopen", kd_fdopen),
     CRTD("runtime", "_assert", kd_assert), CRTD("runtime", "_beginthreadex", kd_beginthreadex),
     CRTD("runtime", "_endthreadex", kd_endthreadex), CRTD("runtime", "_exit", kd_exit_crt),
     CRTD("runtime", "abort", kd_abort), CRTD("runtime", "strerror", kd_strerror),

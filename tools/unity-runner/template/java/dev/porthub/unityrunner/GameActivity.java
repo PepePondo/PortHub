@@ -55,6 +55,7 @@ public class GameActivity extends Activity {
     /** "touch=on": PortHub's touch controls. The game gets them as a controller; null without them. */
     private TouchOverlay touch;
     private VirtualPad pad;
+    private XboxPad xbox;
     /** The controls' menu is open: the game gets no input. */
     private boolean suspended;
 
@@ -109,6 +110,7 @@ public class GameActivity extends Activity {
 
     private void startPlayer() {
         if (player != null) return;
+        if ("on".equals(property("xinput"))) xbox = new XboxPad(this);
         prepareSaves(property("saves"));
         keepLog(property("saves"));
         // Unity's player reads its command-line options (e.g. -force-gles30) from the "unity" extra.
@@ -158,7 +160,11 @@ public class GameActivity extends Activity {
         touch = new TouchOverlay(this, BridgeProvider.property(this, "host"), new TouchOverlay.Backend() {
             @Override public void pad(int buttons, float[] axes) { pad.pad(buttons, axes); }
             @Override public void touch(float x, float y, boolean down) { if (!suspended || !down) pad.touch(x, y, down); }
-            @Override public void suspend(boolean on) { suspended = on; pad.use(touch.on()); }
+            @Override public void suspend(boolean on) {
+                suspended = on;
+                if (on && xbox != null) xbox.clear();
+                pad.use(touch.on());
+            }
             @Override public void exit() { Starts.ok(GameActivity.this); finishAndRemoveTask(); }
         });
         pad = new VirtualPad(this, touch.on());
@@ -362,6 +368,7 @@ public class GameActivity extends Activity {
 
     @Override protected void onPause() {
         super.onPause(); resumed = false;
+        if (xbox != null) xbox.clear();
         if (touch != null) touch.pause();
         getWindow().getDecorView().removeCallbacks(ran);
         getWindow().getDecorView().removeCallbacks(started);
@@ -401,6 +408,7 @@ public class GameActivity extends Activity {
 
     @Override public void onWindowFocusChanged(boolean focus) {
         super.onWindowFocusChanged(focus);
+        if (!focus && xbox != null) xbox.clear();
         if (focus && touch != null) touch.show();
         if (player23 != null) call23("windowFocusChanged", new Class<?>[] { boolean.class }, focus);
         else if (player != null) player.windowFocusChanged(focus);
@@ -421,6 +429,7 @@ public class GameActivity extends Activity {
             if (noPadFallback == null) noPadFallback = "off".equals(property("padFallback"));
             if (noPadFallback) return true;
         }
+        if (xbox != null && xbox.key(e)) return true;
         if (e.getAction() == KeyEvent.ACTION_MULTIPLE) return inject(e);
         return super.dispatchKeyEvent(e);
     }
@@ -436,6 +445,7 @@ public class GameActivity extends Activity {
     private int hatX, hatY;
     @Override public boolean dispatchGenericMotionEvent(MotionEvent e) {
         if (suspended) return true;
+        if (xbox != null && xbox.motion(e)) return true;
         if (hatDpad == null) hatDpad = "on".equals(property("hatDpad"));
         if (hatDpad && (e.getSource() & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK && e.getAction() == MotionEvent.ACTION_MOVE) {
             int x = Math.round(e.getAxisValue(MotionEvent.AXIS_HAT_X)), y = Math.round(e.getAxisValue(MotionEvent.AXIS_HAT_Y));

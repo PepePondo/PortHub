@@ -20,7 +20,8 @@ sealed class UnityFile
         internal long Start;    // original position in the data
     }
 
-    readonly byte[] head;       // header + metadata, up to the data offset
+    byte[] head;                // header + metadata, up to the data offset
+    readonly int countAt;
     readonly uint version;
     readonly int targetAt;      // position of the target platform in the metadata
     public readonly List<Obj> Objects = new();
@@ -68,6 +69,7 @@ sealed class UnityFile
                 if (version >= 21) { int n = BitConverter.ToInt32(d, p); p += 4 + 4 * n; }   // type dependencies
             }
         }
+        countAt = p;
         int count = BitConverter.ToInt32(d, p); p += 4;
         for (int i = 0; i < count; i++)
         {
@@ -90,6 +92,33 @@ sealed class UnityFile
     }
 
     public static UnityFile Load(string path) => new(File.ReadAllBytes(path));
+
+    // Format 22 uses 24-byte object records. Keep the table sorted, reuse the source
+    // type index and let Save recalculate data offsets and sizes for both objects.
+    public void InsertAfter(Obj source, long id, byte[] bytes)
+    {
+        int index = Objects.IndexOf(source);
+        if (version is not (21 or 22) || index < 0 || id <= source.PathId ||
+            Objects.Skip(index + 1).Any(o => o.PathId <= id))
+            throw new InvalidDataException("No free Unity object ID after the source.");
+        // Format 21 uses a 32-bit data offset in the header and in each object record.
+        int record = version == 21 ? 20 : 24;
+        int pos = source.TableAt - 8 + record;
+        var next = new byte[head.Length + 32];
+        head.AsSpan(0, pos).CopyTo(next);
+        head.AsSpan(pos - record, record).CopyTo(next.AsSpan(pos));
+        head.AsSpan(pos).CopyTo(next.AsSpan(pos + record));
+        BinaryPrimitives.WriteInt64LittleEndian(next.AsSpan(pos), id);
+        BinaryPrimitives.WriteInt32LittleEndian(next.AsSpan(countAt), Objects.Count + 1);
+        int sizeAt = version == 21 ? 0 : 20;
+        BinaryPrimitives.WriteUInt32BigEndian(next.AsSpan(sizeAt), checked(BinaryPrimitives.ReadUInt32BigEndian(head.AsSpan(sizeAt)) + (uint)record));
+        if (version == 21) BinaryPrimitives.WriteInt32BigEndian(next.AsSpan(12), next.Length);
+        else BinaryPrimitives.WriteInt64BigEndian(next.AsSpan(32), next.Length);
+        head = next;
+        foreach (var o in Objects.Skip(index + 1)) o.TableAt += record;
+        Objects.Insert(index + 1, new Obj { PathId = id, Data = bytes, ClassId = source.ClassId,
+            Layout = source.Layout, TableAt = pos + 8, Start = source.Start });
+    }
 
     /// <summary>The class ids of the types a serialized file declares, from its metadata alone.</summary>
     public static HashSet<int> ClassesOf(byte[] d)

@@ -16,12 +16,10 @@
 #include <stdatomic.h>
 #include <sys/random.h>
 #include <sys/stat.h>
-#include <sys/syscall.h>
 #include <sys/mman.h>
-#include <linux/futex.h>
 
 extern bx_import_t kd_imports[];
-extern bx_import_t kd_crt_table[], win_mf_imports[], win_dxgi_imports[];
+extern bx_import_t kd_crt_table[], win_mf_imports[], win_dxgi_imports[], win_xaudio_imports[];
 typedef uint8_t u8;
 typedef uint16_t u16;
 
@@ -68,6 +66,15 @@ static struct { char *name; } modules[256];
 static int nmodules;
 static const char mfplat_module[] = "MFPlat.dll", mf_module[] = "MF.dll";
 static const char dxgi_module[] = "dxgi.dll";
+static const char xinput13[] = "xinput1_3.dll", xinput14[] = "xinput1_4.dll";
+static const char *const xaudio_modules[] = {"xaudio2_9redist", "xaudio2_9", "xaudio2_8"};
+static pthread_once_t xaudio_once = PTHREAD_ONCE_INIT;
+static void *xaudio_create;
+static void init_xaudio_export(void)
+{
+    // AddBridge allocates a new thunk. Name and ordinal must return one address.
+    xaudio_create = bx_import_bridge(win_xaudio_imports);
+}
 
 static u64 module_handle(const char *name)
 {
@@ -85,7 +92,14 @@ static u64 module_handle(const char *name)
         if (*s == '/' || *s == '\\') leaf = s + 1;
     if (!strcasecmp(leaf, "mfplat")) { free(base); return (u64)mfplat_module; }
     if (!strcasecmp(leaf, "mf")) { free(base); return (u64)mf_module; }
+    // There is no media player: without mfplay.dll, as on Windows N, Unreal skips
+    // its startup movies instead of using a session that isn't there.
+    if (!strcasecmp(leaf, "mfplay")) { free(base); return 0; }
     if (!strcasecmp(leaf, "dxgi")) { free(base); return (u64)dxgi_module; }
+    if (!strcasecmp(leaf, "xinput1_3")) { free(base); return (u64)xinput13; }
+    if (!strcasecmp(leaf, "xinput1_4")) { free(base); return (u64)xinput14; }
+    for (size_t i = 0; i < sizeof xaudio_modules / sizeof *xaudio_modules; ++i)
+        if (!strcasecmp(leaf, xaudio_modules[i])) { free(base); return (u64)xaudio_modules[i]; }
     for (int i = 0; i < nmodules; ++i)
         if (!strcasecmp(modules[i].name, base)) { free(base); return (u64)&modules[i]; }
     if (nmodules >= (int)(sizeof modules / sizeof modules[0])) { free(base); return 0x7FFD0001; }
@@ -97,6 +111,24 @@ extern void *hades_loader_proc(const char *name);
 static char kd_vulkan_mod;
 static char kd_xinput_mod;
 static bx_import_t kd_xinput_table[];
+
+// The PE loader spells ordinal imports "#N". Older XInput versions assign
+// different ordinals, so never resolve these aliases by function name alone.
+bx_import_t *kd_xinput_import(const char *dll, const char *name)
+{
+    int v13 = !strcasecmp(dll, xinput13);
+    if (!v13 && strcasecmp(dll, xinput14)) return NULL;
+    if (!strcmp(name, "#2")) name = "XInputGetState";
+    else if (!strcmp(name, "#3")) name = "XInputSetState";
+    else if (!strcmp(name, "#4")) name = "XInputGetCapabilities";
+    else if (!strcmp(name, "#5")) name = "XInputEnable";
+    else if (!strcmp(name, "#7")) name = "XInputGetBatteryInformation";
+    else if (!strcmp(name, "#8")) name = "XInputGetKeystroke";
+    if (v13 && !strcmp(name, "XInputGetAudioDeviceIds")) return NULL;
+    for (bx_import_t *p = kd_xinput_table; p->name; ++p)
+        if (!strcmp(p->name, name)) return p;
+    return NULL;
+}
 
 typedef struct {
     u16 buttons;
@@ -142,6 +174,8 @@ static u64 kd_LoadLibraryA(const char *name)
         return (u64)&kd_vulkan_mod;
     }
     if (strcasestr(name, "xinput")) {
+        u64 module = module_handle(name);
+        if (module == (u64)xinput13 || module == (u64)xinput14) return module;
         fprintf(stderr, "[kd] LoadLibraryA(%s) -> XInput shim\n", name);
         return (u64)&kd_xinput_mod;
     }
@@ -155,6 +189,7 @@ static u64 kd_LoadLibraryA(const char *name)
     // GameMaker ships Steamworks DLLs. Their functions stay unresolved; the
     // game runs offline as it does in Wine when Steam is not running.
     u64 h = module_handle(name);
+    if (!h) set_last_error(126);
     fprintf(stderr, "[kd] LoadLibraryA(%s) -> %llx\n", name, (unsigned long long)h);
     return h;
 }
@@ -186,7 +221,11 @@ static u64 kd_RtlPcToFileHeader(u64 pc, u64 *out)
 }
 
 static u64 kd_GetModuleHandleA(const char *name)
-{ return name ? module_handle(name) : (u64)kd_image; }
+{
+    u64 h = name ? module_handle(name) : (u64)kd_image;
+    if (!h) set_last_error(126); // ERROR_MOD_NOT_FOUND
+    return h;
+}
 static u64 kd_GetModuleHandleW(const WCHAR16 *name)
 {
     if (!name) return (u64)kd_image;
@@ -247,6 +286,27 @@ static u64 kd_GetProcAddress(u64 mod, const char *name)
         if (!address) set_last_error(127); // ERROR_PROC_NOT_FOUND
         return (u64)address;
     }
+    for (size_t i = 0; i < sizeof xaudio_modules / sizeof *xaudio_modules; ++i) {
+        if (mod != (u64)xaudio_modules[i]) continue;
+        // Only the redistributable binds XAudio2Create by ordinal 1 here.
+        if ((!i && (u64)name == 1) || ((u64)name >= 0x10000 && !strcmp(name, "XAudio2Create"))) {
+            pthread_once(&xaudio_once, init_xaudio_export);
+            return (u64)xaudio_create;
+        }
+        set_last_error(127);
+        return 0;
+    }
+    if (mod == (u64)xinput13 || mod == (u64)xinput14) {
+        char ordinal[8];
+        if ((u64)name < 0x10000) {
+            snprintf(ordinal, sizeof ordinal, "#%u", (u32)(u64)name);
+            name = ordinal;
+        }
+        bx_import_t *p = kd_xinput_import((const char *)mod, name);
+        if (p) return (u64)bx_import_bridge(p);
+        set_last_error(127);
+        return 0;
+    }
     if (!name || (u64)name < 0x10000) return 0;
     if (mod == (u64)&kd_vulkan_mod) {
         void *p = hades_loader_proc(name);
@@ -301,132 +361,6 @@ static u64 kd_CreateSymbolicLinkW(u64 a, u64 b, u64 c)
 { (void)a; (void)b; (void)c; set_last_error(1); return 0; }
 static u64 kd_GetCurrentPackageId(u64 len, u64 buf)
 { (void)buf; if (len) *(u32 *)len = 0; return 15700; /* APPMODEL_ERROR_NO_PACKAGE */ }
-
-static u64 kd_TryAcquireSRWLockExclusive(u64 p)
-{
-    int32_t z = 0;
-    return atomic_compare_exchange_strong((_Atomic int32_t *)p, &z, -1);
-}
-
-// ---------- fast synchronization primitives (hot in DXVK/GameMaker) ----------
-// Same lock word encoding as shim_core/shim_extra: 0 free, -1 writer, >0 readers.
-// Releases only issue a futex wake when some thread is actually sleeping.
-static long kd_futex_ts(void *addr, int op, int val, const struct timespec *ts)
-{
-    return syscall(SYS_futex, addr, op, val, ts, NULL, 0);
-}
-static int kd_srw_waiters, kd_cv_waiters;
-
-static u64 kd_InitializeSRWLock(u64 p) { __atomic_store_n((int32_t *)p, 0, __ATOMIC_RELAXED); return 0; }
-static u64 kd_AcquireSRWLockExclusive(u64 p)
-{
-    int32_t *s = (int32_t *)p, z = 0;
-    if (__atomic_compare_exchange_n(s, &z, -1, 0, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) return 0;
-    for (;;) {
-        __atomic_add_fetch(&kd_srw_waiters, 1, __ATOMIC_SEQ_CST);
-        int32_t v = __atomic_load_n(s, __ATOMIC_SEQ_CST);
-        if (v != 0) kd_futex_ts(s, FUTEX_WAIT_PRIVATE, v, NULL);
-        __atomic_sub_fetch(&kd_srw_waiters, 1, __ATOMIC_SEQ_CST);
-        z = 0;
-        if (__atomic_compare_exchange_n(s, &z, -1, 0, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) return 0;
-    }
-}
-static void kd_srw_store_release(int32_t *s)
-{
-    __atomic_store_n(s, 0, __ATOMIC_SEQ_CST);
-    if (__atomic_load_n(&kd_srw_waiters, __ATOMIC_SEQ_CST) > 0)
-        kd_futex_ts(s, FUTEX_WAKE_PRIVATE, 0x7fffffff, NULL);
-}
-static u64 kd_ReleaseSRWLockExclusive(u64 p) { kd_srw_store_release((int32_t *)p); return 0; }
-static u64 kd_AcquireSRWLockShared(u64 p)
-{
-    int32_t *s = (int32_t *)p;
-    for (;;) {
-        int32_t v = __atomic_load_n(s, __ATOMIC_SEQ_CST);
-        if (v >= 0) {
-            if (__atomic_compare_exchange_n(s, &v, v + 1, 0, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) return 0;
-        } else {
-            __atomic_add_fetch(&kd_srw_waiters, 1, __ATOMIC_SEQ_CST);
-            v = __atomic_load_n(s, __ATOMIC_SEQ_CST);
-            if (v < 0) kd_futex_ts(s, FUTEX_WAIT_PRIVATE, v, NULL);
-            __atomic_sub_fetch(&kd_srw_waiters, 1, __ATOMIC_SEQ_CST);
-        }
-    }
-}
-static u64 kd_ReleaseSRWLockShared(u64 p)
-{
-    int32_t *s = (int32_t *)p;
-    int32_t old = __atomic_fetch_sub(s, 1, __ATOMIC_SEQ_CST);
-    if (old == 1 && __atomic_load_n(&kd_srw_waiters, __ATOMIC_SEQ_CST) > 0)
-        kd_futex_ts(s, FUTEX_WAKE_PRIVATE, 0x7fffffff, NULL);
-    return 0;
-}
-
-typedef struct { u64 dbg; int32_t lock, rec; u64 owner, sem, spin; } kd_cs_t;
-static void kd_cs_lock(kd_cs_t *c)
-{
-    int32_t *l = &c->lock;
-    int32_t z = 0;
-    if (__atomic_compare_exchange_n(l, &z, 1, 0, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) return;
-    while (__atomic_exchange_n(l, 2, __ATOMIC_ACQUIRE) != 0)
-        kd_futex_ts(l, FUTEX_WAIT_PRIVATE, 2, NULL);
-}
-static void kd_cs_unlock(kd_cs_t *c)
-{
-    int32_t *l = &c->lock;
-    if (__atomic_exchange_n(l, 0, __ATOMIC_RELEASE) == 2)
-        kd_futex_ts(l, FUTEX_WAKE_PRIVATE, 1, NULL);
-}
-static u64 kd_InitializeConditionVariable(u64 p) { __atomic_store_n((int32_t *)p, 0, __ATOMIC_RELAXED); __atomic_store_n((int32_t *)p + 1, 0, __ATOMIC_RELAXED); return 0; }
-static u64 kd_WakeConditionVariable(u64 p)
-{
-    __atomic_fetch_add((int32_t *)p, 1, __ATOMIC_SEQ_CST);
-    if (__atomic_load_n(&kd_cv_waiters, __ATOMIC_SEQ_CST) > 0)
-        kd_futex_ts((void *)p, FUTEX_WAKE_PRIVATE, 1, NULL);
-    return 0;
-}
-static u64 kd_WakeAllConditionVariable(u64 p)
-{
-    __atomic_fetch_add((int32_t *)p, 1, __ATOMIC_SEQ_CST);
-    if (__atomic_load_n(&kd_cv_waiters, __ATOMIC_SEQ_CST) > 0)
-        kd_futex_ts((void *)p, FUTEX_WAKE_PRIVATE, 0x7fffffff, NULL);
-    return 0;
-}
-static u64 kd_SleepConditionVariableCS(u64 cv, u64 csp, u64 ms)
-{
-    kd_cs_t *c = (kd_cs_t *)csp;
-    int32_t seq = __atomic_load_n((int32_t *)cv, __ATOMIC_SEQ_CST);
-    int32_t rec = c->rec; u64 owner = c->owner;
-    c->rec = 0; c->owner = 0; kd_cs_unlock(c);
-    __atomic_add_fetch(&kd_cv_waiters, 1, __ATOMIC_SEQ_CST);
-    struct timespec ts = {(u32)ms / 1000, ((u32)ms % 1000) * 1000000L};
-    long r = kd_futex_ts((void *)cv, FUTEX_WAIT_PRIVATE, seq, (u32)ms == 0xffffffffu ? NULL : &ts);
-    int e = errno;
-    __atomic_sub_fetch(&kd_cv_waiters, 1, __ATOMIC_SEQ_CST);
-    kd_cs_lock(c); c->owner = owner; c->rec = rec;
-    if (r < 0 && e == ETIMEDOUT) { set_last_error(1460); return 0; }
-    return 1;
-}
-static u64 kd_SleepConditionVariableSRW(u64 cv, u64 lockp, u64 ms, u64 flags)
-{
-    int shared = (u32)flags & 1;
-    int32_t *s = (int32_t *)lockp;
-    int32_t seq = __atomic_load_n((int32_t *)cv, __ATOMIC_SEQ_CST);
-    if (shared) {
-        int32_t old = __atomic_fetch_sub(s, 1, __ATOMIC_SEQ_CST);
-        if (old == 1 && __atomic_load_n(&kd_srw_waiters, __ATOMIC_SEQ_CST) > 0)
-            kd_futex_ts(s, FUTEX_WAKE_PRIVATE, 0x7fffffff, NULL);
-    } else kd_srw_store_release(s);
-    __atomic_add_fetch(&kd_cv_waiters, 1, __ATOMIC_SEQ_CST);
-    struct timespec ts = {(u32)ms / 1000, ((u32)ms % 1000) * 1000000L};
-    long r = kd_futex_ts((void *)cv, FUTEX_WAIT_PRIVATE, seq, (u32)ms == 0xffffffffu ? NULL : &ts);
-    int e = errno;
-    __atomic_sub_fetch(&kd_cv_waiters, 1, __ATOMIC_SEQ_CST);
-    if (shared) kd_AcquireSRWLockShared(lockp);
-    else kd_AcquireSRWLockExclusive(lockp);
-    if (r < 0 && e == ETIMEDOUT) { set_last_error(1460); return 0; }
-    return 1;
-}
 
 static u64 kd_QueryPerformanceCounter(u64 out)
 {
@@ -505,11 +439,7 @@ static u64 kd_CreateSemaphoreExW(u64 sa, u64 initial, u64 max, u64 name, u64 fla
     u64 (*fn)(u64, u64, u64, u64) = (void *)find_fn("KERNEL32.dll", "CreateSemaphoreW");
     return fn ? fn(sa, initial, max, name) : 0;
 }
-static u64 kd_WaitForSingleObject(u64 h, u64 ms)
-{
-    u64 (*fn)(u64, u64, u64) = (void *)find_fn("KERNEL32.dll", "WaitForSingleObjectEx");
-    return fn ? fn(h, ms, 0) : 0xFFFFFFFF;
-}
+u64 kd_WaitForSingleObject(u64 h, u64 ms);
 static void kd_ExitThread(u64 code) { kd_exit_thread(code); }
 
 static u64 kd_FreeLibraryWhenCallbackReturns(u64 inst, u64 mod)
@@ -858,8 +788,7 @@ static u64 kd_SetWaitableTimer(u64 h, u64 due, u64 period, u64 completion, u64 a
 }
 static u64 kd_HeapWalk(u64 h, u64 entry) { (void)h; (void)entry; return 0; }
 static u64 kd_HeapValidate(u64 h, u64 flags, u64 ptr) { (void)h; (void)flags; (void)ptr; return 1; }
-static u64 kd_K32GetProcessMemoryInfo(u64 h, u64 out, u64 sz)
-{ (void)h; if (out && sz) memset((void *)out, 0, sz); return 0; }
+
 static u64 kd_FormatMessageA(u64 flags, u64 src, u64 id, u64 lang, char *buf, u64 size, u64 args)
 {
     (void)flags; (void)src; (void)lang; (void)args;
@@ -896,7 +825,11 @@ typedef struct { void **vt; } com_obj;
 static bx_import_t mm_enum_methods[], mm_dev_methods[], mm_client_methods[], mm_render_methods[];
 static void *mm_enum_vt[8], *mm_dev_vt[7], *mm_client_vt[15], *mm_render_vt[5];
 static com_obj mm_enumerator, mm_dev, mm_client, mm_render;
-static int mm_ready;
+static pthread_once_t mm_once = PTHREAD_ONCE_INIT;
+static void *collection_vt[5], *properties_vt[8];
+static com_obj render_devices, empty_devices, render_properties;
+static const guid_t collection_iid = {0x0bd7a1be,0x7a1a,0x44db,{0x83,0x97,0xcc,0x53,0x92,0x38,0x7b,0x5e}};
+static const guid_t properties_iid = {0x886d8eeb,0x8cf2,0x4446,{0x8d,0x02,0xcd,0xba,0x1d,0xbd,0xcf,0x99}};
 
 // --- IMMDeviceEnumerator ---
 static u64 mm_QI(u64 self, u64 riid, u64 ppv)
@@ -911,16 +844,32 @@ static u64 mm_QI(u64 self, u64 riid, u64 ppv)
 static u64 mm_AddRef(u64 self) { (void)self; return 1; }
 static u64 mm_Release(u64 self) { (void)self; return 1; }
 static u64 mm_EnumAudioEndpoints(u64 self, u64 flow, u64 mask, u64 out)
-{ (void)self; (void)flow; (void)mask; fprintf(stderr, "[kd] EnumAudioEndpoints -> E_NOTIMPL\n"); if (out) *(u64 *)out = 0; return 0x80004001; }
+{
+    (void)self;
+    if (!out) return 0x80004003;
+    *(u64 *)out = 0;
+    if ((u32)flow > 2) return 0x80070057;
+    // One active render endpoint, no capture or inactive endpoints.
+    *(u64 *)out = (u64)((u32)flow != 1 && (mask & 1) ? &render_devices : &empty_devices);
+    return 0;
+}
 static u64 mm_GetDefaultAudioEndpoint(u64 self, u64 flow, u64 role, u64 out)
 {
-    (void)self; (void)flow; (void)role;
+    (void)self; (void)role;
+    if (!out) return 0x80004003;
+    *(u64 *)out = 0;
+    if ((u32)flow != 0) return 0x80070490;
     fprintf(stderr, "[kd] GetDefaultAudioEndpoint -> IMMDevice\n");
     if (out) *(u64 *)out = (u64)&mm_dev;
     return 0;
 }
 static u64 mm_GetDevice(u64 self, u64 id, u64 out)
-{ (void)self; (void)id; if (out) *(u64 *)out = 0; return 0x80070490; }
+{
+    (void)self;
+    if (!out || !id) return 0x80004003;
+    *(u64 *)out = kd_audio_render_id((const u16 *)id) ? (u64)&mm_dev : 0;
+    return *(u64 *)out ? 0 : 0x80070490;
+}
 static u64 mm_RegisterCallback(u64 self, u64 cb) { (void)self; (void)cb; return 0; }
 static u64 mm_UnregisterCallback(u64 self, u64 cb) { (void)self; (void)cb; return 0; }
 
@@ -951,9 +900,16 @@ static u64 dev_Activate(u64 self, u64 iid, u64 ctx, u64 params, u64 out)
     return 0x80004002;
 }
 static u64 dev_OpenPropertyStore(u64 self, u64 access, u64 out)
-{ (void)self; (void)access; if (out) *(u64 *)out = 0; return 0x80004001; }
+{
+    (void)self;
+    if (!out) return 0x80004003;
+    *(u64 *)out = 0;
+    if (access & 3) return 0x80070005;
+    *(u64 *)out = (u64)&render_properties;
+    return 0;
+}
 static u64 dev_GetId(u64 self, u64 out)
-{ (void)self; if (out) *(u64 *)out = (u64)u2w_dup("audio\\render"); return 0; }
+{ (void)self; if (!out) return 0x80004003; *(u64 *)out = (u64)u2w_dup(KD_RENDER_ID); return 0; }
 static u64 dev_GetState(u64 self, u64 out)
 { (void)self; if (out) *(u32 *)out = 1; return 0; }
 
@@ -1116,13 +1072,88 @@ static bx_import_t mm_render_methods[] = {
     {"ole32.dll", "ReleaseBuffer", (void *)rc_ReleaseBuffer, 0},
     {0}
 };
+// IMMDeviceCollection and read-only IPropertyStore for the AAudio route.
+static u64 endpoint_qi(u64 self, const guid_t *iid, u64 *out)
+{
+    if (!iid || !out) return 0x80004003;
+    const guid_t *type = self == (u64)&render_properties ? &properties_iid : &collection_iid;
+    *out = !memcmp(iid, type, 16) || !memcmp(iid, &IID_IUnknown, 16) ? self : 0;
+    return *out ? 0 : 0x80004002;
+}
+static u64 device_count(u64 self, u32 *out)
+{
+    if (!out) return 0x80004003;
+    *out = self == (u64)&render_devices;
+    return 0;
+}
+static u64 device_item(u64 self, u32 index, u64 *out)
+{
+    if (!out) return 0x80004003;
+    *out = self == (u64)&render_devices && !index ? (u64)&mm_dev : 0;
+    return *out ? 0 : 0x80070057;
+}
+typedef struct { guid_t fmt; u32 id; } property_key;
+static const property_key render_keys[] = {
+    {{0xa45c254e,0xdf1c,0x4efd,{0x80,0x20,0x67,0xd1,0x46,0xa8,0x50,0xe0}},14}, // friendly name
+    {{0xf19f064d,0x082c,0x4e27,{0xbc,0x73,0x68,0x82,0xa1,0xbb,0x8e,0x4c}},0}, // device format
+    {{0x1da5d803,0xd492,0x4edd,{0x8c,0x23,0xe0,0xc0,0xff,0xee,0x7f,0x0e}},3}  // speaker mask
+};
+static u64 property_count(u64 self, u32 *out)
+{
+    (void)self;
+    if (!out) return 0x80004003;
+    *out = sizeof render_keys / sizeof *render_keys;
+    return 0;
+}
+static u64 property_at(u64 self, u32 index, property_key *out)
+{
+    (void)self;
+    if (!out) return 0x80004003;
+    if (index >= sizeof render_keys / sizeof *render_keys) return 0x80070057;
+    *out = render_keys[index];
+    return 0;
+}
+static u64 property_value(u64 self, const property_key *key, u64 *pv)
+{
+    (void)self;
+    if (!pv || !key) return 0x80004003;
+    // Win64 PROPVARIANT has an 8-byte header followed by a 16-byte union.
+    memset(pv, 0, 24);
+    if (!memcmp(key, render_keys, sizeof *key)) {
+        pv[0] = 31; // VT_LPWSTR
+        pv[1] = (u64)u2w_dup("Android audio output");
+    } else if (!memcmp(key, render_keys + 1, sizeof *key)) {
+        u64 hr = cl_GetMixFormat(0, (u64)&pv[2]);
+        if (hr) return hr;
+        pv[0] = 65; // VT_BLOB
+        pv[1] = 40;
+    } else if (!memcmp(key, render_keys + 2, sizeof *key)) {
+        pv[0] = 19; // VT_UI4
+        pv[1] = 3;
+    }
+    return 0; // VT_EMPTY for absent properties
+}
+static u64 property_readonly(void) { return 0x80070005; }
+#define MM_FN(fn) {"ole32.dll", #fn, (void *)fn, 0}
+static bx_import_t collection_methods[] = {
+    MM_FN(endpoint_qi), MM_FN(mm_AddRef), MM_FN(mm_Release), MM_FN(device_count), MM_FN(device_item), {0}
+};
+static bx_import_t property_methods[] = {
+    MM_FN(endpoint_qi), MM_FN(mm_AddRef), MM_FN(mm_Release), MM_FN(property_count), MM_FN(property_at),
+    MM_FN(property_value), MM_FN(property_readonly), MM_FN(property_readonly), {0}
+};
+#undef MM_FN
+
 static void mm_build_vt(void **vt, bx_import_t *methods)
 {
     for (size_t i = 0; methods[i].name; ++i) vt[i] = bx_import_bridge(&methods[i]);
 }
 static void mm_init(void)
 {
-    if (mm_ready) return;
+    mm_build_vt(collection_vt, collection_methods);
+    mm_build_vt(properties_vt, property_methods);
+    render_devices.vt = empty_devices.vt = collection_vt;
+    render_properties.vt = properties_vt;
     mm_build_vt(mm_enum_vt, mm_enum_methods);
     mm_build_vt(mm_dev_vt, mm_dev_methods);
     mm_build_vt(mm_client_vt, mm_client_methods);
@@ -1131,7 +1162,6 @@ static void mm_init(void)
     mm_dev.vt = mm_dev_vt;
     mm_client.vt = mm_client_vt;
     mm_render.vt = mm_render_vt;
-    mm_ready = 1;
 }
 static u64 kd_CoInitialize(u64 reserved) { (void)reserved; return 0; }
 static u64 kd_CoInitializeEx(u64 reserved, u64 coinit) { (void)reserved; (void)coinit; return 0; }
@@ -1140,7 +1170,7 @@ static u64 kd_CoCreateInstance(u64 clsid, u64 outer, u64 ctx, u64 riid, u64 out)
     (void)outer; (void)ctx;
     if (out) *(u64 *)out = 0;
     if (clsid && !memcmp((void *)clsid, &CLSID_MMDeviceEnumerator, sizeof(guid_t))) {
-        mm_init();
+        pthread_once(&mm_once, mm_init);
         if (riid && memcmp((void *)riid, &IID_IMMDeviceEnumerator, sizeof(guid_t)) &&
             memcmp((void *)riid, &IID_IUnknown, sizeof(guid_t)))
             return 0x80004002;
@@ -1153,7 +1183,15 @@ static u64 kd_CoCreateInstance(u64 clsid, u64 outer, u64 ctx, u64 riid, u64 out)
 }
 static u64 kd_CoCreateFreeThreadedMarshaler(u64 outer, u64 out)
 { (void)outer; if (out) *(u64 *)out = 0; return 0x80004005; }
-static u64 kd_PropVariantClear(u64 pv) { if (pv) memset((void *)pv, 0, 24); return 0; }
+static u64 kd_PropVariantClear(u64 pv)
+{
+    if (!pv) return 0x80004003;
+    u64 *value = (u64 *)pv;
+    if (*(u16 *)pv == 31) free((void *)value[1]);
+    if (*(u16 *)pv == 65) free((void *)value[2]);
+    memset(value, 0, 24);
+    return 0;
+}
 
 // ---------- registry / crypto / misc ----------
 static u64 kd_RegOpenKeyExW(u64 hk, const WCHAR16 *sub, u64 opt, u64 sam, u64 out)
@@ -1451,6 +1489,8 @@ static u64 kd_RegisterClassW(const void *cls)
     fprintf(stderr, "[kd] RegisterClassW wndproc=%p\n", kd_wndproc);
     return kd_wndproc ? 1 : 0;
 }
+static atomic_uint kd_window_thread;
+static u32 kd_thread_id(void) { return cur_teb() ? cur_teb()->tid : (u32)gettid(); }
 static u64 kd_CreateWindowExW(u64 exstyle, const WCHAR16 *cls, const WCHAR16 *title, u64 style,
                               int x, int y, int w, int h, u64 parent, u64 menu, u64 inst, u64 param)
 {
@@ -1459,6 +1499,7 @@ static u64 kd_CreateWindowExW(u64 exstyle, const WCHAR16 *cls, const WCHAR16 *ti
     char *t = title ? w2u(title, -1) : strdup("");
     fprintf(stderr, "[kd] CreateWindowExW class='%s' title='%s'\n", c, t);
     free(c); free(t);
+    kd_window_thread = kd_thread_id();
     if (kd_wndproc) bx_call(kd_wndproc, 4, (u64)kd_hwnd, 1 /* WM_CREATE */, 0, 0);
     return (u64)kd_hwnd;
 }
@@ -1468,8 +1509,11 @@ static u64 kd_now_ns(void)
     clock_gettime(CLOCK_MONOTONIC, &t);
     return (u64)t.tv_sec * 1000000000ull + (u64)t.tv_nsec;
 }
-static u64 kd_PeekMessageW(u64 msg, u64 hwnd, u32 min, u32 max, u32 remove)
+static u64 kd_PeekMessageW(u64 msg, u64 hwnd, u32 min, u32 max, u32 flags)
 {
+    enum { PM_REMOVE = 1, PM_QS_SENDMESSAGE = 0x00400000 };
+    static __thread u64 last_empty;
+    static __thread unsigned empty_polls;
     (void)hwnd;
     if (!kd_injected && kd_wndproc) {
         kd_injected = 1;
@@ -1478,20 +1522,30 @@ static u64 kd_PeekMessageW(u64 msg, u64 hwnd, u32 min, u32 max, u32 remove)
         bx_call(kd_wndproc, 4, (u64)kd_hwnd, 5 /* WM_SIZE */, 0, 0);
         bx_call(kd_wndproc, 4, (u64)kd_hwnd, 7 /* WM_SETFOCUS */, 0, 0);
     }
+    // SendMessage calls the window procedure synchronously. A sent-only check
+    // during other work has nothing to drain and must leave posted input alone.
+    if ((flags & 0xffff0000u) == PM_QS_SENDMESSAGE) return 0;
+
     u32 tail = __atomic_load_n(&kd_q_tail, __ATOMIC_RELAXED);
     if (tail == __atomic_load_n(&kd_q_head, __ATOMIC_ACQUIRE)) {
-        // GameMaker waits for the next frame by asking for messages and the time over and over, which keeps a
-        // core at full load. A second empty answer within a moment is that wait: let the core rest a little.
-        static __thread u64 last;
+        // Allow short bursts. Back off a sustained idle pump, measuring the
+        // gap from the end of our own sleep so it doesn't reset the streak.
+        static const unsigned delay_us[] = {0, 0, 0, 0, 25, 50, 100};
         u64 now = kd_now_ns();
-        if (now - last < 60000) { usleep(100); now = kd_now_ns(); }
-        last = now;
-        return 0;
+        if (now - last_empty >= 60000) empty_polls = 0;
+        unsigned delay = delay_us[empty_polls];
+        if (empty_polls + 1 < sizeof(delay_us) / sizeof(delay_us[0])) ++empty_polls;
+        last_empty = now;
+        if (!delay) return 0;
+        usleep(delay);
+        last_empty = kd_now_ns();
+        if (tail == __atomic_load_n(&kd_q_head, __ATOMIC_ACQUIRE)) return 0;
     }
+    empty_polls = 0;
     kd_msg_t m = kd_queue[tail];
     u32 lo = min == 0 && max == 0 ? 0 : min, hi = min == 0 && max == 0 ? 0xffff : max;
     if (m.msg < lo || m.msg > hi) return 0;
-    if (remove) {
+    if (flags & PM_REMOVE) {
         __atomic_store_n(&kd_q_tail, (tail + 1) & (KD_QN - 1), __ATOMIC_RELEASE);
     }
     if (msg) {
@@ -1633,6 +1687,14 @@ static u64 kd_GetCursorPos(u64 pt) { if (pt) { *(int32_t *)pt = kd_mouse_x; *(in
 static u64 kd_SetCursorPos(u64 x, u64 y) { kd_mouse_x = (int)x; kd_mouse_y = (int)y; return 1; }
 static u64 kd_GetForegroundWindow(void) { return 0x1001; }
 static u64 kd_GetActiveWindow(void) { return 0x1001; }
+// Unreal compares this with its own process and mutes a game that isn't in front.
+static u64 kd_GetWindowThreadProcessId(u64 hwnd, u32 *process)
+{
+    if (hwnd != (u64)kd_hwnd) { set_last_error(1400); return 0; } // ERROR_INVALID_WINDOW_HANDLE
+    if (process) *process = (u32)getpid(); // the same as GetCurrentProcessId
+    u32 thread = kd_window_thread;
+    return thread ? thread : kd_thread_id();
+}
 static u64 kd_GetDesktopWindow(void) { return 0x1000; }
 static u64 kd_GetDC(u64 hwnd) { (void)hwnd; return 0x2001; }
 static u64 kd_ReleaseDC(u64 hwnd, u64 dc) { (void)hwnd; (void)dc; return 1; }
@@ -1858,16 +1920,6 @@ static u64 kd_GlobalLock(u64 mem) { return mem; }
 static u64 kd_GlobalUnlock(u64 mem) { (void)mem; return 1; }
 static u64 kd_CreateProcessW(u64 app, u64 cmd, u64 pa, u64 ta, u64 inherit, u64 flags, u64 env, u64 dir, u64 si, u64 pi)
 { (void)app; (void)cmd; (void)pa; (void)ta; (void)inherit; (void)flags; (void)env; (void)dir; (void)si; (void)pi; return 0; }
-static u64 kd_TryEnterCriticalSection(u64 p)
-{
-    // cs_t layout matches shim_core.c: dbg, lock, rec, owner, sem, spin.
-    typedef struct { u64 dbg; int32_t lock; int32_t rec; u64 owner; u64 sem; u64 spin; } cs_t;
-    cs_t *c = (cs_t *)p;
-    int32_t z = 0;
-    if (atomic_compare_exchange_strong((_Atomic int32_t *)&c->lock, &z, 1)) { c->rec = 1; c->owner = (u64)syscall(SYS_gettid); return 1; }
-    if (c->owner == (u64)syscall(SYS_gettid)) { c->rec++; return 1; }
-    return 0;
-}
 static u64 kd_GetProcessAffinityMask(u64 h, u64 proc, u64 sys)
 { (void)h; if (proc) *(u64 *)proc = ~0ull; if (sys) *(u64 *)sys = ~0ull; return 1; }
 static u64 kd_SetProcessAffinityMask(u64 h, u64 mask) { (void)h; (void)mask; return 1; }
@@ -1876,11 +1928,6 @@ static u64 kd_ProcessIdToSessionId(u32 pid, u32 *out) { (void)pid; if (out) *out
 static u64 kd_SetThreadContext(u64 h, const void *ctx) { (void)h; (void)ctx; return 0; }
 static u64 kd_DeviceIoControl(u64 h, u32 code, u64 in, u32 inlen, u64 out, u32 outlen, u64 bytes, u64 ov)
 { (void)h; (void)code; (void)in; (void)inlen; (void)out; (void)outlen; (void)bytes; (void)ov; set_last_error(1); return 0; }
-static u64 kd_WaitForMultipleObjects(u32 n, u64 hs, u64 all, u32 ms)
-{
-    u64 (*fn)(u64, u64, u64, u64, u64) = (void *)find_fn("KERNEL32.dll", "WaitForMultipleObjectsEx");
-    return fn ? fn(n, hs, all, ms, 0) : 0xFFFFFFFF;
-}
 static u64 kd_CreateEventA(u64 sa, u64 manual, u64 initial, const char *name)
 {
     u64 flags = (manual ? 1 : 0) | (initial ? 2 : 0);
@@ -2067,8 +2114,8 @@ bx_import_t kd_imports[] = {
     K(DeviceIoControl, kd_DeviceIoControl), K(GetProcessAffinityMask, kd_GetProcessAffinityMask),
     K(SetProcessAffinityMask, kd_SetProcessAffinityMask), K(GetSystemDirectoryA, kd_GetSystemDirectoryA),
     K(OpenProcess, kd_OpenProcess), K(ProcessIdToSessionId, kd_ProcessIdToSessionId),
-    K(SetThreadContext, kd_SetThreadContext), K(TryEnterCriticalSection, kd_TryEnterCriticalSection),
-    K(WaitForMultipleObjects, kd_WaitForMultipleObjects), K(GetTempFileNameW, kd_GetTempFileNameW),
+    K(SetThreadContext, kd_SetThreadContext),
+    K(GetTempFileNameW, kd_GetTempFileNameW),
     K(GetTempPathA, kd_GetTempPathA), K(GetEnvironmentVariableA, kd_GetEnvironmentVariableA),
     K(GetEnvironmentVariableW, kd_GetEnvironmentVariableW),
     K(CreateFileW, kd_CreateFileW), K(CreateDirectoryW, kd_CreateDirectoryW_log),
@@ -2095,17 +2142,6 @@ bx_import_t kd_imports[] = {
     K(FlushProcessWriteBuffers, kd_FlushProcessWriteBuffers),
     K(GetCurrentProcessorNumber, kd_GetCurrentProcessorNumber),
     K(CreateSymbolicLinkW, kd_CreateSymbolicLinkW), K(GetCurrentPackageId, kd_GetCurrentPackageId),
-    K(TryAcquireSRWLockExclusive, kd_TryAcquireSRWLockExclusive),
-    K(InitializeSRWLock, kd_InitializeSRWLock),
-    K(AcquireSRWLockExclusive, kd_AcquireSRWLockExclusive),
-    K(ReleaseSRWLockExclusive, kd_ReleaseSRWLockExclusive),
-    K(AcquireSRWLockShared, kd_AcquireSRWLockShared),
-    K(ReleaseSRWLockShared, kd_ReleaseSRWLockShared),
-    K(InitializeConditionVariable, kd_InitializeConditionVariable),
-    K(WakeConditionVariable, kd_WakeConditionVariable),
-    K(WakeAllConditionVariable, kd_WakeAllConditionVariable),
-    K(SleepConditionVariableCS, kd_SleepConditionVariableCS),
-    K(SleepConditionVariableSRW, kd_SleepConditionVariableSRW),
     K(QueryPerformanceCounter, kd_QueryPerformanceCounter),
     K(QueryPerformanceFrequency, kd_QueryPerformanceFrequency),
     K(InitOnceExecuteOnce, kd_InitOnceExecuteOnce),
@@ -2134,7 +2170,7 @@ bx_import_t kd_imports[] = {
     K(PeekNamedPipe, kd_PeekNamedPipe), K(SetErrorMode, kd_SetErrorMode),
     K(SetPriorityClass, kd_SetPriorityClass), K(SetProcessInformation, kd_SetProcessInformation),
     K(SetWaitableTimer, kd_SetWaitableTimer), K(HeapWalk, kd_HeapWalk), K(HeapValidate, kd_HeapValidate),
-    K(K32GetProcessMemoryInfo, kd_K32GetProcessMemoryInfo), K(FormatMessageA, kd_FormatMessageA),
+    K(K32GetProcessMemoryInfo, win_process_memory), K(FormatMessageA, kd_FormatMessageA),
     KAPI(PathCchCombine, kd_PathCchCombine),
     O(CoInitialize, kd_CoInitialize), O(CoInitializeEx, kd_CoInitializeEx),
     O(CoCreateInstance, kd_CoCreateInstance), O(CoCreateFreeThreadedMarshaler, kd_CoCreateFreeThreadedMarshaler),
@@ -2205,6 +2241,7 @@ bx_import_t kd_imports[] = {
     U(IntersectRect, kd_IntersectRect),
     U(GetCursorPos, kd_GetCursorPos), U(SetCursorPos, kd_SetCursorPos),
     U(GetForegroundWindow, kd_GetForegroundWindow), U(GetActiveWindow, kd_GetActiveWindow),
+    U(GetWindowThreadProcessId, kd_GetWindowThreadProcessId),
     U(GetDesktopWindow, kd_GetDesktopWindow), U(GetDC, kd_GetDC), U(ReleaseDC, kd_ReleaseDC),
     G(GetStockObject, kd_GetStockObject), G(SelectObject, kd_SelectObject),
     G(DeleteObject, kd_DeleteObject), G(GetDeviceCaps, kd_GetDeviceCaps),

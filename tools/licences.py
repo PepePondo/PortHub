@@ -35,6 +35,7 @@ ITEMS = [
     ("glslang SPIR-V builder", "BSD-3-Clause and others", "KhronosGroup/glslang:LICENSE.txt"),
     ("SPIRV-Headers", "MIT", "KhronosGroup/SPIRV-Headers:LICENSE"),
     ("HLSLcc", "MIT", "Unity-Technologies/HLSLcc:license.txt"),
+    ("SQLite", "Public domain", "asset:unity/sqlite-notice.txt"),
     ("LLVM libc++", "Apache-2.0 with LLVM exception", "llvm/llvm-project:libcxx/LICENSE.TXT"),
     (".NET runtime", "MIT", "dotnet/runtime:LICENSE.TXT"),
     ("Mono.Cecil", "MIT", "jbevain/cecil:LICENSE.txt"),

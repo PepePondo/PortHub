@@ -43,6 +43,18 @@ class SetupJournalTest {
         assertEquals(false, r.copy(status = SetupStatus.DONE).nothingWithoutDownload)
     }
 
+    @Test fun onlyAStoppedBuildWithoutAWaitingInstallerCanBeDiscardedWithItsDownload() {
+        val r = SetupRecord("r", "g", "Game", step = SetupStep.BUILD, status = SetupStatus.STOPPED)
+        assertTrue(r.stoppedDuringBuild)
+        assertTrue(r.copy(status = SetupStatus.PAUSED).stoppedDuringBuild)
+        assertTrue(r.copy(status = SetupStatus.INTERRUPTED).stoppedDuringBuild)
+        assertEquals(false, r.copy(status = SetupStatus.RUNNING).stoppedDuringBuild)
+        assertEquals(false, r.copy(status = SetupStatus.QUEUED).stoppedDuringBuild)
+        assertEquals(false, r.copy(status = SetupStatus.DONE).stoppedDuringBuild)
+        assertEquals(false, r.copy(step = SetupStep.INSTALL).stoppedDuringBuild)
+        assertEquals(false, r.copy(built = app).stoppedDuringBuild)
+    }
+
     @Test fun aStoppedSetupIsForgottenOnceAnotherInstallerOfTheGameTakesOver() {
         val old = SetupRecord("plain", "STEAM:1", "Game", status = SetupStatus.INTERRUPTED, updatedAt = 5)
         val other = SetupRecord("modded", "STEAM:1", "Game", updatedAt = 9)
@@ -68,6 +80,26 @@ class SetupJournalTest {
         j.step("r", SetupStep.INSTALL)
         assertNull(j["r"])
         assertTrue(dir.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test fun anAppPortHubInstallsAgainIsItsOwn() {
+        var time = 1L
+        val j = SetupJournal(dir) { time }
+        for (r in listOf("a", "b", "other")) {
+            j.begin(r, "g", r); j.update(r) { it.copy(packageName = if (r == "other") "x" else "launcher", signer = "old") }; j.done(r)
+        }
+        j.begin("unfinished", "g", "U")
+        time = 9
+        assertEquals(Readiness.REPLACED, Readiness.of(j["a"], "new", placing = false, automatic = true))
+        j.installed("launcher", "new")
+        for (r in listOf("a", "b")) {
+            assertEquals(Readiness.READY, Readiness.of(reopened()[r], "new", placing = false, automatic = true))
+            assertEquals(1L, reopened()[r]!!.updatedAt)
+        }
+        assertEquals("old", j["other"]!!.signer)
+        j.installed("renamed", "new", "other")
+        assertEquals("renamed" to "new", j["other"]!!.let { it.packageName to it.signer })
+        assertNull(j["unfinished"]!!.signer)
     }
 
     @Test fun aDamagedRecordIsIgnored() {

@@ -32,6 +32,8 @@ class UnityPlayerFiles(private val context: Context, private val http: OkHttpCli
         set(v) = prefs.edit().putBoolean("termsAccepted", v).apply()
 
     fun dir(spec: UnityPlayerSpec) = File(context.filesDir, "unity/${spec.version}")
+    private fun archive(spec: UnityPlayerSpec) = File(context.workFiles, "unity-${spec.version}.pkg")
+    fun kept(spec: UnityPlayerSpec) = listOf(dir(spec), archive(spec), unityPartial(archive(spec)))
     private fun doneMarker(spec: UnityPlayerSpec) = File(dir(spec), ".complete")
     /** Unpacked, with every file the build uses (a cache from an older PortHub may lack some). */
     fun isReady(spec: UnityPlayerSpec) = doneMarker(spec).exists() &&
@@ -42,9 +44,9 @@ class UnityPlayerFiles(private val context: Context, private val http: OkHttpCli
     suspend fun ensure(spec: UnityPlayerSpec, progress: (Float?, String) -> Unit): File = withContext(Dispatchers.IO) {
         val out = dir(spec)
         if (isReady(spec)) return@withContext out
-        val pkg = File(context.workFiles, "unity-${spec.version}.pkg")
+        val pkg = archive(spec)
         if (!(pkg.length() == spec.size && sha256(pkg) == spec.sha256)) {
-            download(spec, pkg, progress)
+            withUnityPartial(pkg) { tmp -> download(spec, pkg, tmp, progress) }
             progress(null, "Checking Unity's player")
             check(sha256(pkg) == spec.sha256) { pkg.delete(); "Unity's player download is damaged. Try again." }
         }
@@ -58,14 +60,13 @@ class UnityPlayerFiles(private val context: Context, private val http: OkHttpCli
         out
     }
 
-    private suspend fun download(spec: UnityPlayerSpec, dest: File, progress: (Float?, String) -> Unit) {
+    private suspend fun download(spec: UnityPlayerSpec, dest: File, tmp: File, progress: (Float?, String) -> Unit) {
         check(spec.url.startsWith("https://")) { "Unity's player link isn't secure: ${spec.url}" }
         val free = context.workFiles.usableSpace
         check(free > spec.size + 200L * 1024 * 1024) {
             "Not enough free storage to download Unity's player: needs about ${(spec.size + 200L * 1024 * 1024) / (1024 * 1024)} MB, " +
                 "${free / (1024 * 1024)} MB free."
         }
-        val tmp = File(dest.path + ".part")
         http.newCall(Request.Builder().url(spec.url).build()).execute().use { r ->
             check(r.request.url.isHttps) { "Unity's player link isn't secure" }
             check(r.isSuccessful) { "Couldn't download Unity's player: HTTP ${r.code}" }

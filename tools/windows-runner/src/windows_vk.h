@@ -8,12 +8,14 @@
 int windows_vk_start(void);
 void windows_vk_used(const char *gpu);
 void windows_vk_lost(void);
+void windows_vk_properties2(VkPhysicalDevice gpu, VkPhysicalDeviceProperties2 *properties);
 
 #define WINDOWS_VK(F) \
     F(vkAcquireNextImageKHR) F(vkAllocateCommandBuffers) F(vkAllocateMemory) F(vkBeginCommandBuffer) \
-    F(vkBindImageMemory) F(vkCmdCopyImage) F(vkCmdDraw) F(vkCmdDrawIndexed) F(vkCmdPipelineBarrier) \
+    F(vkBindImageMemory) F(vkCmdBeginRenderPass) F(vkCmdClearAttachments) F(vkCmdCopyImage) \
+    F(vkCmdDraw) F(vkCmdDrawIndexed) F(vkCmdPipelineBarrier) \
     F(vkCreateAndroidSurfaceKHR) F(vkCreateBuffer) F(vkCreateBufferView) F(vkCreateCommandPool) \
-    F(vkCreateDescriptorPool) F(vkCreateDescriptorSetLayout) F(vkCreateDescriptorUpdateTemplate) \
+    F(vkCreateComputePipelines) F(vkCreateDescriptorPool) F(vkCreateDescriptorSetLayout) F(vkCreateDescriptorUpdateTemplate) \
     F(vkCreateDevice) F(vkCreateEvent) F(vkCreateFence) F(vkCreateFramebuffer) F(vkCreateGraphicsPipelines) \
     F(vkCreateImage) F(vkCreateImageView) F(vkCreateInstance) F(vkCreatePipelineCache) \
     F(vkCreatePipelineLayout) F(vkCreateQueryPool) F(vkCreateRenderPass) F(vkCreateSampler) \
@@ -28,10 +30,12 @@ void windows_vk_lost(void);
     F(vkFreeMemory) F(vkGetDeviceProcAddr) F(vkGetDeviceQueue) F(vkGetImageMemoryRequirements) \
     F(vkGetInstanceProcAddr) F(vkGetPhysicalDeviceFeatures) F(vkGetPhysicalDeviceFeatures2) \
     F(vkGetPhysicalDeviceFormatProperties) F(vkGetPhysicalDeviceMemoryProperties) \
-    F(vkGetPhysicalDeviceProperties) F(vkGetPhysicalDeviceSurfaceCapabilitiesKHR) \
+    F(vkGetPhysicalDeviceProperties) F(vkGetPhysicalDeviceProperties2) F(vkGetPhysicalDeviceSurfaceCapabilitiesKHR) \
     F(vkGetPhysicalDeviceSurfaceFormatsKHR) F(vkGetPhysicalDeviceSurfacePresentModesKHR) \
     F(vkGetPhysicalDeviceSurfaceSupportKHR) F(vkGetPipelineCacheData) F(vkGetSwapchainImagesKHR) \
-    F(vkQueuePresentKHR) F(vkQueueSubmit) F(vkResetFences) F(vkWaitForFences)
+    F(vkGetPhysicalDeviceFormatProperties2) F(vkGetPhysicalDeviceImageFormatProperties) \
+    F(vkGetPhysicalDeviceImageFormatProperties2) F(vkCmdSetViewport) F(vkCmdSetScissor) F(vkCmdDrawIndirect) \
+    F(vkCmdDrawIndexedIndirect) F(vkQueuePresentKHR) F(vkQueueSubmit) F(vkResetFences) F(vkWaitForFences)
 
 // Keep these private: an exported variable named like a Vulkan function can
 // shadow the function when the loader opens a driver.

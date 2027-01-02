@@ -148,9 +148,9 @@ class ProvidersTest {
         assertFalse(ready(known = true, refresh = true))
         assertFalse(ready(known = false, refresh = false))
         val reasons = listOf(
-            FakeHost(recipe, game = hadesGame, incompatible = "too old"), FakeHost(recipe.copy(unavailable = "gone"), game = hadesGame), FakeHost(recipe),
+            FakeHost(recipe.copy(unavailable = "gone"), game = hadesGame), FakeHost(recipe),
         ).map { assertThrows(IllegalStateException::class.java) { runBlocking { HadesProvider.ready(it, false) } }.message }
-        assertEquals(listOf("too old", "gone", "Only the Steam version of Hades works"), reasons)
+        assertEquals(listOf("gone", "Only the Steam version of Hades works"), reasons)
         for (p in Providers.all - HadesProvider) assertFalse(p.id, runBlocking { p.ready(FakeHost(port), false) } || p.mustOpen)
     }
 
@@ -182,7 +182,7 @@ class ProvidersTest {
         private val terms: Boolean = false, private val answer: Boolean = true, override val game: LibraryGame = this@ProvidersTest.game,
         private val placeFails: Boolean = false, private val placed: Boolean = false,
         private val driverFails: Boolean = false, private val driverError: Exception = IllegalStateException("no answer"),
-        private val known: Boolean = false, private val incompatible: String? = null, private val fromAuthor: Boolean = false,
+        private val known: Boolean = false, private val fromAuthor: Boolean = false,
     ) : SetupHost {
         val did = mutableListOf<String>()
         val steps = mutableListOf<SetupStep>()
@@ -193,7 +193,6 @@ class ProvidersTest {
             override suspend fun sendDriver() { did += "driver"; if (driverFails) throw driverError }
         }
         override val hades = object : HadesTools {
-            override fun incompatibility() = incompatible
             override fun filesKnown() = known
             override suspend fun build(progress: (Float?, String) -> Unit) = File("hades.apk").also { did += "build hades" }
             override suspend fun install(apk: File) { did += "install hades" }

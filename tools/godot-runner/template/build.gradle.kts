@@ -21,7 +21,7 @@ android {
     for (v in versions) productFlavors.create(flavor(v)) { dimension = "engine"; versionName = v }
     sourceSets["main"].apply {
         manifest.srcFile("AndroidManifest.xml")
-        java.srcDirs("java", "../../bridge/java", "../../bridge/touch")
+        java.srcDirs("java", "input", "../../bridge/java", "../../bridge/touch")
         res.srcDirs("res")
         assets.srcDirs("assets")
     }

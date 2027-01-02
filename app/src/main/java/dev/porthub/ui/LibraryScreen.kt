@@ -251,7 +251,8 @@ fun LibraryScreen(home: Boolean, setHome: (Boolean) -> Unit, onOpen: (String) ->
     var tick by remember { mutableIntStateOf(0) }
     LifecycleResumeEffect(Unit) { tick++; onPauseOrDispose {} }
 
-    val rows = remember(library, catalogPorts) {
+    val answers by s.device.answers.collectAsStateWithLifecycle()
+    val rows = remember(library, catalogPorts, answers) {
         library.map { g ->
             val offers = Offers.forGame(g, s.recipes, s.catalog.matchesFor(g.name))
             val handWritten = offers.recipes.filter { it.unavailable == null }

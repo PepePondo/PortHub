@@ -105,6 +105,11 @@
   "file": "legal/hlslcc.txt"
  },
  {
+  "name": "SQLite",
+  "licence": "Public domain",
+  "file": "unity/sqlite-notice.txt"
+ },
+ {
   "name": "LLVM libc++",
   "licence": "Apache-2.0 with LLVM exception",
   "file": "legal/llvm-libc.txt"

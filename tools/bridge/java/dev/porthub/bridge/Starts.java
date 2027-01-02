@@ -50,7 +50,7 @@ public final class Starts {
             || fallbackFailed(c, driver[0], status(c)));
         boolean use = driver != null && !safe && !failed;
         file(c, DRIVER_USED).delete();
-        write(c, STARTING, use ? driver[0] : "-");
+        write(c, STARTING, (use ? driver[0] : "-") + "\n" + android.os.Process.myPid());
         StringBuilder with = new StringBuilder(safe ? "safe mode" : "");
         if (!safe) for (String s : BridgeProvider.SETTINGS) {
             int v = BridgeProvider.setting(c, s);
@@ -70,7 +70,10 @@ public final class Starts {
         try {
             ActivityManager am = (ActivityManager) c.getSystemService(Context.ACTIVITY_SERVICE);
             if (am == null) return false;
-            List<ApplicationExitInfo> exits = am.getHistoricalProcessExitReasons(c.getPackageName(), 0, 8);
+            // Unity restarts after a permission grant. That process's exit can have the same
+            // timestamp as the new starting file. Only consider the process that wrote it.
+            int pid = startingPid(line(c, STARTING, 1));
+            List<ApplicationExitInfo> exits = am.getHistoricalProcessExitReasons(c.getPackageName(), pid, 8);
             boolean found = false;
             for (ApplicationExitInfo e : exits) {
                 if (e.getTimestamp() < since || !c.getPackageName().equals(e.getProcessName())) continue;
@@ -82,6 +85,12 @@ public final class Starts {
         } catch (RuntimeException ignored) {
             return false;
         }
+    }
+
+    /** Old markers contain just a driver. Zero keeps the package-wide lookup for them. */
+    static int startingPid(String value) {
+        try { return Math.max(0, Integer.parseInt(value)); }
+        catch (NumberFormatException ignored) { return 0; }
     }
 
     /** The game got going, or the player left it. */

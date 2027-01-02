@@ -22,9 +22,9 @@ android {
         applicationId = "dev.porthub"
         minSdk = 26
         targetSdk = 36
-        versionCode = 50
+        versionCode = 51
         testInstrumentationRunner = "dev.porthub.BridgeCheck"
-        versionName = "0.5.3"
+        versionName = "0.6.0"
         // Where reports go that players choose to send (docs/report-gateway.md). Releases set it, and tools/check_release.py checks that. Empty: PortHub offers no sending.
         buildConfigField("String", "REPORTS_URL", "\"${project.findProperty("porthub.reportsUrl") ?: ""}\"")
         // The Ko-fi page (docs/supporter-preview.md). Empty: PortHub doesn't show one yet.
@@ -39,6 +39,9 @@ android {
     // The screenshot helpers in androidTest aren't part of the app.
     lint { ignoreTestSources = true }
 
+    if (providers.gradleProperty("porthub.thorQa").orNull == "true") {
+        buildTypes.getByName("debug").applicationIdSuffix = ".thorqa"
+    }
     buildTypes {
         release {
             isMinifyEnabled = false
@@ -51,7 +54,7 @@ android {
     }
     kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
     buildFeatures { compose = true; buildConfig = true }
-    sourceSets.getByName("test").java.srcDirs("../tools/hades-runner/installer", "../tools/bridge/java", "../tools/bridge/standalone")
+    sourceSets.getByName("test").java.srcDirs("../tools/hades-runner/installer", "../tools/bridge/java", "../tools/bridge/standalone", "../tools/godot-runner/template/input")
     // The touch controls are drawn by the same code in PortHub's editor and in the games' apps.
     sourceSets.getByName("main").java.srcDir("../tools/bridge/touch")
     // Supply the generated runner and recipe together, without any Steam game files.
@@ -119,6 +122,14 @@ val windowsTemplateAsset = tasks.register<TemplateAsset>("windowsTemplateAsset")
     dependsOn(":windows-template:assembleRelease")
     apkDir.set(project(":windows-template").layout.buildDirectory.dir("outputs/apk/release"))
     assetPath.set("windows/windows-template.apk")
+}
+/** The adapters of ports that get their own app (ports/OwnApp.kt) as <name>/template.apk. */
+val ownAppAssets = listOf("furi", "dishonored").map { name ->
+    tasks.register<TemplateAsset>("${name}TemplateAsset") {
+        dependsOn(":$name-template:assembleRelease")
+        apkDir.set(project(":$name-template").layout.buildDirectory.dir("outputs/apk/release"))
+        assetPath.set("$name/template.apk")
+    }
 }
 /** The Godot runner's template (tools/godot-runner/template) as godot/godot-<version>.apk. */
 val godotTemplateAssets = listOf("4.1.1", "4.2.2", "4.4.1", "4.6.3").map { version ->
@@ -223,6 +234,7 @@ androidComponents {
     onVariants { it.instrumentation.transformClassesWith(NativeChunkAes::class.java, InstrumentationScope.ALL) {} }
     onVariants { it.instrumentation.transformClassesWith(PacedWrites::class.java, InstrumentationScope.ALL) {} }
     onVariants { variant ->
+        ownAppAssets.forEach { variant.sources.assets?.addGeneratedSourceDirectory(it, TemplateAsset::outDir) }
         godotTemplateAssets.forEach { variant.sources.assets?.addGeneratedSourceDirectory(it, TemplateAsset::outDir) }
         variant.sources.assets?.addGeneratedSourceDirectory(macosTemplateAsset, TemplateAsset::outDir)
         variant.sources.assets?.addGeneratedSourceDirectory(windowsTemplateAsset, TemplateAsset::outDir)

@@ -8,7 +8,7 @@ cd "$(dirname "$0")"
 : "${ADRENOTOOLS:?set ADRENOTOOLS to the checkout used for tools/gpu-probe}"
 cmake -S . -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK/build/cmake/android.toolchain.cmake" \
     -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-31 -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBOX64="$BOX64" \
-    -DANDROID_STL=c++_static -DADRENOTOOLS="$ADRENOTOOLS"
+    -DANDROID_STL=c++_static -DADRENOTOOLS="$ADRENOTOOLS" -DWINDOWS_PROFILE_JIT="${WINDOWS_PROFILE_JIT:-OFF}"
 cmake --build build
 BIN=$(ls -d "$ANDROID_NDK"/toolchains/llvm/prebuilt/*/bin | head -1)
 "$BIN/llvm-strip" build/libporthub_windows.so -o ../../app/src/main/jniLibs/arm64-v8a/libporthub_windows.so

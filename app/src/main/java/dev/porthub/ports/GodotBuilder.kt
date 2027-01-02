@@ -81,7 +81,7 @@ class GodotBuilder(
         try {
             val props = "pack=${pack.path}\nsaves=${saves.path}\nsettings=height,fps\n" + (if (mount) "mount=on\n" else "") + spec.dotnet?.let { "dotnet=${it.name}\n" }.orEmpty() + recipe.steamCheck?.let { "steamApp=$it\n" }.orEmpty() + PortBridge.saveProperty(recipe, placer.savesDir(recipe)) + hostProperties()
             RunnerApk("godot/godot-${spec.version}.apk", TEMPLATE_PACKAGE, TEMPLATE_TITLE)
-                .build(context, unity, unsigned, spec.packageName, recipe.game ?: recipe.name, icon, props, libs + native, inside + code)
+                .build(context, unity, unsigned, spec.packageName, recipe.game ?: recipe.name, icon, props + inputProperties(spec), libs + native, inside + code)
             progress(null, "Signing the game's app")
             unity.sign(unsigned, signed)
             signed
@@ -94,6 +94,13 @@ class GodotBuilder(
     }
 
     companion object {
+        // Android triggers are normalized in Godot 4.6. The older templates expect the full signed range.
+        internal fun inputProperties(spec: GodotSpec): String {
+            if (!spec.gamepad) return ""
+            val signed = spec.version.substringBeforeLast('.') in setOf("4.1", "4.2", "4.4")
+            return "touch=on\n" + if (signed) "signedTriggers=on\n" else ""
+        }
+
         /** What Godot itself keeps next to the saves. */
         val CACHES = listOf("shader_cache", "vulkan", "logs")
 

@@ -12,6 +12,7 @@ import java.io.File
 import java.io.FilterInputStream
 import java.io.InputStream
 import java.security.MessageDigest
+import kotlin.coroutines.coroutineContext
 
 /**
  * The Mono class libraries (mscorlib, System, ...) that Windows builds of Unity 2018+ need replaced: they ship the
@@ -28,8 +29,12 @@ class UnityClassLibs(private val context: Context, private val http: OkHttpClien
         val out = dir(spec)
         if (isReady(spec)) return@withContext out
         check(spec.url.startsWith("https://")) { "Unity's Editor link isn't secure: ${spec.url}" }
-        val tmp = File(out.path + ".part")
-        tmp.deleteRecursively()
+        withUnityPartial(out) { tmp -> unpackLibraries(spec, tmp, out, progress) }
+        doneMarker(spec).writeText(spec.digest)
+        out
+    }
+
+    private suspend fun unpackLibraries(spec: UnityClassLibsSpec, tmp: File, out: File, progress: (Float?, String) -> Unit) {
         tmp.mkdirs()
         val hashes = sortedMapOf<String, String>()
         http.newCall(Request.Builder().url(spec.url).build()).execute().use { r ->
@@ -46,7 +51,7 @@ class UnityClassLibs(private val context: Context, private val http: OkHttpClien
                 }
             }
             extract(XZInputStream(counted.buffered(1 shl 16)), spec.folder, tmp, hashes) {
-                ensureActive()
+                coroutineContext.ensureActive()
                 report()
             }
         }
@@ -55,8 +60,6 @@ class UnityClassLibs(private val context: Context, private val http: OkHttpClien
         check(got == spec.digest) { tmp.deleteRecursively(); "Mono's libraries from Unity's Editor don't match what PortHub expects. Try again." }
         out.deleteRecursively()
         check(tmp.renameTo(out)) { "Couldn't save Mono's libraries" }
-        doneMarker(spec).writeText(spec.digest)
-        out
     }
 
     private class Counting(input: InputStream) : FilterInputStream(input) {

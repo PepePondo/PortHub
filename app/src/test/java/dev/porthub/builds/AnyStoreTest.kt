@@ -3,6 +3,7 @@ package dev.porthub.builds
 import dev.porthub.ports.DataPlacer
 import dev.porthub.ports.DataSpec
 import dev.porthub.ports.RecipeRepository
+import dev.porthub.ports.UnityBuilder
 import dev.porthub.store.LibraryGame
 import dev.porthub.store.Store
 import org.junit.Assert.assertEquals
@@ -114,7 +115,20 @@ class AnyStoreTest {
     @Test fun gamesThatCloseWithoutSteamGetItsRealAnswer() {
         val asks = recipes.filter { it.steamCheck != null }.map { it.id }
         // Only those that don't run without it, or only as a demo: the others are told that Steam isn't there, and never ask again after 30 days.
-        assertEquals(setOf("terraria-tmodloader", "monomoon-godot", "digseum-godot", "nodebuster-godot"), asks.toSet())
+        assertEquals(setOf("terraria-tmodloader", "solar-2-ral", "monomoon-godot", "digseum-godot", "nodebuster-godot", "monster-train-unity"), asks.toSet())
+    }
+
+    @Test fun monoRequiresConfirmationOnlyForSteamCopiesAndRejectsMissingIds() {
+        val base = recipes.single { it.id == "slime-rancher-unity" }
+        val checked = base.copy(unity = requireNotNull(base.unity).copy(needsSteam = true), steamAppIds = listOf(123))
+        assertNull(base.steamCheck)
+        assertEquals("", UnityBuilder.steamProperty(base, true))
+        assertEquals(123, checked.steamCheck)
+        assertEquals("steamApp=123\n", UnityBuilder.steamProperty(checked, true))
+        assertEquals("", UnityBuilder.steamProperty(checked, false))
+        for (ids in listOf(emptyList(), listOf(0), listOf(-1))) {
+            assertThrows(IllegalArgumentException::class.java) { UnityBuilder.steamProperty(checked.copy(steamAppIds = ids), true) }
+        }
     }
 
     @Test fun portsSayWhichFilesTheyNeed() {

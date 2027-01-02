@@ -3,6 +3,7 @@
 // when the driver doesn't expose them.
 #include "shim.h"
 #include "wsi.h"
+#include "bc_layer.h"
 #include <unistd.h>
 #include <pthread.h>
 #include <stdlib.h>
@@ -72,26 +73,43 @@ static int hides_bc7(VkFormat format)
     const char *bc3 = getenv("PORTHUB_HADES_BC3");
     return bc3 && bc3[0] && bc3[0] != '0';
 }
+// The game asks about formats before it makes a device.
+static void bc_look_once(VkPhysicalDevice gpu)
+{
+    static VkPhysicalDevice looked;
+    if (__atomic_exchange_n(&looked, gpu, __ATOMIC_ACQ_REL) != gpu) bc_look(gpu, vkGetPhysicalDeviceFormatProperties);
+}
 static void format_properties(VkPhysicalDevice gpu, VkFormat format, VkFormatProperties *out)
 {
+    bc_look_once(gpu);
     vkGetPhysicalDeviceFormatProperties(gpu, format, out);
+    bc_format_properties(format, out);
     if (hides_bc7(format)) memset(out, 0, sizeof *out);
 }
 static void format_properties2(VkPhysicalDevice gpu, VkFormat format, VkFormatProperties2 *out)
 {
+    bc_look_once(gpu);
     vkGetPhysicalDeviceFormatProperties2(gpu, format, out);
+    if (out) bc_format_properties(format, &out->formatProperties);
     if (out && hides_bc7(format)) memset(&out->formatProperties, 0, sizeof out->formatProperties);
 }
 static VkResult image_format_properties(VkPhysicalDevice gpu, VkFormat format, VkImageType type,
     VkImageTiling tiling, VkImageUsageFlags usage, VkImageCreateFlags flags, VkImageFormatProperties *out)
 {
     if (hides_bc7(format)) return VK_ERROR_FORMAT_NOT_SUPPORTED;
-    return vkGetPhysicalDeviceImageFormatProperties(gpu, format, type, tiling, usage, flags, out);
+    bc_look_once(gpu);
+    return vkGetPhysicalDeviceImageFormatProperties(gpu, bc_asked(format), type, tiling, usage, flags, out);
 }
 static VkResult image_format_properties2(VkPhysicalDevice gpu, const VkPhysicalDeviceImageFormatInfo2 *info,
     VkImageFormatProperties2 *out)
 {
     if (info && hides_bc7(info->format)) return VK_ERROR_FORMAT_NOT_SUPPORTED;
+    if (info) bc_look_once(gpu);
+    if (info && bc_stands_in(info->format)) {
+        VkPhysicalDeviceImageFormatInfo2 asked = *info;
+        asked.format = bc_asked(info->format);
+        return vkGetPhysicalDeviceImageFormatProperties2(gpu, &asked, out);
+    }
     return vkGetPhysicalDeviceImageFormatProperties2(gpu, info, out);
 }
 
@@ -163,6 +181,7 @@ static void drop_device(VkDevice d, const void *guest)
         warm_cache = VK_NULL_HANDLE;
     }
     vkDestroyDevice(d, NULL);
+    bc_forget();
 }
 
 static VkResult create_device(VkPhysicalDevice gpu, const VkDeviceCreateInfo *info,
@@ -173,6 +192,7 @@ static VkResult create_device(VkPhysicalDevice gpu, const VkDeviceCreateInfo *in
     vkGetPhysicalDeviceProperties(gpu, &props);
     VkResult r = vkCreateDevice(gpu, info, NULL, out);
     chain.gpu = gpu;
+    if (r == VK_SUCCESS) bc_device(gpu, *out, vkGetDeviceProcAddr, vkGetPhysicalDeviceMemoryProperties);
     if (r == VK_SUCCESS && !warm_device) open_cache(*out, &props);
     fprintf(stderr, "[hades] engine vkCreateDevice on %s returned %d\n", props.deviceName, r);
     return r;
@@ -224,8 +244,8 @@ static VkResult create_report(VkInstance instance, const VkDebugReportCallbackCr
 
 // Allocation callbacks contain guest code. Always use matching native
 // allocation and destruction, even when the game supplies a custom allocator.
-#define OBJECTS(X) X(Buffer) X(BufferView) X(CommandPool) X(DescriptorPool) \
-    X(DescriptorSetLayout) X(DescriptorUpdateTemplate) X(Event) X(Fence) X(Framebuffer) X(Image) \
+#define OBJECTS(X) X(BufferView) X(DescriptorPool) \
+    X(DescriptorSetLayout) X(DescriptorUpdateTemplate) X(Event) X(Fence) X(Framebuffer) \
     X(PipelineCache) X(PipelineLayout) X(QueryPool) X(Sampler) \
     X(Semaphore) X(ShaderModule)
 #define OBJECT(type) \
@@ -234,6 +254,42 @@ static VkResult make_##type(VkDevice d, const Vk##type##CreateInfo *ci, const vo
 static void drop_##type(VkDevice d, Vk##type obj, const void *a) \
 { (void)a; vkDestroy##type(d, obj, NULL); }
 OBJECTS(OBJECT)
+// These go through bc_layer.c, which stands in for PC texture formats the driver can't read.
+// The engine's own render targets are BGRA, like a PC's screen. Android's is RGBA, and one render pass draws to both. So
+// the targets are RGBA too: the pass, its images and their views have to agree. Adreno doesn't mind when they don't,
+// Mali swaps red and blue.
+static VkImage targets[256];
+static pthread_mutex_t targets_lock = PTHREAD_MUTEX_INITIALIZER;
+static int target(VkImage from, VkImage to)
+{
+    pthread_mutex_lock(&targets_lock);
+    unsigned i = 0;
+    while (i < 256 && targets[i] != from) ++i;
+    if (i < 256) targets[i] = to;
+    pthread_mutex_unlock(&targets_lock);
+    return i < 256;
+}
+static VkResult make_Image(VkDevice d, const VkImageCreateInfo *ci, const void *a, VkImage *out)
+{
+    (void)a;
+    if (ci->format != VK_FORMAT_B8G8R8A8_UNORM || !(ci->usage & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT))
+        return bc_create_image(d, ci, out);
+    VkImageCreateInfo copy = *ci;
+    copy.format = VK_FORMAT_R8G8B8A8_UNORM;
+    VkResult r = bc_create_image(d, &copy, out);
+    if (r == VK_SUCCESS && !target(VK_NULL_HANDLE, *out)) fprintf(stderr, "[hades] too many render targets\n");
+    return r;
+}
+static void drop_Image(VkDevice d, VkImage i, const void *a)
+{
+    (void)a;
+    if (i) target(i, VK_NULL_HANDLE);
+    bc_destroy_image(d, i);
+}
+static VkResult make_Buffer(VkDevice d, const VkBufferCreateInfo *ci, const void *a, VkBuffer *out) { (void)a; return vkCreateBuffer(d, ci, NULL, out); }
+static void drop_Buffer(VkDevice d, VkBuffer b, const void *a) { (void)a; bc_destroy_buffer(d, b); }
+static VkResult make_CommandPool(VkDevice d, const VkCommandPoolCreateInfo *ci, const void *a, VkCommandPool *out) { (void)a; return vkCreateCommandPool(d, ci, NULL, out); }
+static void drop_CommandPool(VkDevice d, VkCommandPool p, const void *a) { (void)a; bc_destroy_pool(d, p); }
 // Desktop renderers may rely on color attachments surviving the end of
 // the pass. Tile GPUs discard them when the store operation is DONT_CARE.
 static VkResult make_pass(VkDevice d, const VkRenderPassCreateInfo *ci, const void *a, VkRenderPass *out)
@@ -254,9 +310,9 @@ static VkResult make_pass(VkDevice d, const VkRenderPassCreateInfo *ci, const vo
 static void drop_pass(VkDevice d, VkRenderPass pass, const void *a)
 { (void)a; vkDestroyRenderPass(d, pass, NULL); }
 static VkResult allocate(VkDevice d, const VkMemoryAllocateInfo *i, const void *a, VkDeviceMemory *m)
-{ (void)a; return vkAllocateMemory(d, i, NULL, m); }
+{ (void)a; return bc_allocate_memory(d, i, m); }
 static void deallocate(VkDevice d, VkDeviceMemory m, const void *a)
-{ (void)a; vkFreeMemory(d, m, NULL); }
+{ (void)a; bc_free_memory(d, m); }
 static void register_queue(VkDevice d, u32 family, VkQueue q)
 {
     if (!q) return;
@@ -461,6 +517,8 @@ static VkResult make_view(VkDevice d, const VkImageViewCreateInfo *ci, const voi
             fprintf(stderr,"[hades] backbuffer view %u format %d\n",i,ci->format);
             copy.format = VK_FORMAT_R8G8B8A8_UNORM;
         }
+    if (copy.format == VK_FORMAT_B8G8R8A8_UNORM && target(ci->image, ci->image)) copy.format = VK_FORMAT_R8G8B8A8_UNORM;
+    bc_view(&copy);
     return vkCreateImageView(d, &copy, NULL, out);
 }
 static void drop_view(VkDevice d, VkImageView v, const void *a)
@@ -622,17 +680,21 @@ static struct { bx_import_t im; void *bridge; } commands[] = {
     ENTRY(vkCreateDevice, create_device),
     ENTRY(vkDestroyDevice, drop_device),
 #define PAIR(type) ENTRY(vkCreate##type, make_##type), ENTRY(vkDestroy##type, drop_##type),
-    OBJECTS(PAIR)
+    OBJECTS(PAIR) PAIR(Buffer) PAIR(CommandPool) PAIR(Image)
     ENTRY(vkCreateImageView, make_view), ENTRY(vkDestroyImageView, drop_view),
     ENTRY(vkCreateRenderPass, make_pass), ENTRY(vkDestroyRenderPass, drop_pass),
     ENTRY(vkCreateGraphicsPipelines, pipelines), ENTRY(vkDestroyPipeline, drop_pipeline),
     ENTRY(vkAllocateMemory, allocate), ENTRY(vkFreeMemory, deallocate),
     ENTRY(vkCreateSwapchainKHR, make_swap), ENTRY(vkDestroySwapchainKHR, drop_swap),
+    ENTRY(vkAllocateCommandBuffers, bc_allocate_commands), ENTRY(vkFreeCommandBuffers, bc_free_commands),
+    ENTRY(vkResetCommandPool, bc_reset_pool), ENTRY(vkBeginCommandBuffer, bc_begin), ENTRY(vkResetCommandBuffer, bc_reset),
+    ENTRY(vkBindBufferMemory, bc_bind_buffer), ENTRY(vkMapMemory, bc_map_memory), ENTRY(vkUnmapMemory, bc_unmap_memory),
+    ENTRY(vkBindBufferMemory2, bc_bind_buffers), ENTRY(vkBindBufferMemory2KHR, bc_bind_buffers),
+    ENTRY(vkCmdCopyBufferToImage, bc_upload), ENTRY(vkCmdCopyImageToBuffer, bc_download), ENTRY(vkCmdCopyImage, bc_copy),
     ENTRY(vkGetSwapchainImagesKHR, swap_images), ENTRY(vkAcquireNextImageKHR, acquire), ENTRY(vkQueuePresentKHR, present),
     ENTRY(vkGetDeviceQueue, get_queue), ENTRY(vkGetDeviceQueue2, get_queue2),
     DIRECT(vkDeviceWaitIdle), DIRECT(vkQueueWaitIdle), DIRECT(vkQueueSubmit),
-    DIRECT(vkAllocateCommandBuffers), DIRECT(vkFreeCommandBuffers), DIRECT(vkResetCommandPool),
-    DIRECT(vkBeginCommandBuffer), DIRECT(vkEndCommandBuffer), DIRECT(vkResetCommandBuffer),
+    DIRECT(vkEndCommandBuffer),
     ENTRY(vkCreateDescriptorUpdateTemplateKHR, make_DescriptorUpdateTemplate),
     ENTRY(vkDestroyDescriptorUpdateTemplateKHR, drop_DescriptorUpdateTemplate),
     ENTRY(vkUpdateDescriptorSetWithTemplateKHR, NULL),
@@ -643,11 +705,11 @@ static struct { bx_import_t im; void *bridge; } commands[] = {
     DIRECT(vkGetBufferMemoryRequirements2), DIRECT(vkGetImageMemoryRequirements2),
     ENTRY(vkGetBufferMemoryRequirements2KHR, NULL),
     ENTRY(vkGetImageMemoryRequirements2KHR, NULL),
-    DIRECT(vkBindBufferMemory), DIRECT(vkBindImageMemory), DIRECT(vkMapMemory), DIRECT(vkUnmapMemory),
+    DIRECT(vkBindImageMemory),
     DIRECT(vkFlushMappedMemoryRanges), DIRECT(vkInvalidateMappedMemoryRanges),
     DIRECT(vkCmdPipelineBarrier), DIRECT(vkCmdClearColorImage), DIRECT(vkCmdClearDepthStencilImage),
-    DIRECT(vkCmdCopyBuffer), DIRECT(vkCmdCopyBufferToImage), DIRECT(vkCmdCopyImageToBuffer),
-    DIRECT(vkCmdCopyImage), DIRECT(vkCmdBlitImage), DIRECT(vkCmdFillBuffer), DIRECT(vkCmdUpdateBuffer),
+    DIRECT(vkCmdCopyBuffer),
+    DIRECT(vkCmdBlitImage), DIRECT(vkCmdFillBuffer), DIRECT(vkCmdUpdateBuffer),
     DIRECT(vkCmdBeginRenderPass), DIRECT(vkCmdEndRenderPass), DIRECT(vkCmdBindPipeline),
     DIRECT(vkCmdBindDescriptorSets), DIRECT(vkCmdSetViewport), DIRECT(vkCmdSetScissor),
     DIRECT(vkCmdBindVertexBuffers), DIRECT(vkCmdBindIndexBuffer), DIRECT(vkCmdPushConstants),

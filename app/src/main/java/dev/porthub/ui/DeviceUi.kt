@@ -138,7 +138,7 @@ private fun WarningsSwitch() {
         Column(Modifier.weight(1f)) {
             Text("Warn me about games that may not work here", style = MaterialTheme.typography.bodyMedium)
             Text(
-                "Asked once, before anything is downloaded. Games that can't work are always stopped.",
+                "Asked once, before anything is downloaded.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -154,12 +154,12 @@ internal fun CompatibilityRow(recipe: Recipe, onTell: (() -> Unit)? = null) {
     val fit = remember(recipe, profile) { device.check(recipe) }
     var open by remember { mutableStateOf(false) }
     IconRow(
-        if (fit.fit == Fit.LIMITED || fit.fit == Fit.BLOCKED) Icons.Outlined.ErrorOutline else Icons.Outlined.VerifiedUser, fit.fit.label,
+        if (fit.fit == Fit.LIMITED || fit.fit == Fit.UNFIT) Icons.Outlined.ErrorOutline else Icons.Outlined.VerifiedUser, fit.fit.label,
         // Meeting the requirements isn't the same as somebody having played it.
         when (fit.fit) {
             Fit.TESTED -> "PortHub set it up and played it"
             Fit.MEETS -> "Not played on this model yet"
-            Fit.LIMITED, Fit.BLOCKED -> "See why"
+            Fit.LIMITED, Fit.UNFIT -> "See why"
             Fit.UNKNOWN -> "Its port doesn't say what it needs"
         },
         tint = fit.fit.color(),
@@ -167,7 +167,7 @@ internal fun CompatibilityRow(recipe: Recipe, onTell: (() -> Unit)? = null) {
     if (open) PanelDialog({ open = false }) {
         Text("Compatibility", style = MaterialTheme.typography.titleLarge)
         Text(fit.fit.label)
-        (fit.blocks + fit.advice).forEach { Text(it, color = if (fit.fit == Fit.BLOCKED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.tertiary) }
+        (fit.unmet + fit.advice).forEach { Text(it, color = if (fit.fit == Fit.UNFIT) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.tertiary) }
         dev.porthub.device.RuntimeResolver.engine(recipe)?.let { Text("Runs on $it", color = PanelColors.subtle) }
         PlayerWords(recipe, onTell?.let { tell -> { open = false; tell() } })
         DeviceRows(profile)
@@ -179,7 +179,7 @@ internal fun CompatibilityRow(recipe: Recipe, onTell: (() -> Unit)? = null) {
 internal fun Fit.color() = when (this) {
     Fit.TESTED, Fit.MEETS -> PanelColors.good
     Fit.LIMITED -> MaterialTheme.colorScheme.tertiary
-    Fit.BLOCKED -> MaterialTheme.colorScheme.error
+    Fit.UNFIT -> MaterialTheme.colorScheme.error
     Fit.UNKNOWN -> PanelColors.subtle
 }
 
@@ -200,7 +200,7 @@ private fun Assessment(profile: DeviceProfile) {
             Text("Of the ${verdict.all} PC games PortHub can set up:", style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle)
             Tally(verdict.fine, "meet the requirements", PanelColors.good)
             Tally(verdict.doubtful, "may have performance problems", MaterialTheme.colorScheme.tertiary)
-            Tally(verdict.blocked, "don't meet the requirements", MaterialTheme.colorScheme.error)
+            Tally(verdict.unfit, "don't meet the requirements", MaterialTheme.colorScheme.error)
             Text("That's from what each port asks for, not from playing it here. A game's page says more, before anything is downloaded.", style = MaterialTheme.typography.bodyMedium, color = PanelColors.subtle)
         }
     }
@@ -209,7 +209,7 @@ private fun Assessment(profile: DeviceProfile) {
 /** The games by how they fit, as one bar. */
 @Composable
 private fun FitBar(v: dev.porthub.device.DeviceVerdict) = Row(Modifier.padding(vertical = 6.dp).fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp)), Arrangement.spacedBy(2.dp)) {
-    for ((n, color) in listOf(v.fine to PanelColors.good, v.doubtful to MaterialTheme.colorScheme.tertiary, v.blocked to MaterialTheme.colorScheme.error)) if (n > 0) Box(Modifier.weight(n.toFloat()).fillMaxHeight().background(color))
+    for ((n, color) in listOf(v.fine to PanelColors.good, v.doubtful to MaterialTheme.colorScheme.tertiary, v.unfit to MaterialTheme.colorScheme.error)) if (n > 0) Box(Modifier.weight(n.toFloat()).fillMaxHeight().background(color))
 }
 
 @Composable
@@ -220,7 +220,7 @@ private fun Tally(count: Int, text: String, color: Color) {
     }
 }
 
-private val BEST = listOf(Fit.TESTED, Fit.MEETS, Fit.UNKNOWN, Fit.LIMITED, Fit.BLOCKED)
+private val BEST = listOf(Fit.TESTED, Fit.MEETS, Fit.UNKNOWN, Fit.LIMITED, Fit.UNFIT)
 
 /** Home, once, for players who used PortHub before it had the first-run guide. */
 @Composable
