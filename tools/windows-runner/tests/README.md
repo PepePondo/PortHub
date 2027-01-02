@@ -10,6 +10,19 @@ The script runs hello, rewrite, bench32, io_thread, dynamic and exception twice,
 
 Add `-Graphics` to test the COM converters against native Windows D3D9 in a hidden window. This requires a hardware D3D9 device. The host test calls the converters directly and replaces the Box64 execution boundary with Windows calls. It reads back colored and textured triangles, including an indexed draw. input_state checks device callbacks and polled state against synthetic snapshots. sound_mix exercises the PCM mixer without opening a sound device. Occlusion is expected. Only the device tests below exercise Box64, DXVK and Android presentation.
 
+## Legacy runtime and helper DLL checks
+
+The Windows build creates a small import library from crt32.def for the fixtures. This selects msvcrt.dll explicitly even on a UCRT toolchain. No system DLL is copied. Run only the guest builds listed below through PortHub. Start each in an empty writable fixture directory with the interpreter enabled, then repeat with the normal translator. Expect exit 0.
+
+| Guest | What to check |
+|---|---|
+| paths32, handles32 | ANSI and wide paths, temporary files, file moves, enumeration, stream lengths, locks, handle output width, shared view lifetime and pipe byte counts. |
+| runtime32, calendar32, startup32 | Guest environment expansion, locale callback, process and thread exit codes, leap dates, FILETIME conversions, time formatting and case comparisons. |
+| reslookup32, modal32, monitor32 | Named RCDATA lookup, list messages by control ID and the current virtual display mode. |
+| crt32, vararg32, jump32 | Guest allocations, comparator callbacks, temporary names, x87 returns, explicit varargs, formatting truncation and repeated jumps. |
+
+math32 and frames32 are host models of the register stack and exception metadata. They exercise selected operations without Box64. Keep a real guest run of CRT callbacks, SEH3 filter selection, unwind and x87 calls on the device checklist. Retain the existing dispatch32 check separately.
+
 ## Retroid execution modes
 
 For the opt-in build run each fixture in a fresh process with KD_I386_INTERPRETER=1, then with it unset. Check the actual mode in the entry and elapsed-time logs. Box64 must also have its dynarec enabled for the second run. Compare the same binary and device. Exit time includes waits for input. Use bench32 for a fixed workload.
