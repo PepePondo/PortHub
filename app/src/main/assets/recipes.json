@@ -2002,6 +2002,27 @@
       ]
     },
     {
+      "id": "prototype-xhyn",
+      "name": "Prototype (XHYN-PH fork)",
+      "game": "Prototype",
+      "steamAppIds": [
+        10150
+      ],
+      "apk": {
+        "repo": "XHYN-PH/protodroid",
+        "tag": "latest",
+        "assetPattern": "\\.apk$"
+      },
+      "data": {
+        "mode": "none"
+      },
+      "experimental": true,
+      "verified": false,
+      "notes": "The separate ProtoDroid and proto-re installers remain available for supported PC builds.",
+      "unavailable": "XHYN-PH has not published an Android APK for this repository.",
+      "primary": false
+    },
+    {
       "id": "proto-re",
       "name": "Prototype (proto-re)",
       "game": "Prototype",
