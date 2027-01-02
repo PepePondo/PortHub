@@ -83,7 +83,28 @@ extern uint32_t guest32_handles(const char *,const uint32_t *);
 extern uint32_t guest32_runtime(const char *,const uint32_t *);
 extern uint32_t guest32_calendar(const char *,const uint32_t *);
 extern uint32_t guest32_crt(const char *,const uint32_t *);
+extern uint32_t guest32_math(const char *,const uint32_t *);
 static entry32 api[] = {
+    {"atof",1,NULL,"msvcrt.dll",NULL,guest32_math,CDECL32},
+    {"_CIcosh",0,NULL,"msvcrt.dll",NULL,guest32_math,CDECL32},
+    {"_CIexp",0,NULL,"msvcrt.dll",NULL,guest32_math,CDECL32},
+    {"_CIsinh",0,NULL,"msvcrt.dll",NULL,guest32_math,CDECL32},
+    {"_CItanh",0,NULL,"msvcrt.dll",NULL,guest32_math,CDECL32},
+    {"_fpclass",2,NULL,"msvcrt.dll",NULL,guest32_math,CDECL32},
+    {"_isnan",2,NULL,"msvcrt.dll",NULL,guest32_math,CDECL32},
+    {"floor",2,NULL,"msvcrt.dll",NULL,guest32_math,CDECL32},
+    {"ldexp",3,NULL,"msvcrt.dll",NULL,guest32_math,CDECL32},
+    {"frexp",3,NULL,"msvcrt.dll",NULL,guest32_math,CDECL32},
+    {"_clearfp",0,NULL,"msvcrt.dll",NULL,guest32_math,CDECL32},
+    {"_CIsqrt",0,NULL,"msvcrt.dll",NULL,guest32_math,CDECL32},
+    {"ceil",2,NULL,"msvcrt.dll",NULL,guest32_math,CDECL32},
+    {"_controlfp",2,NULL,"msvcrt.dll",NULL,guest32_math,CDECL32},
+    {"_CIasin",0,NULL,"msvcrt.dll",NULL,guest32_math,CDECL32},
+    {"_finite",2,NULL,"msvcrt.dll",NULL,guest32_math,CDECL32},
+    {"_CIacos",0,NULL,"msvcrt.dll",NULL,guest32_math,CDECL32},
+    {"_CIfmod",0,NULL,"msvcrt.dll",NULL,guest32_math,CDECL32},
+    {"modf",3,NULL,"msvcrt.dll",NULL,guest32_math,CDECL32},
+    {"_CIpow",0,NULL,"msvcrt.dll",NULL,guest32_math,CDECL32},
     {"_adjust_fdiv",0,NULL,"msvcrt.dll",NULL,guest32_crt,CDECL32},
     {"_initterm",2,NULL,"msvcrt.dll",NULL,guest32_crt,CDECL32},
     {"srand",1,NULL,"msvcrt.dll",NULL,guest32_crt,CDECL32},
