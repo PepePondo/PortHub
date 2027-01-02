@@ -5601,6 +5601,23 @@
    "notes": ""
   },
   {
+   "id": "x-xhyn-ph-storm-bc-droid",
+   "title": "Naruto Shippuden: Ultimate Ninja Storm Revolution (XHYN STORM BC mod)",
+   "game": "Naruto Shippuden: Ultimate Ninja Storm Revolution",
+   "platforms": [
+    "android"
+   ],
+   "status": "alpha",
+   "sources": [
+    "https://github.com/XHYN-PH/STORM-BC-DROID"
+   ],
+   "originalSystems": [
+    "Xbox 360"
+   ],
+   "notes": "Requires Xbox 360 Revolution with the Connections mod already applied, including its matching default.xex and data folder. The retail Connections game is incompatible. This edition uses a closed-source engine and a different signing key from the original port. Back up saves before switching builds.",
+   "apkPattern": "^STORM\\.BC\\.apk$"
+  },
+  {
    "id": "x-kurkobein112-bit-fifa-street-2012-android-fifa-street",
    "title": "FIFA Street (FIFA Street 2012 Android)",
    "game": "FIFA Street",

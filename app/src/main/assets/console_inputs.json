@@ -1203,6 +1203,10 @@
   "pick": "folder",
   "needs": "The PC version's folder (Hod2.exe and its data), imported in the launcher."
  },
+ "xhyn-ph/storm-bc-droid": {
+  "pick": "folder",
+  "needs": "Requires Xbox 360 Revolution with the Connections mod already applied, including its matching default.xex and data folder. The retail Connections game is incompatible. This edition uses a closed-source engine and a different signing key from the original port. Back up saves before switching builds."
+ },
  "wigwoo1/daytona-arcade-port": {
   "pick": "pc",
   "needs": "Built on a computer: setup recompiles the game code from your ROM."
