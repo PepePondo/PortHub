@@ -147,6 +147,13 @@ static void invoke_impl(void *context, void *data)
     uint32_t a[12] = {0};
     memcpy(a, (void *)(sp + 4), bytes - 4);
 
+    if (!strcmp(call->name,"wvsprintfA")) {
+        uintptr_t end=(uintptr_t)stack+STACK_SIZE;
+        size_t words=a[2]>=(uintptr_t)stack && a[2]<=end ? (end-a[2])/4 : 0;
+        R_RAX=format32((void *)(uintptr_t)a[0],(void *)(uintptr_t)a[1],
+                       (void *)(uintptr_t)a[2],words);
+        return;
+    }
     if (call->convention==CDECL32 && !strcmp(call->name,"wsprintfA")) {
         size_t remaining=(uintptr_t)stack+STACK_SIZE-sp-bytes;
         R_RAX=format32((char *)(uintptr_t)a[0],(const char *)(uintptr_t)a[1],

@@ -413,6 +413,7 @@ static entry32 api[] = {
     USER(PackDDElParam,3), USER(UnpackDDElParam,4), USER(ReuseDDElParam,5), USER(FreeDDElParam,2),
     USER(GetMessageA,4), USER(GetMessageW,4), USER(GetMessageTime,0), USER(GetMessagePos,0),
     USER(GetKeyState,1), USER(InvalidateRect,3), USER(ValidateRect,2), USER(UpdateWindow,1),
+    USER(wvsprintfA,3),
     {"wsprintfA",2,NULL,"user32.dll",NULL,user32_guest,CDECL32},
     USER(CharUpperA,1),
     USER(LoadCursorA,2), USER(LoadCursorW,2), USER(GetCursor,0), USER(LoadIconA,2), USER(LoadIconW,2),

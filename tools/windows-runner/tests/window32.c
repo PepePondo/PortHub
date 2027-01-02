@@ -3,6 +3,14 @@
 #define UNICODE
 #endif
 #include <windows.h>
+static int __cdecl label(char *buf,const char *format,...)
+{
+    va_list args;
+    va_start(args,format);
+    int n=wvsprintfA(buf,format,args);
+    va_end(args);
+    return n;
+}
 static volatile DWORD created, dispatched, destroyed, command;
 static LRESULT CALLBACK receive(HWND w, UINT msg, WPARAM wp, LPARAM lp)
 {
@@ -26,6 +34,9 @@ void start(void)
 #else
     static WNDCLASSW wc;
 #endif
+    char sample[32];
+    if (label(sample,"%s-%03u","Test",7)!=8 || sample[5]!='0' || sample[7]!='7' ||
+        sample[8]) ExitProcess(31);
     wc.style=CS_HREDRAW;
     wc.hInstance = GetModuleHandle(NULL);
     wc.lpfnWndProc = receive;
