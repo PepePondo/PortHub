@@ -2351,10 +2351,16 @@ u32 user32_guest(const char *name, const u32 *a)
         return hwnd;
     }
     if (!strncmp(name,"GetClassInfo",12)) {
-        if (!proc || !a[2] || (a[0] && a[0]!=cls[4]) ||
-            (a[1]!=1 && !match_key32(a[1],class_name,name[12]=='W'))) return 0;
+        int ex=name[12]=='E';
+        if (!a[2] || !a[1]) { set_last_error(87); return 0; }
+        if (!proc || (a[0] && a[0]!=cls[4]) ||
+            (a[1]!=1 && !match_key32(a[1],class_name,name[ex ? 14 : 12]=='W'))) {
+            set_last_error(1411);
+            return 0;
+        }
         u32 *out=(void *)(uintptr_t)a[2];
-        memcpy(out,cls,40);
+        if (ex) *out++=48;
+        memcpy(out,cls,ex ? 44 : 40);
         out[9]=a[1];
         return 1;
     }

@@ -405,6 +405,7 @@ static entry32 api[] = {
     USER(SetPropA,3), USER(GetPropA,2), USER(RemovePropA,2),
     USER(SetPropW,3), USER(GetPropW,2), USER(RemovePropW,2),
     USER(RegisterWindowMessageA,1), USER(RegisterWindowMessageW,1),
+    USER(GetClassInfoExA,3), USER(GetClassInfoExW,3),
     USER(FindWindowA,2), USER(FindWindowW,2), USER(GetClassInfoA,3), USER(GetClassInfoW,3),
     USER(SetScrollInfo,4), USER(GetScrollInfo,3), USER(SetScrollRange,5), USER(GetScrollRange,4),
     USER(SetScrollPos,4), USER(GetScrollPos,2), USER(ShowScrollBar,3),

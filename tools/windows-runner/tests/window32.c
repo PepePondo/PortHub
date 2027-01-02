@@ -35,6 +35,12 @@ void start(void)
 #else
     if (!wc.hInstance || !RegisterClassW(&wc)) ExitProcess(1);
 #endif
+    struct { WNDCLASSEX value; DWORD guard; } info={0};
+    info.value.cbSize=sizeof info.value;
+    info.guard=0xfeedbeef;
+    if (!GetClassInfoEx(wc.hInstance,wc.lpszClassName,&info.value) ||
+        info.value.cbSize!=48 || info.value.style!=wc.style ||
+        info.value.lpfnWndProc!=receive || info.guard!=0xfeedbeef) ExitProcess(30);
     HWND w = CreateWindowEx(0,wc.lpszClassName,TEXT("Test"),WS_POPUP,17,23,320,240,
                              NULL,NULL,wc.hInstance,(void *)42);
     if (!w || !created) ExitProcess(2);
