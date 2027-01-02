@@ -54,6 +54,7 @@ static onebridge_t *gates;
 
 #include "api32.inc"
 #include "format32.inc"
+#include "scan32.inc"
 #define GATE_BYTES ((COUNT + 1 + DX32_SLOTS) * sizeof *gates)
 
 // A callback can re-enter a shim. Preserve the interrupted interpreter's
@@ -112,6 +113,20 @@ uint32_t guest32_enum_call(uint32_t fn, const void *info, unsigned bytes, uint32
 #include "fault32.inc"
 #include "runtime32.inc"
 #include "math32.inc"
+
+uint32_t guest32_vararg(const char *op,const uint32_t *a)
+{
+    x64emu_t *emu=bx_current_emu();
+    uintptr_t end=(uintptr_t)stack+STACK_SIZE;
+    if (*op=='s') {
+        uintptr_t start=R_ESP+12;
+        return scan32((void *)(uintptr_t)a[0],(void *)(uintptr_t)a[1],(void *)start,(end-start)/4);
+    }
+    // MSVC x86 va_list is a pointer to the original argument slots.
+    if (a[3]<(uintptr_t)stack || a[3]>end) return UINT32_MAX;
+    return print32((void *)(uintptr_t)a[0],a[1],(void *)(uintptr_t)a[2],
+                   (void *)(uintptr_t)a[3],(end-a[3])/4);
+}
 
 typedef uint64_t u;
 
