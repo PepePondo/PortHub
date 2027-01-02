@@ -109,6 +109,21 @@ uint32_t guest32_enum_call(uint32_t fn, const void *info, unsigned bytes, uint32
     return callback32(fn,args,2,info,bytes,0);
 }
 
+// One default output, represented by the NULL GUID accepted by Create8.
+// Keep both strings on the guest stack and allow reentrant sound calls.
+uint32_t guest32_ds_enum(const char *name,const uint32_t *a)
+{
+    if (!a[0]) return 0x80070057u;
+    static const char label[]="Primary Sound Driver";
+    unsigned step=name[strlen(name)-1]=='W' ? 2 : 1;
+    uint8_t text[2*(sizeof label+1)]={0};
+    for (unsigned i=0;i<sizeof label;i++) text[step*i]=label[i];
+    x64emu_t *emu=bx_current_emu();
+    uint32_t args[]={0,0,R_ESP-step,a[1]};
+    callback32(a[0],args,4,text,(sizeof label+1)*step,1);
+    return 0;
+}
+
 #include "exception32.inc"
 #include "fault32.inc"
 #include "runtime32.inc"
@@ -232,6 +247,8 @@ uint32_t guest32_lookup(const char *dll, const char *name)
     // Historical dsound ordinals share the exact same callable gates.
     if (dll && !strcasecmp(dll,"dsound.dll")) {
         if (!strcmp(name,"#1")) name="DirectSoundCreate";
+        else if (!strcmp(name,"#2")) name="DirectSoundEnumerateA";
+        else if (!strcmp(name,"#3")) name="DirectSoundEnumerateW";
         else if (!strcmp(name,"#11")) name="DirectSoundCreate8";
     }
     // This import is writable data, never a callable bridge.

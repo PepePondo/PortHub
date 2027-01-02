@@ -33,6 +33,7 @@
 #define guest32_environment unused_adapter
 #define guest32_module unused_adapter
 #define guest32_di unused_adapter
+#define guest32_ds_enum unused_adapter
 #define guest32_ds unused_adapter
 #define guest32_dx unused_adapter
 #define guest32_wave unused_adapter

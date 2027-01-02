@@ -55,6 +55,7 @@ extern void guest32_imported(const char *);
 #define MODULE(fn,n) {#fn, n, NULL, "kernel32.dll", NULL, guest32_module}
 extern uint32_t guest32_di(const char *, const uint32_t *);
 #define DI(type,fn,slot,n) {#type "." #fn, n, NULL, NULL, NULL, guest32_di},
+extern uint32_t guest32_ds_enum(const char *,const uint32_t *);
 extern uint32_t guest32_ds(const char *, const uint32_t *);
 #define DS(type,fn,slot,n) {#type "." #fn, n, NULL, NULL, NULL, guest32_ds},
 extern uint32_t guest32_exception(const char *,const uint32_t *);
@@ -358,6 +359,8 @@ static entry32 api[] = {
     {"VirtualProtect",4,NULL,"kernel32.dll",NULL,guest32_memory},
     {"VirtualFree",3,NULL,"kernel32.dll",NULL,guest32_memory},
     {"FlushInstructionCache",3,NULL,"kernel32.dll",NULL,guest32_memory},
+    {"DirectSoundEnumerateA",2,NULL,"dsound.dll",NULL,guest32_ds_enum},
+    {"DirectSoundEnumerateW",2,NULL,"dsound.dll",NULL,guest32_ds_enum},
     {"DirectSoundCreate", 3, NULL, "dsound.dll", NULL, guest32_ds},
     {"DirectSoundCreate8", 3, NULL, "dsound.dll", NULL, guest32_ds},
 #include "ds32_methods.def"

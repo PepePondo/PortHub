@@ -1,6 +1,12 @@
 // Check module identity, a callable stdcall gate, and failure on a missing name.
 #include <windows.h>
 typedef DWORD (WINAPI *get_pid)(void);
+static BOOL WINAPI output(GUID *id,char *label,char *driver,void *context)
+{
+    if (!id && label && *label && driver) ++*(unsigned *)context;
+    return FALSE;
+}
+typedef HRESULT (WINAPI *enumerate)(BOOL (WINAPI *)(GUID *,char *,char *,void *),void *);
 void start(void)
 {
     static STARTUPINFOA info;
@@ -28,6 +34,10 @@ void start(void)
     if (!QueryPerformanceCounter(&end) || end.QuadPart <= begin.QuadPart) ExitProcess(7);
     if (!FreeLibrary(mod)) ExitProcess(4);
     HMODULE sound=LoadLibraryA("dsound.dll");
+    unsigned calls=0;
+    enumerate devices=(enumerate)GetProcAddress(sound,MAKEINTRESOURCEA(2));
+    if (!devices || devices!=(enumerate)GetProcAddress(sound,"DirectSoundEnumerateA") ||
+        devices(output,&calls)!=S_OK || calls!=1) ExitProcess(14);
     if (!sound || !GetProcAddress(sound,"DirectSoundCreate8") ||
         GetProcAddress(sound,MAKEINTRESOURCEA(11))!=GetProcAddress(sound,"DirectSoundCreate8") ||
         !GetProcAddress(sound,"DirectSoundCreate") ||
