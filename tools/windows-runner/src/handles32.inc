@@ -75,6 +75,12 @@ static u32 mapping32(const u32 *a)
 
 u32 guest32_handles(const char *op,const u32 *a)
 {
+    int transfer=!strcmp(op,"ReadFile") || !strcmp(op,"WriteFile");
+    if (transfer && !a[4]) {
+        u64 (*sync_io)(u64,u64,u64,u64,u64)=find_fn("kernel32.dll",op);
+        if (!sync_io) { set_last_error(127); return 0; }
+        return sync_io(a[0],a[1],a[2],a[3],0);
+    }
     if (!strcmp(op,"CreateFileMappingA")) return mapping32(a);
     if (!strcmp(op,"MapViewOfFile") || !strcmp(op,"UnmapViewOfFile")) {
         pthread_mutex_lock(&view_lock32);
@@ -108,6 +114,37 @@ u32 guest32_handles(const char *op,const u32 *a)
     hobj_t *o=h_get(a[0]);
     if (!o || o->type!=H_FILE) { set_last_error(6); return 0; }
     int fd=o->fd;
+    // Complete positional disk I/O inline. The PE32 OVERLAPPED has two
+    // DWORD status fields, a split 64-bit offset and a 32-bit event.
+    if (transfer) {
+        u32 *ov=(void *)(uintptr_t)a[4];
+        u32 event=ov[4]&~1u;
+        hobj_t *signal=event ? h_get(event) : NULL;
+        if (event && (!signal || signal->type!=H_EVENT)) { set_last_error(6); return 0; }
+        u64 (*notify)(u64)=event ? find_fn("kernel32.dll","SetEvent") : NULL;
+        if (event && !notify) { set_last_error(127); return 0; }
+        off_t pos=(off_t)(((u64)ov[3]<<32)|ov[2]);
+        void *data=(void *)(uintptr_t)a[1];
+        ssize_t n;
+        do {
+            n=*op=='R' ? pread(fd,data,a[2],pos) : pwrite(fd,data,a[2],pos);
+        } while (n<0 && errno==EINTR);
+        int err=errno,eof=!n && a[2] && *op=='R';
+        ov[1]=n<0 ? 0 : (u32)n;
+        if (a[3]) memcpy((void *)(uintptr_t)a[3],ov+1,4);
+        ov[0]=n<0 ? 0xc0000001u : eof ? 0xc0000011u : 0;
+        if (notify) notify(event);
+        if (eof) { set_last_error(38); return 0; }
+        return n<0 ? path_error32(err) : 1;
+    }
+    if (!strcmp(op,"GetOverlappedResult")) {
+        const u32 *ov=(void *)(uintptr_t)a[1];
+        if (!ov || !a[2]) { set_last_error(87); return 0; }
+        if (ov[0]==0x103) { set_last_error(996); return 0; }
+        memcpy((void *)(uintptr_t)a[2],ov+1,4);
+        if (ov[0]) { set_last_error(ov[0]==0xc0000011u ? 38 : 31); return 0; }
+        return 1;
+    }
     if (!strcmp(op,"PeekNamedPipe")) {
         if (a[1] && a[2]) { set_last_error(50); return 0; }
         int n=0;

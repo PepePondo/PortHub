@@ -28,6 +28,19 @@ void start(void)
     DWORD n,v;
     if (!ReadFile(h,&v,4,&n,NULL) || n!=4 || v!=42 || !CloseHandle(h) ||
         !DeleteFileW(L"handle-test.tmp")) ExitProcess(6);
+    h=CreateFileA("position.tmp",GENERIC_READ|GENERIC_WRITE,0,0,CREATE_NEW,FILE_FLAG_OVERLAPPED,0);
+    OVERLAPPED ov={0};
+    ov.Offset=17;
+    ov.hEvent=CreateEventA(NULL,TRUE,FALSE,NULL);
+    if (h==INVALID_HANDLE_VALUE || !ov.hEvent ||
+        (!WriteFile(h,&v,4,NULL,&ov) && GetLastError()!=ERROR_IO_PENDING) ||
+        !GetOverlappedResult(h,&ov,&n,TRUE) || n!=4 || GetFileSize(h,NULL)!=21 ||
+        !ResetEvent(ov.hEvent)) ExitProcess(9);
+    v=0;
+    if ((!ReadFile(h,&v,4,NULL,&ov) && GetLastError()!=ERROR_IO_PENDING) ||
+        WaitForSingleObject(ov.hEvent,5000)!=WAIT_OBJECT_0 ||
+        !GetOverlappedResult(h,&ov,&n,FALSE) || n!=4 || v!=42 ||
+        !CloseHandle(ov.hEvent) || !CloseHandle(h) || !DeleteFileA("position.tmp")) ExitProcess(10);
     HANDLE r,w;
     if (!CreatePipe(&r,&w,NULL,0) || !WriteFile(w,&v,4,&n,NULL) ||
         !PeekNamedPipe(r,NULL,0,NULL,&n,NULL) || n!=4 ||

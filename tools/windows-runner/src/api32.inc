@@ -8,8 +8,6 @@
     X(TlsGetValue, 1) \
     X(TlsFree, 1) \
     X(Sleep, 1) \
-    X(WriteFile, 5) \
-    X(ReadFile, 5) \
     X(CreateFileA, 7) \
     X(GetFileSize, 2) \
     X(GetFileSizeEx, 2) \
@@ -196,6 +194,9 @@ static entry32 api[] = {
     {"SetEndOfFile",1,NULL,"kernel32.dll",NULL,guest32_handles},
     {"LockFile",5,NULL,"kernel32.dll",NULL,guest32_handles},
     {"UnlockFile",5,NULL,"kernel32.dll",NULL,guest32_handles},
+    {"ReadFile",5,NULL,"kernel32.dll",NULL,guest32_handles},
+    {"WriteFile",5,NULL,"kernel32.dll",NULL,guest32_handles},
+    {"GetOverlappedResult",4,NULL,"kernel32.dll",NULL,guest32_handles},
     {"GetFileTime",4,NULL,"kernel32.dll",NULL,guest32_handles},
     {"SetFileTime",4,NULL,"kernel32.dll",NULL,guest32_handles},
     {"GetFileInformationByHandle",2,NULL,"kernel32.dll",NULL,guest32_handles},
