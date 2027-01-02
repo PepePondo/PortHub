@@ -125,8 +125,17 @@ u32 guest32_paths(const char *op,const u32 *a)
         else {
             char *dest=path32(a[1],wide);
             // MoveFile must never replace an existing destination.
+            static pthread_mutex_t move_lock=PTHREAD_MUTEX_INITIALIZER;
+            pthread_mutex_lock(&move_lock);
             rc=syscall(SYS_renameat2,AT_FDCWD,path,AT_FDCWD,dest,1);
+            if (rc && (errno==EINVAL || errno==EOPNOTSUPP || errno==ENOSYS)) {
+                // Android shared storage can reject RENAME_NOREPLACE.
+                // Serialize guest moves and refuse even dangling links.
+                if (!lstat(dest,&st)) errno=EEXIST;
+                else if (errno==ENOENT) rc=rename(path,dest);
+            }
             int err=errno;
+            pthread_mutex_unlock(&move_lock);
             free(dest);
             errno=err;
         }
