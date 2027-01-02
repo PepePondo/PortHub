@@ -6142,6 +6142,7 @@
           }
         ],
         "dataDir": "Stacklands_Data",
+        "convertTextures": true,
         "frameRate": 60,
         "packageName": "dev.porthub.stacklands",
         "stubLibs": [

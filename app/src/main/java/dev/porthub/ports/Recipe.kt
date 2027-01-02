@@ -551,8 +551,8 @@ data class UnitySpec(
      */
     val dataZips: Boolean = false,
     /**
-     * The game's DXT and BC7 textures become ETC2 on devices that can't read them (Mali). Only for Unity 2023, whose
-     * player shows them black there: older players unpack them themselves.
+     * Convert DXT and BC7 to ETC2 on devices without desktop texture support. Enable for players
+     * that draw black textures instead of unpacking them. Requires the streams in the build folder.
      */
     val convertTextures: Boolean = false,
     /**
