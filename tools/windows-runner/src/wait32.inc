@@ -76,6 +76,11 @@ u32 guest32_sync(const char *name,const u32 *a)
         if (error) set_last_error(error);
         return !error;
     }
+    if (!strcmp(name,"WaitForSingleObjectEx")) {
+        u64 h=a[0]==0xfffffffeu ? (u64)-2 : a[0];
+        if (!h_get(h)) { set_last_error(6); return UINT32_MAX; }
+        return wait_multi(1,&h,0,a[1],a[2]!=0);
+    }
     u64 handles[64];
     if (!a[0] || a[0]>64 || !a[1]) { set_last_error(87); return UINT32_MAX; }
     const u32 *guest_handles=(const u32 *)(uintptr_t)a[1];
@@ -91,5 +96,6 @@ u32 guest32_sync(const char *name,const u32 *a)
         if (a[2]) for (unsigned j=0;j<i;j++)
             if (handles[i]==handles[j]) { set_last_error(87); return UINT32_MAX; }
     }
-    return wait_multi(a[0],handles,a[2]!=0,a[3],0);
+    int alertable=!strcmp(name,"WaitForMultipleObjectsEx") && a[4];
+    return wait_multi(a[0],handles,a[2]!=0,a[3],alertable);
 }

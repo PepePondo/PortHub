@@ -32,6 +32,8 @@ void start(void)
     HANDLE t=CreateThread(NULL,0,worker,NULL,CREATE_SUSPENDED,NULL);
     if (!t || !go || !ready || !mutex) ExitProcess(1);
     HANDLE events[2]={ready,go};
+    if (SleepEx(0,TRUE) || WaitForSingleObjectEx(ready,0,TRUE)!=WAIT_TIMEOUT ||
+        WaitForMultipleObjectsEx(2,events,TRUE,0,TRUE)!=WAIT_TIMEOUT) ExitProcess(12);
     if (WaitForMultipleObjects(2,events,TRUE,0)!=WAIT_TIMEOUT ||
         WaitForMultipleObjects(2,events,FALSE,0)!=WAIT_OBJECT_0+1 ||
         WaitForMultipleObjects(2,events,FALSE,0)!=WAIT_TIMEOUT) ExitProcess(2);

@@ -7,6 +7,7 @@
     X(TlsSetValue, 2) \
     X(TlsGetValue, 1) \
     X(TlsFree, 1) \
+    X(SleepEx, 2) \
     X(Sleep, 1) \
     X(CreateFileA, 7) \
     X(GetFileSize, 2) \
@@ -299,6 +300,7 @@ static entry32 api[] = {
     SYNC32(CreateEventA,4), SYNC32(CreateEventW,4), SYNC32(OpenEventA,3), SYNC32(OpenEventW,3),
     SYNC32(OpenMutexA,3), SYNC32(OpenMutexW,3),
     SYNC32(CreateMutexA,3), SYNC32(CreateMutexW,3), SYNC32(ReleaseMutex,1),
+    SYNC32(WaitForSingleObjectEx,3), SYNC32(WaitForMultipleObjectsEx,5),
     SYNC32(WaitForMultipleObjects,4), DESCRIBE(ResumeThread,1)
 #undef SYNC32
     ENV32(GetEnvironmentStrings,0), ENV32(GetEnvironmentStringsA,0), ENV32(GetEnvironmentStringsW,0),
