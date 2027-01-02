@@ -15,9 +15,26 @@ extern uint32_t guest32_image(void);
 static const char *const libraries[] = {
     "kernel32.dll", "user32.dll", "xinput1_4.dll", "xinput1_3.dll",
     "xinput9_1_0.dll", "winmm.dll", "d3d9.dll", "dinput8.dll", "dsound.dll", "ole32.dll", "gdi32.dll", "ntdll.dll",
-    "shell32.dll", "advapi32.dll", "comctl32.dll", "winspool.drv", "msvcrt.dll"
+    "shell32.dll", "advapi32.dll", "comctl32.dll", "winspool.drv", "msvcrt.dll", "ws2_32.dll"
 };
 #define LIBS (sizeof libraries / sizeof libraries[0])
+// Offline Winsock. This adapter never opens Android sockets or performs
+// DNS queries. Report WSASYSNOTREADY rather than claim a usable network.
+uint32_t guest32_winsock(const char *name,const uint32_t *a)
+{
+    static _Thread_local uint32_t error;
+    if (!strcmp(name,"WSAStartup")) return 10091;
+    if (!strcmp(name,"WSAGetLastError")) return error;
+    if (!strcmp(name,"WSASetLastError")) { error=a[0]; return 0; }
+    if (!strcmp(name,"htons") || !strcmp(name,"ntohs")) return __builtin_bswap16(a[0]);
+    if (!strcmp(name,"htonl") || !strcmp(name,"ntohl")) return __builtin_bswap32(a[0]);
+    error=10093; // WSANOTINITIALISED
+    if (!strcmp(name,"WSAGetOverlappedResult")) return 0;
+    if (!strcmp(name,"WSACreateEvent") || !strcmp(name,"WSACloseEvent") ||
+        !strcmp(name,"WSASetEvent") || !strcmp(name,"WSAResetEvent")) return 0;
+    if (!strncmp(name,"gethostby",9) || !strcmp(name,"inet_ntoa")) return 0;
+    return UINT32_MAX;
+}
 static unsigned references[LIBS];
 static pthread_mutex_t module_lock;
 

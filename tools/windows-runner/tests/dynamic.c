@@ -33,6 +33,11 @@ void start(void)
     Sleep(2);
     if (!QueryPerformanceCounter(&end) || end.QuadPart <= begin.QuadPart) ExitProcess(7);
     if (!FreeLibrary(mod)) ExitProcess(4);
+    HMODULE ws=LoadLibraryA("ws2_32.dll");
+    typedef WORD (WINAPI *convert)(WORD);
+    convert swap=(convert)GetProcAddress(ws,MAKEINTRESOURCEA(9));
+    if (!ws || !swap || swap(0x1234)!=0x3412 || swap!=(convert)GetProcAddress(ws,"htons") ||
+        !GetProcAddress(ws,MAKEINTRESOURCEA(115)) || !FreeLibrary(ws)) ExitProcess(15);
     HMODULE sound=LoadLibraryA("dsound.dll");
     unsigned calls=0;
     enumerate devices=(enumerate)GetProcAddress(sound,MAKEINTRESOURCEA(2));

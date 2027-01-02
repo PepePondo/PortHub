@@ -244,6 +244,11 @@ static int sealed;
 void *guest32_low(uint32_t,size_t);
 uint32_t guest32_lookup(const char *dll, const char *name)
 {
+    if (dll && !strcasecmp(dll,"ws2_32.dll") && name[0]=='#') {
+#define WS32(id,fn,n) if (!strcmp(name,"#" #id)) name=#fn;
+#include "winsock32.def"
+#undef WS32
+    }
     // Historical dsound ordinals share the exact same callable gates.
     if (dll && !strcasecmp(dll,"dsound.dll")) {
         if (!strcmp(name,"#1")) name="DirectSoundCreate";
