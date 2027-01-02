@@ -15,6 +15,7 @@ extern void kd_shim_set_event(uint64_t h);
 #define KD_RING_FRAMES 16384
 
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t g_refilled = PTHREAD_COND_INITIALIZER;
 static uint8_t *g_ring, *g_stage, *g_outbuf;
 static uint32_t g_block;      // bytes per frame
 static uint32_t g_rate, g_channels;
@@ -162,6 +163,7 @@ void kd_audio_release_buffer(uint32_t frames)
     if (frames > first)
         memcpy(g_ring, g_stage + (size_t)first * g_block, (size_t)(frames - first) * g_block);
     g_written += frames;
+    pthread_cond_signal(&g_refilled);
     pthread_mutex_unlock(&g_lock);
 }
 
@@ -173,6 +175,34 @@ void kd_audio_set_event(uint64_t event_handle)
     fprintf(stderr, "[kd] audio: SetEventHandle %llx\n", (unsigned long long)event_handle);
 }
 
+// Called with g_lock held. A blocking write can return with nearly the entire
+// Android buffer still queued. Give a late game mixer a chance to refill before
+// inserting silence. Reserve one Android burst (at least 10 ms) and never
+// wait more than 15 ms, even if the game stops producing samples.
+static void wait_for_refill(uint32_t chunk)
+{
+    int64_t written = AAudioStream_getFramesWritten(g_stream);
+    int64_t read = AAudioStream_getFramesRead(g_stream);
+    int32_t burst = AAudioStream_getFramesPerBurst(g_stream);
+    if (read < 0 || written <= read || burst <= 0) return;
+    int64_t queued = written - read;
+    if (queued > AAudioStream_getBufferSizeInFrames(g_stream)) return;
+    int64_t spare = queued - (burst > (int32_t)g_period_frames ? burst : (int32_t)g_period_frames);
+    if (spare <= 0) return;
+    int64_t ns = spare * 1000000000LL / g_rate;
+    if (ns > 15000000) ns = 15000000;
+    struct timespec until;
+    clock_gettime(CLOCK_MONOTONIC, &until);
+    until.tv_nsec += ns;
+    if (until.tv_nsec >= 1000000000) {
+        ++until.tv_sec;
+        until.tv_nsec -= 1000000000;
+    }
+    while (g_running && g_written - g_played < chunk) {
+        if (pthread_cond_clockwait(&g_refilled, &g_lock, CLOCK_MONOTONIC, &until)) break;
+    }
+}
+
 static void *out_thread(void *arg)
 {
     (void)arg;
@@ -180,6 +210,7 @@ static void *out_thread(void *arg)
     uint32_t chunks = 0, underruns = 0, last_chunk_have = 0;
     for (;;) {
         pthread_mutex_lock(&g_lock);
+        if (g_running && g_written - g_played < chunk) wait_for_refill(chunk);
         int run = g_running;
         uint64_t ev = g_event;
         if (!run) { pthread_mutex_unlock(&g_lock); break; }
@@ -197,10 +228,11 @@ static void *out_thread(void *arg)
                 memcpy(g_outbuf + (size_t)first * block, g_ring, (size_t)(take - first) * block);
             g_played += take;
         }
+        uint32_t written = g_written, played = g_played;
         pthread_mutex_unlock(&g_lock);
         if (++chunks % 300 == 0) // ~6 s at 20 ms chunks
-            fprintf(stderr, "[kd] audio: %u chunks, written=%u played=%u underruns=%u have=%u\n",
-                    chunks, g_written, g_played, underruns, last_chunk_have);
+            fprintf(stderr, "[kd] audio: %u chunks, written=%u played=%u underruns=%u have=%u xruns=%d\n",
+                    chunks, written, played, underruns, last_chunk_have, AAudioStream_getXRunCount(g_stream));
         if (take < chunk) memset(g_outbuf + (size_t)take * block, 0, (size_t)(chunk - take) * block);
         // Blocking write paces us at the device rate.
         uint32_t done = 0;
@@ -209,6 +241,11 @@ static void *out_thread(void *arg)
             int32_t w = AAudioStream_write(g_stream, g_outbuf + (size_t)done * block,
                                            (int32_t)(chunk - done), 100000000ll /* 100 ms */);
             if (w > 0) { done += (uint32_t)w; errors = 0; continue; }
+            // A stop can interrupt a blocking write with zero frames or a timeout.
+            pthread_mutex_lock(&g_lock);
+            run = g_running;
+            pthread_mutex_unlock(&g_lock);
+            if (!run) return NULL;
             if (w == AAUDIO_ERROR_TIMEOUT) continue;
             static int err_logs;
             if (err_logs < 5) {
@@ -249,6 +286,7 @@ void kd_audio_stop(void)
     pthread_mutex_lock(&g_lock);
     int was_running = g_running;
     g_running = 0;
+    pthread_cond_signal(&g_refilled);
     int join = g_thread_valid;
     pthread_t th = g_thread;
     g_thread_valid = 0;
