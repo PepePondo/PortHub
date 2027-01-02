@@ -9,6 +9,7 @@
 #include <sys/stat.h>
 #endif
 
+extern const char *kd_game_dir(void);
 extern void guest32_unmap(void *,size_t);
 extern int guest32_track_image(void *,size_t);
 extern uint32_t guest32_notify(uint32_t,uint32_t,uint32_t,uint32_t);
@@ -176,13 +177,19 @@ static image32 *library(const char *input,int load)
 
     // Search only the launch directory. No path supplied by an import
     // can select a parent directory, symlink or host library.
-    DIR *dir=opendir(".");
+    // The working directory can change during startup or inside DllMain.
+    // Use the same launch root for subsequent loads and their dependencies.
+    const char *root=kd_game_dir();
+    if (!root || !*root) return NULL;
+    DIR *dir=opendir(root);
     if (!dir) return NULL;
     FILE *f=NULL;
     for (struct dirent *e;(e=readdir(dir));) if (!strcasecmp(e->d_name,name)) {
         strcpy(name,e->d_name);
 #ifdef _WIN32
-        f=fopen(name,"rb");
+        char path[PATH_MAX];
+        int n=snprintf(path,sizeof path,"%s/%s",root,name);
+        if (n>0 && (size_t)n<sizeof path) f=fopen(path,"rb");
 #else
         int fd=openat(dirfd(dir),name,O_RDONLY|O_NOFOLLOW|O_CLOEXEC|O_NONBLOCK);
         struct stat st;

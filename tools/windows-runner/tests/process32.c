@@ -40,6 +40,9 @@ size_t u2w(const char *s, uint16_t *out, size_t cap)
     return MultiByteToWideChar(CP_UTF8,0,s,strlen(s),out,cap);
 }
 
+static char launch[MAX_PATH];
+const char *kd_game_dir(void) { return launch; }
+
 #define CALL(op,...) guest32_module(#op,(uint32_t[]){__VA_ARGS__})
 int main(void)
 {
@@ -73,7 +76,12 @@ int main(void)
     assert(slot.guard == 0xffffffff);
     uint32_t slots[96]={0};
     assert(guest32_start_tls(slots,0));
+    DWORD n=GetCurrentDirectoryA(sizeof launch,launch);
+    if (!n || n>=sizeof launch || !CreateDirectoryA("working",NULL) ||
+        !SetCurrentDirectoryA("working")) return 69;
     uint32_t branch=CALL(LoadLibraryA,(uintptr_t)"BRANCH32.dll");
+    if (!SetCurrentDirectoryA(launch) || !RemoveDirectoryA("working")) return 71;
+    if (!branch) return 70;
     uint32_t leaf=CALL(GetModuleHandleA,(uintptr_t)"leaf32.dll");
     assert(branch && leaf && calls==3);
     assert(CALL(DisableThreadLibraryCalls,branch));

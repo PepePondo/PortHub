@@ -6,8 +6,14 @@ static DWORD WINAPI worker(void *unused) { return value(); }
 void start(void)
 {
     if (leaf_ready()!=3) ExitProcess(10+leaf_ready());
+    static char cwd[1024];
+    DWORD len=GetCurrentDirectoryA(sizeof cwd,cwd);
+    if (!len || len>=sizeof cwd || !CreateDirectoryA("dll-working",NULL) ||
+        !SetCurrentDirectoryA("dll-working")) ExitProcess(70);
     HMODULE mod=LoadLibraryA("branch32.dll");
-    if (!mod) ExitProcess(1000+GetLastError());
+    DWORD error=GetLastError();
+    if (!SetCurrentDirectoryA(cwd) || !RemoveDirectoryA("dll-working")) ExitProcess(71);
+    if (!mod) ExitProcess(1000+error);
     if (GetModuleHandleW(L"BRANCH32.dll")!=mod) ExitProcess(1);
     static char path[512];
     if (!GetModuleFileNameA(mod,path,sizeof path)) ExitProcess(2);
