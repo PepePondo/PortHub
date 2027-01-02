@@ -138,11 +138,12 @@ class UnityBuilder(
             }
             if (spec.mods.isNotEmpty()) installMods(spec.mods, File(saves, "Mods"))
             if (spec.settings.isNotEmpty()) run("settings", File(assets, "bin/Data/globalgamemanagers").path, *spec.settings.toTypedArray())
+            val gameData = File(assets, "bin/Data")
             if (spec.gles3.isNotEmpty()) {
-                val data = File(assets, "bin/Data")
-                val video = if (spec.androidVideo) File(data, "globalgamemanagers") else null
-                convertShaders(gles3Files(data, spec.gles3), File(work, "shaders"), "Converting the game's shaders", progress, video)
+                val video = if (spec.androidVideo) File(gameData, "globalgamemanagers") else null
+                convertShaders(gles3Files(gameData, spec.gles3), File(work, "shaders"), "Converting the game's shaders", progress, video)
             }
+            convertTexturesIfNeeded(spec, gameData, progress)
             val engine = spec.player.libs.associate { File(it).name to File(player, it) }.toMutableMap()
             if (spec.sqlite) engine["libsqlite3.so"] = assetFile("plugins/${spec.player.abi}/libsqlite3.so")
             if (spec.xinput) engine["libXInputInterface.so"] = assetFile("plugins/${spec.player.abi}/libXInputInterface.so")
@@ -234,7 +235,7 @@ class UnityBuilder(
                 val (inAa, inData) = spec.gles3.partition { it.startsWith("aa/") }
                 if (spec.gles3.isNotEmpty()) convertShaders(gles3Files(data, inData) + gles3Files(assets, inAa), File(work, "shaders"), "Converting the game's shaders", progress)
 
-                if (spec.convertTextures && desktopTextures() != true) convertTextures(data, progress)
+                convertTexturesIfNeeded(spec, data, progress)
 
                 progress(null, "Copying the game's code")
                 val assembly = File(game.parentFile, "GameAssembly.dll")
@@ -345,7 +346,8 @@ class UnityBuilder(
     }
 
     /** [UnitySpec.convertTextures]: rewrites the DXT and BC7 textures of the game's data as ETC2, at the same size, in place. */
-    private suspend fun convertTextures(data: File, progress: (Float?, String) -> Unit) {
+    private suspend fun convertTexturesIfNeeded(spec: UnitySpec, data: File, progress: (Float?, String) -> Unit) {
+        if (!spec.convertTextures || desktopTextures() == true) return
         // The level files hold no textures of their own; the .resS files are found by the patcher.
         val files = data.listFiles { f -> f.isFile && f.extension == "assets" }.orEmpty().sortedBy { it.name }
         if (files.isEmpty()) return

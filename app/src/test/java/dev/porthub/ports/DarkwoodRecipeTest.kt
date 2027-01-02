@@ -26,10 +26,11 @@ class DarkwoodRecipeTest {
         assertFalse(u.player.patchLibunity)
     }
 
-    /** Unity 2023's player shows DXT textures black on Mali; older players unpack them, so nothing is converted for them. */
-    @Test fun onlyUnity2023GamesConvertTheirTextures() {
+    @Test fun desktopTextureConversionIsOptInForBothUnityRunners() {
         val all = RecipeRepository.parse(File("src/main/assets/recipes.json").readText())
-        for (r in all) r.unity?.let { assertEquals(r.id, it.player.version.startsWith("2023."), it.convertTextures) }
+        val enabled = all.filter { it.unity?.convertTextures == true }
+        assertEquals(setOf("stacklands-unity", "megabonk-unity"), enabled.map { it.id }.toSet())
+        for (r in enabled) assertFalse(r.id, r.unity!!.streamsInShared)
     }
 
     @Test fun steamCloudSavesLandWhereTheGameReadsThem() {

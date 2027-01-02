@@ -4,7 +4,7 @@ using System.Text.Json;
 
 /// <summary>
 /// Rewrites a game's desktop textures (DXT1, DXT5, BC7) as ETC2, which every OpenGL ES 3 device reads. Mali GPUs don't
-/// read the desktop formats, and Unity 2023's player shows such textures black (older players unpack them).
+/// read the desktop formats, and some Unity 2022 and 2023 players display them as black rectangles.
 /// A 4x4 block takes as many bytes in both, so the data is rewritten where it is: no size, offset or mip level changes,
 /// only m_TextureFormat. Crunched textures (28, 29) stay as they are.
 /// </summary>
