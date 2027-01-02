@@ -93,3 +93,34 @@
     mov r9b, [rdx]
     mov [rcx], r9b
     ret
+
+// Keep the uncontended case in the translated caller. On failure the
+// native path still handles recursion, futex registration and retries.
+.LAcquireSRWLockExclusive:
+    xor eax, eax
+    mov edx, -1
+    lock cmpxchg DWORD PTR [rcx], edx
+    je .Lacquired
+    jmp QWORD PTR [rip + .Lslow_AcquireSRWLockExclusive]
+.LAcquireSRWLockShared:
+    mov eax, DWORD PTR [rcx]
+    test eax, eax
+    js .LsharedSlow
+    lea edx, [rax + 1]
+    lock cmpxchg DWORD PTR [rcx], edx
+    je .Lacquired
+.LsharedSlow:
+    jmp QWORD PTR [rip + .Lslow_AcquireSRWLockShared]
+.LEnterCriticalSection:
+    xor eax, eax
+    mov edx, 1
+    lock cmpxchg DWORD PTR [rcx + 8], edx
+    jne .LenterSlow
+    mov eax, DWORD PTR gs:[0x48]
+    mov QWORD PTR [rcx + 16], rax
+    mov DWORD PTR [rcx + 12], edx
+.Lacquired:
+    xor eax, eax
+    ret
+.LenterSlow:
+    jmp QWORD PTR [rip + .Lslow_EnterCriticalSection]

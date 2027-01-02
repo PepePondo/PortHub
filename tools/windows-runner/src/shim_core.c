@@ -872,6 +872,9 @@ W(ReleaseSRWLockShared)(u64 p)
 
 // ---------------- critical sections (40 bytes: dbg, lock, rec, owner, sem, spin) ----------------
 typedef struct { u64 dbg; int32_t lock; int32_t rec; _Atomic u64 owner; u64 sem; u64 spin; } cs_t;
+_Static_assert(offsetof(cs_t, lock) == 8 && offsetof(cs_t, rec) == 12 &&
+               offsetof(cs_t, owner) == 16 && sizeof(cs_t) == 40,
+               "Update the critical section layout in leaf_imports.S");
 W(InitializeCriticalSection)(u64 p) { memset((void*)p, 0, sizeof(cs_t)); return 1; }
 // Preserve the requested hint and return the old value. The futex lock still
 // chooses when to sleep rather than busy-waiting on a handheld CPU.

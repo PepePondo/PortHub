@@ -401,9 +401,18 @@ static int lock_test(void)
     CHECK(SetCriticalSectionSpinCount(&section, 4000) == 16, 276);
     InitializeSRWLock(&rw);
     InitializeConditionVariable(&changed);
+    // An uncontended acquire uses the same lock word as the native try/release.
+    AcquireSRWLockExclusive(&rw);
+    CHECK(!TryAcquireSRWLockExclusive(&rw), 288);
+    ReleaseSRWLockExclusive(&rw);
+    CHECK(TryAcquireSRWLockExclusive(&rw), 289);
+    ReleaseSRWLockExclusive(&rw);
     HANDLE tried = CreateEventW(NULL, FALSE, FALSE, NULL);
     CHECK(tried, 190);
     EnterCriticalSection(&section);
+    EnterCriticalSection(&section);
+    CHECK(section.RecursionCount == 2 && (ULONG_PTR)section.OwningThread == GetCurrentThreadId(), 290);
+    LeaveCriticalSection(&section);
     CHECK(TryEnterCriticalSection(&section), 191);
     LeaveCriticalSection(&section);
     AcquireSRWLockShared(&rw);

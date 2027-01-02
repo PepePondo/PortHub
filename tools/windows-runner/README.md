@@ -182,6 +182,12 @@ switching to native code for each call. They use the same GS thread data as
 the C implementations for TLS, the thread ID and last error. Short copies
 load both ends before writing, including for overlapping moves.
 
+For a critical section or SRW lock the translated code tries one atomic
+compare and exchange. On success it records the owner and depth for a
+critical section or updates the SRW reader count or writer flag. Recursion,
+contention and failed exchanges go through the native acquire functions.
+Releases stay native so they always check whether to wake a waiter.
+
 At startup the runner resolves the entries in `src/leaf_imports.inc` and
 registers one read-only guest code page. Direct imports and `GetProcAddress`
 select by resolved table entry. Larger copies still use the original native
