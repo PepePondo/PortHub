@@ -1003,6 +1003,11 @@
   "pick": "file",
   "needs": "Your copy of the original AM2R 1.1 Windows release (AM2R_11.zip)."
  },
+ "xhyn-ph/storm-r-droid": {
+  "pick": "folder",
+  "needs": "Requires the North American Xbox 360 Revolution disc with default.xex and all game data. This edition uses a closed-source engine and a different signing key from the original port. Back up saves before switching builds.",
+  "iso": true
+ },
  "bryanthaboi/gen1recomp": {
   "pick": "file",
   "needs": "Your .gb, .gbc or .gba (or a .zip of it)."
