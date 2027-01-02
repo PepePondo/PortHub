@@ -1,0 +1,97 @@
+// Each listed function accepts only DWORDs, guest buffers or small handle
+// table indices. A native pointer or a 64-bit result needs its own adapter.
+#define IMPORTS(X) \
+    X(QueryPerformanceCounter, 1) \
+    X(QueryPerformanceFrequency, 1) \
+    X(TlsAlloc, 0) \
+    X(TlsSetValue, 2) \
+    X(TlsGetValue, 1) \
+    X(TlsFree, 1) \
+    X(Sleep, 1) \
+    X(GetStdHandle, 1) \
+    X(WriteFile, 5) \
+    X(ReadFile, 5) \
+    X(CreateFileA, 7) \
+    X(GetFileSize, 2) \
+    X(GetFileSizeEx, 2) \
+    X(GetFileType, 1) \
+    X(CreateFileW, 7) \
+    X(DeleteFileW, 1) \
+    X(SetFilePointer, 4) \
+    X(CreateThread, 6) \
+    X(WaitForSingleObject, 2) \
+    X(GetExitCodeThread, 2) \
+    X(CloseHandle, 1) \
+    X(GetCurrentThreadId, 0) \
+    X(GetCurrentProcess, 0) \
+    X(GetCurrentProcessId, 0) \
+    X(GetLastError, 0) \
+    X(SetLastError, 1) \
+    X(ExitProcess, 1)
+
+typedef struct {
+    const char *name;
+    unsigned words; // DWORD slots, including both halves of by-value 64-bit arguments
+    void *fn;
+    const char *dll;
+    const char *target;
+    uint32_t (*adapter)(const char *, const uint32_t *);
+    enum { STDCALL32, CDECL32 } convention;
+    unsigned wide_mask; // bit i marks the low slot of a 64-bit argument
+} entry32;
+extern uint32_t guest32_memory(const char *,const uint32_t *);
+#define DESCRIBE(name, n) {#name, n, NULL, "kernel32.dll", #name, NULL},
+extern uint32_t user32_guest(const char *, const uint32_t *);
+#define USER(fn,n) {#fn, n, NULL, "user32.dll", NULL, user32_guest}
+extern uint32_t guest32_wave(const char *, const uint32_t *);
+#define WAVE(fn,n) {#fn, n, NULL, "winmm.dll", NULL, guest32_wave}
+extern uint32_t guest32_dx(const char *, const uint32_t *);
+#define COM32(fn,n) {fn, n, NULL, NULL, NULL, guest32_dx}
+#define METHOD(type, name, slot, words) COM32(#type "." #name, words),
+extern uint32_t guest32_module(const char *, const uint32_t *);
+extern void guest32_imported(const char *);
+#define MODULE(fn,n) {#fn, n, NULL, "kernel32.dll", NULL, guest32_module}
+extern uint32_t guest32_di(const char *, const uint32_t *);
+#define DI(type,fn,slot,n) {#type "." #fn, n, NULL, NULL, NULL, guest32_di},
+extern uint32_t guest32_ds(const char *, const uint32_t *);
+#define DS(type,fn,slot,n) {#type "." #fn, n, NULL, NULL, NULL, guest32_ds},
+static entry32 api[] = {
+    {"SetFilePointerEx",5,NULL,"kernel32.dll","SetFilePointerEx",NULL,STDCALL32,1u<<1},
+    {"VirtualAlloc",4,NULL,"kernel32.dll",NULL,guest32_memory},
+    {"VirtualProtect",4,NULL,"kernel32.dll",NULL,guest32_memory},
+    {"VirtualFree",3,NULL,"kernel32.dll",NULL,guest32_memory},
+    {"FlushInstructionCache",3,NULL,"kernel32.dll",NULL,guest32_memory},
+    {"DirectSoundCreate", 3, NULL, "dsound.dll", NULL, guest32_ds},
+    {"DirectSoundCreate8", 3, NULL, "dsound.dll", NULL, guest32_ds},
+#include "ds32_methods.def"
+#undef DS
+    {"DirectInput8Create", 5, NULL, "dinput8.dll", NULL, guest32_di},
+#include "di32_methods.def"
+#undef DI
+    MODULE(GetCommandLineA, 0), MODULE(GetCommandLineW, 0),
+    MODULE(GetModuleFileNameA, 3), MODULE(GetModuleFileNameW, 3),
+    MODULE(GetStartupInfoA, 1), MODULE(GetStartupInfoW, 1),
+    MODULE(LoadLibraryExA, 3), MODULE(LoadLibraryExW, 3),
+    MODULE(LoadLibraryA, 1), MODULE(LoadLibraryW, 1), MODULE(FreeLibrary, 1),
+    MODULE(GetProcAddress, 2), MODULE(GetModuleHandleA, 1), MODULE(GetModuleHandleW, 1),
+    {"Direct3DCreate9", 1, NULL, "d3d9.dll", NULL, guest32_dx},
+    COM32("Unsupported.DirectInput8", 1), COM32("Unsupported.DirectInputDevice8", 1),
+    COM32("Unsupported.DirectSound8", 1), COM32("Unsupported.DirectSoundBuffer8", 1),
+    COM32("Unsupported", 1), COM32("AddRef", 1), COM32("Release", 1),
+#include "dx32_methods.def"
+#undef METHOD
+    WAVE(waveOutOpen, 6), WAVE(waveOutClose, 1), WAVE(waveOutWrite, 3),
+    WAVE(waveOutPrepareHeader, 3), WAVE(waveOutUnprepareHeader, 3),
+    USER(RegisterClassA, 1), USER(RegisterClassExA, 1), USER(RegisterClassExW, 1),
+    USER(CreateWindowExA, 12), USER(DefWindowProcA, 4), USER(PeekMessageA, 5),
+    USER(DispatchMessageA, 1), USER(GetClientRect, 2), USER(GetWindowRect, 2),
+    USER(SendMessageA, 4), USER(SendMessageW, 4), USER(PostMessageA, 4), USER(PostMessageW, 4),
+    USER(RegisterClassW, 1), USER(CreateWindowExW, 12), USER(SetWindowTextW, 2),
+    USER(PeekMessageW, 5), USER(TranslateMessage, 1), USER(DispatchMessageW, 1),
+    USER(PostQuitMessage, 1), USER(DefWindowProcW, 4),
+    IMPORTS(DESCRIBE)
+    {"GetSystemTimeAsFileTime", 1, NULL, "kernel32.dll", "GetSystemTimePreciseAsFileTime", NULL},
+    {"GetTickCount", 0, NULL, "kernel32.dll", "GetTickCount64", NULL},
+    {"XInputGetState", 2, NULL, "xinput1_4.dll", "XInputGetState", NULL},
+};
+#define COUNT (sizeof api / sizeof api[0])

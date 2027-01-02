@@ -1,0 +1,75 @@
+# Supply a fresh scratch directory outside the repository. No visible windows or audio.
+param([Parameter(Mandatory)][string]$Bin, [Parameter(Mandatory)][string]$Out, [switch]$Graphics)
+$ErrorActionPreference = "Stop"
+$cc = Join-Path (Resolve-Path $Bin) "i686-w64-mingw32-clang.exe"
+$hostcc = Join-Path (Resolve-Path $Bin) "x86_64-w64-mingw32-clang.exe"
+if (Test-Path -LiteralPath $Out) { throw "Choose a new scratch directory" }
+$dir = (New-Item -ItemType Directory -Path $Out).FullName
+
+function Invoke-FixtureCommand {
+    param([string]$Tool, [string[]]$Arguments)
+    & $Tool @Arguments
+    if ($LASTEXITCODE) { throw "$Tool exited with $LASTEXITCODE" }
+}
+
+Push-Location -LiteralPath $dir
+try {
+    $flags = @("-Wall", "-Werror", "-Os")
+    Invoke-FixtureCommand $cc ($flags + @("$PSScriptRoot/wave_flags.c", "-o", "wave_flags.exe"))
+    Invoke-FixtureCommand "./wave_flags.exe"
+    Invoke-FixtureCommand $hostcc ($flags + @("$PSScriptRoot/inspect32.c", "$PSScriptRoot/../src/pe32.c", "-o", "inspect32.exe"))
+    foreach ($compiler in $cc, $hostcc) {
+        Invoke-FixtureCommand $compiler ($flags + @("$PSScriptRoot/dx_layout.c", "-o", "dx_layout.exe"))
+        Invoke-FixtureCommand "./dx_layout.exe"
+    }
+    if ($Graphics) {
+        Invoke-FixtureCommand $hostcc ($flags + @("-I$PSScriptRoot/../../unity-runner/il2cpp/src",
+            "-Dgettid=GetCurrentThreadId", "-include", "windows.h", "$PSScriptRoot/adapter9.c",
+            "$PSScriptRoot/../src/dx32.c", "-ld3d9", "-luser32", "-o", "adapter9.exe"))
+        Invoke-FixtureCommand "./adapter9.exe"
+    }
+    Invoke-FixtureCommand $cc ($flags + @("$PSScriptRoot/input_state.c", "$PSScriptRoot/../src/di32.c", "-pthread", "-ldinput8", "-ldxguid", "-o", "input_state.exe"))
+    Invoke-FixtureCommand "./input_state.exe"
+    Invoke-FixtureCommand $cc ($flags + @("$PSScriptRoot/sound_mix.c", "$PSScriptRoot/../src/ds32.c", "-pthread", "-ldxguid", "-o", "sound_mix.exe"))
+    Invoke-FixtureCommand "./sound_mix.exe"
+    $guest = $flags + @("-nostdlib", "-Wl,--entry,_start")
+    Invoke-FixtureCommand $cc ($flags + @("$PSScriptRoot/map32.c", "$PSScriptRoot/../src/pe32.c", "-o", "map32.exe"))
+    foreach ($name in "hello", "io_thread", "exception", "dynamic", "rewrite", "bench32") {
+        Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/$name.c", "-lkernel32", "-o", "$name.exe"))
+        Invoke-FixtureCommand "./inspect32.exe" @("$name.exe")
+        Invoke-FixtureCommand "./$name.exe"
+        Invoke-FixtureCommand "./map32.exe" @("$name.exe")
+        Write-Output "$name passed both ways"
+    }
+    Invoke-FixtureCommand $hostcc ($flags + @("$PSScriptRoot/shaders.c", "-ld3dcompiler_47", "-o", "shaders.exe"))
+    Invoke-FixtureCommand "./shaders.exe" @("shaders.h")
+    Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/controller.c", "-lkernel32", "-lxinput1_4", "-o", "controller.exe"))
+    # Deliberately unresolved imports. Map offline only on Windows.
+    Invoke-FixtureCommand (Join-Path $Bin "i686-w64-mingw32-dlltool.exe") @("-d", "$PSScriptRoot/absent32.def", "-l", "absent32.a")
+    Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/missing32.c", "absent32.a", "-lkernel32", "-o", "optional32.exe"))
+    Invoke-FixtureCommand $cc ($guest + @("-DCALL_MISSING", "$PSScriptRoot/missing32.c", "absent32.a", "-lkernel32", "-o", "missing32.exe"))
+    Invoke-FixtureCommand "./inspect32.exe" @("optional32.exe")
+    Invoke-FixtureCommand "./inspect32.exe" @("missing32.exe")
+    $dll = $flags + @("-nostdlib", "-shared", "-Wl,--entry,_entry@12")
+    Invoke-FixtureCommand $cc ($dll + @("$PSScriptRoot/leaf32.c", "$PSScriptRoot/leaf32.def", "-lkernel32", "-Wl,--out-implib,leaf32.a", "-o", "leaf32.dll"))
+    Invoke-FixtureCommand $cc ($dll + @("$PSScriptRoot/branch32.c", "$PSScriptRoot/branch32.def", "-lkernel32", "leaf32.a", "-o", "branch32.dll"))
+    Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/dll32.c", "leaf32.a", "-lkernel32", "-o", "dll32.exe"))
+    Invoke-FixtureCommand "./dll32.exe"
+    Invoke-FixtureCommand $cc ($flags + @("$PSScriptRoot/process32.c", "$PSScriptRoot/../src/modules32.c", "$PSScriptRoot/../src/pe32.c", "-pthread", "-o", "process32.exe"))
+    Invoke-FixtureCommand "./process32.exe"
+    $ui = $guest + @("-I.", "-luser32", "-lkernel32")
+    Invoke-FixtureCommand $cc ($ui + @("$PSScriptRoot/window32.c", "-o", "window32.exe"))
+    Invoke-FixtureCommand "./window32.exe"
+    Invoke-FixtureCommand $cc ($ui + @("-DTEST_ansi", "$PSScriptRoot/window32.c", "-o", "ansi32.exe"))
+    Invoke-FixtureCommand "./ansi32.exe"
+    Invoke-FixtureCommand $cc ($ui + @("$PSScriptRoot/directsound.c", "-ldsound", "-o", "directsound.exe"))
+    Invoke-FixtureCommand $cc ($ui + @("$PSScriptRoot/directinput.c", "-ldinput8", "-ldxguid", "-o", "directinput.exe"))
+    Invoke-FixtureCommand $cc ($ui + @("$PSScriptRoot/tone.c", "-lxinput1_4", "-lwinmm", "-o", "tone.exe"))
+    Invoke-FixtureCommand $cc ($ui + @("$PSScriptRoot/triangle11.c", "-ld3d11", "-ldxguid", "-o", "triangle11.exe"))
+    Invoke-FixtureCommand $cc ($ui + @("$PSScriptRoot/triangle9.c", "-ld3d9", "-o", "triangle9.exe"))
+    Invoke-FixtureCommand $cc ($ui + @("-DTEXTURED", "$PSScriptRoot/triangle9.c", "-ld3d9", "-o", "texture9.exe"))
+    Invoke-FixtureCommand $cc ($ui + @("-DPROBE_CAPS", "$PSScriptRoot/triangle9.c", "-ld3d9", "-o", "caps9.exe"))
+    Invoke-FixtureCommand $cc ($ui + @("-DINDEXED", "-DTEXTURED", "$PSScriptRoot/triangle9.c", "-ld3d9", "-o", "indexed9.exe"))
+} finally {
+    Pop-Location
+}

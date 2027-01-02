@@ -1266,24 +1266,47 @@ static int kd_injected;
 typedef struct { u32 msg, pad; u64 wp, lp; } kd_msg_t;
 static kd_msg_t kd_queue[KD_QN];
 static u32 kd_q_head, kd_q_tail;
+#ifdef PORT_HUB_I386
+static _Atomic u32 kd_keystate[256];
+#else
 static u32 kd_keystate[256];
+#endif
+#ifdef PORT_HUB_I386
+static pthread_mutex_t frame_lock = PTHREAD_MUTEX_INITIALIZER;
+static _Atomic u64 last_input_ns;
+static u64 kd_now_ns(void);
+static _Atomic u32 kd_hold[256];
+#else
 static u32 kd_hold[256];
+#endif
 static _Atomic int kd_mouse_x, kd_mouse_y;
 static pthread_mutex_t mouse_lock = PTHREAD_MUTEX_INITIALIZER;
 static pointer_button left_button;
 
-static void kd_push_msg(u32 msg, u64 wp, u64 lp)
+static int kd_push_msg(u32 msg, u64 wp, u64 lp)
 {
+#ifdef PORT_HUB_I386
+    // Android input and guest PostMessage may enqueue concurrently.
+    static pthread_mutex_t writers = PTHREAD_MUTEX_INITIALIZER;
+    pthread_mutex_lock(&writers);
+#endif
     u32 head = __atomic_load_n(&kd_q_head, __ATOMIC_RELAXED);
     u32 next = (head + 1) & (KD_QN - 1);
     if (next == __atomic_load_n(&kd_q_tail, __ATOMIC_ACQUIRE)) {
         fprintf(stderr, "[kd] input queue full, dropping msg 0x%x\n", msg);
-        return;
+#ifdef PORT_HUB_I386
+        pthread_mutex_unlock(&writers);
+#endif
+        return 0;
     }
     kd_queue[head].msg = msg;
     kd_queue[head].wp = wp;
     kd_queue[head].lp = lp;
     __atomic_store_n(&kd_q_head, next, __ATOMIC_RELEASE);
+#ifdef PORT_HUB_I386
+    pthread_mutex_unlock(&writers);
+#endif
+    return 1;
 }
 
 static int kd_pop_msg(kd_msg_t *out)
@@ -1352,6 +1375,10 @@ void kd_cancel_mouse(void)
 // ---------- input hold bookkeeping ----------
 static void kd_input_frame(void)
 {
+#ifdef PORT_HUB_I386
+    pthread_mutex_lock(&frame_lock);
+    last_input_ns = kd_now_ns();
+#endif
     for (int vk = 0; vk < 256; ++vk) {
         if (kd_hold[vk] && !--kd_hold[vk]) kd_release_key((u32)vk);
     }
@@ -1369,6 +1396,9 @@ static void kd_input_frame(void)
         kd_push_msg(change > 0 ? 0x0201 : 0x0202, left_button.held, ((u64)(u16)kd_mouse_y << 16) | (u16)kd_mouse_x);
     }
     pthread_mutex_unlock(&mouse_lock);
+#ifdef PORT_HUB_I386
+    pthread_mutex_unlock(&frame_lock);
+#endif
 }
 
 static int kd_translate_vk(u32 vk)
@@ -2010,6 +2040,10 @@ static bx_import_t kd_xinput_table[] = {
 #define NET(n, f) {"WININET.dll", #n, (void *)(f), 0}
 
 bx_import_t kd_imports[] = {
+#ifdef PORT_HUB_I386
+    // PE32 prebinds all gates through shim_lookup, including for console apps.
+    {"xinput1_4.dll", "XInputGetState", (void *)kd_XInputGetState, 0},
+#endif
     K(LoadLibraryA, kd_LoadLibraryA), K(LoadLibraryW, kd_LoadLibraryW),
     K(GetConsoleWindow, kd_GetConsoleWindow),
     K(CreateEventA, kd_CreateEventA), K(CreateSemaphoreA, kd_CreateSemaphoreA),
@@ -2200,3 +2234,85 @@ bx_import_t kd_imports[] = {
     {"dbghelp.dll", "MiniDumpWriteDump", (void *)kd_wsa_noop, 0},
     {0}
 };
+
+#ifdef PORT_HUB_I386
+// Keep x86 procedures separate from the x64 window callback. Messages in
+// the Android queue use the existing 48-byte layout. MSG32 is 28 bytes.
+extern u32 guest32_window_call(u32, u32, u32, u32, u32, const u32 *);
+u32 user32_guest(const char *name, const u32 *a)
+{
+    static u32 proc, width, height, x, y;
+    const u32 hwnd = (uintptr_t)kd_hwnd;
+    // A and W share the same x86 structure offsets. Keep the original
+    // guest string pointers in CREATESTRUCT for the matching window proc.
+    if (!strncmp(name, "RegisterClass", 13)) {
+        const u32 *cls = (void *)(uintptr_t)a[0];
+        int ex = name[13] == 'E';
+        if (!cls || (ex && cls[0] != 48) || !cls[1 + ex]) return 0;
+        proc = cls[1 + ex];
+        return 1;
+    }
+    if (!strcmp(name, "GetWindowRect") || !strcmp(name, "GetClientRect")) {
+        u32 *r = (void *)(uintptr_t)a[1];
+        if (!r || a[0] != hwnd || !proc) return 0;
+        r[0] = name[3] == 'W' ? x : 0;
+        r[1] = name[3] == 'W' ? y : 0;
+        r[2] = r[0] + width;
+        r[3] = r[1] + height;
+        return 1;
+    }
+    if (!strncmp(name, "SendMessage", 11) || !strncmp(name, "PostMessage", 11)) {
+        if (a[0] != hwnd || !proc) return 0;
+        if (name[0] == 'S') return guest32_window_call(proc, hwnd, a[1], a[2], a[3], NULL);
+        return kd_push_msg(a[1], a[2], a[3]);
+    }
+    if (!strcmp(name, "CreateWindowExW") || !strcmp(name, "CreateWindowExA")) {
+        if (!proc || a[8]) return 0;
+        x = a[4]; y = a[5]; width = a[6]; height = a[7];
+        display_client((int)width, (int)height);
+        const u32 create[] = {a[11],a[10],a[9],a[8],a[7],a[6],a[5],a[4],a[3],a[2],a[1],a[0]};
+        if (guest32_window_call(proc, hwnd, 1, 0, 0, create) == UINT32_MAX) return 0;
+        kd_push_msg(0x1c, 1, 0);
+        kd_push_msg(6, 1, 0);
+        kd_push_msg(5, 0, (a[6] & 65535) | (a[7] << 16));
+        kd_push_msg(7, 0, 0);
+        return hwnd;
+    }
+    if (!strcmp(name, "PostQuitMessage")) { kd_push_msg(0x12, a[0], 0); return 0; }
+    if (!strcmp(name, "SetWindowTextW"))
+        return kd_SetWindowTextW(a[0], (const WCHAR16 *)(uintptr_t)a[1]);
+    if ((!strcmp(name, "DefWindowProcW") || !strcmp(name, "DefWindowProcA"))) return kd_DefWindowProcW(a[0],a[1],a[2],a[3]);
+    u32 *msg = (u32 *)(uintptr_t)a[0];
+    if (!msg) return 0;
+    u64 wide[6] = {0};
+    if ((!strcmp(name, "PeekMessageW") || !strcmp(name, "PeekMessageA"))) {
+        if (!kd_PeekMessageW((u64)wide,a[1],a[2],a[3],a[4] & 1)) return 0;
+        msg[0] = wide[1] == 0x12 ? 0 : (u32)wide[0];
+        msg[1] = wide[1]; msg[2] = wide[2]; msg[3] = wide[3];
+        memcpy(msg + 4, wide + 4, 12);
+        return 1;
+    }
+    if (!strcmp(name, "TranslateMessage")) {
+        for (int i = 0; i < 4; i++) wide[i] = msg[i];
+        return kd_TranslateMessage((u64)wide);
+    }
+    if ((!strcmp(name, "DispatchMessageW") || !strcmp(name, "DispatchMessageA")) && msg[0] == hwnd && proc)
+        return guest32_window_call(proc, hwnd, msg[1], msg[2], msg[3], NULL);
+    return 0;
+}
+#endif
+
+#ifdef PORT_HUB_I386
+void di_snapshot(uint8_t *keys, int *x, int *y, uint16_t *buttons)
+{
+    // A menu may poll before the first successful Present.
+    u64 now = kd_now_ns(), last = last_input_ns;
+    if (now > last && now - last >= 16000000) kd_input_frame();
+    for (unsigned i = 0; i < 256; ++i) keys[i] = kd_keystate[i] != 0;
+    *x = kd_mouse_x;
+    *y = kd_mouse_y;
+    kd_pad_state_t pad;
+    u32 packet;
+    *buttons = kd_pad_snapshot(&pad, &packet) ? pad.buttons : 0;
+}
+#endif

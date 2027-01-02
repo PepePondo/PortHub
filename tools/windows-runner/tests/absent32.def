@@ -1,0 +1,4 @@
+LIBRARY absent32
+EXPORTS
+    OptionalOne
+    OptionalTwo

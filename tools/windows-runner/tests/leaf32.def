@@ -1,0 +1,4 @@
+LIBRARY leaf32
+EXPORTS
+    leaf_value @7 NONAME
+    leaf_ready @8

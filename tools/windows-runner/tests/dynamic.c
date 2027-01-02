@@ -1,0 +1,28 @@
+// Check module identity, a callable stdcall gate, and failure on a missing name.
+#include <windows.h>
+typedef DWORD (WINAPI *get_pid)(void);
+void start(void)
+{
+    static STARTUPINFOA info;
+    static WCHAR path[MAX_PATH];
+    GetStartupInfoA(&info);
+    if (info.cb != sizeof info || !*GetCommandLineA() || !*GetCommandLineW()) ExitProcess(8);
+    if (!GetModuleFileNameW(NULL,path,MAX_PATH) || !path[0]) ExitProcess(9);
+    HMODULE extra = LoadLibraryExA("kernel32.dll",NULL,0);
+    if (!extra || !FreeLibrary(extra)) ExitProcess(10);
+    HMODULE mod = LoadLibraryA("KeRnEl32.dll");
+    if (!mod || mod != GetModuleHandleW(L"kernel32.dll")) ExitProcess(1);
+    get_pid pid = (get_pid)GetProcAddress(mod, "GetCurrentProcessId");
+    if (!pid || pid() != GetCurrentProcessId()) ExitProcess(2);
+    if (GetProcAddress(mod, "PortHubAbsentExport") || GetLastError() != ERROR_PROC_NOT_FOUND)
+        ExitProcess(3);
+    LARGE_INTEGER freq, begin, end;
+    FILETIME utc = {0};
+    GetSystemTimeAsFileTime(&utc);
+    if (!utc.dwHighDateTime || !QueryPerformanceFrequency(&freq) || freq.QuadPart <= 0) ExitProcess(5);
+    if (!QueryPerformanceCounter(&begin)) ExitProcess(6);
+    Sleep(2);
+    if (!QueryPerformanceCounter(&end) || end.QuadPart <= begin.QuadPart) ExitProcess(7);
+    if (!FreeLibrary(mod)) ExitProcess(4);
+    ExitProcess(0);
+}

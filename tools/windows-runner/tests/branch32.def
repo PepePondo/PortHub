@@ -1,0 +1,4 @@
+LIBRARY branch32
+EXPORTS
+    branch_value
+    ready=leaf32.leaf_ready

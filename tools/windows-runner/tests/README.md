@@ -1,0 +1,54 @@
+# Windows runner fixtures
+
+Use 64-bit Windows with x86 support, LLVM-MinGW (both targets) and the system shader compiler. From this folder in PowerShell run
+
+```powershell
+./build32.ps1 -Bin <llvm-mingw-bin> -Out <new-scratch-folder>
+```
+
+The script runs hello, rewrite, bench32, io_thread, dynamic and exception twice, first natively, then through the PE32 mapper at a different address using Windows imports. The second pass executes the input inside map32. Use only the self-built fixtures. It also checks truncated and malformed images, module lookup, hidden ANSI and Unicode windows, audio header transitions and SDK layouts on both architectures. process32 tests the module adapter with host allocation and UTF conversion. Expect three deliberate errors for an ordinal, loader options and a missing DLL. inspect32 maps an executable as non-executable data at its preferred base without running it. Missing relocations make that base mandatory. Run `inspect32.exe --imports <file>` separately on an executable or DLL for an offline list of static imports absent from the runner table. This cannot predict dynamic lookups, imports supplied by game libraries or which calls will actually execute.
+
+Add `-Graphics` to test the COM converters against native Windows D3D9 in a hidden window. This requires a hardware D3D9 device. The host test calls the converters directly and replaces the Box64 execution boundary with Windows calls. It reads back colored and textured triangles, including an indexed draw. input_state checks device callbacks and polled state against synthetic snapshots. sound_mix exercises the PCM mixer without opening a sound device. Occlusion is expected. Only the device tests below exercise Box64, DXVK and Android presentation.
+
+## Retroid execution modes
+
+For the opt-in build run each fixture in a fresh process with KD_I386_INTERPRETER=1, then with it unset. Check the actual mode in the entry and elapsed-time logs. Box64 must also have its dynarec enabled for the second run. Compare the same binary and device. Exit time includes waits for input. Use bench32 for a fixed workload.
+
+Run hello, rewrite and bench32 before io_thread. Expect exit 0 for all three. rewrite changes a guest function from 17 to 42, first using permission changes and then a writable guest code page. Codes 7 and 8 indicate a cache flush or second result failure. bench32 verifies five million integer rounds against 565410169 and writes elapsed microseconds to stdout. The runner also logs total guest time to stderr. Record three runs per mode.
+
+## Android build for maintainers
+
+1. Use the dependencies and build in the [runner README](../README.md). Set `PORT_HUB_I386=ON` when running build.sh, or pass `-DPORT_HUB_I386=ON` to CMake. The default is OFF. Rebuild libporthub_windows.so. Gradle alone uses the packaged library.
+2. For all four D3D9 fixtures, supply the **x64** d3d9.dll from the [DXVK 1.10.3 release](https://github.com/doitsujin/dxvk/releases/tag/v1.10.3) as `-PwindowsDxvk9=/absolute/path/to/x64/d3d9.dll` on the same Gradle invocation that builds PortHub. The template stage checks its SHA-256. The game app extracts the asset to private storage at startup. Keep generated libraries and APKs out of Git. The normal build omits the extra DLL. No DLL is needed from the player.
+3. Use the existing Windows runner template with a separate empty test root, log and home for each fixture. Select just that executable as the desktop executable. Rebuild the test game after changing either the library or the template. Keep cloud uploads disabled.
+
+## Device sequence
+
+Run in order and capture the revision, Android version, GPU, exit status and sanitized log. Stop at the first failure in each independent path.
+
+| Fixture | Expected result |
+| --- | --- |
+| hello.exe | i386 entry marker and ExitProcess(0). The console line depends on stdout capture. |
+| io_thread.exe | Guest thread and four-byte file round trip. Uses CREATE_NEW and deletes its own file on success. Codes 11-15 cover ANSI reopen, size, negative seek and partial read. Codes 16-17 check thread-local storage. |
+| dynamic.exe | Resolve a process ID function and reject an absent export. Codes 5-7 check clocks, 8-9 startup data and paths, 10 LoadLibraryExA. Exit 0. |
+| window32.exe | Unicode window receives create, size, sent and posted messages. Guards survive. Quit code 17 is consumed and the program exits 0. Codes 6-8 cover geometry and messaging. |
+| ansi32.exe | Same checks with RegisterClassExA and ANSI messages. Expect exit 0. |
+| dll32.exe | Put leaf32.dll and branch32.dll next to this fixture only. Expect leaf then branch mapping, TLS callbacks, a forwarded export, ordinal 7, a separate thread value and exit 0. Codes 1-4 are module and export checks, 5-6 TLS data and thread checks, 7 release, 9-13 initialization. |
+| optional32.exe | Without absent32.dll, expect two missing imports (OptionalOne and OptionalTwo), then normal entry and exit 0. |
+| missing32.exe | Same two startup diagnostics, then a call to absent32.dll!OptionalTwo, guest return address and intentional exit 13. |
+| controller.exe | Press and release A, then move the left stick horizontally above half travel. After 30 seconds codes 10, 11, 12 identify the pending step. |
+| tone.exe | Press A within 30 seconds. Listen for one continuous quarter-second 480 Hz tone across twelve queued buffers. Report clicks or gaps. Codes 4 to 7 indicate open, submit, drain or close failure. |
+| directinput.exe | Press D-pad Down, A, B in order within 30 seconds. Codes 10 through 15 cover setup and polling, 16 checks keyboard and mouse enumeration, 17 checks the background policy, 20 through 22 identify the pending press. |
+| directsound.exe | Listen for a quiet 400 Hz tone on the left then 600 Hz on the right. Codes 10 through 14 cover setup and buffer writes, 15 playback, 16 status or timeout, 17 device caps, 18 the 44.1 kHz primary format round trip. |
+| triangle9.exe | Red, green and blue triangle on a dark background for 300 presents. Log CreateDevice and the first Present result. |
+| texture9.exe | Teal and purple checkerboard triangle. Codes 8 to 10 indicate creation, lock or upload failure. |
+| caps9.exe | Colored triangle after device reset. Capture adapter and capability failures (11 through 15). |
+| indexed9.exe | Teal and purple checkerboard triangle using vertex and index buffers. Capture buffer and draw failures (16 through 19). |
+
+Run hello first even on a headless device. A failure before the entry marker can mean that an unrelated prebound gate is unavailable. Record the first unsupported DLL and function. DirectInput exit 20 without button presses means setup reached the polling loop.
+
+For retail startup, capture the first unavailable module, unsupported export or dynamic ordinal and the following exit or next milestone. Optional probes can fail during healthy startup. Redact personal paths. For exit 12 include the first failing log line. An unsupported COM method stops the runner and logs the interface and guest return address. A fixture can also return 12 independently.
+
+D3D9 supports a single rendering thread and full locks of single-level managed BGRA or BGRX textures. DirectInput 8 supports immediate keyboard and relative mouse state. Test physical input and touch separately. DirectSound mixes mono or stereo PCM8/16 to stereo 48 kHz without hardware acceleration, notifications, effects or 3D sound. WinMM supports one callback-free PCM16 stream. XInput polls slot zero. The window adapter supports a single top-level ANSI or Unicode class. Unresolved static imports get diagnostic stop gates. Dynamic GetProcAddress probes still return NULL on failure. DLL lookup is limited to the game folder and built-in adapters. Detached DLLs retain their mappings until process exit. Delay imports, guest exceptions and D3D11 remain open. exception.exe and triangle11.exe are Windows reference tests only.
+
+Retest x64 HoloCure and OTXO separately on Retroid, Thor and Mali. Check touch and controller separately and verify save reload after exit, Home and rebuild. No retail game recipe is enabled by these fixtures. A fixture pass does not establish a fresh PortHub Set up or gameplay.

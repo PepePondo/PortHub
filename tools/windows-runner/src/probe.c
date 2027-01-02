@@ -141,6 +141,11 @@ int kd_probe(int argc, char **argv)
         return 2;
     }
 
+#ifdef PORT_HUB_I386
+    extern int try_pe32(const char *);
+    int result = try_pe32(exe);
+    if (result != -1) return result;
+#endif
     pe_image_t img = {0};
     if (pe_load(exe, &img) || !img.entry_rva) {
         fprintf(stderr, "[kd] cannot load %s\n", exe);

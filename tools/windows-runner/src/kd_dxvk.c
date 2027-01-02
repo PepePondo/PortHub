@@ -91,3 +91,24 @@ u64 kd_dxvk_D3D11CreateDevice(u64 adapter, u64 driverType, u64 software, u64 fla
             featureLevel ? *(u32 *)featureLevel : 0);
     return hr;
 }
+
+#ifdef PORT_HUB_I386
+// Only load the runner's own x64 DXVK file. A game's local d3d9.dll may
+// be an x86 module and must never enter the PE32+ loader.
+void *dxvk32_export(const char *name)
+{
+    static pe_image_t d3d9;
+    static int ready;
+    if (!ready) {
+        char path[PATH_MAX];
+        const char *dir = getenv("KD_DXVK_DIR");
+        if (!getenv("KD_DXVK9_BUNDLED") || !dir || snprintf(path, sizeof path, "%s/d3d9.dll", dir) >= (int)sizeof path ||
+            pe_load(path, &d3d9) || attach_image(&d3d9, "d3d9.dll")) {
+            fprintf(stderr, "[i386] DXVK x64 d3d9.dll unavailable\n");
+            return NULL;
+        }
+        ready = 1;
+    }
+    return pe_export(&d3d9, name);
+}
+#endif
