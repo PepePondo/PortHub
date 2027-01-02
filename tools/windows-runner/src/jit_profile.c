@@ -14,6 +14,7 @@ static _Thread_local int entry_thread;
 static clockid_t entry_clock;
 static _Atomic int ready;
 static _Atomic uint64_t requests, lookup_ns, fills, fill_ns, worker_fills;
+static _Atomic uint64_t reads, read_bytes, read_ns, read_cpu_ns, slow_reads, slow_read_ns;
 
 static uint64_t now_ns(clockid_t clock)
 {
@@ -45,6 +46,35 @@ dynablock_t *__wrap_FillBlock64(uintptr_t pc, int is32, int limit, int fresh, in
     return block;
 }
 
+// Measure only the Windows entry thread. The presenter can sample from
+// another thread, so publish totals rather than thread-local counters.
+static _Thread_local uint64_t read_start, read_cpu_start;
+
+void jit_profile_read_start(void)
+{
+    if (!entry_thread) return;
+    read_cpu_start = now_ns(CLOCK_THREAD_CPUTIME_ID);
+    read_start = now_ns(CLOCK_MONOTONIC);
+}
+
+void jit_profile_read_end(uint32_t bytes)
+{
+    if (!entry_thread) return;
+    uint64_t end = now_ns(CLOCK_MONOTONIC);
+    uint64_t cpu = now_ns(CLOCK_THREAD_CPUTIME_ID);
+    if (read_start && end >= read_start) {
+        uint64_t elapsed = end - read_start;
+        read_ns += elapsed;
+        if (elapsed >= 1000000) {
+            ++slow_reads;
+            slow_read_ns += elapsed;
+        }
+    }
+    if (read_cpu_start && cpu >= read_cpu_start) read_cpu_ns += cpu - read_cpu_start;
+    read_bytes += bytes;
+    ++reads;
+}
+
 static uint64_t last_cpu;
 
 void jit_profile_start(void)
@@ -66,9 +96,17 @@ void jit_profile_frame(unsigned frame, double wall_ms)
     unsigned long long others = atomic_exchange(&worker_fills, 0);
     double lookup = atomic_exchange(&lookup_ns, 0) / 1e6;
     double build = atomic_exchange(&fill_ns, 0) / 1e6;
+    unsigned long long calls_read = atomic_exchange(&reads, 0);
+    unsigned long long slow = atomic_exchange(&slow_reads, 0);
+    double slow_ms = atomic_exchange(&slow_read_ns, 0) / 1e6;
+    double mib = atomic_exchange(&read_bytes, 0) / 1048576.0;
+    double read_ms = atomic_exchange(&read_ns, 0) / 1e6;
+    double read_cpu_ms = atomic_exchange(&read_cpu_ns, 0) / 1e6;
     if (frame > 1 && wall_ms >= 500.0)
         fprintf(stderr, "[jit] frame %u wall %.1fms main CPU %.1fms lookup %llu/%.1fms "
-                "fill %llu/%.1fms other fills %llu\n", frame, wall_ms,
-                (cpu - last_cpu) / 1e6, calls, lookup, builds, build, others);
+                "fill %llu/%.1fms other fills %llu reads %llu/%.1fMiB/%.1fms (CPU %.1fms) "
+                "slow reads %llu/%.1fms\n",
+                frame, wall_ms, (cpu - last_cpu) / 1e6, calls, lookup, builds, build, others,
+                calls_read, mib, read_ms, read_cpu_ms, slow, slow_ms);
     last_cpu = cpu;
 }

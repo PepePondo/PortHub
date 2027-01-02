@@ -168,6 +168,11 @@ in the game log with the same frame number as the slow frame report.
   before tuning compilation. A high main CPU time with little lookup time
   calls for sampling the translated blocks and native imports.
 * **other fills** counts build calls from all other threads.
+* **reads** reports the main thread's `ReadFile` calls, MiB returned,
+  elapsed time and CPU time, including retries and synchronous cursor
+  updates. **slow reads** counts the subset taking at least 1 ms each
+  and reports their combined time. Read CPU is part of **main CPU**.
+  Elapsed time can include scheduling delays as well as storage waits.
 
 The timings overlap. A call spanning two frames contributes to the frame in
 which it completes. Counts near a present boundary are approximate. Compare

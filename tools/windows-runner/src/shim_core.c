@@ -640,6 +640,11 @@ W(ReadFile)(u64 handle, void *buf, u32 size, u32 *got, read_op *op)
         op->bytes = 0;
         __atomic_store_n(&op->status, IO_PENDING, __ATOMIC_RELEASE);
     }
+#ifdef WINDOWS_PROFILE_JIT
+    extern void jit_profile_read_start(void);
+    extern void jit_profile_read_end(uint32_t);
+    jit_profile_read_start();
+#endif
     ssize_t n;
     do {
         n = op ? pread(file->fd, buf, size, (off_t)offset) : read(file->fd, buf, size);
@@ -654,6 +659,9 @@ W(ReadFile)(u64 handle, void *buf, u32 size, u32 *got, read_op *op)
     else if (op && !async && n && lseek(file->fd, (off_t)offset + n, SEEK_SET) < 0)
         status = IO_ERROR;
     u32 bytes = status ? 0 : (u32)n;
+#ifdef WINDOWS_PROFILE_JIT
+    jit_profile_read_end(bytes);
+#endif
     if (got) *got = bytes;
     if (op) {
         op->bytes = bytes;

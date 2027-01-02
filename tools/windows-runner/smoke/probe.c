@@ -413,6 +413,10 @@ static int lock_test(void)
     EnterCriticalSection(&section);
     CHECK(section.RecursionCount == 2 && (ULONG_PTR)section.OwningThread == GetCurrentThreadId(), 290);
     LeaveCriticalSection(&section);
+    CHECK(section.RecursionCount == 1 && (ULONG_PTR)section.OwningThread == GetCurrentThreadId(), 291);
+    LeaveCriticalSection(&section);
+    CHECK(!section.RecursionCount && !section.OwningThread, 292);
+    EnterCriticalSection(&section);
     CHECK(TryEnterCriticalSection(&section), 191);
     LeaveCriticalSection(&section);
     AcquireSRWLockShared(&rw);
@@ -650,7 +654,7 @@ static int read_test(DWORD flags)
         enum { BLOCK = 16384 };
         static BYTE reference[2 * BLOCK], chunk[BLOCK + 1];
         CHECK(ReadFile(f, reference, sizeof reference, &got, &op) && got == sizeof reference, 281);
-        for (int i = 0; i < 12; ++i) {
+        for (int i = 0; i < 64; ++i) {
             op.Offset = (i % 2) * BLOCK;
             chunk[BLOCK] = 0xa5;
             CHECK(ReadFile(f, chunk, BLOCK, &got, &op) && got == BLOCK, 282);
