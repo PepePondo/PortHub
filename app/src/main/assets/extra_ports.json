@@ -1281,6 +1281,23 @@
    "notes": "Dragon Age: Origins (Xbox 360) on Android, for the AYN Thor - built on DAORecomp, bring your own discs"
   },
   {
+   "id": "x-christopher0309-mua-android-marvel-ultimate-alliance",
+   "title": "Marvel: Ultimate Alliance (MUA Android)",
+   "game": "Marvel: Ultimate Alliance",
+   "platforms": [
+    "android"
+   ],
+   "status": "alpha",
+   "sources": [
+    "https://github.com/Christopher0309/mua-android"
+   ],
+   "originalSystems": [
+    "Xbox 360"
+   ],
+   "notes": "Experimental native ReXGlue port for Android 10+, ARM64 and Vulkan 1.1. Requires extracted files from your own US Xbox 360 disc (Media ID 26848425). Controller support and save import/export. No game files supplied by PortHub.",
+   "apkPattern": "^mua-android-.*\\.apk$"
+  },
+  {
    "id": "x-udarmolota-xdroid360-dragon-age-origins",
    "title": "Dragon Age: Origins (XDroid360)",
    "game": "Dragon Age: Origins",

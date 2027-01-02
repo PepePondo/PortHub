@@ -264,6 +264,11 @@
   "pick": "file",
   "needs": "Your Skate 3 .iso; the app extracts and verifies it."
  },
+ "christopher0309/mua-android": {
+  "pick": "folder",
+  "needs": "Extracted files from your own US Xbox 360 disc, Media ID 26848425, with default.xex alongside z, movies and sounds.",
+  "iso": true
+ },
  "darchap/skate3-port": {
   "pick": "file",
   "needs": "Your Skate 3 .iso, then the title update. About 8 GB free."
