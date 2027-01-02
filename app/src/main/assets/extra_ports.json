@@ -3201,6 +3201,23 @@
    "notes": "Zelda II rebuilt in Rust and checked frame by frame against the original, with widescreen, HD pack support and local or online co-op."
   },
   {
+   "id": "x-xhyn-ph-fivepocket-enhanced",
+   "title": "Grand Theft Auto V (FivePocket Enhanced)",
+   "game": "Grand Theft Auto V",
+   "platforms": [
+    "android"
+   ],
+   "status": "alpha",
+   "sources": [
+    "https://github.com/XHYN-PH/5Pocket-enhanced"
+   ],
+   "originalSystems": [
+    "Xbox 360"
+   ],
+   "notes": "Requires both Xbox 360 discs, Install and Play, and a computer to prepare a game-code bundle from your own copy. The PC release is incompatible. The single-screen preview is experimental. Review the origin of bundled game code before installation.",
+   "apkPattern": "^FivePocket-single-screen-[0-9a-z.-]+\\.apk$"
+  },
+  {
    "id": "x-ufodriverr-jade-cocoon-bevy-public-v1-jade-cocoon-story-of-the-tamamayu",
    "title": "Jade Cocoon: Story of the Tamamayu (Jade Cocoon on Bevy)",
    "game": "Jade Cocoon: Story of the Tamamayu",
