@@ -1,6 +1,7 @@
 #include <windows.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <math.h>
 #include <string.h>
 static int __cdecl compare(const void *p,const void *q)
 {
@@ -41,5 +42,12 @@ void start(void)
     char b[40];
     if (!C(_ultoa,255,P(b),16) || C(_stricmp,P(b),P("FF"))) ExitProcess(5);
     if (C(wcstombs,P(b),P(L"test"),40)!=4 || b[3]!='t' || b[4]) ExitProcess(6);
+#ifndef HOST_TEST
+    double whole;
+    int exponent;
+    volatile double x=atof("-2.75");
+    if (modf(x,&whole)!=-0.75 || whole!=-2 || frexp(x,&exponent)!=-0.6875 ||
+        exponent!=2 || floor(x)!=-3 || ceil(x)!=-2 || ldexp(x,2)!=-11) ExitProcess(7);
+#endif
     ExitProcess(0);
 }

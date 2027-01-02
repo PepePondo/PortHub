@@ -80,7 +80,8 @@ try {
     Invoke-FixtureCommand "./profile_adapter.exe"
     Invoke-FixtureCommand $cc ($flags + @("-DHOST_TEST", "$PSScriptRoot/math32.c", "-o", "math32.exe"))
     Invoke-FixtureCommand "./math32.exe"
-    Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/crt32.c", "-fno-builtin", "-lmsvcrt", "-lkernel32", "-o", "crt32.exe"))
+    Invoke-FixtureCommand (Join-Path $Bin "i686-w64-mingw32-dlltool.exe") @("-d", "$PSScriptRoot/crt32.def", "-l", "msvc32.a")
+    Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/crt32.c", "-fno-builtin", "msvc32.a", "-lkernel32", "-o", "crt32.exe"))
     Invoke-FixtureCommand "./crt32.exe"
     Invoke-FixtureCommand $cc ($flags + @("-DHOST_TEST", "$PSScriptRoot/crt32.c", "$PSScriptRoot/../src/crt32.c", "$PSScriptRoot/../src/heap32.c", "-pthread", "-o", "crt32_host.exe"))
     Invoke-FixtureCommand "./crt32_host.exe"
