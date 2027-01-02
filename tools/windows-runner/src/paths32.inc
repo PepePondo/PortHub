@@ -139,3 +139,36 @@ u32 guest32_paths(const char *op,const u32 *a)
     if (rc) { path_error32(err); return attr ? UINT32_MAX : 0; }
     return attr ? (S_ISDIR(st.st_mode) ? 16 : 32) | ((st.st_mode&0222) ? 0 : 1) : 1;
 }
+
+// _tempnam returns a CRT-owned name without creating a file. Do not read
+// Android TMP or leak an absolute host directory into the guest.
+extern u32 guest32_heap(const char *,const u32 *);
+u32 guest32_temp(const char *op,const u32 *a)
+{
+    (void)op;
+    const char *prefix=a[1] ? (void *)(uintptr_t)a[1] : "";
+    if (strpbrk(prefix,"\\/") || strlen(prefix)>128) return 0;
+    u32 heap=guest32_heap("GetProcessHeap",NULL);
+    u32 p=guest32_heap("HeapAlloc",(u32[]){heap,0,520});
+    if (!p) return 0;
+    char *out=(void *)(uintptr_t)p;
+    const char *dir=(void *)(uintptr_t)a[0];
+    if (!dir || !*dir) {
+        if (!guest32_paths("GetTempPathA",(u32[]){260,p+260})) goto fail;
+        dir=out+260;
+    }
+    size_t len=strlen(dir);
+    const char *sep=dir[len-1]=='\\' || dir[len-1]=='/' ? "" : "\\";
+    static _Atomic unsigned seq;
+    for (int i=0;i<256;i++) {
+        if (snprintf(out,260,"%s%s%s%08x.tmp",dir,sep,prefix,atomic_fetch_add(&seq,1))>=260) break;
+        char *path=path32(p,0);
+        struct stat st;
+        int available=lstat(path,&st) && errno==ENOENT;
+        free(path);
+        if (available) return p;
+    }
+fail:
+    guest32_heap("HeapFree",(u32[]){heap,0,p});
+    return 0;
+}

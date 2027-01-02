@@ -2,6 +2,16 @@
 // setter. Report failure to callers instead of returning fictitious handles.
 uint32_t guest32_runtime(const char *op,const uint32_t *a)
 {
+    if (!strcmp(op,"exit")) {
+        guest32_end_tls(0);
+        log_elapsed(a[0]);
+        _exit(a[0]);
+    }
+    if (!strcmp(op,"_purecall") || !strcmp(op,"?terminate@@YAXXZ")) {
+        fprintf(stderr,"[i386] fatal CRT call %s\n",op);
+        log_elapsed(3);
+        _exit(3);
+    }
     if (!strcmp(op,"ExitThread")) {
         x64emu_t *emu=bx_current_emu();
         R_RAX=a[0];

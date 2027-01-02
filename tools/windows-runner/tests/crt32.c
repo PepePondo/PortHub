@@ -43,6 +43,10 @@ void start(void)
     if (!C(_ultoa,255,P(b),16) || C(_stricmp,P(b),P("FF"))) ExitProcess(5);
     if (C(wcstombs,P(b),P(L"test"),40)!=4 || b[3]!='t' || b[4]) ExitProcess(6);
 #ifndef HOST_TEST
+    extern char *__cdecl temporary(const char *,const char *) __asm__("__tempnam");
+    char *path=temporary(".","ph");
+    if (!path || GetFileAttributesA(path)!=INVALID_FILE_ATTRIBUTES) ExitProcess(8);
+    free(path);
     double whole;
     int exponent;
     volatile double x=atof("-2.75");
