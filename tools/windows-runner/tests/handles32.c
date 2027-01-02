@@ -8,6 +8,17 @@ void start(void)
     BY_HANDLE_FILE_INFORMATION info;
     if (SetFilePointer(h,64,NULL,FILE_BEGIN)!=64 || !SetEndOfFile(h) ||
         !GetFileInformationByHandle(h,&info) || info.nFileSizeLow!=64) ExitProcess(2);
+    FILETIME created,accessed,written;
+    if (!GetFileTime(h,&created,&accessed,&written) ||
+        created.dwLowDateTime!=info.ftCreationTime.dwLowDateTime ||
+        created.dwHighDateTime!=info.ftCreationTime.dwHighDateTime ||
+        accessed.dwLowDateTime!=info.ftLastAccessTime.dwLowDateTime ||
+        accessed.dwHighDateTime!=info.ftLastAccessTime.dwHighDateTime ||
+        !GetFileTime(h,NULL,NULL,&written) ||
+        written.dwLowDateTime!=info.ftLastWriteTime.dwLowDateTime ||
+        written.dwHighDateTime!=info.ftLastWriteTime.dwHighDateTime ||
+        GetFileTime(INVALID_HANDLE_VALUE,NULL,NULL,&written) ||
+        GetLastError()!=ERROR_INVALID_HANDLE) ExitProcess(8);
     if (!LockFile(h,0,0,4,0) || !UnlockFile(h,0,0,4,0)) ExitProcess(3);
     HANDLE m=CreateFileMappingA(h,NULL,PAGE_READWRITE,0,0,NULL);
     DWORD *p=MapViewOfFile(m,FILE_MAP_WRITE,0,0,0);

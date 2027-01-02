@@ -196,6 +196,7 @@ static entry32 api[] = {
     {"SetEndOfFile",1,NULL,"kernel32.dll",NULL,guest32_handles},
     {"LockFile",5,NULL,"kernel32.dll",NULL,guest32_handles},
     {"UnlockFile",5,NULL,"kernel32.dll",NULL,guest32_handles},
+    {"GetFileTime",4,NULL,"kernel32.dll",NULL,guest32_handles},
     {"SetFileTime",4,NULL,"kernel32.dll",NULL,guest32_handles},
     {"GetFileInformationByHandle",2,NULL,"kernel32.dll",NULL,guest32_handles},
     {"GetCurrentDirectoryA",2,NULL,"kernel32.dll",NULL,guest32_paths},

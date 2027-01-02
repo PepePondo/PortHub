@@ -139,13 +139,17 @@ u32 guest32_handles(const char *op,const u32 *a)
         return futimens(fd,ts) ? path_error32(errno) : 1;
     }
     struct stat st;
-    if (!a[1] || fstat(fd,&st)) { set_last_error(6); return 0; }
+    int time_only=!strcmp(op,"GetFileTime");
+    if ((!time_only && !a[1]) || fstat(fd,&st)) { set_last_error(6); return 0; }
     u32 info[13]={S_ISDIR(st.st_mode) ? 16 : 32};
     struct timespec times[]={st.st_ctim,st.st_atim,st.st_mtim};
     for (unsigned i=0;i<3;i++) {
         u64 stamp=(times[i].tv_sec+11644473600LL)*10000000ULL+times[i].tv_nsec/100;
-        memcpy(info+1+i*2,&stamp,8);
+        if (time_only) {
+            if (a[i+1]) memcpy((void *)(uintptr_t)a[i+1],&stamp,8);
+        } else memcpy(info+1+i*2,&stamp,8);
     }
+    if (time_only) return 1;
     info[7]=st.st_dev; info[8]=(u64)st.st_size>>32; info[9]=st.st_size;
     info[10]=st.st_nlink; info[11]=(u64)st.st_ino>>32; info[12]=st.st_ino;
     memcpy((void *)(uintptr_t)a[1],info,sizeof info);
