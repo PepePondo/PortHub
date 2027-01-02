@@ -107,6 +107,8 @@ static uint32_t registry(const char *op,const uint32_t *a)
 
 uint32_t guest32_registry(const char *op,const uint32_t *a)
 {
+    if (!strcmp(op,"RegOpenKeyA"))
+        return guest32_registry("RegOpenKeyExA",(uint32_t[]){a[0],a[1],0,0x20019,a[2]});
     pthread_mutex_lock(&registry_lock);
     unsigned result=registry(op,a);
     pthread_mutex_unlock(&registry_lock);

@@ -110,6 +110,7 @@ uint32_t guest32_enum_call(uint32_t fn, const void *info, unsigned bytes, uint32
 
 #include "exception32.inc"
 #include "fault32.inc"
+#include "runtime32.inc"
 
 typedef uint64_t u;
 

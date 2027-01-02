@@ -99,9 +99,45 @@ static uint32_t env_snapshot(int wide)
     return (uintptr_t)s->data;
 }
 
+static uint32_t expand32(const uint32_t *a)
+{
+    if (!a[0]) return text_error(87);
+    size_t length=0;
+    for (int pass=0;pass<2;pass++) {
+        const char *p=(void *)(uintptr_t)a[0];
+        char *out=pass ? (void *)(uintptr_t)a[1] : NULL;
+        length=0;
+        while (*p) {
+            const char *q=strchr(p+1,'%'),*s=p;
+            size_t n=1;
+            if (*p=='%' && q) {
+                n=q-p+1;
+                for (variable32 *v=variables;v;v=v->next) {
+                    if (strlen(v->key)==n-2 && !strncasecmp(v->key,p+1,n-2)) {
+                        s=v->value;
+                        break;
+                    }
+                }
+                if (s!=p) n=strlen(s);
+                p=q+1;
+            } else if (*p!='%') {
+                n=q ? (size_t)(q-p) : strlen(p);
+                p+=n;
+            } else p++;
+            if (n>=UINT32_MAX-length) return text_error(8);
+            if (out) memcpy(out+length,s,n);
+            length+=n;
+        }
+        if (!a[1] || a[2]<=length) break;
+        if (out) out[length]=0;
+    }
+    return length+1;
+}
+
 static uint32_t env_request(const char *name,const uint32_t *a)
 {
     int wide=name[strlen(name)-1]=='W';
+    if (!strcmp(name,"ExpandEnvironmentStringsA")) return expand32(a);
     if (!strncmp(name,"GetEnvironmentStrings",21)) return env_snapshot(wide);
     if (!strncmp(name,"FreeEnvironmentStrings",22)) {
         snapshot32 **link=&snapshots;

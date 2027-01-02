@@ -80,7 +80,34 @@ extern uint32_t guest32_files(const char *,const uint32_t *);
 extern uint32_t guest32_profile(const char *,const uint32_t *);
 extern uint32_t guest32_paths(const char *,const uint32_t *);
 extern uint32_t guest32_handles(const char *,const uint32_t *);
+extern uint32_t guest32_runtime(const char *,const uint32_t *);
 static entry32 api[] = {
+    {"ExitThread",1,NULL,"kernel32.dll",NULL,guest32_runtime},
+    {"GetExitCodeProcess",2,NULL,"kernel32.dll",NULL,guest32_runtime},
+    {"CreateProcessA",10,NULL,"kernel32.dll",NULL,guest32_runtime},
+    {"CreateProcessW",10,NULL,"kernel32.dll",NULL,guest32_runtime},
+    {"GetConsoleCP",0,NULL,"kernel32.dll",NULL,guest32_runtime},
+    {"GetConsoleOutputCP",0,NULL,"kernel32.dll",NULL,guest32_runtime},
+    {"SetConsoleCtrlHandler",2,NULL,"kernel32.dll",NULL,guest32_runtime},
+    {"ReadConsoleA",5,NULL,"kernel32.dll",NULL,guest32_runtime},
+    {"ReadConsoleW",5,NULL,"kernel32.dll",NULL,guest32_runtime},
+    {"WriteConsoleA",5,NULL,"kernel32.dll",NULL,guest32_runtime},
+    {"WriteConsoleW",5,NULL,"kernel32.dll",NULL,guest32_runtime},
+    {"GetConsoleMode",2,NULL,"kernel32.dll",NULL,guest32_runtime},
+    {"SetConsoleMode",2,NULL,"kernel32.dll",NULL,guest32_runtime},
+    {"ReadConsoleInputA",4,NULL,"kernel32.dll",NULL,guest32_runtime},
+    {"ReadConsoleInputW",4,NULL,"kernel32.dll",NULL,guest32_runtime},
+    {"PeekConsoleInputA",4,NULL,"kernel32.dll",NULL,guest32_runtime},
+    {"GetNumberOfConsoleInputEvents",2,NULL,"kernel32.dll",NULL,guest32_runtime},
+    {"Beep",2,NULL,"kernel32.dll",NULL,guest32_runtime},
+    {"SetLocalTime",1,NULL,"kernel32.dll",NULL,guest32_runtime},
+    {"OutputDebugStringA",1,NULL,"kernel32.dll",NULL,guest32_runtime},
+    {"GlobalMemoryStatus",1,NULL,"kernel32.dll",NULL,guest32_runtime},
+    {"IsProcessorFeaturePresent",1,NULL,"kernel32.dll",NULL,guest32_runtime},
+    {"IsDBCSLeadByte",1,NULL,"kernel32.dll",NULL,guest32_runtime},
+    {"IsDBCSLeadByteEx",2,NULL,"kernel32.dll",NULL,guest32_runtime},
+    {"IsValidLocale",2,NULL,"kernel32.dll",NULL,guest32_runtime},
+    {"EnumSystemLocalesA",2,NULL,"kernel32.dll",NULL,guest32_runtime},
     {"CreateFileMappingA",6,NULL,"kernel32.dll",NULL,guest32_handles},
     {"MapViewOfFile",5,NULL,"kernel32.dll",NULL,guest32_handles},
     {"UnmapViewOfFile",1,NULL,"kernel32.dll",NULL,guest32_handles},
@@ -311,6 +338,8 @@ static entry32 api[] = {
     USER(RegisterClassW, 1), USER(CreateWindowExW, 12), USER(SetWindowTextW, 2),
     USER(PeekMessageW, 5), USER(TranslateMessage, 1), USER(DispatchMessageW, 1),
     USER(PostQuitMessage, 1), USER(DefWindowProcW, 4),
+    {"ExpandEnvironmentStringsA",3,NULL,"kernel32.dll",NULL,guest32_environment},
+    {"RegOpenKeyA",3,NULL,"advapi32.dll",NULL,guest32_registry},
     IMPORTS(DESCRIBE)
     {"GetSystemTimeAsFileTime", 1, NULL, "kernel32.dll", "GetSystemTimePreciseAsFileTime", NULL},
     {"GetTickCount", 0, NULL, "kernel32.dll", "GetTickCount64", NULL},

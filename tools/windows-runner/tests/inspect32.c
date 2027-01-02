@@ -20,6 +20,7 @@
 #define guest32_profile unused_adapter
 #define guest32_paths unused_adapter
 #define guest32_handles unused_adapter
+#define guest32_runtime unused_adapter
 #define guest32_heap unused_adapter
 #define guest32_startup unused_adapter
 #define guest32_environment unused_adapter
@@ -44,6 +45,10 @@ static uint32_t count_import(const char *dll, const char *name)
                     puts("declared, returns ERROR_NOT_SUPPORTED: USER32.dll!WinHelpA");
                 if (!_stricmp(dll,"winspool.drv"))
                     printf("declared, no printers available: WINSPOOL.DRV!%s\n",name);
+                if (!_stricmp(dll,"kernel32.dll") && (strstr(name,"Console") ||
+                    !strncmp(name,"CreateProcess",13) || !strcmp(name,"Beep") ||
+                    !strcmp(name,"SetLocalTime") || !strcmp(name,"OutputDebugStringA")))
+                    printf("declared, unavailable in GUI runner: %s!%s\n",dll,name);
                 known++;
                 break;
             }

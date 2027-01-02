@@ -78,6 +78,8 @@ try {
     Invoke-FixtureCommand "./profile32.exe"
     Invoke-FixtureCommand $cc ($flags + @("-DHOST_PROFILE", "$PSScriptRoot/profile32.c", "-pthread", "-o", "profile_adapter.exe"))
     Invoke-FixtureCommand "./profile_adapter.exe"
+    Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/runtime32.c", "-lkernel32", "-o", "runtime32.exe"))
+    Invoke-FixtureCommand "./runtime32.exe"
     Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/handles32.c", "-lkernel32", "-o", "handles32.exe"))
     Invoke-FixtureCommand "./handles32.exe"
     Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/paths32.c", "-lkernel32", "-o", "paths32.exe"))
