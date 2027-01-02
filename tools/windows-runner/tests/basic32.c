@@ -9,12 +9,7 @@
 #endif
 #ifdef HOST_BASIC
 void set_last_error(uint32_t e) { SetLastError(e); }
-uint32_t guest32_heap(const char *name,const uint32_t *a)
-{
-    (void)name;
-    return (uintptr_t)LocalAlloc(a[0],a[1]);
-}
-#include "../src/basic32.c"
+#include "basic_host.h"
 #define FormatMessageA(f,s,id,l,d,n,v) B(FormatMessageA,f,P(s),id,l,P(d),n,P(v))
 #define B(n,...) guest32_basic(#n,(uint32_t[]){__VA_ARGS__})
 #define P(x) ((uintptr_t)(x))
