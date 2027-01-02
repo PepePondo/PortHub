@@ -36,18 +36,26 @@ void start(void)
 #endif
     static BYTE snapshot[257],keys[256];
     snapshot[256]=0xaa;
-    if (!GetKeyboardState(snapshot) || snapshot[256]!=0xaa) ExitProcess(34);
+    if (!GetKeyboardState(snapshot) || snapshot[256]!=0xaa) ExitProcess(44);
     WORD ch=0;
     HKL layout=GetKeyboardLayout(0);
     if (MapVirtualKeyExA('A',MAPVK_VK_TO_VSC,layout)!=0x1e ||
         MapVirtualKeyW(0x1e,MAPVK_VSC_TO_VK)!='A' ||
-        MapVirtualKeyA(0xe01d,MAPVK_VSC_TO_VK_EX)!=VK_RCONTROL) ExitProcess(35);
-    if (!layout || ToAsciiEx('A',0x1e,keys,&ch,0,layout)!=1 || (ch&255)!='a') ExitProcess(32);
+        MapVirtualKeyA(0xe01d,MAPVK_VSC_TO_VK_EX)!=VK_RCONTROL) ExitProcess(45);
+    if (!layout || ToAsciiEx('A',0x1e,keys,&ch,0,layout)!=1 || (ch&255)!='a') ExitProcess(42);
     keys[VK_SHIFT]=128;
-    if (ToAscii('A',0x1e,keys,&ch,0)!=1 || (ch&255)!='A') ExitProcess(33);
+    if (ToAscii('A',0x1e,keys,&ch,0)!=1 || (ch&255)!='A') ExitProcess(43);
+    RECT bounds;
+    if (!GetClipCursor(&bounds) || bounds.left>bounds.right) ExitProcess(46);
+#ifdef TEST_GUEST_CLIP
+    RECT limit={3,4,20,30};
+    POINT pos;
+    if (!ClipCursor(&limit) || !SetCursorPos(100,0) || !GetCursorPos(&pos) ||
+        pos.x!=19 || pos.y!=4 || !ClipCursor(NULL)) ExitProcess(47);
+#endif
     char sample[32];
     if (label(sample,"%s-%03u","Test",7)!=8 || sample[5]!='0' || sample[7]!='7' ||
-        sample[8]) ExitProcess(31);
+        sample[8]) ExitProcess(41);
     wc.style=CS_HREDRAW;
     wc.hInstance = GetModuleHandle(NULL);
     wc.lpfnWndProc = receive;
@@ -62,7 +70,7 @@ void start(void)
     info.guard=0xfeedbeef;
     if (!GetClassInfoEx(wc.hInstance,wc.lpszClassName,&info.value) ||
         info.value.cbSize!=48 || info.value.style!=wc.style ||
-        info.value.lpfnWndProc!=receive || info.guard!=0xfeedbeef) ExitProcess(30);
+        info.value.lpfnWndProc!=receive || info.guard!=0xfeedbeef) ExitProcess(40);
     HWND w = CreateWindowEx(0,wc.lpszClassName,TEXT("Test"),WS_POPUP,17,23,320,240,
                              NULL,NULL,wc.hInstance,(void *)42);
     if (!w || !created) ExitProcess(2);

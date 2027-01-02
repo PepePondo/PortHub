@@ -2609,11 +2609,37 @@ u32 user32_guest(const char *name, const u32 *a)
         cursor=a[0];
         return prior;
     }
+    // Screen-space confinement applies only to the virtual guest cursor.
+    static int clipped;
+    static int32_t clip[4];
+    if (!strcmp(name,"ClipCursor")) {
+        if (!a[0]) { clipped=0; return 1; }
+        const int32_t *rect=(void *)(uintptr_t)a[0];
+        if (rect[0]>rect[2] || rect[1]>rect[3]) { set_last_error(87); return 0; }
+        memcpy(clip,rect,sizeof clip);
+        clipped=1;
+        return 1;
+    }
+    if (!strcmp(name,"GetClipCursor")) {
+        if (!a[0]) return 0;
+        if (clipped) memcpy((void *)(uintptr_t)a[0],clip,sizeof clip);
+        else return user32_guest("GetWindowRect",(u32[]){desktop,a[0]});
+        return 1;
+    }
+    if (!strcmp(name,"SetCursorPos")) {
+        kd_mouse_x=a[0]-(live ? x : 0);
+        kd_mouse_y=a[1]-(live ? y : 0);
+        return 1;
+    }
     if (!strcmp(name,"GetCursorPos")) {
         if (!a[0]) return 0;
         u32 *pt=(void *)(uintptr_t)a[0];
         pt[0]=kd_mouse_x+(live ? x : 0);
         pt[1]=kd_mouse_y+(live ? y : 0);
+        if (clipped) for (int j=0;j<2;j++) {
+            if ((int32_t)pt[j]<clip[j] || clip[j]==clip[j+2]) pt[j]=clip[j];
+            else if ((int32_t)pt[j]>=clip[j+2]) pt[j]=clip[j+2]-1;
+        }
         return 1;
     }
     if (!strcmp(name,"MonitorFromWindow")) {
@@ -2940,6 +2966,11 @@ u32 user32_guest(const char *name, const u32 *a)
         msg[1]=m.msg; msg[2]=m.wp; msg[3]=m.lp;
         msg[4]=last_time=kd_now_ns()/1000000;
         msg[5]=kd_mouse_x+x; msg[6]=kd_mouse_y+y;
+        if (clipped) {
+            user32_guest("GetCursorPos",(u32[]){a[0]+20});
+            if (msg[1]>=0x200 && msg[1]<=0x209)
+                msg[3]=((msg[5]-x)&65535)|((msg[6]-y)<<16);
+        }
         last_pos=(msg[5]&65535)|(msg[6]<<16);
         filter_message32(wait || (a[4]&1),a[0]);
         return !wait || msg[1]!=0x12;
