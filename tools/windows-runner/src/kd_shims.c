@@ -2344,6 +2344,24 @@ u32 user32_guest(const char *name, const u32 *a)
     if (!strncmp(name,"RegisterWindowMessage",21)) return property_request32(name,a);
     if (!strncmp(name,"SetProp",7) || !strncmp(name,"GetProp",7) || !strncmp(name,"RemoveProp",10))
         return live && a[0]==hwnd ? property_request32(name,a) : 0;
+    // The guest has one US English keyboard layout. No dead-key state.
+    if (!strcmp(name,"GetKeyboardLayout")) return 0x04090409;
+    if (!strcmp(name,"ToAsciiEx") || !strcmp(name,"ToAscii")) {
+        const u8 *keys=(void *)(uintptr_t)a[2];
+        if (!keys || !a[3] || (a[1]&0x8000)) return 0;
+        unsigned k=a[0],ch=0;
+        int shift=!!(keys[16]&128),ctrl=!!(keys[17]&128);
+        if (k>='A' && k<='Z')
+            ch=ctrl ? k-'A'+1 : (shift^(keys[20]&1)) ? k : k+32;
+        else if (k>='0' && k<='9') ch=shift ? (unsigned)")!@#$%^&*("[k-'0'] : k;
+        else if (k==8 || k==9 || k==13 || k==27 || k==32) ch=k;
+        else if (k>=96 && k<=105 && (keys[144]&1)) ch=k-96+'0';
+        else if (k>=186 && k<=192) ch=(shift ? ":+<_>?~" : ";=,-./`")[k-186];
+        else if (k>=219 && k<=222) ch=(shift ? "{|}\"" : "[\\]'")[k-219];
+        if (!ch) return 0;
+        *(u16 *)(uintptr_t)a[3]=ch;
+        return 1;
+    }
     if (!strncmp(name,"FindWindow",10)) {
         if (!live) return 0;
         if (a[0] && a[0]!=1 && !match_key32(a[0],class_name,name[10]=='W')) return 0;
@@ -2390,6 +2408,13 @@ u32 user32_guest(const char *name, const u32 *a)
     if (strstr(name,"DDElParam")) return dde_request32(name,a);
     if (!strcmp(name,"GetMessageTime")) return last_time;
     if (!strcmp(name,"GetMessagePos")) return last_pos;
+    if (!strcmp(name,"GetKeyboardState")) {
+        u8 *state=(void *)(uintptr_t)a[0];
+        if (!state) { set_last_error(87); return 0; }
+        for (unsigned i=0;i<256;i++) state[i]=kd_GetKeyState(i)>>8;
+        return 1;
+    }
+    if (!strcmp(name,"GetAsyncKeyState")) return kd_GetAsyncKeyState(a[0]);
     if (!strcmp(name,"GetKeyState")) return kd_GetKeyState(a[0]);
     if (!strcmp(name,"InvalidateRect") || !strcmp(name,"ValidateRect")) {
         if (!live || a[0]!=hwnd) return 0;

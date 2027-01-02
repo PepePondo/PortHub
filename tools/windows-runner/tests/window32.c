@@ -34,6 +34,14 @@ void start(void)
 #else
     static WNDCLASSW wc;
 #endif
+    static BYTE snapshot[257],keys[256];
+    snapshot[256]=0xaa;
+    if (!GetKeyboardState(snapshot) || snapshot[256]!=0xaa) ExitProcess(34);
+    WORD ch=0;
+    HKL layout=GetKeyboardLayout(0);
+    if (!layout || ToAsciiEx('A',0x1e,keys,&ch,0,layout)!=1 || (ch&255)!='a') ExitProcess(32);
+    keys[VK_SHIFT]=128;
+    if (ToAscii('A',0x1e,keys,&ch,0)!=1 || (ch&255)!='A') ExitProcess(33);
     char sample[32];
     if (label(sample,"%s-%03u","Test",7)!=8 || sample[5]!='0' || sample[7]!='7' ||
         sample[8]) ExitProcess(31);
