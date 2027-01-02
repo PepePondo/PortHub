@@ -154,6 +154,8 @@ static entry32 api[] = {
     {"GetTimeFormatA",6,NULL,"kernel32.dll",NULL,guest32_calendar},
     {"GetDateFormatA",6,NULL,"kernel32.dll",NULL,guest32_calendar},
     {"GetTimeZoneInformation",1,NULL,"kernel32.dll",NULL,guest32_calendar},
+    {"FileTimeToDosDateTime",3,NULL,"kernel32.dll",NULL,guest32_calendar},
+    {"DosDateTimeToFileTime",3,NULL,"kernel32.dll",NULL,guest32_calendar},
     {"FileTimeToSystemTime",2,NULL,"kernel32.dll",NULL,guest32_calendar},
     {"FileTimeToLocalFileTime",2,NULL,"kernel32.dll",NULL,guest32_calendar},
     {"LocalFileTimeToFileTime",2,NULL,"kernel32.dll",NULL,guest32_calendar},
