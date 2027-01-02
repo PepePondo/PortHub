@@ -229,6 +229,11 @@ static int sealed;
 void *guest32_low(uint32_t,size_t);
 uint32_t guest32_lookup(const char *dll, const char *name)
 {
+    // Historical dsound ordinals share the exact same callable gates.
+    if (dll && !strcasecmp(dll,"dsound.dll")) {
+        if (!strcmp(name,"#1")) name="DirectSoundCreate";
+        else if (!strcmp(name,"#11")) name="DirectSoundCreate8";
+    }
     // This import is writable data, never a callable bridge.
     if (dll && !strcasecmp(dll,"msvcrt.dll") && !strcmp(name,"_adjust_fdiv")) {
         static void *flag;

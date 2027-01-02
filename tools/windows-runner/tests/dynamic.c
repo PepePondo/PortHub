@@ -27,5 +27,11 @@ void start(void)
     Sleep(2);
     if (!QueryPerformanceCounter(&end) || end.QuadPart <= begin.QuadPart) ExitProcess(7);
     if (!FreeLibrary(mod)) ExitProcess(4);
+    HMODULE sound=LoadLibraryA("dsound.dll");
+    if (!sound || !GetProcAddress(sound,"DirectSoundCreate8") ||
+        GetProcAddress(sound,MAKEINTRESOURCEA(11))!=GetProcAddress(sound,"DirectSoundCreate8") ||
+        !GetProcAddress(sound,"DirectSoundCreate") ||
+        GetProcAddress(sound,MAKEINTRESOURCEA(1))!=GetProcAddress(sound,"DirectSoundCreate") ||
+        !FreeLibrary(sound)) ExitProcess(13);
     ExitProcess(0);
 }
