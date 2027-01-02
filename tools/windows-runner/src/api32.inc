@@ -359,7 +359,7 @@ static entry32 api[] = {
     {"Direct3DCreate9", 1, NULL, "d3d9.dll", NULL, guest32_dx},
     COM32("Unsupported.DirectInput8", 1), COM32("Unsupported.DirectInputDevice8", 1),
     COM32("Unsupported.DirectSound8", 1), COM32("Unsupported.DirectSoundBuffer8", 1),
-    COM32("Unsupported", 1), COM32("AddRef", 1), COM32("Release", 1),
+    COM32("QueryInterface", 3), COM32("Unsupported", 1), COM32("AddRef", 1), COM32("Release", 1),
 #include "dx32_methods.def"
 #undef METHOD
     WAVE(waveOutPause,1), WAVE(waveOutRestart,1), WAVE(waveOutReset,1),
