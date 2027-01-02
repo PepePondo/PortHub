@@ -87,7 +87,10 @@ extern uint32_t guest32_math(const char *,const uint32_t *);
 extern uint32_t guest32_vararg(const char *,const uint32_t *);
 extern uint32_t guest32_jump(const char *,const uint32_t *);
 extern uint32_t guest32_temp(const char *,const uint32_t *);
+extern uint32_t guest32_frames(const char *,const uint32_t *);
 static entry32 api[] = {
+    {"_except_handler3",4,NULL,"msvcrt.dll",NULL,guest32_frames,CDECL32},
+    {"__CxxFrameHandler",4,NULL,"msvcrt.dll",NULL,guest32_frames,CDECL32},
     {"exit",1,NULL,"msvcrt.dll",NULL,guest32_runtime,CDECL32},
     {"_purecall",0,NULL,"msvcrt.dll",NULL,guest32_runtime,CDECL32},
     {"?terminate@@YAXXZ",0,NULL,"msvcrt.dll",NULL,guest32_runtime,CDECL32},

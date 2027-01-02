@@ -27,6 +27,7 @@
 #define guest32_vararg unused_adapter
 #define guest32_jump unused_adapter
 #define guest32_temp unused_adapter
+#define guest32_frames unused_adapter
 #define guest32_heap unused_adapter
 #define guest32_startup unused_adapter
 #define guest32_environment unused_adapter
@@ -55,6 +56,8 @@ static uint32_t count_import(const char *dll, const char *name)
                     !strncmp(name,"CreateProcess",13) || !strcmp(name,"Beep") ||
                     !strcmp(name,"SetLocalTime") || !strcmp(name,"OutputDebugStringA")))
                     printf("declared, unavailable in GUI runner: %s!%s\n",dll,name);
+                if (!_stricmp(dll,"msvcrt.dll") && !strcmp(name,"__CxxFrameHandler"))
+                    puts("declared, unwind only (no typed catches): msvcrt.dll!__CxxFrameHandler");
                 known++;
                 break;
             }
