@@ -321,6 +321,23 @@
    "notes": "Native Android port of Monster Hunter Stories 2 for the Retroid Pocket 5 and Flip 2. Early version. Bring your own extracted game files."
   },
   {
+   "id": "x-molotovman1263-competingworlds-recomp-tales-of-symphonia",
+   "title": "Tales of Symphonia (Competing Worlds Recomp)",
+   "game": "Tales of Symphonia",
+   "platforms": [
+    "android"
+   ],
+   "status": "alpha",
+   "sources": [
+    "https://github.com/MolotovMan1263/competingworlds-recomp"
+   ],
+   "originalSystems": [
+    "GameCube"
+   ],
+   "notes": "Experimental Android 10+ ARM64 recompilation. Requires both owned USA GameCube discs (GQSEAF revision 0) as ISO or RVZ in a folder. Compiles on-device; second-screen and controller support. No game files included.",
+   "apkPattern": "^CompetingWorlds-.*\\.apk$"
+  },
+  {
    "id": "x-iamwilmar-nier-recomp-nier-automata",
    "title": "NieR:Automata (nier-recomp)",
    "game": "NieR:Automata",

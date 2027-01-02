@@ -56,6 +56,10 @@
   "pick": "either",
   "needs": "v1.4.3, either as a decrypted dump (romfs.bin with the update applied plus the ExeFS folder) or the base 1.0.0 .xci/.nsp, the 1.4.3 update .nsp and prod.keys."
  },
+ "molotovman1263/competingworlds-recomp": {
+  "pick": "folder",
+  "needs": "A folder containing both of your USA GameCube discs (GQSEAF revision 0) as ISO or RVZ. The port builds the game on the device; keep the discs in the folder for play."
+ },
  "desm0nt/doom-port": {
   "pick": "pc",
   "needs": "Prepared on a computer: put the base game and update v262144 (.nsp/.nsz/.xci/.xcz) and prod.keys in put-game-files-here/, run setup.bat, then copy work/DOOM Mobile to the phone's Download folder."
