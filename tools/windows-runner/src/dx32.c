@@ -22,6 +22,35 @@ static void presentation32(uint32_t wide[16],const uint32_t pp[14])
 
 enum iface { IDirect3D9, IDirect3DDevice9, IDirect3DTexture9, IDirect3DVertexBuffer9, IDirect3DIndexBuffer9,
     IDirect3DVertexDeclaration9, IDirect3DVertexShader9, IDirect3DPixelShader9, IDirect3DSurface9, TYPES };
+// Guest interfaces share a single identity and inherit their base slots.
+// Do not expose native extension interfaces without a PE32 vtable.
+typedef struct { uint32_t a; uint16_t b,c; uint8_t bytes[8]; } iid9;
+_Static_assert(sizeof(iid9)==16,"COM IID");
+enum { IDirect3DResource9=TYPES, IDirect3DBaseTexture9 };
+static const iid9 ids9[]={
+    [IDirect3D9]={0x81BDCBCA,0x64D4,0x426D,{0xAE,0x8D,0xAD,0x1,0x47,0xF4,0x27,0x5C}},
+    [IDirect3DDevice9]={0xd0223b96,0xbf7a,0x43fd,{0x92,0xbd,0xa4,0x3b,0xd,0x82,0xb9,0xeb}},
+    [IDirect3DTexture9]={0x85c31227,0x3de5,0x4f00,{0x9b,0x3a,0xf1,0x1a,0xc3,0x8c,0x18,0xb5}},
+    [IDirect3DVertexBuffer9]={0xb64bb1b5,0xfd70,0x4df6,{0xbf,0x91,0x19,0xd0,0xa1,0x24,0x55,0xe3}},
+    [IDirect3DIndexBuffer9]={0x7c9dd65e,0xd3f7,0x4529,{0xac,0xee,0x78,0x58,0x30,0xac,0xde,0x35}},
+    [IDirect3DSurface9]={0xcfbaf3a,0x9ff6,0x429a,{0x99,0xb3,0xa2,0x79,0x6a,0xf8,0xb8,0x9b}},
+    [IDirect3DVertexDeclaration9]={0xdd13c59c,0x36fa,0x4098,{0xa8,0xfb,0xc7,0xed,0x39,0xdc,0x85,0x46}},
+    [IDirect3DVertexShader9]={0xefc5557e,0x6265,0x4613,{0x8a,0x94,0x43,0x85,0x78,0x89,0xeb,0x36}},
+    [IDirect3DPixelShader9]={0x6d3bdbdc,0x5b02,0x4415,{0xb8,0x52,0xce,0x5e,0x8b,0xcc,0xb2,0x89}},
+    [IDirect3DResource9]={0x5eec05d,0x8f7d,0x4362,{0xb9,0x99,0xd1,0xba,0xf3,0x57,0xc7,0x4}},
+    [IDirect3DBaseTexture9]={0x580ca87e,0x1d3c,0x4d54,{0x99,0x1d,0xb7,0xd3,0xe3,0xc2,0x98,0xce}},
+};
+
+static int supports9(enum iface type,const void *iid)
+{
+    static const iid9 unknown={0,0,0,{0xc0,0,0,0,0,0,0,0x46}};
+    if (!memcmp(iid,&unknown,16) || !memcmp(iid,ids9+type,16)) return 1;
+    if (type==IDirect3DTexture9 && !memcmp(iid,ids9+IDirect3DBaseTexture9,16)) return 1;
+    return (type==IDirect3DTexture9 || type==IDirect3DSurface9 ||
+        type==IDirect3DVertexBuffer9 || type==IDirect3DIndexBuffer9) &&
+        !memcmp(iid,ids9+IDirect3DResource9,16);
+}
+
 typedef struct { enum iface type; const char *name; unsigned slot, words; } method;
 #define METHOD(type, name, slot, words) {type, #type "." #name, slot, words},
 static const method methods[] = {
@@ -69,6 +98,7 @@ static int setup(void)
     owner = gettid();
     for (int t = 0; t < TYPES; ++t) {
         for (int i = 0; i < SLOTS; ++i) guest->tables[t][i] = guest32_dx_stop(i);
+        guest->tables[t][0] = guest32_gate("QueryInterface");
         guest->tables[t][1] = guest32_gate("AddRef");
         guest->tables[t][2] = guest32_gate("Release");
     }
@@ -164,6 +194,17 @@ uint32_t guest32_dx(const char *name, const uint32_t *a)
     if (!guest || owner != gettid() || !strcmp(name, "Unsupported")) unsupported(name);
     unsigned i = index_of(a[0]);
     uint64_t self = objects[i].ptr, v[9] = {0};
+    if (!strcmp(name,"QueryInterface")) {
+        uint32_t *out=(void *)(uintptr_t)a[2];
+        if (!out) return 0x80004003u; // E_POINTER
+        *out=0;
+        if (!a[1] || !supports9(objects[i].type,(void *)(uintptr_t)a[1]))
+            return 0x80004002u; // E_NOINTERFACE
+        forward(self,1,1,v);
+        objects[i].refs++;
+        *out=a[0];
+        return 0;
+    }
     if (!strcmp(name, "Release") || !strcmp(name, "AddRef")) {
         int release = !strcmp(name, "Release");
         if (release && objects[i].refs == 1 && (textures[i].staging || buffers[i].guest))
@@ -184,6 +225,8 @@ uint32_t guest32_dx(const char *name, const uint32_t *a)
         }
     if (!m || m->words > 9) unsupported(name);
     for (unsigned j = 1; j < m->words; ++j) v[j] = a[j];
+    if (m->slot==3 && m->type!=IDirect3DDevice9 && m->type!=IDirect3D9)
+        return output_object(self,m,v,1,IDirect3DDevice9);
     if (m->type==IDirect3DTexture9 && m->slot==18)
         return output_object(self,m,v,2,IDirect3DSurface9);
     if (m->type==IDirect3DDevice9) {

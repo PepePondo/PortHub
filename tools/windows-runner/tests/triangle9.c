@@ -1,5 +1,6 @@
 #define COBJMACROS
 #include "window.h"
+#include <initguid.h>
 #include <d3d9.h>
 
 void start(void)
@@ -29,6 +30,10 @@ void start(void)
     if (FAILED(IDirect3D9_CreateDevice(api, 0, D3DDEVTYPE_HAL, w, D3DCREATE_HARDWARE_VERTEXPROCESSING, &pp, &d)))
         ExitProcess(4);
 #ifdef PROBE_CAPS
+    IDirect3DDevice9 *again=NULL;
+    if (FAILED(IDirect3DDevice9_QueryInterface(d,&IID_IDirect3DDevice9,(void **)&again)) ||
+        again!=d) ExitProcess(18);
+    IDirect3DDevice9_Release(again);
     D3DDEVICE_CREATION_PARAMETERS params;
     if (FAILED(IDirect3DDevice9_GetCreationParameters(d,&params)) || params.hFocusWindow!=w) ExitProcess(13);
     RECT client;
@@ -71,6 +76,9 @@ void start(void)
     if (FAILED(IDirect3DTexture9_UnlockRect(texture, 0)) ||
         FAILED(IDirect3DDevice9_SetTexture(d, 0, (IDirect3DBaseTexture9 *)texture))) ExitProcess(10);
 #endif
+    IDirect3DDevice9 *owner=NULL;
+    if (FAILED(IDirect3DTexture9_GetDevice(texture,&owner)) || owner!=d) ExitProcess(24);
+    IDirect3DDevice9_Release(owner);
     static const struct { float x,y,z,w,u,v; } vertices[] = {
         {300,50,0,1,0.5f,0}, {550,380,0,1,1,1}, {50,380,0,1,0,1}
     };

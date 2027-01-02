@@ -1,6 +1,7 @@
 // Native x64 Windows test of the actual guest-to-DXVK argument converters.
 // Substitute the Windows graphics runtime for the Box64 execution boundary.
 #define COBJMACROS
+#include <initguid.h>
 #include <windows.h>
 #include <d3d9.h>
 #include "shaders.h"
@@ -49,6 +50,8 @@ uint64_t bx_call(void *fn, int n, ...)
     for (int i = 0; i < n; ++i) v[i] = va_arg(ap, uint64_t);
     va_end(ap);
     if (fn == (void *)Direct3DCreate9) return (uintptr_t)Direct3DCreate9(v[0]);
+    IUnknown *object=(void *)v[0];
+    if (fn==(void *)object->lpVtbl->AddRef) return object->lpVtbl->AddRef(object);
     if (!device) {
         IDirect3D9 *api = (void *)v[0];
         if (fn == (void *)api->lpVtbl->GetAdapterCount) return IDirect3D9_GetAdapterCount(api);
@@ -75,6 +78,8 @@ uint64_t bx_call(void *fn, int n, ...)
         return IDirect3DDevice9_Clear(device, v[1], (void *)v[2], v[3], v[4], depth, v[6]);
     }
     if (texture && v[0] == (uintptr_t)texture) {
+        if (fn == (void *)texture->lpVtbl->GetDevice)
+            return IDirect3DTexture9_GetDevice(texture,(void *)v[1]);
         if (fn == (void *)texture->lpVtbl->GetSurfaceLevel)
             return IDirect3DTexture9_GetSurfaceLevel(texture,v[1],(void *)v[2]);
         if (fn == (void *)texture->lpVtbl->GetLevelCount) return IDirect3DTexture9_GetLevelCount(texture);
@@ -191,7 +196,7 @@ int main(void)
     assert(!strcmp(guest32_dx_interface(api+1),"D3D9"));
     uint32_t *slots=(void *)(uintptr_t)*(uint32_t *)(uintptr_t)api;
     assert(slots[3]==guest32_dx_stop(3) && slots[4]==1);
-    assert(slots[0]!=slots[3] && slots[127]==guest32_dx_stop(127));
+    assert(slots[0]==1 && slots[0]!=slots[3] && slots[127]==guest32_dx_stop(127));
     uint32_t *pp = (void *)arena;
     pp[0] = 0; pp[1] = 0; pp[2] = D3DFMT_X8R8G8B8; pp[3] = 1;
     pp[6] = D3DSWAPEFFECT_DISCARD; pp[7] = (uintptr_t)window; pp[8] = 1;
@@ -252,6 +257,20 @@ int main(void)
     assert(corner == 0x101020 && center != corner && center != 0);
     assert(!DRAW(CreateTexture,d,2,2,1,0,D3DFMT_A8R8G8B8,D3DPOOL_MANAGED,base+68,0));
     uint32_t tex = pp[17];
+    pp[301]=0xbad0cafe;
+    const GUID *requests[]={&IID_IDirect3DTexture9,&IID_IDirect3DBaseTexture9,&IID_IDirect3DResource9};
+    for (unsigned k=0;k<3;k++) {
+        memcpy(arena+1240,requests[k],16);
+        assert(!CALL("QueryInterface",tex,base+1240,base+1200));
+        assert(pp[300]==tex && pp[301]==0xbad0cafe);
+        CALL("Release",pp[300]);
+    }
+    memcpy(arena+1240,&IID_IDirect3DDevice9,16);
+    assert(CALL("QueryInterface",tex,base+1240,base+1200)==(uint32_t)E_NOINTERFACE);
+    assert(!pp[300] && pp[301]==0xbad0cafe);
+    assert(!CALL("IDirect3DTexture9.GetDevice",tex,base+1200));
+    assert(pp[300]==d && pp[301]==0xbad0cafe);
+    CALL("Release",pp[300]);
     assert(tex && !CALL("IDirect3DTexture9.LockRect", tex,0,base+72,0,0));
     assert(pp[18] == 8 && pp[19]);
     uint32_t *pixels = (void *)(uintptr_t)pp[19];
