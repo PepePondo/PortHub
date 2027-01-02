@@ -2341,6 +2341,37 @@
       ]
     },
     {
+      "id": "split-second-velocity-android",
+      "name": "Split/Second: Velocity (Android recomp)",
+      "game": "Split/Second: Velocity",
+      "apk": {
+        "repo": "phys-winner/pc_decomp_ssv",
+        "tag": "latest",
+        "assetPattern": "^split-second-.*\\.apk$",
+        "packageName": "org.splitsecond.port"
+      },
+      "data": {
+        "mode": "stage",
+        "target": "PortHub/Split Second",
+        "include": [
+          "**"
+        ],
+        "requiredFiles": [
+          "ssversion.ini",
+          "lang.ini",
+          "SplitSecond.params"
+        ]
+      },
+      "notes": "Experimental Android 8+ ARM64 OpenGL ES 3 port. Only the original European PC DVD version is documented as compatible; Steam and GOG builds are not verified. Local import only.",
+      "experimental": true,
+      "verified": false,
+      "aliases": [
+        "Split/Second",
+        "Split Second Velocity"
+      ],
+      "unavailable": "This build includes translated code and program images from the European PC DVD. Distribution rights need review before setup can be offered."
+    },
+    {
       "id": "opensgolf",
       "name": "Sid Meier's SimGolf (OpenSGolf)",
       "game": "Sid Meier's SimGolf",
