@@ -6663,6 +6663,27 @@
       "notes": "FF8Recomp downloads the game from Steam itself (Game files > Connect to Steam, signed in with a QR code) and builds it on the device. Works with the 2013 release or the Remastered."
     },
     {
+      "id": "watch-dogs-disrupt",
+      "name": "Watch_Dogs (Project Disrupt)",
+      "game": "Watch_Dogs",
+      "steamAppIds": [
+        243470
+      ],
+      "apk": {
+        "repo": "XHYN-PH/project-disrupt",
+        "tag": "latest",
+        "assetPattern": "\\.apk$"
+      },
+      "data": {
+        "mode": "none"
+      },
+      "experimental": true,
+      "verified": false,
+      "notes": "Targets the Windows DirectX 11 edition with bin/watch_dogs.exe, bin/Disrupt_b64.dll and data_win64.",
+      "unavailable": "XHYN-PH has not published an Android APK for this repository.",
+      "primary": false
+    },
+    {
       "id": "acb-android",
       "name": "Assassin's Creed Brotherhood (ACB Recomp)",
       "game": "Assassin's Creed Brotherhood",
