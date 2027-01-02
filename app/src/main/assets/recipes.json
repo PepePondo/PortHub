@@ -3896,6 +3896,37 @@
       "notes": "GDroid can also download the game from Steam itself."
     },
     {
+      "id": "gta-v-xhyn-reborn",
+      "name": "Grand Theft Auto V (XHYN V Reborn)",
+      "game": "Grand Theft Auto V",
+      "steamAppIds": [
+        271590
+      ],
+      "apk": {
+        "repo": "XHYN-PH/XHYN-V-reborn",
+        "tag": "newest",
+        "assetPattern": "^XHYN-V-[0-9A-Za-z.-]+\\.apk$",
+        "packageName": "com.xhynph.xhynv.reborn174"
+      },
+      "data": {
+        "mode": "stage",
+        "target": "PortHub/Grand Theft Auto V",
+        "requiredFiles": [
+          "common.rpf",
+          "x64",
+          "update"
+        ],
+        "besideDownload": true
+      },
+      "experimental": true,
+      "verified": false,
+      "notes": "Requires compatible GTA V Legacy PC files with common.rpf, x64 and update. Enhanced data is unsupported.",
+      "catalogId": "gta-v-android",
+      "noSource": true,
+      "unavailable": "XHYN V requires a compatible Legacy build. PortHub cannot validate and open that folder automatically yet.",
+      "canonicalGameId": "steam:271590"
+    },
+    {
       "id": "gta-v-vulkan",
       "catalogId": "gta-v-vulkan-android",
       "name": "Grand Theft Auto V (Vulkan-GTA-V)",
