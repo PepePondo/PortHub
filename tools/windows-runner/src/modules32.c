@@ -173,6 +173,12 @@ static uint32_t resource_request32(const char *op,const uint32_t *a)
 
 #define BASE 0x71000000u
 #define STEP 0x10000u
+static int builtin_index(uint32_t handle)
+{
+    unsigned i=(handle-BASE)/STEP;
+    return i<LIBS && handle==BASE+i*STEP && references[i] ? (int)i : -1;
+}
+
 static uint32_t request(const char *op, const uint32_t *a)
 {
     if (strstr(op,"Resource")) return resource_request32(op,a);
@@ -196,16 +202,26 @@ static uint32_t request(const char *op, const uint32_t *a)
         return 0;
     }
     if (!strncmp(op,"GetModuleFileName",17)) {
-        image32 *m=a[0] && a[0]!=guest32_image() ? by_handle(a[0]) : NULL;
-        if (a[0] && a[0]!=guest32_image() && !m) { set_last_error(126); return 0; }
+        const char *module_path=NULL;
+        char system_path[96];
+        if (a[0] && a[0]!=guest32_image()) {
+            image32 *m=by_handle(a[0]);
+            if (m) module_path=m->path;
+            else {
+                int index=builtin_index(a[0]);
+                if (index<0) { set_last_error(126); return 0; }
+                snprintf(system_path,sizeof system_path,"C:\\Windows\\System32\\%s",libraries[index]);
+                module_path=system_path;
+            }
+        }
         if (!a[1] || !a[2]) { set_last_error(122); return 0; }
         int wide = op[17] == 'W';
         const void *src = wide ? (void *)strings->path_w : (void *)strings->path;
         unsigned len = 0;
         uint16_t path_w[300];
-        if (m) {
-            if (wide) { len=u2w(m->path,path_w,299); src=path_w; }
-            else { src=m->path; len=strlen(m->path); }
+        if (module_path) {
+            if (wide) { len=u2w(module_path,path_w,299); src=path_w; }
+            else { src=module_path; len=strlen(module_path); }
         } else if (wide) { while (strings->path_w[len]) ++len; }
         else len = strlen(strings->path);
         uint8_t *out = (void *)(uintptr_t)a[1];
@@ -234,8 +250,8 @@ static uint32_t request(const char *op, const uint32_t *a)
             if (!result) { missing_export(m->name,a[1]); set_last_error(127); }
             return result;
         }
-        unsigned n = (a[0] - BASE) / STEP;
-        if (n >= LIBS || a[0] != BASE + n * STEP || !references[n]) {
+        int n=builtin_index(a[0]);
+        if (n<0) {
             set_last_error(6);
             return 0;
         }

@@ -51,7 +51,19 @@ int main(void)
     assert(mod && CALL(GetModuleHandleA,(uintptr_t)"user32") == mod);
     assert(!CALL(GetProcAddress,mod,123) && GetLastError() == ERROR_PROC_NOT_FOUND);
     for (int i=0;i<32;i++) assert(!CALL(GetProcAddress,mod,(uintptr_t)"OptionalProbe"));
+    char system[96];
+    WCHAR system_w[96];
+    assert(CALL(GetModuleFileNameA,mod,(uintptr_t)system,96)==strlen("C:\\Windows\\System32\\user32.dll"));
+    assert(!strcmp(system,"C:\\Windows\\System32\\user32.dll"));
+    assert(CALL(GetModuleHandleA,(uintptr_t)system)==mod);
+    assert(CALL(GetModuleFileNameW,mod,(uintptr_t)system_w,96)==strlen(system));
+    assert(!wcscmp(system_w,L"C:\\Windows\\System32\\user32.dll"));
+    system_w[5]=42;
+    assert(CALL(GetModuleFileNameW,mod,(uintptr_t)system_w,5)==5 &&
+        GetLastError()==ERROR_INSUFFICIENT_BUFFER && !system_w[4] && system_w[5]==42);
+    assert(!CALL(GetModuleFileNameA,mod+1,(uintptr_t)system,96));
     assert(CALL(FreeLibrary,mod));
+    assert(!CALL(GetModuleFileNameA,mod,(uintptr_t)system,96));
     assert(!CALL(GetModuleHandleA,(uintptr_t)"user32"));
     assert(!CALL(LoadLibraryExA,(uintptr_t)"user32",0,LOAD_LIBRARY_AS_DATAFILE));
     assert(GetLastError() == ERROR_INVALID_PARAMETER);

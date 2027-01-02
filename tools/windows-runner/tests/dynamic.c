@@ -12,6 +12,9 @@ void start(void)
     if (!extra || !FreeLibrary(extra)) ExitProcess(10);
     HMODULE mod = LoadLibraryA("KeRnEl32.dll");
     if (!mod || mod != GetModuleHandleW(L"kernel32.dll")) ExitProcess(1);
+    if (!GetModuleFileNameW(mod,path,MAX_PATH) || GetModuleHandleW(path)!=mod) ExitProcess(11);
+    static char narrow[MAX_PATH];
+    if (!GetModuleFileNameA(mod,narrow,MAX_PATH) || GetModuleHandleA(narrow)!=mod) ExitProcess(12);
     get_pid pid = (get_pid)GetProcAddress(mod, "GetCurrentProcessId");
     if (!pid || pid() != GetCurrentProcessId()) ExitProcess(2);
     if (GetProcAddress(mod, "PortHubAbsentExport") || GetLastError() != ERROR_PROC_NOT_FOUND)
