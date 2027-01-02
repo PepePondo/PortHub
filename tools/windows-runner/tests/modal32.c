@@ -33,6 +33,7 @@ static u32 invoke(const char *name,const u32 *args)
 #define A(n,...) invoke(#n,(u32[]){__VA_ARGS__})
 #define P(p) ((u32)(uintptr_t)(p))
 #define ShowOwnedPopups(w,b) A(ShowOwnedPopups,P(w),b)
+#define SendDlgItemMessageA(w,i,m,p,l) A(SendDlgItemMessageA,P(w),i,m,P(p),P(l))
 #define GetDlgItem(w,i) ((HWND)A(GetDlgItem,P(w),i))
 #define GetDlgCtrlID(w) A(GetDlgCtrlID,P(w))
 #define GetNextDlgTabItem(w,h,b) ((HWND)A(GetNextDlgTabItem,P(w),P(h),b))
@@ -68,7 +69,7 @@ static INT_PTR CALLBACK receive(HWND w,UINT msg,WPARAM wp,LPARAM lp)
         EnableWindow(ok,TRUE);
         if (SendMessageA(list,LB_ADDSTRING,0,(LPARAM)"Red")!=0 ||
             SendMessageA(list,LB_ADDSTRING,0,(LPARAM)"Blue")!=1 ||
-            SendMessageA(list,LB_GETCOUNT,0,0)!=2 ||
+            SendMessageA(list,LB_GETCOUNT,0,0)!=2 || SendDlgItemMessageA(w,100,LB_GETCOUNT,0,0)!=2 ||
             SendMessageA(list,LB_SETCURSEL,0,0)!=0) ExitProcess(4);
 #ifdef HOST_MODAL
         if (!ShowOwnedPopups(NULL,FALSE) || !current_dialog32->hidden ||
