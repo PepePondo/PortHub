@@ -7,6 +7,9 @@ static DWORD exercise(void)
     if (!GetTempFileNameW(L".",L"ph",0,tmp)) return 6;
     if (!MoveFileW(tmp,L"one")) { DeleteFileW(tmp); return 6; }
     if (!MoveFileA("one","two")) { DeleteFileA("one"); return 6; }
+    if (!CopyFileA("two","copy",TRUE) || CopyFileW(L"two",L"copy",TRUE) ||
+        GetLastError()!=ERROR_FILE_EXISTS || !CopyFileW(L"two",L"copy",FALSE) ||
+        CopyFileA("two","two",FALSE) || !DeleteFileA("copy")) return 12;
     // An existing destination must survive the shared-storage fallback.
     if (!GetTempFileNameW(L".",L"ph",0,tmp)) { DeleteFileA("two"); return 11; }
     BOOL replaced=MoveFileW(tmp,L"two");

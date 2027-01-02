@@ -18,6 +18,48 @@ static u32 path_error32(int err)
     return 0;
 }
 
+// Keep an existing destination intact until the entire copy succeeds.
+static u32 copy_file32(const char *src,const char *dst,int exclusive)
+{
+    int in=open(src,O_RDONLY|O_CLOEXEC|O_NOFOLLOW|O_NONBLOCK);
+    if (in<0) return path_error32(errno);
+    int out=-1,err=0;
+    struct stat st,old;
+    char tmp[PATH_MAX];
+    if (fstat(in,&st) || !S_ISREG(st.st_mode)) { err=EACCES; goto done; }
+    if (exclusive) out=open(dst,O_CREAT|O_EXCL|O_WRONLY|O_CLOEXEC,0600);
+    else {
+        if (!lstat(dst,&old) && (!S_ISREG(old.st_mode) || !(old.st_mode&0222) ||
+            (old.st_dev==st.st_dev && old.st_ino==st.st_ino))) { err=EACCES; goto done; }
+        if (snprintf(tmp,sizeof tmp,"%s.XXXXXX",dst)>=(int)sizeof tmp) { err=ENAMETOOLONG; goto done; }
+        out=mkstemp(tmp);
+    }
+    if (out<0) { err=errno; goto done; }
+    char buf[16384];
+    for (;;) {
+        ssize_t n=read(in,buf,sizeof buf);
+        if (n<0 && errno==EINTR) continue;
+        if (n<0) { err=errno; break; }
+        if (!n) break;
+        for (ssize_t pos=0;pos<n;) {
+            ssize_t w=write(out,buf+pos,n-pos);
+            if (w<0 && errno==EINTR) continue;
+            if (w<=0) { err=w ? errno : EIO; goto done; }
+            pos+=w;
+        }
+    }
+    if (!err) futimens(out,(struct timespec[]){st.st_atim,st.st_mtim});
+done:
+    close(in);
+    if (out>=0) {
+        if (close(out) && !err) err=errno;
+        if (!err && !exclusive && rename(tmp,dst)) err=errno;
+        if (err) unlink(exclusive ? dst : tmp);
+    }
+    if (err==EEXIST) { set_last_error(80); return 0; }
+    return err ? path_error32(err) : 1;
+}
+
 static u32 temp_file32(const u32 *a,int wide)
 {
     if (!a[0] || !a[3]) { set_last_error(87); return 0; }
@@ -108,6 +150,13 @@ u32 guest32_paths(const char *op,const u32 *a)
         memcpy((void *)(uintptr_t)a[2],buf,2*(n+1));
         if (a[3]) *(u32 *)(uintptr_t)a[3]=off<n ? a[2]+2*off : 0;
         return n;
+    }
+    if (!strncmp(op,"CopyFile",8)) {
+        if (!a[0] || !a[1]) { set_last_error(87); return 0; }
+        char *src=path32(a[0],wide),*dst=path32(a[1],wide);
+        u32 result=copy_file32(src,dst,a[2]);
+        free(src); free(dst);
+        return result;
     }
     int attr=!strncmp(op,"GetFileAttributes",17);
     if (!a[0]) { set_last_error(87); return attr ? UINT32_MAX : 0; }

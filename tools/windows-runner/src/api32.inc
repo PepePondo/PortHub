@@ -212,6 +212,8 @@ static entry32 api[] = {
     {"SetFileAttributesW",2,NULL,"kernel32.dll",NULL,guest32_paths},
     {"GetLogicalDrives",0,NULL,"kernel32.dll",NULL,guest32_paths},
     {"GetDiskFreeSpaceA",5,NULL,"kernel32.dll",NULL,guest32_paths},
+    {"CopyFileA",3,NULL,"kernel32.dll",NULL,guest32_paths},
+    {"CopyFileW",3,NULL,"kernel32.dll",NULL,guest32_paths},
     {"MoveFileA",2,NULL,"kernel32.dll",NULL,guest32_paths},
     {"MoveFileW",2,NULL,"kernel32.dll",NULL,guest32_paths},
     {"CreateDirectoryA",2,NULL,"kernel32.dll",NULL,guest32_paths},
