@@ -2764,6 +2764,29 @@ u32 user32_guest(const char *name, const u32 *a)
         guest32_gdi_context(a[1],0,0,1);
         return !!(atomic_fetch_and(&contexts,~(1u<<slot)) & (1u<<slot));
     }
+    static u32 pixel_format;
+    if (strstr(name,"PixelFormat")) {
+        unsigned slot=a[0]-0x4100;
+        if (slot>=32 || !(contexts&(1u<<slot))) { set_last_error(6); return 0; }
+        // Single 32-bit BGRX software display surface. No WGL, depth
+        // buffer, double buffering or OpenGL acceleration is advertised.
+        static const u8 pfd[40]={40,0,1,0,0x54,0,0,0,0,32,8,16,8,8,8,0};
+        if (*name=='G') return pixel_format;
+        if (*name=='S') {
+            if (a[1]!=1 || pixel_format) { set_last_error(2000); return 0; }
+            return pixel_format=1;
+        }
+        if (*name=='C') {
+            const u8 *requested=(void *)(uintptr_t)a[1];
+            if (!requested || requested[0]!=40 || requested[2]!=1 ||
+                (requested[4]&0x2b) || requested[8]) { set_last_error(2000); return 0; }
+            return 1;
+        }
+        if (!a[3]) return 1;
+        if (a[1]!=1 || a[2]<sizeof pfd) { set_last_error(2000); return 0; }
+        memcpy((void *)(uintptr_t)a[3],pfd,sizeof pfd);
+        return 1;
+    }
     if (!strcmp(name,"GetDeviceCaps")) {
         unsigned slot=a[0]-0x4100;
         extern int guest32_gdi_memory_dc(u32);
@@ -2913,6 +2936,8 @@ u32 user32_guest(const char *name, const u32 *a)
         x = a[4]==0x80000000u ? 0 : a[4];
         y = a[5]==0x80000000u ? 0 : a[5];
         width = a[6]; height = a[7];
+        pixel_format=0;
+        clipped=0;
         live=1;
         style=a[3]; extended=a[0]; instance=a[10]; menu=a[9];
         owner=cur_teb()->tid;

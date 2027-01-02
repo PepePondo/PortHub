@@ -115,6 +115,14 @@ void start(void)
         !SetWindowPos(w,NULL,0,0,320,240,SWP_NOMOVE|SWP_NOACTIVATE|SWP_NOZORDER) ||
         !GetWindowRect(w,&r) || r.left!=-8 || r.top!=40 || r.right!=312) ExitProcess(18);
     HDC dc=GetDC(w);
+    struct { PIXELFORMATDESCRIPTOR fmt; DWORD guard; } pixel={0};
+    pixel.guard=123;
+    if (!DescribePixelFormat(dc,1,0,NULL) ||
+        !DescribePixelFormat(dc,1,sizeof pixel.fmt,&pixel.fmt) ||
+        pixel.fmt.nSize!=40 || pixel.fmt.nVersion!=1 || pixel.guard!=123) ExitProcess(50);
+    PIXELFORMATDESCRIPTOR want={sizeof want,1,PFD_DRAW_TO_WINDOW|PFD_SUPPORT_GDI};
+    int format=ChoosePixelFormat(dc,&want);
+    if (!format || !SetPixelFormat(dc,format,&want) || GetPixelFormat(dc)!=format) ExitProcess(51);
     if (!dc || !GetDeviceCaps(dc,HORZRES) || !ReleaseDC(w,dc) || !GetSystemMetrics(SM_CXSCREEN)) ExitProcess(10);
     if (!IsWindow(w) || ShowWindow(w,SW_HIDE) || IsWindowVisible(w)) ExitProcess(11);
     struct { MSG msg; DWORD guard[5]; } slot;
