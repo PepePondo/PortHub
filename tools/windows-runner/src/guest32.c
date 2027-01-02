@@ -109,6 +109,21 @@ uint32_t guest32_enum_call(uint32_t fn, const void *info, unsigned bytes, uint32
     return callback32(fn,args,2,info,bytes,0);
 }
 
+// One default output, represented by the NULL GUID accepted by Create8.
+// Keep both strings on the guest stack and allow reentrant sound calls.
+uint32_t guest32_ds_enum(const char *name,const uint32_t *a)
+{
+    if (!a[0]) return 0x80070057u;
+    static const char label[]="Primary Sound Driver";
+    unsigned step=name[strlen(name)-1]=='W' ? 2 : 1;
+    uint8_t text[2*(sizeof label+1)]={0};
+    for (unsigned i=0;i<sizeof label;i++) text[step*i]=label[i];
+    x64emu_t *emu=bx_current_emu();
+    uint32_t args[]={0,0,R_ESP-step,a[1]};
+    callback32(a[0],args,4,text,(sizeof label+1)*step,1);
+    return 0;
+}
+
 #include "exception32.inc"
 #include "fault32.inc"
 #include "runtime32.inc"
@@ -147,10 +162,22 @@ static void invoke_impl(void *context, void *data)
     uint32_t a[12] = {0};
     memcpy(a, (void *)(sp + 4), bytes - 4);
 
+    if (!strcmp(call->name,"wvsprintfA")) {
+        uintptr_t end=(uintptr_t)stack+STACK_SIZE;
+        size_t words=a[2]>=(uintptr_t)stack && a[2]<=end ? (end-a[2])/4 : 0;
+        R_RAX=format32((void *)(uintptr_t)a[0],(void *)(uintptr_t)a[1],
+                       (void *)(uintptr_t)a[2],words);
+        return;
+    }
     if (call->convention==CDECL32 && !strcmp(call->name,"wsprintfA")) {
         size_t remaining=(uintptr_t)stack+STACK_SIZE-sp-bytes;
         R_RAX=format32((char *)(uintptr_t)a[0],(const char *)(uintptr_t)a[1],
                        (const uint32_t *)(sp+bytes),remaining/4);
+        return;
+    }
+    if (!strcmp(call->name,"IsDebuggerPresent")) {
+        // Report the guest PEB's BeingDebugged byte, as seen through FS.
+        R_RAX=((const uint8_t *)main_peb)[2];
         return;
     }
     if (!strcmp(call->name,"CharUpperA")) { R_RAX=upper32(a[0]); return; }
@@ -217,6 +244,18 @@ static int sealed;
 void *guest32_low(uint32_t,size_t);
 uint32_t guest32_lookup(const char *dll, const char *name)
 {
+    if (dll && !strcasecmp(dll,"ws2_32.dll") && name[0]=='#') {
+#define WS32(id,fn,n) if (!strcmp(name,"#" #id)) name=#fn;
+#include "winsock32.def"
+#undef WS32
+    }
+    // Historical dsound ordinals share the exact same callable gates.
+    if (dll && !strcasecmp(dll,"dsound.dll")) {
+        if (!strcmp(name,"#1")) name="DirectSoundCreate";
+        else if (!strcmp(name,"#2")) name="DirectSoundEnumerateA";
+        else if (!strcmp(name,"#3")) name="DirectSoundEnumerateW";
+        else if (!strcmp(name,"#11")) name="DirectSoundCreate8";
+    }
     // This import is writable data, never a callable bridge.
     if (dll && !strcasecmp(dll,"msvcrt.dll") && !strcmp(name,"_adjust_fdiv")) {
         static void *flag;

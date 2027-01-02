@@ -3,6 +3,14 @@
 #define UNICODE
 #endif
 #include <windows.h>
+static int __cdecl label(char *buf,const char *format,...)
+{
+    va_list args;
+    va_start(args,format);
+    int n=wvsprintfA(buf,format,args);
+    va_end(args);
+    return n;
+}
 static volatile DWORD created, dispatched, destroyed, command;
 static LRESULT CALLBACK receive(HWND w, UINT msg, WPARAM wp, LPARAM lp)
 {
@@ -26,6 +34,28 @@ void start(void)
 #else
     static WNDCLASSW wc;
 #endif
+    static BYTE snapshot[257],keys[256];
+    snapshot[256]=0xaa;
+    if (!GetKeyboardState(snapshot) || snapshot[256]!=0xaa) ExitProcess(44);
+    WORD ch=0;
+    HKL layout=GetKeyboardLayout(0);
+    if (MapVirtualKeyExA('A',MAPVK_VK_TO_VSC,layout)!=0x1e ||
+        MapVirtualKeyW(0x1e,MAPVK_VSC_TO_VK)!='A' ||
+        MapVirtualKeyA(0xe01d,MAPVK_VSC_TO_VK_EX)!=VK_RCONTROL) ExitProcess(45);
+    if (!layout || ToAsciiEx('A',0x1e,keys,&ch,0,layout)!=1 || (ch&255)!='a') ExitProcess(42);
+    keys[VK_SHIFT]=128;
+    if (ToAscii('A',0x1e,keys,&ch,0)!=1 || (ch&255)!='A') ExitProcess(43);
+    RECT bounds;
+    if (!GetClipCursor(&bounds) || bounds.left>bounds.right) ExitProcess(46);
+#ifdef TEST_GUEST_CLIP
+    RECT limit={3,4,20,30};
+    POINT pos;
+    if (!ClipCursor(&limit) || !SetCursorPos(100,0) || !GetCursorPos(&pos) ||
+        pos.x!=19 || pos.y!=4 || !ClipCursor(NULL)) ExitProcess(47);
+#endif
+    char sample[32];
+    if (label(sample,"%s-%03u","Test",7)!=8 || sample[5]!='0' || sample[7]!='7' ||
+        sample[8]) ExitProcess(41);
     wc.style=CS_HREDRAW;
     wc.hInstance = GetModuleHandle(NULL);
     wc.lpfnWndProc = receive;
@@ -35,6 +65,12 @@ void start(void)
 #else
     if (!wc.hInstance || !RegisterClassW(&wc)) ExitProcess(1);
 #endif
+    struct { WNDCLASSEX value; DWORD guard; } info={0};
+    info.value.cbSize=sizeof info.value;
+    info.guard=0xfeedbeef;
+    if (!GetClassInfoEx(wc.hInstance,wc.lpszClassName,&info.value) ||
+        info.value.cbSize!=48 || info.value.style!=wc.style ||
+        info.value.lpfnWndProc!=receive || info.guard!=0xfeedbeef) ExitProcess(40);
     HWND w = CreateWindowEx(0,wc.lpszClassName,TEXT("Test"),WS_POPUP,17,23,320,240,
                              NULL,NULL,wc.hInstance,(void *)42);
     if (!w || !created) ExitProcess(2);
@@ -66,6 +102,8 @@ void start(void)
     POINT pt={3,5};
     if (!ClientToScreen(w,&pt) || !ScreenToClient(w,&pt) || pt.x!=3 || pt.y!=5) ExitProcess(9);
     RECT mapped,client;
+    if (!MoveWindow(w,2,4,200,100,FALSE) || !GetClientRect(w,&client) ||
+        client.right!=200 || client.bottom!=100) ExitProcess(49);
     if (!SetWindowPos(w,NULL,-8,40,160,120,SWP_NOACTIVATE|SWP_NOZORDER) ||
         !GetClientRect(w,&client) || client.right!=160 || client.bottom!=120 ||
         !CopyRect(&mapped,&client) || !EqualRect(&mapped,&client)) ExitProcess(16);
@@ -77,6 +115,14 @@ void start(void)
         !SetWindowPos(w,NULL,0,0,320,240,SWP_NOMOVE|SWP_NOACTIVATE|SWP_NOZORDER) ||
         !GetWindowRect(w,&r) || r.left!=-8 || r.top!=40 || r.right!=312) ExitProcess(18);
     HDC dc=GetDC(w);
+    struct { PIXELFORMATDESCRIPTOR fmt; DWORD guard; } pixel={0};
+    pixel.guard=123;
+    if (!DescribePixelFormat(dc,1,0,NULL) ||
+        !DescribePixelFormat(dc,1,sizeof pixel.fmt,&pixel.fmt) ||
+        pixel.fmt.nSize!=40 || pixel.fmt.nVersion!=1 || pixel.guard!=123) ExitProcess(50);
+    PIXELFORMATDESCRIPTOR want={sizeof want,1,PFD_DRAW_TO_WINDOW|PFD_SUPPORT_GDI};
+    int format=ChoosePixelFormat(dc,&want);
+    if (!format || !SetPixelFormat(dc,format,&want) || GetPixelFormat(dc)!=format) ExitProcess(51);
     if (!dc || !GetDeviceCaps(dc,HORZRES) || !ReleaseDC(w,dc) || !GetSystemMetrics(SM_CXSCREEN)) ExitProcess(10);
     if (!IsWindow(w) || ShowWindow(w,SW_HIDE) || IsWindowVisible(w)) ExitProcess(11);
     struct { MSG msg; DWORD guard[5]; } slot;
@@ -129,6 +175,7 @@ void start(void)
     if (!table || !TranslateAcceleratorA(w,table,&key) || command!=1) ExitProcess(34);
     if (!ShowOwnedPopups(w,FALSE) || !ShowOwnedPopups(w,TRUE)) ExitProcess(35);
     PostQuitMessage(17);
+    if (!WaitMessage()) ExitProcess(48);
     for (int i = 0; i < 100; ++i) {
         if (!PeekMessage(&slot.msg,NULL,0,0,PM_REMOVE)) continue;
         for (int j = 0; j < 5; ++j) if (slot.guard[j] != 0x12345678) ExitProcess(3);

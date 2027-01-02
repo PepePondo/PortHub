@@ -2,7 +2,7 @@
 #include <commctrl.h>
 #include <stdint.h>
 #ifdef HOST_COMMON
-#include "../src/basic32.c"
+#include "basic_host.h"
 void set_last_error(uint32_t e) { SetLastError(e); }
 #define CALL(fn,...) guest32_common(#fn,(uint32_t[]){__VA_ARGS__})
 int main(void)

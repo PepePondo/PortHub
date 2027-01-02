@@ -11,12 +11,29 @@ static DWORD WINAPI worker(void *arg)
 
 void start(void)
 {
+    HANDLE first=CreateEventA(NULL,FALSE,FALSE,"PortHubLocalEvent32");
+    HANDLE other=OpenEventW(EVENT_MODIFY_STATE,FALSE,L"PortHubLocalEvent32");
+    if (!first || !other || !SetEvent(other) || !CloseHandle(other) ||
+        WaitForSingleObject(first,0)!=WAIT_OBJECT_0 ||
+        CreateMutexA(NULL,FALSE,"PortHubLocalEvent32") || GetLastError()!=ERROR_INVALID_HANDLE ||
+        !CloseHandle(first) || OpenEventA(SYNCHRONIZE,FALSE,"PortHubLocalEvent32") ||
+        GetLastError()!=ERROR_FILE_NOT_FOUND) ExitProcess(10);
+    HANDLE sem=CreateSemaphoreA(NULL,0,2,"PortHubSem32");
+    HANDLE producer=OpenSemaphoreW(SEMAPHORE_MODIFY_STATE,FALSE,L"PortHubSem32");
+    LONG prior=42;
+    if (!sem || !producer || !ReleaseSemaphore(producer,2,&prior) || prior ||
+        ReleaseSemaphore(producer,1,NULL) || GetLastError()!=ERROR_TOO_MANY_POSTS ||
+        WaitForSingleObject(sem,0)!=WAIT_OBJECT_0 || WaitForSingleObject(sem,0)!=WAIT_OBJECT_0 ||
+        WaitForSingleObject(sem,0)!=WAIT_TIMEOUT || !CloseHandle(sem) || !CloseHandle(producer))
+        ExitProcess(11);
     mutex=CreateMutexA(NULL,TRUE,NULL);
     ready=CreateEventW(NULL,FALSE,FALSE,NULL);
     HANDLE go=CreateEventA(NULL,FALSE,TRUE,NULL);
     HANDLE t=CreateThread(NULL,0,worker,NULL,CREATE_SUSPENDED,NULL);
     if (!t || !go || !ready || !mutex) ExitProcess(1);
     HANDLE events[2]={ready,go};
+    if (SleepEx(0,TRUE) || WaitForSingleObjectEx(ready,0,TRUE)!=WAIT_TIMEOUT ||
+        WaitForMultipleObjectsEx(2,events,TRUE,0,TRUE)!=WAIT_TIMEOUT) ExitProcess(12);
     if (WaitForMultipleObjects(2,events,TRUE,0)!=WAIT_TIMEOUT ||
         WaitForMultipleObjects(2,events,FALSE,0)!=WAIT_OBJECT_0+1 ||
         WaitForMultipleObjects(2,events,FALSE,0)!=WAIT_TIMEOUT) ExitProcess(2);

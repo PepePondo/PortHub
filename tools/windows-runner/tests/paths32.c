@@ -7,6 +7,9 @@ static DWORD exercise(void)
     if (!GetTempFileNameW(L".",L"ph",0,tmp)) return 6;
     if (!MoveFileW(tmp,L"one")) { DeleteFileW(tmp); return 6; }
     if (!MoveFileA("one","two")) { DeleteFileA("one"); return 6; }
+    if (!CopyFileA("two","copy",TRUE) || CopyFileW(L"two",L"copy",TRUE) ||
+        GetLastError()!=ERROR_FILE_EXISTS || !CopyFileW(L"two",L"copy",FALSE) ||
+        CopyFileA("two","two",FALSE) || !DeleteFileA("copy")) return 12;
     // An existing destination must survive the shared-storage fallback.
     if (!GetTempFileNameW(L".",L"ph",0,tmp)) { DeleteFileA("two"); return 11; }
     BOOL replaced=MoveFileW(tmp,L"two");
@@ -24,6 +27,10 @@ static DWORD exercise(void)
     } while (FindNextFileW(h,&data));
     DWORD error=GetLastError();
     if (!FindClose(h) || error!=ERROR_NO_MORE_FILES || dots!=1 || parents!=1 || other) return 10;
+    ULARGE_INTEGER avail,total,free_bytes;
+    if (!GetDiskFreeSpaceExA(NULL,&avail,&total,&free_bytes) || !total.QuadPart ||
+        avail.QuadPart>free_bytes.QuadPart || free_bytes.QuadPart>total.QuadPart ||
+        !GetDiskFreeSpaceExW(L".",NULL,&total,NULL) || !total.QuadPart) return 13;
     DWORD a,b,c,d;
     if (!GetDiskFreeSpaceA(NULL,&a,&b,&c,&d) || !a || !b || !d ||
         !GetLogicalDrives() || GetDriveTypeA(NULL)<2 || GetDriveTypeW(NULL)<2) return 7;

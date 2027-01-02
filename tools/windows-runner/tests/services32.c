@@ -12,6 +12,12 @@ static DWORD WINAPI worker(void *unused)
 }
 void start(void)
 {
+    DWORD_PTR process,system;
+    if (!GetProcessAffinityMask(GetCurrentProcess(),&process,&system) || !process ||
+        (process&~system) || SetThreadAffinityMask(GetCurrentThread(),0)) ExitProcess(7);
+    DWORD_PTR one=process&-process;
+    DWORD_PTR old=SetThreadAffinityMask(GetCurrentThread(),one);
+    if (!old || SetThreadAffinityMask(GetCurrentThread(),old)!=one) ExitProcess(8);
     cs.guard=0xaabbccdd;
     InitializeCriticalSection(&cs.lock);
     EnterCriticalSection(&cs.lock);

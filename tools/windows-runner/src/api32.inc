@@ -7,9 +7,8 @@
     X(TlsSetValue, 2) \
     X(TlsGetValue, 1) \
     X(TlsFree, 1) \
+    X(SleepEx, 2) \
     X(Sleep, 1) \
-    X(WriteFile, 5) \
-    X(ReadFile, 5) \
     X(CreateFileA, 7) \
     X(GetFileSize, 2) \
     X(GetFileSizeEx, 2) \
@@ -18,8 +17,6 @@
     X(DeleteFileW, 1) \
     X(SetFilePointer, 4) \
     X(GetCurrentThread, 0) \
-    X(CreateEventA, 4) \
-    X(CreateEventW, 4) \
     X(SetEvent, 1) \
     X(ResetEvent, 1) \
     X(CreateThread, 6) \
@@ -28,6 +25,7 @@
     X(CloseHandle, 1) \
     X(GetCurrentThreadId, 0) \
     X(GetCurrentProcess, 0) \
+    X(IsDebuggerPresent, 0) \
     X(GetCurrentProcessId, 0) \
     X(GetLastError, 0) \
     X(SetLastError, 1) \
@@ -57,6 +55,8 @@ extern void guest32_imported(const char *);
 #define MODULE(fn,n) {#fn, n, NULL, "kernel32.dll", NULL, guest32_module}
 extern uint32_t guest32_di(const char *, const uint32_t *);
 #define DI(type,fn,slot,n) {#type "." #fn, n, NULL, NULL, NULL, guest32_di},
+extern uint32_t guest32_winsock(const char *,const uint32_t *);
+extern uint32_t guest32_ds_enum(const char *,const uint32_t *);
 extern uint32_t guest32_ds(const char *, const uint32_t *);
 #define DS(type,fn,slot,n) {#type "." #fn, n, NULL, NULL, NULL, guest32_ds},
 extern uint32_t guest32_exception(const char *,const uint32_t *);
@@ -156,6 +156,8 @@ static entry32 api[] = {
     {"GetTimeFormatA",6,NULL,"kernel32.dll",NULL,guest32_calendar},
     {"GetDateFormatA",6,NULL,"kernel32.dll",NULL,guest32_calendar},
     {"GetTimeZoneInformation",1,NULL,"kernel32.dll",NULL,guest32_calendar},
+    {"FileTimeToDosDateTime",3,NULL,"kernel32.dll",NULL,guest32_calendar},
+    {"DosDateTimeToFileTime",3,NULL,"kernel32.dll",NULL,guest32_calendar},
     {"FileTimeToSystemTime",2,NULL,"kernel32.dll",NULL,guest32_calendar},
     {"FileTimeToLocalFileTime",2,NULL,"kernel32.dll",NULL,guest32_calendar},
     {"LocalFileTimeToFileTime",2,NULL,"kernel32.dll",NULL,guest32_calendar},
@@ -196,6 +198,10 @@ static entry32 api[] = {
     {"SetEndOfFile",1,NULL,"kernel32.dll",NULL,guest32_handles},
     {"LockFile",5,NULL,"kernel32.dll",NULL,guest32_handles},
     {"UnlockFile",5,NULL,"kernel32.dll",NULL,guest32_handles},
+    {"ReadFile",5,NULL,"kernel32.dll",NULL,guest32_handles},
+    {"WriteFile",5,NULL,"kernel32.dll",NULL,guest32_handles},
+    {"GetOverlappedResult",4,NULL,"kernel32.dll",NULL,guest32_handles},
+    {"GetFileTime",4,NULL,"kernel32.dll",NULL,guest32_handles},
     {"SetFileTime",4,NULL,"kernel32.dll",NULL,guest32_handles},
     {"GetFileInformationByHandle",2,NULL,"kernel32.dll",NULL,guest32_handles},
     {"GetCurrentDirectoryA",2,NULL,"kernel32.dll",NULL,guest32_paths},
@@ -210,7 +216,11 @@ static entry32 api[] = {
     {"SetFileAttributesA",2,NULL,"kernel32.dll",NULL,guest32_paths},
     {"SetFileAttributesW",2,NULL,"kernel32.dll",NULL,guest32_paths},
     {"GetLogicalDrives",0,NULL,"kernel32.dll",NULL,guest32_paths},
+    {"GetDiskFreeSpaceExA",4,NULL,"kernel32.dll",NULL,guest32_paths},
+    {"GetDiskFreeSpaceExW",4,NULL,"kernel32.dll",NULL,guest32_paths},
     {"GetDiskFreeSpaceA",5,NULL,"kernel32.dll",NULL,guest32_paths},
+    {"CopyFileA",3,NULL,"kernel32.dll",NULL,guest32_paths},
+    {"CopyFileW",3,NULL,"kernel32.dll",NULL,guest32_paths},
     {"MoveFileA",2,NULL,"kernel32.dll",NULL,guest32_paths},
     {"MoveFileW",2,NULL,"kernel32.dll",NULL,guest32_paths},
     {"CreateDirectoryA",2,NULL,"kernel32.dll",NULL,guest32_paths},
@@ -247,6 +257,7 @@ static entry32 api[] = {
     {"RegCloseKey",1,NULL,"advapi32.dll",NULL,guest32_registry},
     {"DragFinish",1,NULL,"shell32.dll",NULL,guest32_heap},
     {"DragQueryFileA",4,NULL,"shell32.dll",NULL,guest32_heap},
+    {"FormatMessageA",7,NULL,"kernel32.dll",NULL,guest32_basic},
     {"lstrlenA",1,NULL,"kernel32.dll",NULL,guest32_basic},
     {"lstrcpynA",3,NULL,"kernel32.dll",NULL,guest32_basic},
     {"lstrcpyA",2,NULL,"kernel32.dll",NULL,guest32_basic},
@@ -287,7 +298,12 @@ static entry32 api[] = {
     GDI32(CreateDIBSection,6), GDI32(GetDIBits,7), GDI32(DeleteObject,1),
     GDI32(SelectObject,2), GDI32(GetPixel,3), GDI32(SetPixel,4), GDI32(SetStretchBltMode,2),
 #undef GDI32
+    SYNC32(CreateSemaphoreA,4), SYNC32(CreateSemaphoreW,4), SYNC32(ReleaseSemaphore,3),
+    SYNC32(OpenSemaphoreA,3), SYNC32(OpenSemaphoreW,3),
+    SYNC32(CreateEventA,4), SYNC32(CreateEventW,4), SYNC32(OpenEventA,3), SYNC32(OpenEventW,3),
+    SYNC32(OpenMutexA,3), SYNC32(OpenMutexW,3),
     SYNC32(CreateMutexA,3), SYNC32(CreateMutexW,3), SYNC32(ReleaseMutex,1),
+    SYNC32(WaitForSingleObjectEx,3), SYNC32(WaitForMultipleObjectsEx,5),
     SYNC32(WaitForMultipleObjects,4), DESCRIBE(ResumeThread,1)
 #undef SYNC32
     ENV32(GetEnvironmentStrings,0), ENV32(GetEnvironmentStringsA,0), ENV32(GetEnvironmentStringsW,0),
@@ -322,6 +338,7 @@ static entry32 api[] = {
     SERVICE(kernel32,InitializeCriticalSectionAndSpinCount,2),
     SERVICE(kernel32,EnterCriticalSection,1), SERVICE(kernel32,TryEnterCriticalSection,1),
     SERVICE(kernel32,LeaveCriticalSection,1), SERVICE(kernel32,DeleteCriticalSection,1),
+    SERVICE(kernel32,SetThreadAffinityMask,2), SERVICE(kernel32,GetProcessAffinityMask,3),
     SERVICE(kernel32,SetThreadPriority,2),
     SERVICE(ole32,CoInitialize,1), SERVICE(ole32,CoInitializeEx,2), SERVICE(ole32,CoUninitialize,0),
     SERVICE(winmm,timeBeginPeriod,1), SERVICE(winmm,timeEndPeriod,1), SERVICE(winmm,timeGetTime,0),
@@ -331,6 +348,7 @@ static entry32 api[] = {
     SEH32(RaiseException,4), SEH32(RtlUnwind,4), SEH32(SetUnhandledExceptionFilter,1),
     {"SetFilePointerEx",5,NULL,"kernel32.dll","SetFilePointerEx",NULL,STDCALL32,1u<<1},
     {"GetSystemInfo",1,NULL,"kernel32.dll",NULL,guest32_memory},
+    {"ReadProcessMemory",5,NULL,"kernel32.dll",NULL,guest32_memory},
     {"IsBadReadPtr",2,NULL,"kernel32.dll",NULL,guest32_memory},
     {"IsBadWritePtr",2,NULL,"kernel32.dll",NULL,guest32_memory},
     {"IsBadCodePtr",1,NULL,"kernel32.dll",NULL,guest32_memory},
@@ -342,6 +360,11 @@ static entry32 api[] = {
     {"VirtualProtect",4,NULL,"kernel32.dll",NULL,guest32_memory},
     {"VirtualFree",3,NULL,"kernel32.dll",NULL,guest32_memory},
     {"FlushInstructionCache",3,NULL,"kernel32.dll",NULL,guest32_memory},
+#define WS32(id,fn,n) {#fn,n,NULL,"ws2_32.dll",NULL,guest32_winsock},
+#include "winsock32.def"
+#undef WS32
+    {"DirectSoundEnumerateA",2,NULL,"dsound.dll",NULL,guest32_ds_enum},
+    {"DirectSoundEnumerateW",2,NULL,"dsound.dll",NULL,guest32_ds_enum},
     {"DirectSoundCreate", 3, NULL, "dsound.dll", NULL, guest32_ds},
     {"DirectSoundCreate8", 3, NULL, "dsound.dll", NULL, guest32_ds},
 #include "ds32_methods.def"
@@ -370,6 +393,8 @@ static entry32 api[] = {
     USER(GetClassLongA,2), USER(GetClassLongW,2), USER(GetWindowLongA,2), USER(GetWindowLongW,2),
     USER(GetWindowThreadProcessId,2), USER(GetTopWindow,1), USER(GetWindow,2),
     USER(IsIconic,1), USER(GetActiveWindow,0), USER(GetCursorPos,1), USER(ShowCursor,1),
+    USER(MoveWindow,6), USER(WaitMessage,0),
+    USER(ClipCursor,1), USER(GetClipCursor,1), USER(SetCursorPos,2),
     USER(SetCursor,1), USER(UnregisterClassA,2), USER(UnregisterClassW,2),
     USER(ChangeDisplaySettingsA,2), USER(ChangeDisplaySettingsW,2),
     USER(BeginPaint,2), USER(EndPaint,2),
@@ -389,13 +414,18 @@ static entry32 api[] = {
     USER(SetPropA,3), USER(GetPropA,2), USER(RemovePropA,2),
     USER(SetPropW,3), USER(GetPropW,2), USER(RemovePropW,2),
     USER(RegisterWindowMessageA,1), USER(RegisterWindowMessageW,1),
+    USER(GetClassInfoExA,3), USER(GetClassInfoExW,3),
     USER(FindWindowA,2), USER(FindWindowW,2), USER(GetClassInfoA,3), USER(GetClassInfoW,3),
     USER(SetScrollInfo,4), USER(GetScrollInfo,3), USER(SetScrollRange,5), USER(GetScrollRange,4),
     USER(SetScrollPos,4), USER(GetScrollPos,2), USER(ShowScrollBar,3),
     USER(SetWindowsHookExA,4), USER(SetWindowsHookExW,4), USER(UnhookWindowsHookEx,1), USER(CallNextHookEx,4),
     USER(PackDDElParam,3), USER(UnpackDDElParam,4), USER(ReuseDDElParam,5), USER(FreeDDElParam,2),
     USER(GetMessageA,4), USER(GetMessageW,4), USER(GetMessageTime,0), USER(GetMessagePos,0),
+    USER(GetKeyboardState,1), USER(GetAsyncKeyState,1),
     USER(GetKeyState,1), USER(InvalidateRect,3), USER(ValidateRect,2), USER(UpdateWindow,1),
+    USER(MapVirtualKeyA,2), USER(MapVirtualKeyW,2), USER(MapVirtualKeyExA,3), USER(MapVirtualKeyExW,3),
+    USER(ToAsciiEx,6), USER(ToAscii,5), USER(GetKeyboardLayout,1),
+    USER(wvsprintfA,3),
     {"wsprintfA",2,NULL,"user32.dll",NULL,user32_guest,CDECL32},
     USER(CharUpperA,1),
     USER(LoadCursorA,2), USER(LoadCursorW,2), USER(GetCursor,0), USER(LoadIconA,2), USER(LoadIconW,2),
@@ -414,6 +444,10 @@ static entry32 api[] = {
     USER(PtInRect,3), USER(SetWindowPos,7), USER(WindowFromPoint,2),
     USER(GetSystemMetrics,1), USER(ClientToScreen,2), USER(ScreenToClient,2),
     USER(GetDC,1), USER(ReleaseDC,2),
+    {"GetPixelFormat",1,NULL,"gdi32.dll",NULL,user32_guest},
+    {"SetPixelFormat",3,NULL,"gdi32.dll",NULL,user32_guest},
+    {"ChoosePixelFormat",2,NULL,"gdi32.dll",NULL,user32_guest},
+    {"DescribePixelFormat",4,NULL,"gdi32.dll",NULL,user32_guest},
     {"GetDeviceCaps",2,NULL,"gdi32.dll",NULL,user32_guest},
     USER(RegisterClassA, 1), USER(RegisterClassExA, 1), USER(RegisterClassExW, 1),
     USER(CreateWindowExA, 12), USER(DefWindowProcA, 4), USER(PeekMessageA, 5),

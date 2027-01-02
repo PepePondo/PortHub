@@ -23,6 +23,13 @@ void start(void)
     char buf[32];
     if (C(GetDateFormatA,0x409,0,P(&s),P("yyyy-MM-dd"),P(buf),32)!=11 || buf[9]!='9') ExitProcess(4);
     if (C(GetTimeFormatA,0x409,0,P(&s),P("h:mm tt"),P(buf),32)!=8 || buf[0]!='3' || buf[5]!='P') ExitProcess(5);
+    WORD d,h;
+    s.wSecond=13;
+    if (!C(SystemTimeToFileTime,P(&s),P(&f)) ||
+        !C(FileTimeToDosDateTime,P(&f),P(&d),P(&h)) ||
+        d!=((20<<9)|(2<<5)|29) || h!=((15<<11)|7) ||
+        !C(DosDateTimeToFileTime,d,h,P(&l)) || !C(FileTimeToSystemTime,P(&l),P(&out)) ||
+        out.wSecond!=14 || out.wMilliseconds || out.wDay!=29 || out.wYear!=2000) ExitProcess(7);
     s.wYear=1900;
     if (C(SystemTimeToFileTime,P(&s),P(&f))) ExitProcess(6);
     ExitProcess(0);

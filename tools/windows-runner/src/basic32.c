@@ -61,8 +61,50 @@ static uint32_t atom_request(const char *name,const uint32_t *a)
     return n;
 }
 
+extern uint32_t guest32_heap(const char *,const uint32_t *);
+
+// Plain system errors and literal templates only. Never treat guest inserts
+// as host varargs, or write a native pointer into the allocated-buffer slot.
+static uint32_t format_message(const uint32_t *a)
+{
+    char *out=(void *)(uintptr_t)a[4];
+    const char *s=NULL;
+    unsigned flags=a[0],cap=a[5];
+    if (!out) { set_last_error(87); return 0; }
+    if (flags&0x100) memset(out,0,4);
+    if (flags&0x400) {
+        s=(void *)(uintptr_t)a[1];
+        if (!s || (flags&0x1800)) { set_last_error(87); return 0; }
+        if (!(flags&0x200) && strchr(s,'%')) { set_last_error(50); return 0; }
+    } else if (flags&0x1000) {
+        switch (a[2]) {
+            case 0: s="The operation completed successfully."; break;
+            case 2: s="The system cannot find the file specified."; break;
+            case 3: s="The system cannot find the path specified."; break;
+            case 5: s="Access is denied."; break;
+            case 6: s="The handle is invalid."; break;
+            case 8: s="Not enough memory resources are available to process this command."; break;
+            case 87: s="The parameter is incorrect."; break;
+            case 126: s="The specified module could not be found."; break;
+            case 127: s="The specified procedure could not be found."; break;
+        }
+    }
+    if (!s) { set_last_error(317); return 0; }
+    size_t n=strnlen(s,65536);
+    if (n>=65536 || cap>65536) { set_last_error(87); return 0; }
+    if (flags&0x100) {
+        uint32_t p=guest32_heap("LocalAlloc",(uint32_t[]){0,cap>n ? cap : n+1});
+        if (!p) { set_last_error(8); return 0; }
+        memcpy(out,&p,4);
+        out=(void *)(uintptr_t)p;
+    } else if (n>=cap) { set_last_error(122); return 0; }
+    memcpy(out,s,n+1);
+    return n;
+}
+
 uint32_t guest32_basic(const char *name,const uint32_t *a)
 {
+    if (!strcmp(name,"FormatMessageA")) return format_message(a);
     if (!strncmp(name,"Global",6)) {
         pthread_mutex_lock(&atom_lock);
         uint32_t result=atom_request(name,a);

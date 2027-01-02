@@ -130,12 +130,35 @@ uint32_t guest32_calendar(const char *op,const uint32_t *a)
     }
     void *dst=(void *)(uintptr_t)a[1];
     uint64_t ticks;
+    if (!strcmp(op,"DosDateTimeToFileTime")) {
+        uint16_t d=a[0],t=a[1];
+        system32 s={1980+(d>>9),(d>>5)&15,0,d&31,t>>11,(t>>5)&63,(t&31)*2,0};
+        if (a[2] && to_ticks(&s,&ticks)) {
+            memcpy((void *)(uintptr_t)a[2],&ticks,8);
+            return 1;
+        }
+        set_last_error(87);
+        return 0;
+    }
     if (src && dst) {
         if (!strcmp(op,"SystemTimeToFileTime")) {
             if (to_ticks(src,&ticks)) { memcpy(dst,&ticks,8); return 1; }
         } else {
             memcpy(&ticks,src,8);
-            if (!strcmp(op,"FileTimeToSystemTime")) {
+            if (!strcmp(op,"FileTimeToDosDateTime")) {
+                system32 s;
+                // Windows rounds any fractional DOS interval up, including
+                // the last interval before a date change.
+                if (ticks>INT64_MAX) { set_last_error(87); return 0; }
+                ticks=(ticks+19999999ULL)/20000000ULL*20000000ULL;
+                if (a[2] && from_ticks(ticks,&s) && s.year>=1980 && s.year<=2107) {
+                    uint16_t date=((s.year-1980)<<9)|(s.month<<5)|s.day;
+                    uint16_t time=(s.hour<<11)|(s.minute<<5)|(s.second/2);
+                    memcpy(dst,&date,2);
+                    memcpy((void *)(uintptr_t)a[2],&time,2);
+                    return 1;
+                }
+            } else if (!strcmp(op,"FileTimeToSystemTime")) {
                 if (from_ticks(ticks,dst)) return 1;
             } else if (ticks<=INT64_MAX) {
                 ticks+=*op=='L' ? bias32() : -bias32();

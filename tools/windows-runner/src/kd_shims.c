@@ -2344,6 +2344,54 @@ u32 user32_guest(const char *name, const u32 *a)
     if (!strncmp(name,"RegisterWindowMessage",21)) return property_request32(name,a);
     if (!strncmp(name,"SetProp",7) || !strncmp(name,"GetProp",7) || !strncmp(name,"RemoveProp",10))
         return live && a[0]==hwnd ? property_request32(name,a) : 0;
+    // The guest has one US English keyboard layout. No dead-key state.
+    if (!strcmp(name,"GetKeyboardLayout")) return 0x04090409;
+    if (!strncmp(name,"MapVirtualKey",13)) {
+        // US keyboard, scan set 1. Extended navigation keys have an E0
+        // prefix, whereas unprefixed keypad scans describe the numpad.
+        static const u8 vk[]={
+            0,27,'1','2','3','4','5','6','7','8','9','0',189,187,8,9,
+            'Q','W','E','R','T','Y','U','I','O','P',219,221,13,162,'A','S',
+            'D','F','G','H','J','K','L',186,222,192,160,220,'Z','X','C','V',
+            'B','N','M',188,190,191,161,106,164,32,20,112,113,114,115,116,
+            117,118,119,120,121,144,145,103,104,105,109,100,101,102,107,97,
+            98,99,96,110,0,0,226,122,123
+        };
+        static const u8 ext[96]={[28]=13,[29]=163,[53]=111,[55]=44,[56]=165,
+            [71]=36,[72]=38,[73]=33,[75]=37,[77]=39,[79]=35,[80]=40,[81]=34,
+            [82]=45,[83]=46,[91]=91,[92]=92,[93]=93};
+        u32 k=a[0],mode=a[1];
+        if (!k || k>65535) return 0;
+        if (mode==0 || mode==4) {
+            if (k>=16 && k<=18) k=160+(k-16)*2;
+            for (unsigned i=1;i<sizeof vk;i++) if (vk[i]==k) return i;
+            for (unsigned i=1;i<sizeof ext;i++) if (ext[i]==k) return mode==4 ? 0xe000|i : i;
+        } else if (mode==1 || mode==3) {
+            u32 code=k<sizeof vk ? vk[k] : k>=0xe000 && k<0xe000+sizeof ext ? ext[k-0xe000] : 0;
+            return mode==1 && code>=160 && code<=165 ? 16+(code-160)/2 : code;
+        } else if (mode==2) {
+            if ((k>='A' && k<='Z') || (k>='0' && k<='9') || k==32) return k;
+            if (k>=186 && k<=192) return ";=,-./`"[k-186];
+            if (k>=219 && k<=222) return "[\\]'"[k-219];
+        }
+        return 0;
+    }
+    if (!strcmp(name,"ToAsciiEx") || !strcmp(name,"ToAscii")) {
+        const u8 *keys=(void *)(uintptr_t)a[2];
+        if (!keys || !a[3] || (a[1]&0x8000)) return 0;
+        unsigned k=a[0],ch=0;
+        int shift=!!(keys[16]&128),ctrl=!!(keys[17]&128);
+        if (k>='A' && k<='Z')
+            ch=ctrl ? k-'A'+1 : (shift^(keys[20]&1)) ? k : k+32;
+        else if (k>='0' && k<='9') ch=shift ? (unsigned)")!@#$%^&*("[k-'0'] : k;
+        else if (k==8 || k==9 || k==13 || k==27 || k==32) ch=k;
+        else if (k>=96 && k<=105 && (keys[144]&1)) ch=k-96+'0';
+        else if (k>=186 && k<=192) ch=(shift ? ":+<_>?~" : ";=,-./`")[k-186];
+        else if (k>=219 && k<=222) ch=(shift ? "{|}\"" : "[\\]'")[k-219];
+        if (!ch) return 0;
+        *(u16 *)(uintptr_t)a[3]=ch;
+        return 1;
+    }
     if (!strncmp(name,"FindWindow",10)) {
         if (!live) return 0;
         if (a[0] && a[0]!=1 && !match_key32(a[0],class_name,name[10]=='W')) return 0;
@@ -2351,10 +2399,16 @@ u32 user32_guest(const char *name, const u32 *a)
         return hwnd;
     }
     if (!strncmp(name,"GetClassInfo",12)) {
-        if (!proc || !a[2] || (a[0] && a[0]!=cls[4]) ||
-            (a[1]!=1 && !match_key32(a[1],class_name,name[12]=='W'))) return 0;
+        int ex=name[12]=='E';
+        if (!a[2] || !a[1]) { set_last_error(87); return 0; }
+        if (!proc || (a[0] && a[0]!=cls[4]) ||
+            (a[1]!=1 && !match_key32(a[1],class_name,name[ex ? 14 : 12]=='W'))) {
+            set_last_error(1411);
+            return 0;
+        }
         u32 *out=(void *)(uintptr_t)a[2];
-        memcpy(out,cls,40);
+        if (ex) *out++=48;
+        memcpy(out,cls,ex ? 44 : 40);
         out[9]=a[1];
         return 1;
     }
@@ -2384,6 +2438,13 @@ u32 user32_guest(const char *name, const u32 *a)
     if (strstr(name,"DDElParam")) return dde_request32(name,a);
     if (!strcmp(name,"GetMessageTime")) return last_time;
     if (!strcmp(name,"GetMessagePos")) return last_pos;
+    if (!strcmp(name,"GetKeyboardState")) {
+        u8 *state=(void *)(uintptr_t)a[0];
+        if (!state) { set_last_error(87); return 0; }
+        for (unsigned i=0;i<256;i++) state[i]=kd_GetKeyState(i)>>8;
+        return 1;
+    }
+    if (!strcmp(name,"GetAsyncKeyState")) return kd_GetAsyncKeyState(a[0]);
     if (!strcmp(name,"GetKeyState")) return kd_GetKeyState(a[0]);
     if (!strcmp(name,"InvalidateRect") || !strcmp(name,"ValidateRect")) {
         if (!live || a[0]!=hwnd) return 0;
@@ -2548,11 +2609,37 @@ u32 user32_guest(const char *name, const u32 *a)
         cursor=a[0];
         return prior;
     }
+    // Screen-space confinement applies only to the virtual guest cursor.
+    static int clipped;
+    static int32_t clip[4];
+    if (!strcmp(name,"ClipCursor")) {
+        if (!a[0]) { clipped=0; return 1; }
+        const int32_t *rect=(void *)(uintptr_t)a[0];
+        if (rect[0]>rect[2] || rect[1]>rect[3]) { set_last_error(87); return 0; }
+        memcpy(clip,rect,sizeof clip);
+        clipped=1;
+        return 1;
+    }
+    if (!strcmp(name,"GetClipCursor")) {
+        if (!a[0]) return 0;
+        if (clipped) memcpy((void *)(uintptr_t)a[0],clip,sizeof clip);
+        else return user32_guest("GetWindowRect",(u32[]){desktop,a[0]});
+        return 1;
+    }
+    if (!strcmp(name,"SetCursorPos")) {
+        kd_mouse_x=a[0]-(live ? x : 0);
+        kd_mouse_y=a[1]-(live ? y : 0);
+        return 1;
+    }
     if (!strcmp(name,"GetCursorPos")) {
         if (!a[0]) return 0;
         u32 *pt=(void *)(uintptr_t)a[0];
         pt[0]=kd_mouse_x+(live ? x : 0);
         pt[1]=kd_mouse_y+(live ? y : 0);
+        if (clipped) for (int j=0;j<2;j++) {
+            if ((int32_t)pt[j]<clip[j] || clip[j]==clip[j+2]) pt[j]=clip[j];
+            else if ((int32_t)pt[j]>=clip[j+2]) pt[j]=clip[j+2]-1;
+        }
         return 1;
     }
     if (!strcmp(name,"MonitorFromWindow")) {
@@ -2677,6 +2764,29 @@ u32 user32_guest(const char *name, const u32 *a)
         guest32_gdi_context(a[1],0,0,1);
         return !!(atomic_fetch_and(&contexts,~(1u<<slot)) & (1u<<slot));
     }
+    static u32 pixel_format;
+    if (strstr(name,"PixelFormat")) {
+        unsigned slot=a[0]-0x4100;
+        if (slot>=32 || !(contexts&(1u<<slot))) { set_last_error(6); return 0; }
+        // Single 32-bit BGRX software display surface. No WGL, depth
+        // buffer, double buffering or OpenGL acceleration is advertised.
+        static const u8 pfd[40]={40,0,1,0,0x54,0,0,0,0,32,8,16,8,8,8,0};
+        if (*name=='G') return pixel_format;
+        if (*name=='S') {
+            if (a[1]!=1 || pixel_format) { set_last_error(2000); return 0; }
+            return pixel_format=1;
+        }
+        if (*name=='C') {
+            const u8 *requested=(void *)(uintptr_t)a[1];
+            if (!requested || requested[0]!=40 || requested[2]!=1 ||
+                (requested[4]&0x2b) || requested[8]) { set_last_error(2000); return 0; }
+            return 1;
+        }
+        if (!a[3]) return 1;
+        if (a[1]!=1 || a[2]<sizeof pfd) { set_last_error(2000); return 0; }
+        memcpy((void *)(uintptr_t)a[3],pfd,sizeof pfd);
+        return 1;
+    }
     if (!strcmp(name,"GetDeviceCaps")) {
         unsigned slot=a[0]-0x4100;
         extern int guest32_gdi_memory_dc(u32);
@@ -2754,6 +2864,14 @@ u32 user32_guest(const char *name, const u32 *a)
         for (u32 i=0;i<a[3];i++,pt+=2) { pt[0]+=dx; pt[1]+=dy; }
         return (dx&65535)|(dy<<16);
     }
+    if (!strcmp(name,"MoveWindow")) {
+        if (!user32_guest("SetWindowPos",(u32[]){a[0],0,a[1],a[2],a[3],a[4],0x14})) return 0;
+        if (a[5] && live) {
+            user32_guest("InvalidateRect",(u32[]){hwnd,0,1});
+            user32_guest("UpdateWindow",(u32[]){hwnd});
+        }
+        return 1;
+    }
     if (!strcmp(name,"SetWindowPos")) {
         // Single borderless guest window. Z-order has no siblings to update.
         if (!live || destroying || a[0]!=hwnd) return 0;
@@ -2818,6 +2936,8 @@ u32 user32_guest(const char *name, const u32 *a)
         x = a[4]==0x80000000u ? 0 : a[4];
         y = a[5]==0x80000000u ? 0 : a[5];
         width = a[6]; height = a[7];
+        pixel_format=0;
+        clipped=0;
         live=1;
         style=a[3]; extended=a[0]; instance=a[10]; menu=a[9];
         owner=cur_teb()->tid;
@@ -2846,6 +2966,18 @@ u32 user32_guest(const char *name, const u32 *a)
     if (!strcmp(name,"DefWindowProcW") || !strcmp(name,"DefWindowProcA")) {
         if (a[0]==hwnd && a[1]==15) invalid=erase=0;
         return kd_DefWindowProcW(a[0],a[1],a[2],a[3]);
+    }
+    if (!strcmp(name,"WaitMessage")) {
+        if (live && owner!=cur_teb()->tid) { set_last_error(50); return 0; }
+        // Poll the same input source as GetMessage, without consuming
+        // anything or dispatching callbacks before the caller peeks.
+        for (;;) {
+            u64 now=kd_now_ns(),last=last_input_ns;
+            if (now>last && now-last>=16000000) kd_input_frame();
+            if ((live && invalid) || __atomic_load_n(&kd_q_tail,__ATOMIC_RELAXED)!=
+                __atomic_load_n(&kd_q_head,__ATOMIC_ACQUIRE)) return 1;
+            usleep(1000);
+        }
     }
     u32 *msg = (u32 *)(uintptr_t)a[0];
     if (!msg) return 0;
@@ -2879,6 +3011,11 @@ u32 user32_guest(const char *name, const u32 *a)
         msg[1]=m.msg; msg[2]=m.wp; msg[3]=m.lp;
         msg[4]=last_time=kd_now_ns()/1000000;
         msg[5]=kd_mouse_x+x; msg[6]=kd_mouse_y+y;
+        if (clipped) {
+            user32_guest("GetCursorPos",(u32[]){a[0]+20});
+            if (msg[1]>=0x200 && msg[1]<=0x209)
+                msg[3]=((msg[5]-x)&65535)|((msg[6]-y)<<16);
+        }
         last_pos=(msg[5]&65535)|(msg[6]<<16);
         filter_message32(wait || (a[4]&1),a[0]);
         return !wait || msg[1]!=0x12;

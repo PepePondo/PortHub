@@ -90,6 +90,21 @@ static uint32_t request(const char *name, const uint32_t *a)
         if (p) system_info32((void *)p,page,sysconf(_SC_NPROCESSORS_ONLN));
         return 0;
     }
+    if (!strcmp(name,"ReadProcessMemory")) {
+        // Only the guest's own pseudo-handle and tracked guest mappings.
+        // The region lock covers validation and the entire copy.
+        if (a[0]!=UINT32_MAX) return fail(6);
+        uint32_t *count=(void *)(uintptr_t)a[4];
+        if (count && bad_range32(regions,a[4],4,page,1)) return fail(998);
+        if (bad_range32(regions,a[1],a[3],page,0) ||
+            bad_range32(regions,a[2],a[3],page,1)) {
+            if (count) memset(count,0,4);
+            return fail(299);
+        }
+        if (a[3]) memmove((void *)(uintptr_t)a[2],(void *)(uintptr_t)a[1],a[3]);
+        if (count) memcpy(count,&a[3],4);
+        return 1;
+    }
     if (!strncmp(name,"IsBad",5))
         return bad_range32(regions,a[0],name[5]=='C' ? 1 : a[1],page,name[5]=='W');
     if (!strcmp(name,"VirtualQuery")) {
