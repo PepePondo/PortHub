@@ -2238,6 +2238,7 @@ bx_import_t kd_imports[] = {
 #ifdef PORT_HUB_I386
 #include "menu32.inc"
 #include "files32.inc"
+#include "paths32.inc"
 #include "profile32.inc"
 #include "controls32.inc"
 extern u32 guest32_notify(u32,u32,u32,u32);
