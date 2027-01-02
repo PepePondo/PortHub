@@ -25,6 +25,7 @@
     X(CloseHandle, 1) \
     X(GetCurrentThreadId, 0) \
     X(GetCurrentProcess, 0) \
+    X(IsDebuggerPresent, 0) \
     X(GetCurrentProcessId, 0) \
     X(GetLastError, 0) \
     X(SetLastError, 1) \

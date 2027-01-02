@@ -153,6 +153,11 @@ static void invoke_impl(void *context, void *data)
                        (const uint32_t *)(sp+bytes),remaining/4);
         return;
     }
+    if (!strcmp(call->name,"IsDebuggerPresent")) {
+        // Report the guest PEB's BeingDebugged byte, as seen through FS.
+        R_RAX=((const uint8_t *)main_peb)[2];
+        return;
+    }
     if (!strcmp(call->name,"CharUpperA")) { R_RAX=upper32(a[0]); return; }
     if (call->adapter == guest32_dx) {
         if (!strncmp(call->name, "Unsupported", 11)) {

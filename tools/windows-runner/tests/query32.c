@@ -76,6 +76,9 @@ void start(void)
         copy!=42 || bytes.count!=1 || bytes.guard!=0x12345678 ||
         ReadProcessMemory(NULL,p,&copy,1,NULL) ||
         ReadProcessMemory(GetCurrentProcess(),p+2*page,&copy,1,NULL)) ExitProcess(10);
+    const BYTE *peb;
+    __asm__("movl %%fs:0x30,%0":"=r"(peb));
+    if (!!IsDebuggerPresent()!=!!peb[2]) ExitProcess(11);
     BYTE *image=(BYTE *)GetModuleHandleA(NULL);
     IMAGE_NT_HEADERS32 *nt=(void *)(image+((IMAGE_DOS_HEADER *)image)->e_lfanew);
     if (GetProcessVersion(0)!=MAKELONG(nt->OptionalHeader.MinorSubsystemVersion,
