@@ -2428,6 +2428,42 @@
       ]
     },
     {
+      "id": "anno-mutationem-aziib",
+      "name": "ANNO: Mutationem (aziib)",
+      "game": "ANNO: Mutationem",
+      "steamAppIds": [
+        1368030
+      ],
+      "steam": {
+        "os": "windows",
+        "branches": [
+          "public"
+        ]
+      },
+      "apk": {
+        "repo": "aziib/annomutationem-androidport",
+        "tag": "latest",
+        "assetPattern": "^AnnoMutationem-Android-.*\\.apk$",
+        "packageName": "com.rama.anno"
+      },
+      "data": {
+        "mode": "stage",
+        "target": "PortHub/ANNO Mutationem",
+        "include": [
+          "**"
+        ],
+        "requiredFiles": [
+          "Anno.exe",
+          "Anno_Data"
+        ],
+        "zipAs": "ANNOMutationem.zip"
+      },
+      "notes": "Requires Steam PC files, Android 10+, ARM64 and OpenGL ES 3.2. Upstream imports a ZIP into internal storage or SD card. Allow room for the game download, ZIP and about 11 GB installed. DLC is disabled upstream. Export saves in the port before uninstalling.",
+      "experimental": true,
+      "verified": false,
+      "unavailable": "ANNO: Mutationem (aziib) still requires a separate ZIP import. Automatic setup is pending."
+    },
+    {
       "id": "alabaster-dawn",
       "catalogId": "alabaster-dawn-android",
       "name": "Alabaster Dawn (RadicalFishPorts)",
