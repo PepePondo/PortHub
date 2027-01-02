@@ -41,6 +41,15 @@ void start(void)
         pp.BackBufferHeight!=(UINT)client.bottom) ExitProcess(16);
     pp.BackBufferWidth=pp.BackBufferHeight=0;
     if (FAILED(IDirect3DDevice9_Reset(d,&pp))) ExitProcess(14);
+    IDirect3DStateBlock9 *block;
+    DWORD blend;
+    if (FAILED(IDirect3DDevice9_SetRenderState(d,D3DRS_ALPHABLENDENABLE,FALSE)) ||
+        FAILED(IDirect3DDevice9_CreateStateBlock(d,D3DSBT_ALL,&block)) ||
+        FAILED(IDirect3DStateBlock9_Capture(block)) ||
+        FAILED(IDirect3DDevice9_SetRenderState(d,D3DRS_ALPHABLENDENABLE,TRUE)) ||
+        FAILED(IDirect3DStateBlock9_Apply(block)) ||
+        FAILED(IDirect3DDevice9_GetRenderState(d,D3DRS_ALPHABLENDENABLE,&blend)) || blend) ExitProcess(19);
+    IDirect3DStateBlock9_Release(block);
     D3DVIEWPORT9 viewport;
     if (FAILED(IDirect3DDevice9_GetViewport(d,&viewport)) || viewport.Width!=(UINT)client.right ||
         viewport.Height!=(UINT)client.bottom) ExitProcess(15);

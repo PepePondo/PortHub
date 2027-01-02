@@ -13,6 +13,7 @@
 extern uint32_t guest32_dx(const char *, const uint32_t *);
 static IDirect3DDevice9 *device;
 static IDirect3DTexture9 *texture;
+static IDirect3DStateBlock9 *state;
 static IDirect3DVertexBuffer9 *vb;
 static IDirect3DIndexBuffer9 *ib;
 void guest32_unmap(void *address, size_t size)
@@ -76,6 +77,13 @@ uint64_t bx_call(void *fn, int n, ...)
         float depth;
         memcpy(&depth, &v[5], 4);
         return IDirect3DDevice9_Clear(device, v[1], (void *)v[2], v[3], v[4], depth, v[6]);
+    }
+    if (state && v[0]==(uintptr_t)state) {
+        if (fn==(void *)state->lpVtbl->Capture) return IDirect3DStateBlock9_Capture(state);
+        if (fn==(void *)state->lpVtbl->Apply) return IDirect3DStateBlock9_Apply(state);
+        if (fn==(void *)state->lpVtbl->GetDevice) return IDirect3DStateBlock9_GetDevice(state,(void *)v[1]);
+        assert(fn==(void *)state->lpVtbl->Release);
+        return IDirect3DStateBlock9_Release(state);
     }
     if (texture && v[0] == (uintptr_t)texture) {
         if (fn == (void *)texture->lpVtbl->GetDevice)
@@ -164,6 +172,15 @@ uint64_t bx_call(void *fn, int n, ...)
     }
     if (IS(SetTexture)) return IDirect3DDevice9_SetTexture(device,v[1],(void *)v[2]);
     if (IS(SetFVF)) return IDirect3DDevice9_SetFVF(device,v[1]);
+    if (IS(GetRenderState)) return IDirect3DDevice9_GetRenderState(device,v[1],(void *)v[2]);
+    if (IS(BeginStateBlock)) return IDirect3DDevice9_BeginStateBlock(device);
+    if (IS(CreateStateBlock) || IS(EndStateBlock)) {
+        IDirect3DStateBlock9 **out=(void *)v[n-1];
+        HRESULT result=IS(CreateStateBlock) ? IDirect3DDevice9_CreateStateBlock(device,v[1],out) :
+            IDirect3DDevice9_EndStateBlock(device,out);
+        if (SUCCEEDED(result)) state=*out;
+        return result;
+    }
     if (IS(SetRenderState)) return IDirect3DDevice9_SetRenderState(device,v[1],v[2]);
     if (IS(BeginScene)) return IDirect3DDevice9_BeginScene(device);
     if (IS(EndScene)) return IDirect3DDevice9_EndScene(device);
@@ -238,6 +255,30 @@ int main(void)
     assert(!DRAW(Reset,d,base));
     assert(!DRAW(GetViewport,d,base+256));
     assert(pp[66]==320 && pp[67]==240);
+    pp[301]=0xbeef1234;
+    for (int record=0;record<2;record++) {
+        assert(!DRAW(SetRenderState,d,D3DRS_ALPHABLENDENABLE,FALSE));
+        if (record) {
+            assert(!DRAW(BeginStateBlock,d));
+            assert(!DRAW(SetRenderState,d,D3DRS_ALPHABLENDENABLE,TRUE));
+            assert(!DRAW(EndStateBlock,d,base+1200));
+        } else {
+            assert(!DRAW(CreateStateBlock,d,D3DSBT_ALL,base+1200));
+            assert(!DRAW(SetRenderState,d,D3DRS_ALPHABLENDENABLE,TRUE));
+            assert(!CALL("IDirect3DStateBlock9.Capture",pp[300]));
+        }
+        assert(pp[300] && pp[301]==0xbeef1234);
+        assert(!CALL("IDirect3DStateBlock9.GetDevice",pp[300],base+1208));
+        assert(pp[302]==d);
+        CALL("Release",pp[302]);
+        assert(!DRAW(SetRenderState,d,D3DRS_ALPHABLENDENABLE,FALSE));
+        assert(!CALL("IDirect3DStateBlock9.Apply",pp[300]));
+        assert(!DRAW(GetRenderState,d,D3DRS_ALPHABLENDENABLE,base+1208) && pp[302]==TRUE);
+        CALL("Release",pp[300]);
+        state=NULL;
+    }
+    assert(!DRAW(SetRenderState,d,D3DRS_ALPHABLENDENABLE,FALSE));
+    puts("D3D9 captured and recorded state blocks passed");
     const struct { float x,y,z,w; DWORD color; } vertices[] = {
         {160,20,0,1,0xffff4040},{300,220,0,1,0xff40ff40},{20,220,0,1,0xff4040ff}
     };

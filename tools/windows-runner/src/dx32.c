@@ -21,7 +21,8 @@ static void presentation32(uint32_t wide[16],const uint32_t pp[14])
 }
 
 enum iface { IDirect3D9, IDirect3DDevice9, IDirect3DTexture9, IDirect3DVertexBuffer9, IDirect3DIndexBuffer9,
-    IDirect3DVertexDeclaration9, IDirect3DVertexShader9, IDirect3DPixelShader9, IDirect3DSurface9, TYPES };
+    IDirect3DVertexDeclaration9, IDirect3DVertexShader9, IDirect3DPixelShader9, IDirect3DSurface9,
+    IDirect3DStateBlock9, TYPES };
 // Guest interfaces share a single identity and inherit their base slots.
 // Do not expose native extension interfaces without a PE32 vtable.
 typedef struct { uint32_t a; uint16_t b,c; uint8_t bytes[8]; } iid9;
@@ -37,6 +38,7 @@ static const iid9 ids9[]={
     [IDirect3DVertexDeclaration9]={0xdd13c59c,0x36fa,0x4098,{0xa8,0xfb,0xc7,0xed,0x39,0xdc,0x85,0x46}},
     [IDirect3DVertexShader9]={0xefc5557e,0x6265,0x4613,{0x8a,0x94,0x43,0x85,0x78,0x89,0xeb,0x36}},
     [IDirect3DPixelShader9]={0x6d3bdbdc,0x5b02,0x4415,{0xb8,0x52,0xce,0x5e,0x8b,0xcc,0xb2,0x89}},
+    [IDirect3DStateBlock9]={0xb07c4fe5,0x310d,0x4ba8,{0xa2,0x3c,0x4f,0xf,0x20,0x6f,0x21,0x8b}},
     [IDirect3DResource9]={0x5eec05d,0x8f7d,0x4362,{0xb9,0x99,0xd1,0xba,0xf3,0x57,0xc7,0x4}},
     [IDirect3DBaseTexture9]={0x580ca87e,0x1d3c,0x4d54,{0x99,0x1d,0xb7,0xd3,0xe3,0xc2,0x98,0xce}},
 };
@@ -137,7 +139,7 @@ const char *guest32_dx_interface(uint32_t address)
         "IDirect3D9", "IDirect3DDevice9", "IDirect3DTexture9",
         "IDirect3DVertexBuffer9", "IDirect3DIndexBuffer9",
         "IDirect3DVertexDeclaration9", "IDirect3DVertexShader9",
-        "IDirect3DPixelShader9", "IDirect3DSurface9"
+        "IDirect3DPixelShader9", "IDirect3DSurface9", "IDirect3DStateBlock9"
     };
     _Static_assert(sizeof names/sizeof *names==TYPES,"D3D9 interface names");
     if (!guest || owner!=gettid()) return "D3D9";
@@ -239,6 +241,8 @@ uint32_t guest32_dx(const char *name, const uint32_t *a)
             if (!input_object(v,1,type)) return INVALID_CALL;
         }
         switch (slot) {
+            case 59: return output_object(self,m,v,2,IDirect3DStateBlock9);
+            case 61: return output_object(self,m,v,1,IDirect3DStateBlock9);
             case 18: return output_object(self,m,v,4,IDirect3DSurface9);
             case 28: case 29: case 36:
                 if (a[m->words-1]) return INVALID_CALL;
