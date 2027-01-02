@@ -328,6 +328,7 @@ static entry32 api[] = {
     SERVICE(kernel32,InitializeCriticalSectionAndSpinCount,2),
     SERVICE(kernel32,EnterCriticalSection,1), SERVICE(kernel32,TryEnterCriticalSection,1),
     SERVICE(kernel32,LeaveCriticalSection,1), SERVICE(kernel32,DeleteCriticalSection,1),
+    SERVICE(kernel32,SetThreadAffinityMask,2), SERVICE(kernel32,GetProcessAffinityMask,3),
     SERVICE(kernel32,SetThreadPriority,2),
     SERVICE(ole32,CoInitialize,1), SERVICE(ole32,CoInitializeEx,2), SERVICE(ole32,CoUninitialize,0),
     SERVICE(winmm,timeBeginPeriod,1), SERVICE(winmm,timeEndPeriod,1), SERVICE(winmm,timeGetTime,0),
