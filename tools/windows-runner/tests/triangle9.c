@@ -12,6 +12,10 @@ void start(void)
     check.guard = 0x12345678;
     if (!IDirect3D9_GetAdapterCount(api) ||
         FAILED(IDirect3D9_GetAdapterIdentifier(api,0,0,&check.id)) || check.guard != 0x12345678) ExitProcess(11);
+    HMONITOR output=IDirect3D9_GetAdapterMonitor(api,0);
+    MONITORINFO info={.cbSize=sizeof info};
+    if (!output || output!=MonitorFromWindow(w,MONITOR_DEFAULTTOPRIMARY) ||
+        !GetMonitorInfoW(output,&info) || info.rcMonitor.right<=info.rcMonitor.left) ExitProcess(17);
     D3DDISPLAYMODE mode;
     static D3DCAPS9 caps;
     if (FAILED(IDirect3D9_GetAdapterDisplayMode(api,0,&mode)) ||

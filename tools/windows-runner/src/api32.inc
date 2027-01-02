@@ -377,6 +377,7 @@ static entry32 api[] = {
     USER(AdjustWindowRectEx,4), USER(AdjustWindowRect,3), USER(GetMenuCheckMarkDimensions,0),
     USER(SystemParametersInfoA,4), USER(SystemParametersInfoW,4),
     USER(WinHelpA,4),
+    USER(GetMonitorInfoA,2), USER(GetMonitorInfoW,2),
     USER(MonitorFromWindow,2), USER(EnumDisplaySettingsA,3), USER(SendDlgItemMessageA,5),
     USER(DialogBoxParamA,5), USER(DialogBoxParamW,5), USER(GetDlgItem,2), USER(GetDlgCtrlID,1),
     USER(GetNextDlgTabItem,3), USER(EndDialog,2), USER(ShowOwnedPopups,2),

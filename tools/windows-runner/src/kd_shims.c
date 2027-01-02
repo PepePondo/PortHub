@@ -2237,6 +2237,7 @@ bx_import_t kd_imports[] = {
 
 #ifdef PORT_HUB_I386
 #include "menu32.inc"
+#include "monitor32.h"
 #include "files32.inc"
 #include "paths32.inc"
 #include "handles32.inc"
@@ -2555,8 +2556,14 @@ u32 user32_guest(const char *name, const u32 *a)
         return 1;
     }
     if (!strcmp(name,"MonitorFromWindow")) {
-        if (a[0]==desktop || (live && a[0]==hwnd) || a[1]==1 || a[1]==2) return 0x1003;
+        if (a[0]==desktop || (live && a[0]==hwnd) || a[1]==1 || a[1]==2) return PRIMARY_MONITOR32;
         return 0;
+    }
+    if (!strcmp(name,"GetMonitorInfoA") || !strcmp(name,"GetMonitorInfoW")) {
+        int w,h;
+        display_size(&w,&h);
+        if (mode_w) { w=mode_w; h=mode_h; }
+        return monitor_info32(a[0],(void *)(uintptr_t)a[1],name[14]=='W',w,h);
     }
     if (!strcmp(name,"EnumDisplaySettingsA")) {
         // The Android surface exposes a single virtual mode, plus the

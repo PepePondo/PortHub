@@ -3,6 +3,7 @@
 #include "bx.h"
 #include "dx32_layout.h"
 #include "display.h"
+#include "monitor32.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
@@ -219,7 +220,7 @@ uint32_t guest32_dx(const char *name, const uint32_t *a)
     }
     if (m->type == IDirect3D9 && m->slot == 15) {
         uint64_t monitor = forward(self, m->slot, m->words, v);
-        return monitor <= UINT32_MAX ? (uint32_t)monitor : 0;
+        return monitor ? PRIMARY_MONITOR32 : 0;
     }
     if (m->type == IDirect3DDevice9 && m->slot == 6) {
         if (!a[1]) return INVALID_CALL;
