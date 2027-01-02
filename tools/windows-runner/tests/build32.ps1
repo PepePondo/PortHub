@@ -125,6 +125,10 @@ try {
     Invoke-FixtureCommand "./catchwnd.exe"
     Invoke-FixtureCommand (Join-Path (Split-Path $cc) "i686-w64-mingw32-windres.exe") @(
         "$PSScriptRoot/resources32.rc", "-O", "coff", "-o", "resources32.o")
+    Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/reslookup32.c", "resources32.o", "-lkernel32", "-o", "reslookup32.exe"))
+    Invoke-FixtureCommand "./reslookup32.exe"
+    Invoke-FixtureCommand $cc ($flags + @("-DHOST_TEST", "$PSScriptRoot/reslookup32.c", "resources32.o", "-pthread", "-o", "reslookup32_host.exe"))
+    Invoke-FixtureCommand "./reslookup32_host.exe"
     Invoke-FixtureCommand $cc ($ui + @("$PSScriptRoot/window32.c", "resources32.o", "-lgdi32", "-o", "window32.exe"))
     Invoke-FixtureCommand "./window32.exe"
     Invoke-FixtureCommand $cc ($ui + @("-DTEST_ansi", "$PSScriptRoot/window32.c", "resources32.o", "-lgdi32", "-o", "ansi32.exe"))

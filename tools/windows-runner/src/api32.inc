@@ -264,6 +264,8 @@ static entry32 api[] = {
     {"IsBadReadPtr",2,NULL,"kernel32.dll",NULL,guest32_memory},
     {"IsBadWritePtr",2,NULL,"kernel32.dll",NULL,guest32_memory},
     {"IsBadCodePtr",1,NULL,"kernel32.dll",NULL,guest32_memory},
+    MODULE(FindResourceA,3), MODULE(FindResourceW,3), MODULE(LoadResource,2),
+    MODULE(SizeofResource,2), MODULE(LockResource,1), MODULE(FreeResource,1),
     MODULE(GetProcessVersion,1),
     {"VirtualQuery",3,NULL,"kernel32.dll",NULL,guest32_memory},
     {"VirtualAlloc",4,NULL,"kernel32.dll",NULL,guest32_memory},
