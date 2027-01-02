@@ -120,6 +120,7 @@ static int resource_key32(uint32_t key,int wide,uint16_t *buf,const uint16_t **n
     *name=NULL;
     *id=key;
     if (key<=65535) return 1;
+    *id=0; // The string address is not a numeric resource ID.
     if (wide) *name=(void *)(uintptr_t)key;
     else {
         const char *str=(void *)(uintptr_t)key;

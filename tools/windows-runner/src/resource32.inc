@@ -10,7 +10,7 @@ static uint32_t resource_word32(const uint8_t *p)
 static const uint8_t *resource_named32(const uint8_t *image,uint32_t size,uint32_t root,
                                 uint32_t bytes,uint32_t type,uint32_t id,uint32_t *length,const uint16_t *const *names)
 {
-    if (!root || root>size || bytes>size-root || id>65535) return NULL;
+    if (!root || root>size || bytes>size-root || (id>65535 && !(names && names[1]))) return NULL;
     const uint8_t *dir=image+root;
     uint32_t at=0;
     for (unsigned depth=0;depth<3;depth++) {

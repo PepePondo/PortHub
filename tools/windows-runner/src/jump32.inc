@@ -29,7 +29,10 @@ uint32_t guest32_jump(const char *op,const uint32_t *a)
     }
     word saved[16];
     memcpy(saved,b,sizeof saved);
-    if (saved[8]!=0x56433230 || saved[4]<sp || saved[4]>high-4 ||
+    // The saved ESP includes the return address, two fixed arguments
+    // and up to eight extra DWORDs. A later cdecl call may use fewer.
+    if (saved[8]!=0x56433230 || saved[4]<low || saved[4]>high-4 ||
+        (saved[4]<sp && sp-saved[4]>11*sizeof(word)) ||
         !saved[5] || !reachable(*head,saved[6],low,high)) bad_jump32();
     if (*head!=saved[6]) {
         exception32 *e=capture32(emu,*(word *)(uintptr_t)sp,sp+4);

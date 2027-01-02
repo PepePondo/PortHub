@@ -11,7 +11,7 @@ int main(void)
     const uint16_t *names[]={NULL,L"example"};
     uint32_t len;
     const uint8_t *p=resource_named32(base,nt->OptionalHeader.SizeOfImage,dir.VirtualAddress,
-        dir.Size,10,0,&len,names);
+        dir.Size,10,(uintptr_t)names[1],&len,names);
     assert(p && len==4 && p[0]==42);
     return 0;
 }
