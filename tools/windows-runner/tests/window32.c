@@ -39,6 +39,9 @@ void start(void)
     if (!GetKeyboardState(snapshot) || snapshot[256]!=0xaa) ExitProcess(34);
     WORD ch=0;
     HKL layout=GetKeyboardLayout(0);
+    if (MapVirtualKeyExA('A',MAPVK_VK_TO_VSC,layout)!=0x1e ||
+        MapVirtualKeyW(0x1e,MAPVK_VSC_TO_VK)!='A' ||
+        MapVirtualKeyA(0xe01d,MAPVK_VSC_TO_VK_EX)!=VK_RCONTROL) ExitProcess(35);
     if (!layout || ToAsciiEx('A',0x1e,keys,&ch,0,layout)!=1 || (ch&255)!='a') ExitProcess(32);
     keys[VK_SHIFT]=128;
     if (ToAscii('A',0x1e,keys,&ch,0)!=1 || (ch&255)!='A') ExitProcess(33);

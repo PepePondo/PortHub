@@ -414,6 +414,7 @@ static entry32 api[] = {
     USER(GetMessageA,4), USER(GetMessageW,4), USER(GetMessageTime,0), USER(GetMessagePos,0),
     USER(GetKeyboardState,1), USER(GetAsyncKeyState,1),
     USER(GetKeyState,1), USER(InvalidateRect,3), USER(ValidateRect,2), USER(UpdateWindow,1),
+    USER(MapVirtualKeyA,2), USER(MapVirtualKeyW,2), USER(MapVirtualKeyExA,3), USER(MapVirtualKeyExW,3),
     USER(ToAsciiEx,6), USER(ToAscii,5), USER(GetKeyboardLayout,1),
     USER(wvsprintfA,3),
     {"wsprintfA",2,NULL,"user32.dll",NULL,user32_guest,CDECL32},

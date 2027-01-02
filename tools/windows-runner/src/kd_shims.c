@@ -2346,6 +2346,36 @@ u32 user32_guest(const char *name, const u32 *a)
         return live && a[0]==hwnd ? property_request32(name,a) : 0;
     // The guest has one US English keyboard layout. No dead-key state.
     if (!strcmp(name,"GetKeyboardLayout")) return 0x04090409;
+    if (!strncmp(name,"MapVirtualKey",13)) {
+        // US keyboard, scan set 1. Extended navigation keys have an E0
+        // prefix, whereas unprefixed keypad scans describe the numpad.
+        static const u8 vk[]={
+            0,27,'1','2','3','4','5','6','7','8','9','0',189,187,8,9,
+            'Q','W','E','R','T','Y','U','I','O','P',219,221,13,162,'A','S',
+            'D','F','G','H','J','K','L',186,222,192,160,220,'Z','X','C','V',
+            'B','N','M',188,190,191,161,106,164,32,20,112,113,114,115,116,
+            117,118,119,120,121,144,145,103,104,105,109,100,101,102,107,97,
+            98,99,96,110,0,0,226,122,123
+        };
+        static const u8 ext[96]={[28]=13,[29]=163,[53]=111,[55]=44,[56]=165,
+            [71]=36,[72]=38,[73]=33,[75]=37,[77]=39,[79]=35,[80]=40,[81]=34,
+            [82]=45,[83]=46,[91]=91,[92]=92,[93]=93};
+        u32 k=a[0],mode=a[1];
+        if (!k || k>65535) return 0;
+        if (mode==0 || mode==4) {
+            if (k>=16 && k<=18) k=160+(k-16)*2;
+            for (unsigned i=1;i<sizeof vk;i++) if (vk[i]==k) return i;
+            for (unsigned i=1;i<sizeof ext;i++) if (ext[i]==k) return mode==4 ? 0xe000|i : i;
+        } else if (mode==1 || mode==3) {
+            u32 code=k<sizeof vk ? vk[k] : k>=0xe000 && k<0xe000+sizeof ext ? ext[k-0xe000] : 0;
+            return mode==1 && code>=160 && code<=165 ? 16+(code-160)/2 : code;
+        } else if (mode==2) {
+            if ((k>='A' && k<='Z') || (k>='0' && k<='9') || k==32) return k;
+            if (k>=186 && k<=192) return ";=,-./`"[k-186];
+            if (k>=219 && k<=222) return "[\\]'"[k-219];
+        }
+        return 0;
+    }
     if (!strcmp(name,"ToAsciiEx") || !strcmp(name,"ToAscii")) {
         const u8 *keys=(void *)(uintptr_t)a[2];
         if (!keys || !a[3] || (a[1]&0x8000)) return 0;
