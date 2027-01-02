@@ -79,7 +79,19 @@ extern uint32_t guest32_common(const char *,const uint32_t *);
 extern uint32_t guest32_files(const char *,const uint32_t *);
 extern uint32_t guest32_profile(const char *,const uint32_t *);
 extern uint32_t guest32_paths(const char *,const uint32_t *);
+extern uint32_t guest32_handles(const char *,const uint32_t *);
 static entry32 api[] = {
+    {"CreateFileMappingA",6,NULL,"kernel32.dll",NULL,guest32_handles},
+    {"MapViewOfFile",5,NULL,"kernel32.dll",NULL,guest32_handles},
+    {"UnmapViewOfFile",1,NULL,"kernel32.dll",NULL,guest32_handles},
+    {"DuplicateHandle",7,NULL,"kernel32.dll",NULL,guest32_handles},
+    {"CreatePipe",4,NULL,"kernel32.dll",NULL,guest32_handles},
+    {"PeekNamedPipe",6,NULL,"kernel32.dll",NULL,guest32_handles},
+    {"SetEndOfFile",1,NULL,"kernel32.dll",NULL,guest32_handles},
+    {"LockFile",5,NULL,"kernel32.dll",NULL,guest32_handles},
+    {"UnlockFile",5,NULL,"kernel32.dll",NULL,guest32_handles},
+    {"SetFileTime",4,NULL,"kernel32.dll",NULL,guest32_handles},
+    {"GetFileInformationByHandle",2,NULL,"kernel32.dll",NULL,guest32_handles},
     {"GetCurrentDirectoryA",2,NULL,"kernel32.dll",NULL,guest32_paths},
     {"GetCurrentDirectoryW",2,NULL,"kernel32.dll",NULL,guest32_paths},
     {"SetCurrentDirectoryA",1,NULL,"kernel32.dll",NULL,guest32_paths},
