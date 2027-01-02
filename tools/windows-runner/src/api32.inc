@@ -386,6 +386,7 @@ static entry32 api[] = {
     USER(GetClassLongA,2), USER(GetClassLongW,2), USER(GetWindowLongA,2), USER(GetWindowLongW,2),
     USER(GetWindowThreadProcessId,2), USER(GetTopWindow,1), USER(GetWindow,2),
     USER(IsIconic,1), USER(GetActiveWindow,0), USER(GetCursorPos,1), USER(ShowCursor,1),
+    USER(WaitMessage,0),
     USER(ClipCursor,1), USER(GetClipCursor,1), USER(SetCursorPos,2),
     USER(SetCursor,1), USER(UnregisterClassA,2), USER(UnregisterClassW,2),
     USER(ChangeDisplaySettingsA,2), USER(ChangeDisplaySettingsW,2),

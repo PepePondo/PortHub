@@ -165,6 +165,7 @@ void start(void)
     if (!table || !TranslateAcceleratorA(w,table,&key) || command!=1) ExitProcess(34);
     if (!ShowOwnedPopups(w,FALSE) || !ShowOwnedPopups(w,TRUE)) ExitProcess(35);
     PostQuitMessage(17);
+    if (!WaitMessage()) ExitProcess(48);
     for (int i = 0; i < 100; ++i) {
         if (!PeekMessage(&slot.msg,NULL,0,0,PM_REMOVE)) continue;
         for (int j = 0; j < 5; ++j) if (slot.guard[j] != 0x12345678) ExitProcess(3);

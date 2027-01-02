@@ -2934,6 +2934,18 @@ u32 user32_guest(const char *name, const u32 *a)
         if (a[0]==hwnd && a[1]==15) invalid=erase=0;
         return kd_DefWindowProcW(a[0],a[1],a[2],a[3]);
     }
+    if (!strcmp(name,"WaitMessage")) {
+        if (live && owner!=cur_teb()->tid) { set_last_error(50); return 0; }
+        // Poll the same input source as GetMessage, without consuming
+        // anything or dispatching callbacks before the caller peeks.
+        for (;;) {
+            u64 now=kd_now_ns(),last=last_input_ns;
+            if (now>last && now-last>=16000000) kd_input_frame();
+            if ((live && invalid) || __atomic_load_n(&kd_q_tail,__ATOMIC_RELAXED)!=
+                __atomic_load_n(&kd_q_head,__ATOMIC_ACQUIRE)) return 1;
+            usleep(1000);
+        }
+    }
     u32 *msg = (u32 *)(uintptr_t)a[0];
     if (!msg) return 0;
     u64 wide[6] = {0};
