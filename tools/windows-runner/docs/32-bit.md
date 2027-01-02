@@ -25,3 +25,9 @@ The loader provides a limited msvcrt.dll ABI. A supplied msvcr71.dll is still ma
 The CRT supports the C locale and a subset of narrow formatting and scanning. String scans need a width. The output formatter supports integer and string fields within 1023 bytes. Time conversions use the current offset without historical daylight-saving rules. The GUI runner has no attached console or child process launcher. It cannot set the Android clock. File mapping supports unnamed non-executable views. Pipe peeking supports byte counts only. SEH3 filters and cleanup and legacy C++ unwind maps are experimental. Typed C++ catches are unsupported.
 
 See the [test sequence](../tests/README.md) for coverage. Keep the interpreter and extra DXVK asset opt-in until Android testing establishes correctness. Verify the console, files, thread callbacks, window, controller, tone and D3D9 tests before gameplay. Preserve x64 HoloCure and OTXO. Require a fresh store setup, gameplay, sound, controller and save reload before claiming game support.
+
+## Hitman Blood Money startup check
+
+On the AYN Thor, both PE32 execution modes loaded the Steam edition's local game DLLs and then reported missing steam.dll (error 126). Installing the official client in a separate Android app does not give this runner a Steam session. Keep this case separate from the synthetic import tests.
+
+For comparison, the official Windows Steam client in a separate Wine trial verified the same files and started the game in Offline Mode. A blank window appeared, Wine logged a stack overflow and the process exited before the menu. That trial used a different loader and graphics path. It does not verify PortHub D3D9 or establish a cause for the exit. This runner has no integrated Steam client and Hitman remains unsupported.
