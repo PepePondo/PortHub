@@ -3597,6 +3597,32 @@
       "notes": "Make a .codpack from Call of Duty 1.5 on a computer (dr3amyberry.github.io/callofrecomp), copy it over, and choose Import .codpack."
     },
     {
+      "id": "left-4-dead-2-adobo",
+      "name": "Left 4 Dead 2 (Adobo Launcher)",
+      "game": "Left 4 Dead 2",
+      "steamAppIds": [
+        550
+      ],
+      "apk": {
+        "repo": "XHYN-PH/adobo-launcher",
+        "tag": "v159",
+        "assetPattern": "^Adobo-v159-performance-batch6-arm64\\.apk$",
+        "packageName": "com.xhyn.adobo.launcher"
+      },
+      "data": {
+        "mode": "stage",
+        "target": "PortHub/Left 4 Dead 2",
+        "requiredFiles": [
+          "left4dead2/gameinfo.txt",
+          "left4dead2/pak01_dir.vpk"
+        ]
+      },
+      "experimental": true,
+      "verified": false,
+      "notes": "Final v159 build. Requires Android 12+, ARM64, Vulkan and compatible PC files. Mali support is incomplete, especially without BC texture support.",
+      "unavailable": "Left 4 Dead 2 (Adobo Launcher) still requires a separate folder selection. Automatic setup is pending."
+    },
+    {
       "id": "cs16-client",
       "catalogId": "cs16-client",
       "name": "Counter-Strike (CS16Client)",
