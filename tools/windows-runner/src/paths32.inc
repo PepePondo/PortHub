@@ -111,6 +111,18 @@ u32 guest32_paths(const char *op,const u32 *a)
         free(root);
         return fixed ? 3 : 1;
     }
+    if (!strncmp(op,"GetDiskFreeSpaceEx",18)) {
+        char *dir=a[0] ? path32(a[0],wide) : NULL;
+        struct statvfs v;
+        int rc=statvfs(dir ? dir : ".",&v),err=errno;
+        free(dir);
+        if (rc) return path_error32(err);
+        u64 unit=v.f_frsize ? v.f_frsize : v.f_bsize;
+        u64 bytes[]={unit*v.f_bavail,unit*v.f_blocks,unit*v.f_bfree};
+        for (unsigned i=0;i<3;i++)
+            if (a[1+i]) memcpy((void *)(uintptr_t)a[1+i],&bytes[i],8);
+        return 1;
+    }
     if (!strcmp(op,"GetDiskFreeSpaceA")) {
         if (a[0] && strcasecmp((char *)(uintptr_t)a[0],"C:\\")) { set_last_error(15); return 0; }
         struct statvfs v;

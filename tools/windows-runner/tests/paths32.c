@@ -27,6 +27,10 @@ static DWORD exercise(void)
     } while (FindNextFileW(h,&data));
     DWORD error=GetLastError();
     if (!FindClose(h) || error!=ERROR_NO_MORE_FILES || dots!=1 || parents!=1 || other) return 10;
+    ULARGE_INTEGER avail,total,free_bytes;
+    if (!GetDiskFreeSpaceExA(NULL,&avail,&total,&free_bytes) || !total.QuadPart ||
+        avail.QuadPart>free_bytes.QuadPart || free_bytes.QuadPart>total.QuadPart ||
+        !GetDiskFreeSpaceExW(L".",NULL,&total,NULL) || !total.QuadPart) return 13;
     DWORD a,b,c,d;
     if (!GetDiskFreeSpaceA(NULL,&a,&b,&c,&d) || !a || !b || !d ||
         !GetLogicalDrives() || GetDriveTypeA(NULL)<2 || GetDriveTypeW(NULL)<2) return 7;
