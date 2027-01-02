@@ -74,6 +74,8 @@ class SteamDownloads(private val steam: SteamManager) {
         val card = SlowCard.isCard(dir)
         val depotSizes = ConcurrentHashMap<Int, Long>()
         var failure: Throwable? = null
+        // Closing the downloader can report cancelled chunks after a space check stopped it.
+        val sizeFailure = AtomicReference<java.io.IOException?>()
         val progressFiles = AtomicReference<List<String>>(emptyList())
         val initialDisk = AtomicLong(0)
         val measuredDisk = AtomicLong(0)
@@ -142,7 +144,7 @@ class SteamDownloads(private val steam: SteamManager) {
                         try {
                             onSize(total, (total - taken).coerceAtLeast(0))
                         } catch (e: java.io.IOException) {
-                            failure = e
+                            sizeFailure.set(e)
                             wake.complete(Unit)
                         }
                     }
@@ -250,7 +252,7 @@ class SteamDownloads(private val steam: SteamManager) {
                     throw IllegalStateException("Download stalled (no progress for ${STALL_MS / 1000} s)$why")
                 }
             }
-            if (failure == null && !stalled) {
+            if (sizeFailure.get() == null && failure == null && !stalled) {
                 try {
                     completion.await()
                 } catch (e: Exception) {
@@ -260,6 +262,7 @@ class SteamDownloads(private val steam: SteamManager) {
             }
             dd.removeListener(listener)
         }
+        sizeFailure.get()?.let { throw it }
         // Two things can stop a download before its first byte (both seen with RimWorld 1.6): Steam's servers answer 503
         // for the file list of an old build, and making a game's thousands of folders on an SD card (33 ms each) takes
         // longer than the limit. Folders already made stay, so the next try gets past them quickly.

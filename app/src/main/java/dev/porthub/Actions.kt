@@ -1648,11 +1648,21 @@ class Actions(private val ctx: Context) {
 
     /** [fits]: the player said to go on although putting the game in place may not fit. */
     private suspend fun doDownload(game: LibraryGame, recipe: Recipe, key: String, fits: Boolean): String = withContext(Dispatchers.IO) {
-        try { download(game, recipe, key, fits) } finally { s.work.space.release(key) }
+        val dir = s.files.settle(game, recipe.data.manyFiles)
+        try {
+            download(game, recipe, key, fits, dir, s.files.otherRoot(game, dir))
+        } catch (retry: dev.porthub.work.RetryDownload) {
+            coroutineContext.ensureActive()
+            val next = s.files.retryIn(game, dir, retry.root)
+            download(game, recipe, key, fits, next, null)
+        } finally {
+            s.work.space.release(key)
+        }
     }
 
-    private suspend fun download(game: LibraryGame, recipe: Recipe, key: String, fits: Boolean): String {
-        val dir = s.files.settle(game, recipe.data.manyFiles)
+    private suspend fun download(
+        game: LibraryGame, recipe: Recipe, key: String, fits: Boolean, dir: java.io.File, other: java.io.File?,
+    ): String {
         val progress: (Float, String) -> Unit = { p, msg ->
             s.work.space.progress(key, p)
             s.jobs.update(key) { it.copy(progress = p, message = msg) }
@@ -1661,7 +1671,8 @@ class Actions(private val ctx: Context) {
         val size: (Long, Long) -> Unit = { total, missing ->
             val later = if (fits) null else laterSpace(game, recipe)
             val place = later?.let { (total - it.first).coerceAtLeast(0) } ?: 0
-            s.work.space.claim(key, game.name, dir, missing, if (recipe.unity != null && recipe.unity.il2cpp == null) dev.porthub.work.Space.toInstall(place) else place, later?.second)
+            val install = if (recipe.unity != null && recipe.unity.il2cpp == null) dev.porthub.work.Space.toInstall(place) else place
+            s.work.space.claimDownload(key, game.name, dir, total, missing, install, later?.second, other)
         }
         val request = requestFor(recipe, game)
         ownFolder(recipe, game)?.let { return copyOwnFiles(game, recipe, request, it, dir, key, progress) }

@@ -190,6 +190,61 @@ class DownloadsTest {
             .also { assertFalse(it is TightSpace) }
     }
 
+    @Test fun `a fresh large download reserves the card and leaves room for the app`() {
+        free["int"] = 13 * gb / 2
+        free["card"] = 27 * gb
+        val bytes = 21_080_430_434L
+        val retry = assertThrows(RetryDownload::class.java) {
+            space.claimDownload("a", "A", int, bytes, bytes, 3 * gb, int, card)
+        }
+        assertEquals(card, retry.root)
+        assertEquals(27 * gb - bytes, space.freeFor("b", card))
+        assertEquals(13 * gb / 2, space.freeFor("b", int))
+        space.claimDownload("a", "A", card, bytes, bytes, 3 * gb, int, null)
+        space.release("a")
+        assertEquals(27 * gb, space.freeFor("b", card))
+    }
+
+    @Test fun `use the preferred volume unless setup would exceed free space`() {
+        space.claimDownload("a", "A", int, 8 * gb, 8 * gb, 8 * gb, int, card)
+        assertEquals(12 * gb, space.freeFor("b", int))
+        space.release("a")
+        assertEquals(card, assertThrows(RetryDownload::class.java) {
+            space.claimDownload("a", "A", int, 12 * gb, 12 * gb, 12 * gb, int, card)
+        }.root)
+    }
+
+    @Test fun `a full card can fall back to internal space including the safety margin`() {
+        free["card"] = gb
+        val bytes = 18 * gb - Space.MARGIN
+        assertEquals(int, assertThrows(RetryDownload::class.java) {
+            space.claimDownload("a", "A", card, bytes, bytes, 2 * gb, int, int)
+        }.root)
+    }
+
+    @Test fun `a retry cannot steal space from another download or switch back`() {
+        space.claim("b", "B", card, 80 * gb)
+        val bytes = 20 * gb
+        for (other in listOf(card, null)) {
+            val e = assertThrows(IOException::class.java) {
+                space.claimDownload("a", "A", int, bytes, bytes, 0, null, other)
+            }
+            assertFalse(e is RetryDownload)
+        }
+        assertEquals(20 * gb, space.freeFor("c", card))
+    }
+
+    @Test fun `do not redirect a resume or lose a warning when neither volume fits setup`() {
+        val e = assertThrows(IOException::class.java) {
+            space.claimDownload("a", "A", int, 30 * gb, 24 * gb, 0, null, card)
+        }
+        assertFalse(e is RetryDownload)
+        assertThrows(TightSpace::class.java) {
+            space.claimDownload("a", "A", int, 12 * gb, 12 * gb, 22 * gb, int, card)
+        }
+        assertEquals(100 * gb, space.freeFor("b", card))
+    }
+
     @Test fun `installing a built app takes a copy of it`() {
         val mb = 1L shl 20
         assertEquals((400 + 400 + 256) * mb, Space.toInstall(400 * mb))
