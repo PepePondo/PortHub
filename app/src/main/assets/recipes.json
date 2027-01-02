@@ -257,6 +257,42 @@
       ]
     },
     {
+      "id": "story-of-seasons-awl-aziib",
+      "name": "STORY OF SEASONS: A Wonderful Life (aziib)",
+      "game": "STORY OF SEASONS: A Wonderful Life",
+      "steamAppIds": [
+        2111170
+      ],
+      "steam": {
+        "os": "windows",
+        "branches": [
+          "public"
+        ]
+      },
+      "apk": {
+        "repo": "aziib/SoSAWL-androidport",
+        "tag": "latest",
+        "assetPattern": "^AWonderfulLife-Android-.*\\.apk$",
+        "packageName": "com.rama.sosawl"
+      },
+      "data": {
+        "mode": "stage",
+        "target": "PortHub/Story of Seasons A Wonderful Life",
+        "include": [
+          "**"
+        ],
+        "requiredFiles": [
+          "STORY OF SEASONS A Wonderful Life.exe",
+          "disc"
+        ],
+        "besideDownload": true
+      },
+      "notes": "Requires the Steam PC game, Android 10+, ARM64 and OpenGL ES 3.2. Experimental port with controller and second-screen support. DLC is disabled upstream. Optional frame generation needs separately owned Lossless Scaling files; PortHub does not provide them. Export saves in the port.",
+      "experimental": true,
+      "verified": false,
+      "unavailable": "STORY OF SEASONS: A Wonderful Life (aziib) still requires a separate folder selection. Automatic setup is pending."
+    },
+    {
       "id": "stardew-cinderbox",
       "androidApp": "com.chucklefish.stardewvalley",
       "noSource": true,
