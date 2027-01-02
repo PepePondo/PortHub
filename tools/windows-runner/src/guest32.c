@@ -54,6 +54,7 @@ static onebridge_t *gates;
 
 #include "api32.inc"
 #include "format32.inc"
+#include "scan32.inc"
 #define GATE_BYTES ((COUNT + 1 + DX32_SLOTS) * sizeof *gates)
 
 // A callback can re-enter a shim. Preserve the interrupted interpreter's
@@ -110,6 +111,24 @@ uint32_t guest32_enum_call(uint32_t fn, const void *info, unsigned bytes, uint32
 
 #include "exception32.inc"
 #include "fault32.inc"
+#include "runtime32.inc"
+#include "math32.inc"
+#include "jump32.inc"
+#include "frames32.inc"
+
+uint32_t guest32_vararg(const char *op,const uint32_t *a)
+{
+    x64emu_t *emu=bx_current_emu();
+    uintptr_t end=(uintptr_t)stack+STACK_SIZE;
+    if (*op=='s') {
+        uintptr_t start=R_ESP+12;
+        return scan32((void *)(uintptr_t)a[0],(void *)(uintptr_t)a[1],(void *)start,(end-start)/4);
+    }
+    // MSVC x86 va_list is a pointer to the original argument slots.
+    if (a[3]<(uintptr_t)stack || a[3]>end) return UINT32_MAX;
+    return print32((void *)(uintptr_t)a[0],a[1],(void *)(uintptr_t)a[2],
+                   (void *)(uintptr_t)a[3],(end-a[3])/4);
+}
 
 typedef uint64_t u;
 
@@ -195,8 +214,15 @@ static void invoke(void *context,void *data)
 uint32_t guest32_image(void) { return (uintptr_t)main_image; }
 
 static int sealed;
+void *guest32_low(uint32_t,size_t);
 uint32_t guest32_lookup(const char *dll, const char *name)
 {
+    // This import is writable data, never a callable bridge.
+    if (dll && !strcasecmp(dll,"msvcrt.dll") && !strcmp(name,"_adjust_fdiv")) {
+        static void *flag;
+        if (!flag && !sealed) flag=guest32_low(0x57000000,page);
+        return (uintptr_t)flag;
+    }
     if (dll && (!strcasecmp(dll, "xinput1_3.dll") || !strcasecmp(dll, "xinput9_1_0.dll")))
         dll = "xinput1_4.dll";
     for (size_t i = 0; i < COUNT; i++) {
@@ -228,7 +254,6 @@ uint32_t guest32_lookup(const char *dll, const char *name)
 
 extern int guest32_track_internal(void *,size_t);
 extern void guest32_update_internal(void *,int);
-void *guest32_low(uint32_t,size_t);
 // Share one diagnostic bridge per slot across all D3D9 interfaces.
 uint32_t guest32_dx_stop(unsigned slot)
 {

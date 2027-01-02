@@ -3,21 +3,31 @@
 
 // Directory searches have a distinct close operation. Keep DIR pointers
 // private and return generation-tagged cookies so stale closes fail.
-static struct { DIR *dir; char *pattern; u32 id; } searches32[64];
+static struct { DIR *dir; char *pattern; u32 id,dots; } searches32[64];
 static pthread_mutex_t files32_lock=PTHREAD_MUTEX_INITIALIZER;
 
 static u32 find32(const char *op,const u32 *a)
 {
     static unsigned serial;
-    int first=!strcmp(op,"FindFirstFileA");
+    int first=!strncmp(op,"FindFirstFile",13),wide=op[strlen(op)-1]=='W';
     unsigned i=0;
     if (first) {
         if (!a[0] || !a[1]) { set_last_error(87); return UINT32_MAX; }
         while (i<64 && searches32[i].dir) ++i;
         if (i==64) { set_last_error(4); return UINT32_MAX; }
-        WCHAR16 *w=u2w_dup((char *)(uintptr_t)a[0]);
+        WCHAR16 *w=wide ? (void *)(uintptr_t)a[0] : u2w_dup((char *)(uintptr_t)a[0]);
+        // The virtual drive root omits dot entries. Nested directories
+        // always expose them, even on Android providers that omit both.
+        const WCHAR16 *tail=w;
+        if (tail[0] && tail[1]==':') tail+=2;
+        int root=*tail=='/' || *tail==92;
+        if (root) {
+            while (*tail=='/' || *tail==92) tail++;
+            for (;*tail;tail++) if (*tail=='/' || *tail==92) root=0;
+        }
+        searches32[i].dots=root ? 2 : 0;
         char *path=map_path(w);
-        free(w);
+        if (!wide) free(w);
         char *slash=strrchr(path,'/');
         const char *pattern=slash ? slash+1 : path;
         if (slash) *slash=0;
@@ -36,12 +46,19 @@ static u32 find32(const char *op,const u32 *a)
     if (strcmp(op,"FindClose")) {
         u8 *out=(void *)(uintptr_t)a[1];
         if (!out) { set_last_error(87); return 0; }
-        struct dirent *entry;
-        while ((entry=readdir(dir))) {
+        for (;;) {
+            const char *name;
+            if (searches32[i].dots<2) name=searches32[i].dots++ ? ".." : ".";
+            else {
+                struct dirent *entry=readdir(dir);
+                if (!entry) break;
+                name=entry->d_name;
+                if (!strcmp(name,".") || !strcmp(name,"..")) continue;
+            }
             struct stat st;
-            if (fnmatch(searches32[i].pattern,entry->d_name,FNM_CASEFOLD) ||
-                strlen(entry->d_name)>=260 || fstatat(dirfd(dir),entry->d_name,&st,0)) continue;
-            memset(out,0,320);
+            if (fnmatch(searches32[i].pattern,name,FNM_CASEFOLD) ||
+                strlen(name)>=260 || fstatat(dirfd(dir),name,&st,0)) continue;
+            memset(out,0,wide ? 592 : 320);
             u32 attrs=S_ISDIR(st.st_mode) ? 16 : 128;
             memcpy(out,&attrs,4);
             time_t times[]={st.st_ctime,st.st_atime,st.st_mtime};
@@ -51,7 +68,8 @@ static u32 find32(const char *op,const u32 *a)
             }
             u32 sizes[]={(u64)st.st_size>>32,(u32)st.st_size};
             memcpy(out+28,sizes,8);
-            strcpy((char *)out+44,entry->d_name);
+            if (wide) u2w(name,(WCHAR16 *)(out+44),259);
+            else strcpy((char *)out+44,name);
             return first ? searches32[i].id : 1;
         }
         set_last_error(first ? 2 : 18);

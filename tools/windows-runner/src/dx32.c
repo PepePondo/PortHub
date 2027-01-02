@@ -2,9 +2,22 @@
 // rendering thread may use these proxies. No host pointers in guest objects.
 #include "bx.h"
 #include "dx32_layout.h"
+#include "display.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
+
+// DXVK sees the Android output size through its x64 GetClientRect.
+// The PE32 window has its own client area and may resize between resets.
+static void presentation32(uint32_t wide[16],const uint32_t pp[14])
+{
+    present9_widen(wide,pp);
+    if (!pp[8] || (pp[0] && pp[1])) return;
+    int w,h;
+    display_client_size(&w,&h);
+    if (!pp[0] && w>0) wide[0]=w;
+    if (!pp[1] && h>0) wide[1]=h;
+}
 
 enum iface { IDirect3D9, IDirect3DDevice9, IDirect3DTexture9, IDirect3DVertexBuffer9, IDirect3DIndexBuffer9,
     IDirect3DVertexDeclaration9, IDirect3DVertexShader9, IDirect3DPixelShader9, IDirect3DSurface9, TYPES };
@@ -231,7 +244,7 @@ uint32_t guest32_dx(const char *name, const uint32_t *a)
         if (!a[1]) return INVALID_CALL;
         _Alignas(8) uint32_t wide[16];
         uint32_t *pp = (void *)(uintptr_t)a[1];
-        present9_widen(wide, pp);
+        presentation32(wide, pp);
         v[1] = (uintptr_t)wide;
         uint32_t hr = forward(self, m->slot, m->words, v);
         present9_narrow(pp, wide);
@@ -242,7 +255,7 @@ uint32_t guest32_dx(const char *name, const uint32_t *a)
         uint32_t *pp = (void *)(uintptr_t)a[5], *out = (void *)(uintptr_t)a[6];
         _Alignas(8) uint32_t wide[16];
         uint64_t device = 0;
-        present9_widen(wide, pp);
+        presentation32(wide, pp);
         v[5] = (uintptr_t)wide;
         v[6] = (uintptr_t)&device;
         uint32_t hr = forward(self, m->slot, m->words, v);

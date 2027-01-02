@@ -23,6 +23,8 @@ static uint8_t *arena;
 static unsigned presents;
 void guest32_gdi_after_present(void) { ++presents; }
 static HWND window;
+static int client_w=320, client_h=240;
+void display_client_size(int *w,int *h) { *w=client_w; *h=client_h; }
 #include "../src/dx32_layout.h"
 uint32_t guest32_dx_stop(unsigned slot) { return 0x10000+slot; }
 uint32_t guest32_gate(const char *name) { (void)name; return 1; }
@@ -57,6 +59,8 @@ uint64_t bx_call(void *fn, int n, ...)
     if (n == 7 && !device) {
         IDirect3D9 *api = (void *)v[0];
         assert(fn == (void *)api->lpVtbl->CreateDevice);
+        D3DPRESENT_PARAMETERS *params=(void *)v[5];
+        assert(params->BackBufferWidth==320 && params->BackBufferHeight==240);
         HRESULT result = IDirect3D9_CreateDevice(api, v[1], v[2], (HWND)v[3], v[4],
             (void *)v[5], (void *)v[6]);
         device = *(IDirect3DDevice9 **)v[6];
@@ -127,7 +131,11 @@ uint64_t bx_call(void *fn, int n, ...)
     if (IS(StretchRect)) return IDirect3DDevice9_StretchRect(device,(void *)v[1],NULL,(void *)v[3],NULL,v[5]);
     if (IS(GetCreationParameters)) return IDirect3DDevice9_GetCreationParameters(device,(void *)v[1]);
     if (IS(GetViewport)) return IDirect3DDevice9_GetViewport(device,(void *)v[1]);
-    if (IS(Reset)) return IDirect3DDevice9_Reset(device,(void *)v[1]);
+    if (IS(Reset)) {
+        D3DPRESENT_PARAMETERS *params=(void *)v[1];
+        assert(params->BackBufferWidth==320 && params->BackBufferHeight==240);
+        return IDirect3DDevice9_Reset(device,params);
+    }
     if (IS(CreateVertexBuffer)) {
         HRESULT hr=IDirect3DDevice9_CreateVertexBuffer(device,v[1],v[2],v[3],v[4],(void *)v[5],NULL);
         vb=*(IDirect3DVertexBuffer9 **)v[5];
@@ -182,7 +190,7 @@ int main(void)
     assert(slots[3]==guest32_dx_stop(3) && slots[4]==1);
     assert(slots[0]!=slots[3] && slots[127]==guest32_dx_stop(127));
     uint32_t *pp = (void *)arena;
-    pp[0] = 320; pp[1] = 240; pp[2] = D3DFMT_X8R8G8B8; pp[3] = 1;
+    pp[0] = 0; pp[1] = 0; pp[2] = D3DFMT_X8R8G8B8; pp[3] = 1;
     pp[6] = D3DSWAPEFFECT_DISCARD; pp[7] = (uintptr_t)window; pp[8] = 1;
     uint32_t base = (uintptr_t)arena;
     assert(CALL("IDirect3D9.GetAdapterCount",api)>0);
@@ -198,6 +206,10 @@ int main(void)
     pp[24]=0xbad0cafe;
     assert(!DRAW(GetCreationParameters,d,base+80));
     assert(pp[22]==pp[7] && pp[23]==D3DCREATE_HARDWARE_VERTEXPROCESSING && pp[24]==0xbad0cafe);
+    assert(pp[0]==320 && pp[1]==240);
+    client_w=640; pp[0]=320; pp[1]=0;
+    assert(!DRAW(Reset,d,base));
+    client_w=320; client_h=480; pp[0]=0; pp[1]=240;
     assert(!DRAW(Reset,d,base));
     assert(!DRAW(GetViewport,d,base+256));
     assert(pp[66]==320 && pp[67]==240);

@@ -21,6 +21,8 @@ try {
     foreach ($compiler in $cc, $hostcc) {
         Invoke-FixtureCommand $compiler ($flags + @("$PSScriptRoot/dx_layout.c", "-o", "dx_layout.exe"))
         Invoke-FixtureCommand "./dx_layout.exe"
+        Invoke-FixtureCommand $compiler ($flags + @("$PSScriptRoot/display_devices.c", "-o", "display_devices.exe"))
+        Invoke-FixtureCommand "./display_devices.exe"
     }
     Invoke-FixtureCommand $hostcc ($flags + @("$PSScriptRoot/shaders.c", "-ld3dcompiler_47", "-o", "shaders.exe"))
     Invoke-FixtureCommand "./shaders.exe" @("shaders.h")
@@ -78,6 +80,33 @@ try {
     Invoke-FixtureCommand "./profile32.exe"
     Invoke-FixtureCommand $cc ($flags + @("-DHOST_PROFILE", "$PSScriptRoot/profile32.c", "-pthread", "-o", "profile_adapter.exe"))
     Invoke-FixtureCommand "./profile_adapter.exe"
+    Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/monitor32.c", "-luser32", "-lkernel32", "-o", "monitor32.exe"))
+    Invoke-FixtureCommand "./monitor32.exe"
+    Invoke-FixtureCommand $cc ($flags + @("-DHOST_TEST", "$PSScriptRoot/math32.c", "-o", "math32.exe"))
+    Invoke-FixtureCommand "./math32.exe"
+    Invoke-FixtureCommand $cc ($flags + @("$PSScriptRoot/frames32.c", "-o", "frames32.exe"))
+    Invoke-FixtureCommand "./frames32.exe"
+    Invoke-FixtureCommand (Join-Path $Bin "i686-w64-mingw32-dlltool.exe") @("-d", "$PSScriptRoot/crt32.def", "-l", "msvc32.a")
+    Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/crt32.c", "-fno-builtin", "msvc32.a", "-lkernel32", "-o", "crt32.exe"))
+    Invoke-FixtureCommand "./crt32.exe"
+    Invoke-FixtureCommand $cc ($flags + @("-DHOST_TEST", "$PSScriptRoot/crt32.c", "$PSScriptRoot/../src/crt32.c", "$PSScriptRoot/../src/heap32.c", "-pthread", "-o", "crt32_host.exe"))
+    Invoke-FixtureCommand "./crt32_host.exe"
+    Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/jump32.c", "-fno-builtin", "msvc32.a", "-lkernel32", "-o", "jump32.exe"))
+    Invoke-FixtureCommand "./jump32.exe"
+    Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/vararg32.c", "-fno-builtin", "msvc32.a", "-lkernel32", "-o", "vararg32.exe"))
+    Invoke-FixtureCommand "./vararg32.exe"
+    Invoke-FixtureCommand $cc ($flags + @("-DHOST_TEST", "$PSScriptRoot/vararg32.c", "-o", "vararg_host.exe"))
+    Invoke-FixtureCommand "./vararg_host.exe"
+    Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/calendar32.c", "-lkernel32", "-o", "calendar32.exe"))
+    Invoke-FixtureCommand "./calendar32.exe"
+    Invoke-FixtureCommand $cc ($flags + @("-DHOST_TEST", "$PSScriptRoot/calendar32.c", "$PSScriptRoot/../src/calendar32.c", "-pthread", "-o", "calendar32_host.exe"))
+    Invoke-FixtureCommand "./calendar32_host.exe"
+    Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/runtime32.c", "-lkernel32", "-o", "runtime32.exe"))
+    Invoke-FixtureCommand "./runtime32.exe"
+    Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/handles32.c", "-lkernel32", "-o", "handles32.exe"))
+    Invoke-FixtureCommand "./handles32.exe"
+    Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/paths32.c", "-lkernel32", "-o", "paths32.exe"))
+    Invoke-FixtureCommand "./paths32.exe"
     Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/common32.c", "-lcomctl32", "-lkernel32", "-o", "common32.exe"))
     Invoke-FixtureCommand "./common32.exe"
     Invoke-FixtureCommand $cc ($flags + @("-DHOST_COMMON", "$PSScriptRoot/common32.c", "-pthread", "-o", "common_adapter.exe"))
@@ -115,6 +144,10 @@ try {
     Invoke-FixtureCommand "./catchwnd.exe"
     Invoke-FixtureCommand (Join-Path (Split-Path $cc) "i686-w64-mingw32-windres.exe") @(
         "$PSScriptRoot/resources32.rc", "-O", "coff", "-o", "resources32.o")
+    Invoke-FixtureCommand $cc ($guest + @("$PSScriptRoot/reslookup32.c", "resources32.o", "-lkernel32", "-o", "reslookup32.exe"))
+    Invoke-FixtureCommand "./reslookup32.exe"
+    Invoke-FixtureCommand $cc ($flags + @("-DHOST_TEST", "$PSScriptRoot/reslookup32.c", "resources32.o", "-pthread", "-o", "reslookup32_host.exe"))
+    Invoke-FixtureCommand "./reslookup32_host.exe"
     Invoke-FixtureCommand $cc ($ui + @("$PSScriptRoot/window32.c", "resources32.o", "-lgdi32", "-o", "window32.exe"))
     Invoke-FixtureCommand "./window32.exe"
     Invoke-FixtureCommand $cc ($ui + @("-DTEST_ansi", "$PSScriptRoot/window32.c", "resources32.o", "-lgdi32", "-o", "ansi32.exe"))

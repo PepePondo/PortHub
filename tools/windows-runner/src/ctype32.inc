@@ -29,6 +29,40 @@ static uint16_t type1_flags(uint16_t c)
     return flags;
 }
 
+// Compare explicit spans including embedded zeroes. This supports the
+// runner's UTF-8 ACP and simple case folding, not full locale collation.
+static uint32_t compare32(const uint32_t *a,int wide)
+{
+    if (a[1]&~0x20001001u) return text_error(1004);
+    if (!a[2] || !a[4]) return text_error(87);
+    const uint16_t *s[2];
+    uint16_t *tmp[2]={0};
+    size_t n[2];
+    for (int i=0;i<2;i++) {
+        s[i]=(void *)(uintptr_t)a[2+2*i];
+        int32_t len=a[3+2*i];
+        n[i]=len<0 ? 0 : len;
+        if (wide) {
+            if (len<0) while (s[i][n[i]]) n[i]++;
+        } else {
+            const uint8_t *src=(void *)s[i];
+            if (len<0) n[i]=strlen((const char *)src);
+            tmp[i]=calloc(n[i] ? n[i] : 1,2);
+            if (!tmp[i]) { free(tmp[0]); return text_error(8); }
+            n[i]=decode_bytes(src,n[i],tmp[i],n[i],1,0);
+            s[i]=tmp[i];
+        }
+    }
+    uint32_t result=n[0]<n[1] ? 1 : n[0]>n[1] ? 3 : 2;
+    for (size_t i=0;i<n[0] && i<n[1];i++) {
+        unsigned x=s[0][i],y=s[1][i];
+        if (a[1]&1) { x=u_toupper(x); y=u_toupper(y); }
+        if (x!=y) { result=x<y ? 1 : 3; break; }
+    }
+    free(tmp[0]); free(tmp[1]);
+    return result;
+}
+
 static uint32_t map_text32(const char *name,const uint32_t *a)
 {
     int classify=name[0]=='G';

@@ -20,4 +20,8 @@ The PE32 registry and atom table last for one process. Only the current-user hiv
 
 ANSI profile updates stage a replacement alongside the destination under the mapped game or player directory. Binary, UTF-16 and oversized input files (over 4 MiB) are rejected. File queries describe a single virtual C drive. Import counts include APIs with documented failure paths and cannot confirm startup or gameplay.
 
+The loader provides a limited msvcrt.dll ABI. A supplied msvcr71.dll is still mapped as a guest image. The former uses cdecl callbacks and guest heap storage, with a writable data slot for _adjust_fdiv. Floating results use the guest x87 stack. The register and unwind models do not exercise translated execution.
+
+The CRT supports the C locale and a subset of narrow formatting and scanning. String scans need a width. The output formatter supports integer and string fields within 1023 bytes. Time conversions use the current offset without historical daylight-saving rules. The GUI runner has no attached console or child process launcher. It cannot set the Android clock. File mapping supports unnamed non-executable views. Pipe peeking supports byte counts only. SEH3 filters and cleanup and legacy C++ unwind maps are experimental. Typed C++ catches are unsupported.
+
 See the [test sequence](../tests/README.md) for coverage. Keep the interpreter and extra DXVK asset opt-in until Android testing establishes correctness. Verify the console, files, thread callbacks, window, controller, tone and D3D9 tests before gameplay. Preserve x64 HoloCure and OTXO. Require a fresh store setup, gameplay, sound, controller and save reload before claiming game support.

@@ -130,5 +130,12 @@ void start(void)
     if (n<2 || n>260 || WINDIR(root,260)!=n-1 || root[n-1]) ExitProcess(20);
     UINT prior=MODE(SEM_FAILCRITICALERRORS);
     if (!(MODE(prior)&SEM_FAILCRITICALERRORS) || HANDLES(48)!=48) ExitProcess(21);
+#ifdef HOST_STARTUP
+    if (CALL("CompareStringA",0x409,1,(uintptr_t)"Demo",-1,(uintptr_t)"demo",-1)!=2 ||
+        CALL("CompareStringW",0x409,0,(uintptr_t)L"ab",2,(uintptr_t)L"abc",3)!=1) ExitProcess(70);
+#else
+    if (CompareStringA(0x409,1,"Demo",-1,"demo",-1)!=2 ||
+        CompareStringW(0x409,0,L"ab",2,L"abc",3)!=1) ExitProcess(70);
+#endif
     ExitProcess(0);
 }

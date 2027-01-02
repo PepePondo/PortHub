@@ -2238,6 +2238,8 @@ bx_import_t kd_imports[] = {
 #ifdef PORT_HUB_I386
 #include "menu32.inc"
 #include "files32.inc"
+#include "paths32.inc"
+#include "handles32.inc"
 #include "profile32.inc"
 #include "controls32.inc"
 extern u32 guest32_notify(u32,u32,u32,u32);
@@ -2550,6 +2552,31 @@ u32 user32_guest(const char *name, const u32 *a)
         u32 *pt=(void *)(uintptr_t)a[0];
         pt[0]=kd_mouse_x+(live ? x : 0);
         pt[1]=kd_mouse_y+(live ? y : 0);
+        return 1;
+    }
+    if (!strcmp(name,"MonitorFromWindow")) {
+        if (a[0]==desktop || (live && a[0]==hwnd) || a[1]==1 || a[1]==2) return 0x1003;
+        return 0;
+    }
+    if (!strcmp(name,"EnumDisplaySettingsA")) {
+        // The Android surface exposes a single virtual mode, plus the
+        // current guest override from ChangeDisplaySettings.
+        if (a[0] && strcasecmp((char *)(uintptr_t)a[0],"\\\\.\\DISPLAY1")) return 0;
+        if (!a[2] || (a[1] && a[1]!=UINT32_MAX && a[1]!=UINT32_MAX-1)) return 0;
+        u8 *out=(void *)(uintptr_t)a[2];
+        u16 size;
+        memcpy(&size,out+36,2);
+        if (size<116) return 0;
+        int w,h;
+        display_size(&w,&h);
+        if (mode_w && a[1]==UINT32_MAX) { w=mode_w; h=mode_h; }
+        if (w<=0 || h<=0) return 0;
+        memset(out,0,size<156 ? size : 156);
+        memcpy(out,"\\\\.\\DISPLAY1",13);
+        memcpy(out+36,&size,2);
+        u32 fields=0x1c0000,values[]={32,w,h};
+        memcpy(out+40,&fields,4);
+        memcpy(out+104,values,sizeof values);
         return 1;
     }
     if (!strncmp(name,"ChangeDisplaySettings",21)) {

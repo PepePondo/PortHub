@@ -15,7 +15,7 @@ extern uint32_t guest32_image(void);
 static const char *const libraries[] = {
     "kernel32.dll", "user32.dll", "xinput1_4.dll", "xinput1_3.dll",
     "xinput9_1_0.dll", "winmm.dll", "d3d9.dll", "dinput8.dll", "dsound.dll", "ole32.dll", "gdi32.dll", "ntdll.dll",
-    "shell32.dll", "advapi32.dll", "comctl32.dll", "winspool.drv"
+    "shell32.dll", "advapi32.dll", "comctl32.dll", "winspool.drv", "msvcrt.dll"
 };
 #define LIBS (sizeof libraries / sizeof libraries[0])
 static unsigned references[LIBS];
@@ -115,10 +115,67 @@ const uint8_t *guest32_resource(uint32_t h,uint32_t type,uint32_t id,uint32_t *l
     return p;
 }
 
+static int resource_key32(uint32_t key,int wide,uint16_t *buf,const uint16_t **name,uint32_t *id)
+{
+    *name=NULL;
+    *id=key;
+    if (key<=65535) return 1;
+    *id=0; // The string address is not a numeric resource ID.
+    if (wide) *name=(void *)(uintptr_t)key;
+    else {
+        const char *str=(void *)(uintptr_t)key;
+        if (strlen(str)>255) return 0;
+        buf[u2w(str,buf,255)]=0;
+        *name=buf;
+    }
+    if ((*name)[0]!='#') return 1;
+    uint32_t value=0;
+    for (const uint16_t *p=*name+1;*p;p++) {
+        if (*p<'0' || *p>'9' || (value=value*10+*p-'0')>65535) return 0;
+    }
+    *name=NULL;
+    *id=value;
+    return 1;
+}
+
+static uint32_t resource_request32(const char *op,const uint32_t *a)
+{
+    // Mapped resources have module lifetime. Remember sizes without
+    // trusting a caller-supplied address as a resource directory pointer.
+    static struct { uint32_t module,address,size; } seen[1024];
+    static unsigned count;
+    if (!strcmp(op,"FreeResource")) return 0;
+    int lock=!strcmp(op,"LockResource");
+    uint32_t h=lock ? 0 : a[0] ? a[0] : guest32_image();
+    if (!strncmp(op,"FindResource",12)) {
+        image32 *m=by_handle(h);
+        uint16_t buf[2][256];
+        const uint16_t *names[2];
+        uint32_t type,id,len;
+        if (!m || !resource_key32(a[2],op[12]=='W',buf[0],names,&type) ||
+            !resource_key32(a[1],op[12]=='W',buf[1],names+1,&id)) { set_last_error(87); return 0; }
+        const uint8_t *p=resource_named32(m->base,m->pe.size,m->pe.resources,
+            m->pe.resource_size,type,id,&len,names);
+        if (!p) { set_last_error(1814); return 0; }
+        for (unsigned i=0;i<count;i++) if (seen[i].address==(uintptr_t)p) return (uintptr_t)p;
+        if (count==1024) { set_last_error(8); return 0; }
+        seen[count].module=h;
+        seen[count].address=(uintptr_t)p;
+        seen[count++].size=len;
+        return (uintptr_t)p;
+    }
+    uint32_t value=lock ? a[0] : a[1];
+    for (unsigned i=0;i<count;i++)
+        if (seen[i].address==value && (!h || h==seen[i].module)) return *op=='S' ? seen[i].size : value;
+    set_last_error(6);
+    return 0;
+}
+
 #define BASE 0x71000000u
 #define STEP 0x10000u
 static uint32_t request(const char *op, const uint32_t *a)
 {
+    if (strstr(op,"Resource")) return resource_request32(op,a);
     if (!strcmp(op,"GetProcessVersion")) {
         if (a[0] && a[0]!=(uint32_t)getpid()) { set_last_error(87); return 0; }
         return used ? images[0].pe.subsystem_version : 0;

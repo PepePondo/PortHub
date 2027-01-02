@@ -133,6 +133,9 @@ static int dialog_request32(const char *name,const u32 *a,u32 *result)
     control32 *c=root ? NULL : d->items+i;
     if (!strcmp(name,"EndDialog")) {
         if (root && !d->ended) { d->ended=1; d->result=a[1]; *result=1; }
+    } else if (root && !strcmp(name,"SendDlgItemMessageA")) {
+        u32 item=dialog_item32(d,a[1]);
+        if (item) dialog_request32("SendMessageA",(u32[]){item,a[2],a[3],a[4]},result);
     } else if (!strcmp(name,"GetDlgItem")) *result=root ? dialog_item32(d,a[1]) : 0;
     else if (!strcmp(name,"GetDlgCtrlID")) *result=c ? c->id : 0;
     else if (!strcmp(name,"GetNextDlgTabItem")) *result=root ? dialog_tab32(d,a[1],a[2]!=0) : 0;

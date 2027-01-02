@@ -1,0 +1,22 @@
+LIBRARY msvcrt.dll
+EXPORTS
+_tempnam
+_stricmp
+_ultoa
+wcstombs
+calloc
+free
+realloc
+qsort
+rand
+srand
+atof
+frexp
+modf
+floor
+ceil
+ldexp
+_vsnprintf
+sscanf
+_setjmp3
+longjmp

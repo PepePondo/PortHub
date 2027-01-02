@@ -27,9 +27,14 @@ void start(void)
 #ifdef PROBE_CAPS
     D3DDEVICE_CREATION_PARAMETERS params;
     if (FAILED(IDirect3DDevice9_GetCreationParameters(d,&params)) || params.hFocusWindow!=w) ExitProcess(13);
+    RECT client;
+    if (!GetClientRect(w,&client) || pp.BackBufferWidth!=(UINT)client.right ||
+        pp.BackBufferHeight!=(UINT)client.bottom) ExitProcess(16);
+    pp.BackBufferWidth=pp.BackBufferHeight=0;
     if (FAILED(IDirect3DDevice9_Reset(d,&pp))) ExitProcess(14);
     D3DVIEWPORT9 viewport;
-    if (FAILED(IDirect3DDevice9_GetViewport(d,&viewport)) || !viewport.Width || !viewport.Height) ExitProcess(15);
+    if (FAILED(IDirect3DDevice9_GetViewport(d,&viewport)) || viewport.Width!=(UINT)client.right ||
+        viewport.Height!=(UINT)client.bottom) ExitProcess(15);
 #endif
 #ifdef TEXTURED
     IDirect3DTexture9 *texture;

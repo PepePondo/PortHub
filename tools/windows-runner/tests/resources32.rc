@@ -1,3 +1,5 @@
+EXAMPLE RCDATA BEGIN 42L END
+
 // Original 16x16 monochrome cursor with XOR and AND planes.
 104 1
 BEGIN
