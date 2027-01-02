@@ -102,6 +102,8 @@ void start(void)
     POINT pt={3,5};
     if (!ClientToScreen(w,&pt) || !ScreenToClient(w,&pt) || pt.x!=3 || pt.y!=5) ExitProcess(9);
     RECT mapped,client;
+    if (!MoveWindow(w,2,4,200,100,FALSE) || !GetClientRect(w,&client) ||
+        client.right!=200 || client.bottom!=100) ExitProcess(49);
     if (!SetWindowPos(w,NULL,-8,40,160,120,SWP_NOACTIVATE|SWP_NOZORDER) ||
         !GetClientRect(w,&client) || client.right!=160 || client.bottom!=120 ||
         !CopyRect(&mapped,&client) || !EqualRect(&mapped,&client)) ExitProcess(16);

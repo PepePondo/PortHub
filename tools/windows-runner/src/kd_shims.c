@@ -2841,6 +2841,14 @@ u32 user32_guest(const char *name, const u32 *a)
         for (u32 i=0;i<a[3];i++,pt+=2) { pt[0]+=dx; pt[1]+=dy; }
         return (dx&65535)|(dy<<16);
     }
+    if (!strcmp(name,"MoveWindow")) {
+        if (!user32_guest("SetWindowPos",(u32[]){a[0],0,a[1],a[2],a[3],a[4],0x14})) return 0;
+        if (a[5] && live) {
+            user32_guest("InvalidateRect",(u32[]){hwnd,0,1});
+            user32_guest("UpdateWindow",(u32[]){hwnd});
+        }
+        return 1;
+    }
     if (!strcmp(name,"SetWindowPos")) {
         // Single borderless guest window. Z-order has no siblings to update.
         if (!live || destroying || a[0]!=hwnd) return 0;
