@@ -752,6 +752,48 @@
       "experimental": true
     },
     {
+      "id": "kenshidroid",
+      "name": "Kenshi (KenshiDroid)",
+      "game": "Kenshi",
+      "apk": {
+        "repo": "udarmolota/KenshiDroid",
+        "tag": "latest",
+        "assetPattern": "^kenshidroid-release-[0-9.]+v4\\.apk$",
+        "packageName": "com.kenshidroid"
+      },
+      "data": {
+        "mode": "stage",
+        "target": "PortHub/Kenshi",
+        "include": [
+          "**"
+        ],
+        "requiredFiles": [
+          "kenshi_x64.exe",
+          "data"
+        ],
+        "zipAs": "Kenshi.zip",
+        "exclude": [
+          "save/**",
+          "logs/**",
+          "_screens/**",
+          "mods/**"
+        ]
+      },
+      "notes": "Needs ARM64, Vulkan, at least 6 GB RAM and about 13 GB per instance plus room for the ZIP. Local saves, logs, screenshots and mods stay out of the archive. Mali texture conversion may require more memory.",
+      "experimental": true,
+      "verified": false,
+      "steamAppIds": [
+        233860
+      ],
+      "steam": {
+        "os": "windows",
+        "branches": [
+          "public"
+        ]
+      },
+      "unavailable": "Kenshi (KenshiDroid) still requires a separate ZIP import. Automatic setup is pending."
+    },
+    {
       "id": "rimdroid",
       "catalogId": "rimworld-android",
       "name": "RimWorld (RimDroid)",
