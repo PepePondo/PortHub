@@ -248,6 +248,7 @@ static entry32 api[] = {
     {"RegCloseKey",1,NULL,"advapi32.dll",NULL,guest32_registry},
     {"DragFinish",1,NULL,"shell32.dll",NULL,guest32_heap},
     {"DragQueryFileA",4,NULL,"shell32.dll",NULL,guest32_heap},
+    {"FormatMessageA",7,NULL,"kernel32.dll",NULL,guest32_basic},
     {"lstrlenA",1,NULL,"kernel32.dll",NULL,guest32_basic},
     {"lstrcpynA",3,NULL,"kernel32.dll",NULL,guest32_basic},
     {"lstrcpyA",2,NULL,"kernel32.dll",NULL,guest32_basic},

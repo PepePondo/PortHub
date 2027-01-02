@@ -9,7 +9,13 @@
 #endif
 #ifdef HOST_BASIC
 void set_last_error(uint32_t e) { SetLastError(e); }
+uint32_t guest32_heap(const char *name,const uint32_t *a)
+{
+    (void)name;
+    return (uintptr_t)LocalAlloc(a[0],a[1]);
+}
 #include "../src/basic32.c"
+#define FormatMessageA(f,s,id,l,d,n,v) B(FormatMessageA,f,P(s),id,l,P(d),n,P(v))
 #define B(n,...) guest32_basic(#n,(uint32_t[]){__VA_ARGS__})
 #define P(x) ((uintptr_t)(x))
 #define lstrlenA(s) B(lstrlenA,P(s))
@@ -43,5 +49,13 @@ void start(void)
     if (second) GlobalDeleteAtom(second);
     if (!ok || GlobalAddAtomA("#23")!=23 || GlobalGetAtomNameA(23,text,sizeof text)!=3 ||
         lstrcmpA(text,"#23")) ExitProcess(3);
+    struct { char *msg; DWORD guard; } result={NULL,456};
+    DWORD flags=FORMAT_MESSAGE_FROM_SYSTEM|FORMAT_MESSAGE_IGNORE_INSERTS;
+    if (!FormatMessageA(flags|FORMAT_MESSAGE_ALLOCATE_BUFFER,NULL,5,0,(char *)&result.msg,0,NULL) ||
+        !result.msg || result.guard!=456 || LocalFree(result.msg)) ExitProcess(4);
+    if (FormatMessageA(FORMAT_MESSAGE_FROM_STRING,"abc",0,0,text,3,NULL) ||
+        GetLastError()!=ERROR_INSUFFICIENT_BUFFER ||
+        FormatMessageA(FORMAT_MESSAGE_FROM_STRING,"abc",0,0,text,4,NULL)!=3 ||
+        lstrcmpA(text,"abc")) ExitProcess(5);
     ExitProcess(0);
 }
