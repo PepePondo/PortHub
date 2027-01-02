@@ -124,6 +124,11 @@ static uint32_t wrap(enum iface type, uint64_t ptr)
     }
     if (free_slot < 0) unsupported("COM proxy capacity");
     int i = free_slot;
+    // The last guest reference may be gone while the device or a state
+    // block still holds the resource. A fresh proxy must not inherit the
+    // dimensions or lock size of the previous occupant of this slot.
+    memset(&textures[i],0,sizeof textures[i]);
+    memset(&buffers[i],0,sizeof buffers[i]);
     objects[i].ptr = ptr;
     objects[i].type = type;
     objects[i].refs = 1;
@@ -241,6 +246,11 @@ uint32_t guest32_dx(const char *name, const uint32_t *a)
             if (!input_object(v,1,type)) return INVALID_CALL;
         }
         switch (slot) {
+            case 64: return output_object(self,m,v,2,IDirect3DTexture9);
+            case 101:
+                if (!a[3] || !a[4]) return INVALID_CALL;
+                return output_object(self,m,v,2,IDirect3DVertexBuffer9);
+            case 105: return output_object(self,m,v,1,IDirect3DIndexBuffer9);
             case 59: return output_object(self,m,v,2,IDirect3DStateBlock9);
             case 61: return output_object(self,m,v,1,IDirect3DStateBlock9);
             case 18: return output_object(self,m,v,4,IDirect3DSurface9);
@@ -337,6 +347,14 @@ uint32_t guest32_dx(const char *name, const uint32_t *a)
     if (m->type == IDirect3DVertexBuffer9 || m->type == IDirect3DIndexBuffer9) {
         buffer_lock *b = &buffers[i];
         if (m->slot == 11) {
+            if (!b->size) {
+                // GetDesc shares the Size offset for vertex and index buffers.
+                uint32_t desc[6]={0};
+                uint64_t args[9]={self,(uintptr_t)desc};
+                uint32_t hr=forward(self,13,2,args);
+                if ((int32_t)hr<0) return hr;
+                b->size=desc[4];
+            }
             if (b->guest || !a[3] || a[1] >= b->size) return INVALID_CALL;
             uint32_t remaining = b->size - a[1], len = a[2] ? a[2] : remaining;
             if (len > remaining || len > (256u << 20)) return INVALID_CALL;
@@ -406,12 +424,15 @@ uint32_t guest32_dx(const char *name, const uint32_t *a)
         unsigned pos=surface ? 1 : 2, level=surface ? 0 : a[1];
         if (!a[pos] || (a[pos+2]&~0x10u) || textures[i].staging) return INVALID_CALL;
         unsigned w,h,block=0;
-        if (surface) {
-            // D3DSURFACE_DESC contains eight 32-bit fields in both ABIs.
+        if (surface || !textures[i].width) {
+            // A texture recovered through GetTexture may have no creation
+            // metadata. Query the actual mip descriptor in that case.
             uint32_t desc[8]={0};
             uint64_t args[9]={self,(uintptr_t)desc};
-            uint32_t result=forward(self,12,2,args);
+            if (!surface) { args[1]=level; args[2]=(uintptr_t)desc; }
+            uint32_t result=forward(self,surface ? 12 : 17,surface ? 2 : 3,args);
             if ((int32_t)result<0) return result;
+            if (!surface && (desc[2]&1)) return INVALID_CALL;
             if (desc[0]==0x31545844) block=8;
             else if (desc[0]==0x33545844 || desc[0]==0x35545844) block=16;
             else if (desc[0]!=21 && desc[0]!=22) return INVALID_CALL;

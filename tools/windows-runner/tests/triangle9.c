@@ -85,6 +85,10 @@ void start(void)
     if (FAILED(IDirect3DTexture9_UnlockRect(texture, 0)) ||
         FAILED(IDirect3DDevice9_SetTexture(d, 0, (IDirect3DBaseTexture9 *)texture))) ExitProcess(10);
 #endif
+    IDirect3DBaseTexture9 *bound=NULL;
+    if (FAILED(IDirect3DDevice9_GetTexture(d,0,&bound)) || bound!=(IDirect3DBaseTexture9 *)texture)
+        ExitProcess(25);
+    IDirect3DBaseTexture9_Release(bound);
     IDirect3DDevice9 *owner=NULL;
     if (FAILED(IDirect3DTexture9_GetDevice(texture,&owner)) || owner!=d) ExitProcess(24);
     IDirect3DDevice9_Release(owner);
@@ -114,6 +118,14 @@ void start(void)
     if (FAILED(IDirect3DIndexBuffer9_Unlock(ib)) ||
         FAILED(IDirect3DDevice9_SetStreamSource(d,0,vb,0,sizeof vertices[0])) ||
         FAILED(IDirect3DDevice9_SetIndices(d,ib))) ExitProcess(19);
+    IDirect3DVertexBuffer9 *stream=NULL;
+    IDirect3DIndexBuffer9 *indices=NULL;
+    UINT offset,stride;
+    if (FAILED(IDirect3DDevice9_GetStreamSource(d,0,&stream,&offset,&stride)) ||
+        stream!=vb || offset || stride!=sizeof vertices[0] ||
+        FAILED(IDirect3DDevice9_GetIndices(d,&indices)) || indices!=ib) ExitProcess(26);
+    IDirect3DVertexBuffer9_Release(stream);
+    IDirect3DIndexBuffer9_Release(indices);
 #endif
     for (unsigned i = 0; i < 300; ++i) {
         if (!pump()) ExitProcess(6);

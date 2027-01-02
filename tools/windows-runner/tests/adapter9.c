@@ -90,6 +90,8 @@ uint64_t bx_call(void *fn, int n, ...)
             return IDirect3DTexture9_GetDevice(texture,(void *)v[1]);
         if (fn == (void *)texture->lpVtbl->GetSurfaceLevel)
             return IDirect3DTexture9_GetSurfaceLevel(texture,v[1],(void *)v[2]);
+        if (fn == (void *)texture->lpVtbl->GetLevelDesc)
+            return IDirect3DTexture9_GetLevelDesc(texture,v[1],(void *)v[2]);
         if (fn == (void *)texture->lpVtbl->GetLevelCount) return IDirect3DTexture9_GetLevelCount(texture);
         if (fn == (void *)texture->lpVtbl->LockRect)
             return IDirect3DTexture9_LockRect(texture,v[1],(void *)v[2],(void *)v[3],v[4]);
@@ -99,6 +101,7 @@ uint64_t bx_call(void *fn, int n, ...)
         return IDirect3DTexture9_Release(texture);
     }
     if (vb && v[0] == (uintptr_t)vb) {
+        if (fn == (void *)vb->lpVtbl->GetDesc) return IDirect3DVertexBuffer9_GetDesc(vb,(void *)v[1]);
         if (fn == (void *)vb->lpVtbl->Lock)
             return IDirect3DVertexBuffer9_Lock(vb,v[1],v[2],(void *)v[3],v[4]);
         if (fn == (void *)vb->lpVtbl->Unlock) return IDirect3DVertexBuffer9_Unlock(vb);
@@ -106,6 +109,7 @@ uint64_t bx_call(void *fn, int n, ...)
         return IDirect3DVertexBuffer9_Release(vb);
     }
     if (ib && v[0] == (uintptr_t)ib) {
+        if (fn == (void *)ib->lpVtbl->GetDesc) return IDirect3DIndexBuffer9_GetDesc(ib,(void *)v[1]);
         if (fn == (void *)ib->lpVtbl->Lock)
             return IDirect3DIndexBuffer9_Lock(ib,v[1],v[2],(void *)v[3],v[4]);
         if (fn == (void *)ib->lpVtbl->Unlock) return IDirect3DIndexBuffer9_Unlock(ib);
@@ -162,6 +166,9 @@ uint64_t bx_call(void *fn, int n, ...)
         ib=*(IDirect3DIndexBuffer9 **)v[5];
         return hr;
     }
+    if (IS(GetTexture)) return IDirect3DDevice9_GetTexture(device,v[1],(void *)v[2]);
+    if (IS(GetIndices)) return IDirect3DDevice9_GetIndices(device,(void *)v[1]);
+    if (IS(GetStreamSource)) return IDirect3DDevice9_GetStreamSource(device,v[1],(void *)v[2],(void *)v[3],(void *)v[4]);
     if (IS(SetStreamSource)) return IDirect3DDevice9_SetStreamSource(device,v[1],(void *)v[2],v[3],v[4]);
     if (IS(SetIndices)) return IDirect3DDevice9_SetIndices(device,(void *)v[1]);
     if (IS(DrawIndexedPrimitive)) return IDirect3DDevice9_DrawIndexedPrimitive(device,v[1],v[2],v[3],v[4],v[5],v[6]);
@@ -347,6 +354,41 @@ int main(void)
     assert(!CALL("IDirect3DIndexBuffer9.Unlock",index));
     assert(!DRAW(SetStreamSource,d,0,vertex,0,sizeof textured[0]));
     assert(!DRAW(SetIndices,d,index));
+    pp[301]=0xacc0ffee;
+    assert(!DRAW(GetTexture,d,0,base+1200) && pp[300]==tex && pp[301]==0xacc0ffee);
+    CALL("Release",pp[300]);
+    assert(!DRAW(GetIndices,d,base+1200) && pp[300]==index && pp[301]==0xacc0ffee);
+    CALL("Release",pp[300]);
+    assert(!DRAW(GetStreamSource,d,0,base+1200,base+1208,base+1212));
+    assert(pp[300]==vertex && pp[301]==0xacc0ffee && !pp[302] && pp[303]==sizeof textured[0]);
+    CALL("Release",pp[300]);
+    // Keep independent native references and reacquire in reverse order.
+    // This forces reuse of proxy slots with different resource metadata.
+    IDirect3DTexture9_AddRef(texture);
+    IDirect3DVertexBuffer9_AddRef(vb);
+    IDirect3DIndexBuffer9_AddRef(ib);
+    CALL("Release",tex);
+    CALL("Release",vertex);
+    CALL("Release",index);
+    assert(!DRAW(GetIndices,d,base+1200) && pp[300]);
+    index=pp[300];
+    assert(!DRAW(GetStreamSource,d,0,base+1200,base+1208,base+1212) && pp[300]);
+    vertex=pp[300];
+    assert(!DRAW(GetTexture,d,0,base+1200) && pp[300]);
+    tex=pp[300];
+    IDirect3DTexture9_Release(texture);
+    IDirect3DVertexBuffer9_Release(vb);
+    IDirect3DIndexBuffer9_Release(ib);
+    assert(!CALL("IDirect3DTexture9.LockRect",tex,0,base+72,0,D3DLOCK_READONLY));
+    assert(pp[18]==8 && *(DWORD *)(uintptr_t)pp[19]==0xff28b4cd);
+    assert(!CALL("IDirect3DTexture9.UnlockRect",tex,0));
+    assert(!CALL("IDirect3DIndexBuffer9.Lock",index,0,0,base+328,D3DLOCK_READONLY));
+    assert(!memcmp((void *)(uintptr_t)pp[82],indices,6));
+    assert(!CALL("IDirect3DIndexBuffer9.Unlock",index));
+    assert(!CALL("IDirect3DVertexBuffer9.Lock",vertex,0,0,base+328,D3DLOCK_READONLY));
+    assert(!memcmp((void *)(uintptr_t)pp[82],textured,sizeof textured));
+    assert(!CALL("IDirect3DVertexBuffer9.Unlock",vertex));
+    puts("D3D9 reacquired resource locks passed");
     assert(!DRAW(Clear,d,0,0,D3DCLEAR_TARGET,0xff101020,0x3f800000,0));
     assert(!DRAW(BeginScene,d));
     assert(!DRAW(DrawIndexedPrimitive,d,D3DPT_TRIANGLELIST,0,0,3,0,1));
@@ -359,6 +401,8 @@ int main(void)
     CALL("Release",index);
     CALL("Release",vertex);
     assert(!DRAW(SetTexture,d,0,0));
+    assert(!DRAW(GetTexture,d,0,base+1200) && !pp[300]);
+    assert(!DRAW(GetIndices,d,base+1200) && !pp[300]);
     CALL("Release",tex);
     texture = NULL;
     for (int kind=0;kind<3;kind++) {
