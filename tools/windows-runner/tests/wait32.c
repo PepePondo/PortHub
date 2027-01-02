@@ -18,6 +18,14 @@ void start(void)
         CreateMutexA(NULL,FALSE,"PortHubLocalEvent32") || GetLastError()!=ERROR_INVALID_HANDLE ||
         !CloseHandle(first) || OpenEventA(SYNCHRONIZE,FALSE,"PortHubLocalEvent32") ||
         GetLastError()!=ERROR_FILE_NOT_FOUND) ExitProcess(10);
+    HANDLE sem=CreateSemaphoreA(NULL,0,2,"PortHubSem32");
+    HANDLE producer=OpenSemaphoreW(SEMAPHORE_MODIFY_STATE,FALSE,L"PortHubSem32");
+    LONG prior=42;
+    if (!sem || !producer || !ReleaseSemaphore(producer,2,&prior) || prior ||
+        ReleaseSemaphore(producer,1,NULL) || GetLastError()!=ERROR_TOO_MANY_POSTS ||
+        WaitForSingleObject(sem,0)!=WAIT_OBJECT_0 || WaitForSingleObject(sem,0)!=WAIT_OBJECT_0 ||
+        WaitForSingleObject(sem,0)!=WAIT_TIMEOUT || !CloseHandle(sem) || !CloseHandle(producer))
+        ExitProcess(11);
     mutex=CreateMutexA(NULL,TRUE,NULL);
     ready=CreateEventW(NULL,FALSE,FALSE,NULL);
     HANDLE go=CreateEventA(NULL,FALSE,TRUE,NULL);

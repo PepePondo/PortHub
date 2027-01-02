@@ -294,6 +294,8 @@ static entry32 api[] = {
     GDI32(CreateDIBSection,6), GDI32(GetDIBits,7), GDI32(DeleteObject,1),
     GDI32(SelectObject,2), GDI32(GetPixel,3), GDI32(SetPixel,4), GDI32(SetStretchBltMode,2),
 #undef GDI32
+    SYNC32(CreateSemaphoreA,4), SYNC32(CreateSemaphoreW,4), SYNC32(ReleaseSemaphore,3),
+    SYNC32(OpenSemaphoreA,3), SYNC32(OpenSemaphoreW,3),
     SYNC32(CreateEventA,4), SYNC32(CreateEventW,4), SYNC32(OpenEventA,3), SYNC32(OpenEventW,3),
     SYNC32(OpenMutexA,3), SYNC32(OpenMutexW,3),
     SYNC32(CreateMutexA,3), SYNC32(CreateMutexW,3), SYNC32(ReleaseMutex,1),

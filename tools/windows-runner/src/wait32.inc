@@ -6,8 +6,10 @@ u32 guest32_sync(const char *name,const u32 *a)
         // Names live only inside this guest. Open and duplicate references
         // share the existing handle table's refcount and signal state.
         int create=*name=='C',event=strstr(name,"Event")!=NULL;
-        int type=event ? H_EVENT : H_MUTEX;
-        const void *raw=(void *)(uintptr_t)a[create && event ? 3 : 2];
+        int sem=strstr(name,"Semaphore")!=NULL;
+        int type=event ? H_EVENT : sem ? H_SEM : H_MUTEX;
+        if (sem && create && ((int32_t)a[2]<=0 || a[1]>a[2])) { set_last_error(87); return 0; }
+        const void *raw=(void *)(uintptr_t)a[create && (event || sem) ? 3 : 2];
         if (!create && !raw) { set_last_error(87); return 0; }
         char *key=NULL;
         if (raw) {
@@ -31,6 +33,7 @@ u32 guest32_sync(const char *name,const u32 *a)
         if (fresh && !result && error!=6) {
             hobj_t *o=h_get(fresh);
             if (event) { o->manual=!!a[1]; o->signaled=!!a[2]; }
+            else if (sem) { o->count=a[1]; o->max=a[2]; }
             else if (a[1]) { o->owner=GetCurrentThreadId(); o->count=1; }
             sync_names32[fresh/4]=key;
             key=NULL;
@@ -42,6 +45,22 @@ u32 guest32_sync(const char *name,const u32 *a)
         free(key);
         set_last_error(error);
         return result;
+    }
+    if (!strcmp(name,"ReleaseSemaphore")) {
+        pthread_mutex_lock(&hlock);
+        hobj_t *o=h_get(a[0]);
+        unsigned error=0;
+        if (!o || o->type!=H_SEM) error=6;
+        else if ((int32_t)a[1]<=0) error=87;
+        else if (a[1]>o->max-o->count) error=298;
+        else {
+            if (a[2]) *(u32 *)(uintptr_t)a[2]=o->count;
+            o->count+=a[1];
+            pthread_cond_broadcast(&hcond);
+        }
+        pthread_mutex_unlock(&hlock);
+        if (error) set_last_error(error);
+        return !error;
     }
     if (!strcmp(name,"ReleaseMutex")) {
         pthread_mutex_lock(&hlock);
