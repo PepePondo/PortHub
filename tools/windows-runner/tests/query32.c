@@ -69,6 +69,13 @@ void start(void)
         out.m.AllocationProtect!=PAGE_READWRITE) ExitProcess(6);
     if (IsBadReadPtr(p,page*2) || !IsBadWritePtr(p+page-1,2) ||
         !IsBadReadPtr(p+2*page-1,2) || IsBadCodePtr((FARPROC)(uintptr_t)start)) ExitProcess(8);
+    struct { SIZE_T count; DWORD guard; } bytes={0,0x12345678};
+    BYTE copy=0;
+    p[0]=42;
+    if (!ReadProcessMemory(GetCurrentProcess(),p,&copy,1,&bytes.count) ||
+        copy!=42 || bytes.count!=1 || bytes.guard!=0x12345678 ||
+        ReadProcessMemory(NULL,p,&copy,1,NULL) ||
+        ReadProcessMemory(GetCurrentProcess(),p+2*page,&copy,1,NULL)) ExitProcess(10);
     BYTE *image=(BYTE *)GetModuleHandleA(NULL);
     IMAGE_NT_HEADERS32 *nt=(void *)(image+((IMAGE_DOS_HEADER *)image)->e_lfanew);
     if (GetProcessVersion(0)!=MAKELONG(nt->OptionalHeader.MinorSubsystemVersion,

@@ -338,6 +338,7 @@ static entry32 api[] = {
     SEH32(RaiseException,4), SEH32(RtlUnwind,4), SEH32(SetUnhandledExceptionFilter,1),
     {"SetFilePointerEx",5,NULL,"kernel32.dll","SetFilePointerEx",NULL,STDCALL32,1u<<1},
     {"GetSystemInfo",1,NULL,"kernel32.dll",NULL,guest32_memory},
+    {"ReadProcessMemory",5,NULL,"kernel32.dll",NULL,guest32_memory},
     {"IsBadReadPtr",2,NULL,"kernel32.dll",NULL,guest32_memory},
     {"IsBadWritePtr",2,NULL,"kernel32.dll",NULL,guest32_memory},
     {"IsBadCodePtr",1,NULL,"kernel32.dll",NULL,guest32_memory},
